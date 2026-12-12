@@ -31,6 +31,8 @@
 | Your passport: which stories you finished, which ending you reached, and one thing your hero kept from each | To show them to you and to carry the keepsake into your next story | Until you delete your account |
 | The word that followed the link you first opened the game from (a friend's card, an invitation, or a label on one of our own posts) | To learn which links bring players | Until you delete your account |
 | For each card you were given to pass on: a random code and which story it opens | So that the card works for whoever you send it to | The code is kept; your account is removed from it when you delete your account |
+| For the Daily: which day's chapter you played and which ending you reached | To give you one go a day and to show everyone how the day went, as shares, never by name | Until you delete your account |
+| Whether you asked for reminders, and when the last one was sent | To send them no more often than promised | Until you turn them off or delete your account |
 | Operational logs (errors, timings) | To keep the service running | 30 days |
 | Encrypted backups of all of the above | To recover from a failure | 30 days |
 

@@ -22,9 +22,11 @@ from paracosm.billing.entitlements import Refusal
 from paracosm.core.actions import Action, Choice, Deliverer, Reply, amend, parse_callback
 from paracosm.core.commons import SAY, SHARE, Commons
 from paracosm.core.counter import DESK_NOTIFY_JOB, FORGET_JOB, Counter
+from paracosm.core.daily import DAILY, DailyRoom
 from paracosm.core.deadline import Deadline
 from paracosm.core.guard import Guard
 from paracosm.core.jobs import Job, Jobs
+from paracosm.core.nudges import NUDGE, Nudges
 from paracosm.core.outcome import (
     HELD_ROLL,
     NARRATOR_SECONDS,
@@ -126,6 +128,8 @@ class Engine:
         self.shop = Shop(self)
         self.commons = Commons(self)
         self.shelf = Shelf(self)
+        self.nudges = Nudges(self)
+        self.daily = DailyRoom(self)
         self.jobs = Jobs(services.db, services.clock)
         self.deliverers: dict[str, Deliverer] = {}
         # The budget line free play is booked to: the pilot's while the doors are closed,
@@ -278,7 +282,14 @@ class Engine:
                     action=action.to_json(),
                     campaign_id=store.active_campaign_id(),
                 )
-                self._event("turn.accepted", action, idem=f"acc:{turn.id}")
+                if action.kind == "system":
+                    # The game's own move is nobody's visit: it is counted against the
+                    # table and not against a player.
+                    self.svc.events.log(
+                        "turn.accepted", table_id=action.table_id, idem=f"acc:{turn.id}"
+                    )
+                else:
+                    self._event("turn.accepted", action, idem=f"acc:{turn.id}")
             else:
                 self._event("turn.duplicate", action, phase=turn.phase)
             self.checkpoint("accepted")
@@ -416,6 +427,10 @@ class Engine:
         if action.kind == "system":
             if action.data.get("name") == SHARE:
                 return self.commons.share_card(action)
+            if action.data.get("name") == NUDGE:
+                return self.nudges.remind(store, action)
+            if action.data.get("name") == DAILY:
+                return self.daily.card(action)
             if action.data.get("name") == SAY:
                 # One of the game's own lines, by name: never words from anywhere else.
                 line = str(action.data.get("say") or "")
@@ -432,6 +447,11 @@ class Engine:
             # What came with /start is a world's id, the code on a friend's share card, or
             # only a word that says where someone came from (an invitation, a channel).
             payload = str(action.data.get("payload") or "")
+            if payload == DAILY and self.daily.on():
+                # A link straight to today's chapter.
+                if not self._confirmed(action):
+                    return self._confirm_card(DAILY, self._t("daily.name"))
+                return self.daily.open(store, turn, action)
             world_id, lead = self.commons.opened_with(action, payload)
             world = self.worlds.get(world_id) if world_id else None
             if world is not None and not self._confirmed(action):
@@ -878,6 +898,8 @@ class Engine:
         )
         if asked is not None:
             return asked
+        if name == DAILY:
+            return self.daily.open(store, turn, action)
         if name == "new":
             if self._open_story(store) is not None:
                 self.shelf.put_aside(store)  # back on the shelf; nothing is deleted
@@ -936,10 +958,12 @@ class Engine:
         )
         if asked is not None:
             return asked
-        if key.startswith("start:") or key in ("build", "surprise", "begin"):
+        if key.startswith("start:") or key in ("build", "surprise", "begin", DAILY):
             # These buttons sit under the line that says who may play: tapping one is the
             # player's confirmation that they are 18 or over and accept the terms.
             self._confirm(action)
+        if key == DAILY:
+            return self.daily.open(store, turn, action)
         if key.startswith("start:"):
             return self._start(store, turn, action, world_id=key.split(":", 1)[1])
         if key == "new":
@@ -1188,7 +1212,7 @@ class Engine:
         if ended:
             onward = (
                 (Choice(key="continue", label=self._t("ending.continue"), emoji="➡️"),)
-                if self.shop.can_continue(player, action.platform)
+                if self.shop.can_continue(player, action.platform) and state.form != "daily"
                 else ()  # a button that leads nowhere is not shown
             )
             reply = _with(

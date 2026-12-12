@@ -43,7 +43,7 @@ OUTCOMES: tuple[str, ...] = (
 SUCCESSES = frozenset({"critical", "strong", "success"})
 
 RATINGS: tuple[str, ...] = ("PG", "PG-13", "R")
-FORMS: tuple[str, ...] = ("short", "full", "table", "feature", "epic", "infinite")
+FORMS: tuple[str, ...] = ("short", "full", "table", "daily", "feature", "epic", "infinite")
 CONDITIONS: tuple[str, ...] = ("wounded", "dazed", "pinned", "frightened", "scarred")
 
 

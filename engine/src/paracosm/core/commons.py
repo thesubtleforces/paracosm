@@ -96,6 +96,9 @@ class Commons:
         if key in ("notes:on", "notes:off"):
             self.svc.identities.set_notes(action.player_id, key == "notes:on")
             return self._notice("notes.on" if key == "notes:on" else "notes.off")
+        if key in ("nudges:on", "nudges:off"):
+            self.e.nudges.set(action.player_id, key == "nudges:on")
+            return self._notice("nudge.on" if key == "nudges:on" else "nudge.off")
         if key in ("wall:on", "wall:off"):
             self.svc.flags.set(action.player_id, WALL_FLAG, "1" if key == "wall:on" else "0")
             return self._notice("founders.named" if key == "wall:on" else "founders.unnamed")
@@ -152,6 +155,7 @@ class Commons:
             "endings_total": len(spine.endings) if spine else 0,
             "turns": state.turn,
             "keepsakes": keepsakes,
+            "daily": int(state.notes.get("daily") or 0),
         }
 
     def story_ended(
@@ -166,6 +170,11 @@ class Commons:
         """Stamp each finisher's passport, once, and queue the card to pass on. Asking
         again for the same ending stamps nothing and makes the same card."""
         if not stamp:
+            return
+        if stamp.get("daily"):
+            # Today's chapter is everyone's: it leaves no stamp of its own, and its card
+            # is the one that says how everyone chose.
+            self.e.daily.ended(action, turn_id, stamp)
             return
         svc = self.svc
         world = str(stamp.get("world") or "")
@@ -450,6 +459,13 @@ class Commons:
             if player.notes_opt_in
             else Choice(key="notes:on", label=self._t("notes.start"), emoji="✉️")
         ]
+        reminded = self.e.nudges.wants(player.id)
+        lines.append(self._t("nudge.state_on" if reminded else "nudge.state_off"))
+        choices.append(
+            Choice(key="nudges:off", label=self._t("nudge.stop"), emoji="🔕")
+            if reminded
+            else Choice(key="nudges:on", label=self._t("nudge.start"), emoji="🔔")
+        )
         if svc.sales.founder(player.id) is not None:
             shown = svc.flags.get(player.id, WALL_FLAG) == "1"
             lines.append(self._t("founders.state_named" if shown else "founders.state_unnamed"))

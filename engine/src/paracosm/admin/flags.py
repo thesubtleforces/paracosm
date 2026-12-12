@@ -26,6 +26,7 @@ SWITCHES: dict[str, str] = {
     "founders_pick": "Founders choose, once a month, what comes next (/pick).",
     "world_jam": "Players put forward worlds of their own and vote (/jam).",
     "oneoffs_on_inspired": "One-off purchases are sold on stories built on a named property.",
+    "daily": "The Daily is open: one approved chapter a day, for everyone (/daily).",
 }
 
 _TRUE = "1"

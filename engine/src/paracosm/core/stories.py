@@ -158,6 +158,7 @@ class StoryMaker:
         brief: Brief | None = None,
         hero: Character | None = None,
         character_index: int = 0,
+        keepsake: bool = True,
     ) -> tuple[str, CampaignState]:
         """Create the campaign for this turn, or return it if this turn already made it."""
         campaign_id = campaign_id_for(turn)
@@ -178,7 +179,7 @@ class StoryMaker:
         if hero is not None:
             hero.seat, hero.player_id = "a", action.player_id
             state.seats = [hero]
-        else:
+        elif keepsake:
             # A hero who comes over from the last story already has what they carry.
             self.carry_keepsake(store, campaign_id, action.player_id, state)
         self._apply_tastes(action.player_id, state)
@@ -277,6 +278,21 @@ class StoryMaker:
         except PlanInvalid as bad:
             raise RetryLater(1.0, str(bad)) from bad
         self.apply_plan(job.table_id, campaign_id, spine)
+
+    def plan_now(
+        self, world: World, *, form: str, rating: str, spend_line: str, tier: str = "default",
+        previously: str = "", meta: dict[str, Any] | None = None,
+    ) -> Spine:  # fmt: skip
+        """Write a whole plan and wait for it. Raises LLMError, BuildRefused or PlanInvalid."""
+        deadline = Deadline(self.svc.clock, self.plan_seconds)
+        request = plan_request(
+            world, form=form, rating=rating, budget=spend_line,
+            timeout_s=deadline.allow(self.plan_seconds), previously=previously, meta=meta or {},
+        )  # fmt: skip
+        result = self.models.call("planner", request, tier=tier, deadline=deadline)
+        if result.refused:
+            raise BuildRefused()
+        return spine_from_plan(result.data, world, form)
 
     def plan_failed(self, job: Job, exc: Exception) -> None:
         """Planning never succeeded. A plain plan goes in, so the story can still end."""

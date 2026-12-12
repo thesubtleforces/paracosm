@@ -56,6 +56,7 @@ path or a key typed by hand.
 | A report that is safe to paste to whoever builds the game | `paracosm report` |
 | How many played, finished, came back and paid (`docs/launch/METRICS.md`) | `paracosm stats` |
 | A start link with a label, to see which post brings players | `paracosm link <label>` |
+| Write, read and approve a chapter of the Daily (`docs/launch/COMMUNITY.md`) | `paracosm daily` |
 | Switch on pictures, clips and voice (asks for a fal.ai key, once) | `paracosm media on` |
 | Pause them, or see what was made and spent | `paracosm media off`, `paracosm media` |
 | Every other command | `paracosm help` |

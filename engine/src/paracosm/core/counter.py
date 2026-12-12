@@ -243,6 +243,7 @@ class Counter:
         svc.board.forget_player(player_id)  # their votes go; the items are the maker's
         Jam(svc.db, svc.clock).forget_player(player_id)
         svc.passport.forget_player(player_id)  # stamps and keepsakes go; cards lose their name
+        svc.daily.forget_player(player_id)
         svc.sales.forget(player_id)  # a deleted account must not be charged again
         if player.status in ("restricted", "blocked"):
             # A closed account stays closed: only a scrambled marker of the id is kept.

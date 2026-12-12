@@ -55,6 +55,53 @@ The pilot players and the first hundred to take a plan are numbered, keep their 
 long as they stay, and are on the wall. `paracosm founder pilots --yes` numbers the pilot
 players. Set `[maker] founders_room` to a link and only Founders are shown it.
 
+## The Daily
+
+One chapter a day that everyone plays alone and then compares. It is free for everyone,
+about five turns long, and every player is the same hero.
+
+- **One go each.** `/daily` opens today's chapter. A player who has finished is shown how
+  everyone's go ended ("60% “The Light Returns”"), once at least five players have
+  finished; before that the card says they are among the first.
+- **What most players did is what happened.** When a day is over, the ending most players
+  reached is written down. The next chapter of the same serial opens from it, in a line
+  under the first scene and in what the narrator is told.
+- **A link that opens it.** The card after a finished chapter has a "send to a friend"
+  button; the link opens today's chapter for whoever taps it.
+- **It leaves no stamp.** It is everyone's chapter, not one player's story, so it is not in
+  a passport and has no card of its own.
+
+Nothing reaches a player until you have read it:
+
+| To | Run |
+| --- | --- |
+| Write the next chapter of a serial from a premise | `paracosm daily draft --serial "The Lamp Road" <a sentence or two>` |
+| Read a chapter, its opening and how it can end | `paracosm daily show <number>` |
+| Let it run | `paracosm daily approve <number>` |
+| Write the line a chapter opens with after one ending of the chapter before | `paracosm daily line <number> <ending> <the line>` |
+| Take a chapter back | `paracosm daily retire <number>` |
+| See the chapters, and how today is going | `paracosm daily` |
+| Open the Daily, or close it | `paracosm daily on`, `paracosm daily off` |
+
+A draft costs about eight cents with the top writer (one was made for real on 12 Dec), and
+a premise that crosses one of the game's lines or leans on someone else's property is
+refused before it is kept. Chapters run in order. When there is no new chapter the one
+that has waited longest runs again, so a week in which you write nothing still has a
+chapter every day.
+
+It ships switched off, and with no chapters: the first week of them is part of the launch
+kit.
+
+## Reminders
+
+The game writes first only to a player who asked it to (`/me`, "Remind me when a story
+waits"), only in their own chat, and only about a story of theirs that is unfinished: once
+it has been left for five days, again five days later, and a third and last time five days
+after that. Then it says nothing until the player comes back by themselves. A reminder is
+one of the game's own lines, costs nothing, and changes nothing in the story. Never to a
+table, never during maintenance, never to a closed account or beside a hard moment. The
+numbers are under `[nudges]` in the config.
+
 ## Built, and switched off
 
 Both wait until there are enough players for them to be worth opening (about thirty).

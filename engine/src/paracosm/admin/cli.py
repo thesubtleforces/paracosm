@@ -574,6 +574,7 @@ def build_chores(svc: Services, frontend: TelegramFrontend, poller: Poller) -> S
             tell_maker(words)
 
     chores.every(900, "the morning digest", morning)
+    chores.every(3600, "reminders of a story left waiting", frontend.engine.nudges.sweep)
     return chores
 
 
@@ -1422,6 +1423,74 @@ def cmd_link(args: argparse.Namespace, svc: Services) -> int:
     return 0
 
 
+def cmd_daily(args: argparse.Namespace, svc: Services) -> int:
+    """The Daily: write a chapter, read it, approve it, and switch the Daily on."""
+    from paracosm.tools import dailytool
+
+    words = " ".join(args.words).strip()
+    if args.action in ("on", "off"):
+        svc.switches.set("daily", args.action == "on")
+        ready = len(svc.daily.entries("approved"))
+        print(f"the Daily is {args.action}" + (f" ({ready} approved chapters)" if ready else
+              "; no chapter is approved yet, so /daily says it has not begun"))  # fmt: skip
+        return 0
+    if args.action == "draft":
+        if not words:
+            print('usage: paracosm daily draft --serial "Name" <a premise in a sentence or two>',
+                  file=sys.stderr)  # fmt: skip
+            return 2
+        engine = build_engine(svc, fake=args.fake_llm, plans=False)
+        try:
+            made = dailytool.draft(engine, args.serial, words, tier=args.tier, line=args.line)
+        except dailytool.DraftRefused as refused:
+            print(f"not made: {refused}", file=sys.stderr)
+            return 1
+        print(dailytool.describe(made))
+        print(f"\nRead it. If it is right: paracosm daily approve {made.id}")
+        return 0
+    if args.action in ("show", "approve", "retire", "line"):
+        if not args.words or not args.words[0].isdigit():
+            print(f"usage: paracosm daily {args.action} <number>", file=sys.stderr)
+            return 2
+        entry = svc.daily.get(int(args.words[0]))
+        if entry is None:
+            print("no such chapter", file=sys.stderr)
+            return 1
+        if args.action == "line":
+            ending, line = (args.words[1:2] or [""])[0], " ".join(args.words[2:])
+            if not ending or not line:
+                print("usage: paracosm daily line <number> <ending of the chapter before> "
+                      "<the line the chapter opens with>", file=sys.stderr)  # fmt: skip
+                return 2
+            svc.daily.set_previously(entry.id, ending, line)
+        elif args.action == "approve":
+            wrong = dailytool.check(entry.spine)
+            if wrong:
+                print(f"not approved: {wrong}", file=sys.stderr)
+                return 1
+            svc.daily.set_status(entry.id, "approved")
+        elif args.action == "retire":
+            svc.daily.set_status(entry.id, "retired")
+        shown = svc.daily.get(entry.id)
+        assert shown is not None
+        print(dailytool.describe(shown))
+        return 0
+    entries = svc.daily.entries()
+    print("The Daily is " + ("on" if svc.switches.get("daily") else "off (paracosm daily on)"))
+    for entry in entries:
+        print(f"  #{entry.id:<4} {entry.status:<9} {entry.serial}, chapter {entry.chapter}: "
+              f"{entry.world.title} ({len(entry.spine.endings)} endings)")  # fmt: skip
+    if not entries:
+        print('  no chapters yet: paracosm daily draft --serial "Name" <premise>')
+    day = svc.daily.date()
+    running = svc.daily.entry_of(day)
+    if running is not None:
+        counts = svc.daily.tally(day)
+        said = ", ".join(f"{running.ending_title(e) or e} {n}" for e, n in counts) or "nobody yet"
+        print(f"Today ({day}): #{running.id} {running.world.title}. Finished: {said}")
+    return 0
+
+
 def cmd_report(args: argparse.Namespace, svc: Services) -> int:
     """How the game is doing here, in a form that is safe to paste to whoever builds it."""
     from paracosm.admin.report import build_report
@@ -1634,6 +1703,17 @@ def build_parser() -> argparse.ArgumentParser:
     link = sub.add_parser("link", help="a start link with a label, to see which post works")
     link.add_argument("label", nargs="?", default="")
     link.set_defaults(func=cmd_link)
+
+    daily = sub.add_parser("daily", help="the Daily: write, read, approve and open a chapter a day")
+    daily.add_argument("action", nargs="?", default="list",
+                       choices=["list", "draft", "show", "approve", "retire", "line", "on",
+                                "off"])  # fmt: skip
+    daily.add_argument("words", nargs="*")
+    daily.add_argument("--serial", default="The Daily", help="the serial a draft belongs to")
+    daily.add_argument("--tier", default="top", help="which writers draft it: top, default")
+    daily.add_argument("--line", default="starter_content", help="the budget line it is paid from")
+    daily.add_argument("--fake-llm", action="store_true", help="scripted models (for a dry run)")
+    daily.set_defaults(func=cmd_daily)
 
     news = sub.add_parser("news", help="the dev log inside the game")
     news.add_argument("action", nargs="?", default="list",

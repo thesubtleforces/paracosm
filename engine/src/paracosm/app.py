@@ -14,6 +14,7 @@ from paracosm.billing.plans import at_test_prices, load_catalogue
 from paracosm.billing.sales import Sales
 from paracosm.clock import Clock, SystemClock
 from paracosm.community.board import Board
+from paracosm.community.daily import Daily
 from paracosm.community.desk import Desk
 from paracosm.community.news import News
 from paracosm.community.passport import Passport
@@ -71,6 +72,7 @@ class Services:
     board: Board
     news: News
     passport: Passport
+    daily: Daily
     blocklist: Blocklist
     invites: Invites
     strings: Catalogue
@@ -130,6 +132,7 @@ def build_services(config: Config, clock: Clock | None = None) -> Services:
         board=Board(db, clk, events),
         news=News(db, clk),
         passport=Passport(db, clk),
+        daily=Daily(db, clk),
         blocklist=Blocklist(db, clk),
         invites=Invites(db, clk),
         strings=Catalogue(),

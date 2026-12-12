@@ -2026,3 +2026,4 @@ utc,line,kind,role,model,tokens_in,tokens_out,tokens_cached,tokens_reasoning,cos
 2026-12-12T17:58:51Z,media_tests,image,key_art,blackforestlabs/flux-3/text-to-image,0,0,0,0,0.048000,0,"illustrated chronicle, one real run"
 2026-12-12T17:59:10Z,media_tests,image,key_art,blackforestlabs/flux-3/text-to-image,0,0,0,0,0.048000,0,"illustrated chronicle, one real run"
 2026-12-12T18:00:23Z,media_tests,image,key_art,blackforestlabs/flux-3/text-to-image,0,0,0,0,0.048000,0,"key art with a fixed shape, one real run"
+2026-12-12T18:14:15Z,starter_content,llm,planner,anthropic/claude-fable-5.2,101,1034,2936,0,0.071528,1,

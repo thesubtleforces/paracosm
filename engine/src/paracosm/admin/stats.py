@@ -106,6 +106,8 @@ def _share(part: int, whole: int) -> float | None:
 
 def _world(props: dict[str, Any], worlds: set[str]) -> str:
     world = str(props.get("world") or "")
+    if world.startswith("daily") or props.get("form") == "daily":
+        return "the daily"
     return world if world in worlds else "custom"
 
 

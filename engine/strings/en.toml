@@ -571,3 +571,30 @@ not_on_inspired = "An illustrated chronicle is not sold on a story built on some
 failed = "The chronicle could not be made this time. Nothing was taken for it: ask for it again from /saves."
 failed_partly = "The rest of the chronicle could not be made this time. Ask for it again from /saves and it carries on from where it stopped, at no further cost."
 
+[nudge]
+first = "🕯 {title} is as you left it."
+again = "🕯 {title} is still waiting, just where you stopped."
+last = "🕯 {title} stays on your shelf for whenever you want it. I will not mention it again."
+start = "Remind me when a story waits"
+stop = "No more reminders"
+on = "I will tell you, once in a while, when a story of yours has been left waiting. /me stops it."
+off = "No more reminders."
+state_on = "Reminders are on: I tell you when a story of yours has been left waiting."
+state_off = "Reminders are off: I never write first."
+
+[daily]
+name = "today's chapter"
+not_yet = "The Daily has not begun yet. When it does, a new chapter opens here every day, free: /daily."
+private_only = "Today's chapter is played in your own chat with me: everyone plays it alone, and then compares."
+head = "🗓 The Daily · {serial}, chapter {n}."
+previously = "Yesterday most players reached “{title}”. Today begins from there."
+recap = "Before this chapter: {title}. {sketch}"
+back = "Today's chapter, where you left it."
+one_go = "Everyone gets one go at each day's chapter, and yours is gone. A new one opens at midnight UTC."
+you = "You reached “{title}”."
+everyone = "How everyone's go ended, so far ({n} players):"
+share = "  {share}% “{title}”"
+early = "You are among the first today. Ask again later (/daily) to see how everyone chose."
+tomorrow = "Tomorrow's chapter opens at midnight UTC, from wherever most of you ended today."
+words = "I played today's chapter of {serial} in Paracosm, a text adventure run by an AI Game Master. One go each, and then you see how everyone chose. Yours:"
+

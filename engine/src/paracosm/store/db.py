@@ -428,8 +428,41 @@ CREATE TABLE shares (
 CREATE INDEX shares_player ON shares (player_id, world_id);
 """
 
+# The Daily: a chapter a day that everyone plays alone and compares. A chapter is written
+# and approved ahead of time; a day is one chapter's turn on the calendar; a play is one
+# player's go at it, and which of its endings they reached.
+_V10 = """
+CREATE TABLE dailies (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    serial TEXT NOT NULL,                           -- the serial this chapter belongs to
+    chapter INTEGER NOT NULL,                       -- its place in the serial, from 1
+    world TEXT NOT NULL,                            -- the chapter as a world
+    spine TEXT NOT NULL,                            -- its plan, with its endings
+    previously TEXT NOT NULL DEFAULT '{}',          -- a line for each way the last one ended
+    status TEXT NOT NULL DEFAULT 'draft',           -- draft | approved | retired
+    created_at REAL NOT NULL,
+    UNIQUE (serial, chapter)
+);
+CREATE TABLE daily_days (
+    day TEXT PRIMARY KEY,                           -- YYYY-MM-DD, UTC
+    daily_id INTEGER NOT NULL,
+    rerun INTEGER NOT NULL DEFAULT 0,               -- 1 when this chapter has run before
+    canon TEXT,                                     -- the ending most reached, once it is over
+    closed_at REAL
+);
+CREATE TABLE daily_plays (
+    day TEXT NOT NULL,
+    player_id TEXT NOT NULL,
+    ending_id TEXT,                                 -- NULL until they finish
+    started_at REAL NOT NULL,
+    finished_at REAL,
+    PRIMARY KEY (day, player_id)
+);
+"""
+
 MIGRATIONS: list[tuple[int, str]] = [
     (1, _V1), (2, _V2), (3, _V3), (4, _V4), (5, _V5), (6, _V6), (7, _V7), (8, _V8), (9, _V9),
+    (10, _V10),
 ]  # fmt: skip
 
 

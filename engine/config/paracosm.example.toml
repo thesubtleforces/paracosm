@@ -59,6 +59,12 @@ channel = ""             # a Telegram channel (@handle) for `paracosm news publi
 founders_room = ""       # a link only Founders are shown
 discord_webhook = ""     # `paracosm news publish` also posts here, if set
 
+[nudges]                 # a reminder that a story is waiting, for players who asked for one
+after_days = 5           # not until a story has been left alone this long
+again_days = 5           # and not again for this long
+most = 3                 # then nothing, until the player comes back by themselves
+hour_utc = 17            # the hour of the day (UTC) they go out
+
 [links]                  # where /terms and /privacy point for the full text
 terms = ""
 privacy = ""

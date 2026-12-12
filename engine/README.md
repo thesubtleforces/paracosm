@@ -185,6 +185,11 @@ data/        created on first run; never committed
 - The illustrated chronicle (`docs/design/MEDIA.md`): a finished story retold by the top
   writer in three chapters, each with a picture, paid for by a plan's allowance or a
   credit, and only once the first chapter has arrived.
+- The Daily (`docs/launch/COMMUNITY.md`): a chapter a day that everyone plays alone, one go
+  each, with how everyone's go ended and the majority's ending as where tomorrow opens.
+  Chapters are drafted with `paracosm daily draft` and reach nobody until approved.
+- Reminders: a player who asks is told, rarely and at most three times, that a story of
+  theirs is waiting. Nobody else is ever written to first.
 - The numbers (`docs/launch/METRICS.md`): `paracosm stats` for the funnel, speed, where
   players came from, money and spending, as counts only; `paracosm link <label>` for a
   start link for each place the game is posted; and a few lines to the maker each morning.

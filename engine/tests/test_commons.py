@@ -325,7 +325,10 @@ def test_me_shows_the_plan_the_stories_and_the_marks(bench: Bench) -> None:
     card = bench.last(ALICE)
     assert "You, here" in card.text and "Stories finished: 0." in card.text
     assert "Visitor" in card.text and "📖" not in card.text
-    assert [b["text"] for b in card.buttons()] == ["✉️ Send me the notes"]
+    assert [b["text"] for b in card.buttons()] == [
+        "✉️ Send me the notes", "🔔 Remind me when a story waits",
+    ]  # fmt: skip
+    assert "Reminders are off: I never write first." in card.text
 
     finished(bench, ALICE, stories=5)
     item = svc.board.add("A map", asked_by=pid(bench, ALICE))

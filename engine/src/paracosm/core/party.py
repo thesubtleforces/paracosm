@@ -26,8 +26,10 @@ from paracosm.core.actions import Action, Choice, Deliverer, Reply, amend, parse
 from paracosm.core.commons import COMMANDS as COMMONS_COMMANDS
 from paracosm.core.commons import SAY, SHARE
 from paracosm.core.counter import RATINGS
+from paracosm.core.daily import DAILY
 from paracosm.core.deadline import Deadline
 from paracosm.core.jobs import Job
+from paracosm.core.nudges import NUDGE
 from paracosm.core.outcome import (
     HELD_ROLL,
     NARRATOR_SECONDS,
@@ -170,6 +172,10 @@ class Party:
                 return not self.e.commons.can_share(action)
             if action.data.get("name") == SAY:
                 return not self.svc.strings.has(str(action.data.get("say") or ""))
+            if action.data.get("name") == NUDGE:
+                return not self.e.nudges.worth_saying(store, action)
+            if action.data.get("name") == DAILY:
+                return False
             return not self._due(store, action)
         if action.kind != "tap":
             return False
@@ -273,6 +279,8 @@ class Party:
             return self._new(store, action, table)
         if name == "saves":
             return e.shelf.shelf(store, action)
+        if name == DAILY:
+            return e.daily.open(store, turn, action)
         if name in BUILD_COMMANDS:
             if e._open_story(store) is not None:
                 return self._where(store, table, self._t("table.already_open"))

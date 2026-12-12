@@ -42,6 +42,7 @@ FORM_LIMITS: dict[str, tuple[int, ...]] = {
     "short": (3, 4, 3),
     "full": (7, 9, 8),
     "table": (4, 4, 4),  # a group's story, counted in rounds: about twelve
+    "daily": (5,),  # the Daily: one chapter, about five minutes
 }
 MAX_COMPANIONS = 5
 STANDARD_ARRAY = (2, 1, 1, 0, -1)
