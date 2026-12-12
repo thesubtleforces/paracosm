@@ -12,3 +12,4 @@ WORLDS_DIR = ENGINE_ROOT / "worlds"
 CONFIG_DIR = ENGINE_ROOT / "config"
 # The terms and notices live with the repository's other documents, beside the engine.
 LEGAL_DIR = ENGINE_ROOT.parent / "docs" / "legal"
+SITE_DIR = ENGINE_ROOT.parent / "site"  # the app's web build, made ahead of time

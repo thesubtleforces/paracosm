@@ -12,20 +12,43 @@ installs nothing.
 ## Switching it on
 
 Set a port under `[api]` in the config and restart. Without one the game has no API.
+On a server, `paracosm site <address>` does this and sets up the tunnel
+(`docs/launch/RUNBOOK.md`, "The site").
 
 ```toml
 [api]
 port = 8787                             # on this machine only
-site = "https://play.example"           # where the web build lives; used in links on cards
-origins = ["https://play.example"]      # the web addresses allowed to call the API
+site = "https://play.example"           # the address the tunnel gives it; used in links
 min_app_version = "1.0.0"               # an older app is told to update
 ios_url = ""                            # the App Store address, once there is one
+# pages = ""                            # serve no pages from here (or a path: another build)
+# origins = ["https://other.example"]   # other web addresses allowed to call the API
 ```
 
 It listens on `127.0.0.1`. The one way in from outside is a tunnel that ends there, so the
 box has no open port; `paracosm doctor` fails if the API is set to listen anywhere else.
 Behind the tunnel every connection comes from this machine, and the address the tunnel
 names (`CF-Connecting-IP`) is believed only then.
+
+## The pages beside it
+
+Every address that is not under `/v1/` is a page of the app's web build, served by the
+game itself (`engine/src/paracosm/api/site.py`). The build is plain files made ahead of
+time and committed in `site/`. They are read into memory once, at start, and a request is
+answered from that list and from nothing else: a path that is not on the list is never
+looked for on disk, so no request can climb out of the folder.
+
+- `/story` and `/story/` are `story.html`; `/` is the front page; an address with nothing
+  at it gets the build's own not-found page, with a 404.
+- A file with its contents' fingerprint in its name (`/_expo/static/...`, `/assets/...`)
+  is kept by the browser for good. A page is checked each time, and answered with 304
+  when the browser already has it.
+- Pages are sent with `Referrer-Policy: same-origin`, so that a start code or an
+  invitation in a page's address is not passed on to another site.
+- Only GET and HEAD read a page. Pages have their own limit (600 a minute from one
+  address) and do not use up the API's.
+- Because the pages and the API share an address, the pages need no permission to call
+  it. `origins` is only for pages hosted somewhere else.
 
 ## Signing in
 
@@ -123,7 +146,8 @@ reached. The table view is built from the same state the player's own commands r
   address, and the game's own limit of 20 moves a minute for one player.
 - An app older than `min_app_version` is answered 426 and nothing else, except the health
   check, so that it can say why.
-- A browser may call the API only from the sites named in `origins`.
+- A browser may call the API from the game's own pages, and from another site only if
+  it is named in `origins`.
 - Nothing about a request is written to the service's log.
 
 ## What the tests show

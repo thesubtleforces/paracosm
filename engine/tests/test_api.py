@@ -139,9 +139,10 @@ class Rig:
 
 
 def config_text(extra: str = "") -> str:
+    # ``pages = ""``: the API alone, with no web build beside it (``test_site.py`` has one).
     return (
         '[access]\nmode = "open"\n[api]\nsite = "https://play.example"\n'
-        f'origins = ["{ORIGIN}"]\n{extra}'
+        f'origins = ["{ORIGIN}"]\npages = ""\n{extra}'
     )
 
 

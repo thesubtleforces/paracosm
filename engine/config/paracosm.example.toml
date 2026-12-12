@@ -72,8 +72,9 @@ discord_webhook = ""     # `paracosm news publish` also posts here, if set
 
 [api]                    # the app's way in. Leave the port out and there is none
 # port = 8787            # listens on this machine only; a tunnel carries it to the outside
-# site = "https://example.com"          # where the app's web build lives: used in links
-# origins = ["https://example.com"]     # the web addresses allowed to call the API
+# site = "https://example.com"          # the address the tunnel gives it: used in links
+# pages = ""                            # the app's web build is served from here too; "" serves none, a path serves another build
+# origins = ["https://example.com"]     # other web addresses allowed to call the API (none are needed when the pages are served from here)
 # min_app_version = "1.0.0"             # an older app is told to update
 
 [nudges]                 # a reminder that a story is waiting, for players who asked for one

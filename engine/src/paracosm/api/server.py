@@ -1,11 +1,14 @@
-"""The HTTP face of the app's API.
+"""The HTTP face of the app: its API, and its web build's pages beside it.
 
 It listens on this machine only. The one way in from outside is a tunnel that ends here,
-so the box has no open port. Every route needs a session token but five: the health check,
-the site's front-page facts, the terms and notices, a world's opening picture, and the two
-ways to sign in.
+so the box has no open port. Every route under ``/v1/`` needs a session token but five:
+the health check, the site's front-page facts, the terms and notices, a world's opening
+picture, and the two ways to sign in.
 Requests are small, answers are JSON, and anything unexpected is refused with a plain
 reason and no detail about the inside of the game.
+
+Every other address is a page of the web build, if this game has one (``api/site.py``):
+plain files, held in memory, the same for everyone.
 
 It is built on the standard library alone, like the rest of the engine: there is nothing
 to install.
@@ -18,19 +21,27 @@ import json
 import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from paracosm import __version__
 from paracosm.api.front import AppFrontend, Refused
+from paracosm.api.site import Page, Site
+from paracosm.paths import SITE_DIR
 from paracosm.safety.limits import RateLimiter
 
 MAX_BODY = 16 * 1024
 ADDRESS_PER_MINUTE = 60  # requests from one address, signed in or not
+PAGES_PER_MINUTE = 600  # the web build's files, which cost nothing to hand over
 SIGN_INS_PER_MINUTE = 6  # new sessions from one address
 ROUTE = re.compile(r"^/v1/([a-z]+)(?:/([A-Za-z0-9_-]{1,64}))?(?:/([A-Za-z0-9_.-]{1,64}))?/?$")
 LOCAL = ("127.0.0.1", "::1", "localhost")
 KNOWN = ("session", "home", "table", "feed", "turns", "link")
+
+
+def _is_api(path: str) -> bool:
+    return path == "/v1" or path.startswith("/v1/")
 
 
 def version_tuple(text: str) -> tuple[int, ...]:
@@ -38,14 +49,28 @@ def version_tuple(text: str) -> tuple[int, ...]:
     return tuple(int(part) for part in parts)
 
 
+def site_for(section: dict[str, Any]) -> Site | None:
+    """The web build this game serves: ``[api] pages`` names another folder, and
+    ``pages = ""`` serves none. Without the setting it is the one that ships."""
+    named = section.get("pages")
+    if named is not None and not str(named).strip():
+        return None
+    return Site.load(Path(str(named)) if named else SITE_DIR)
+
+
 class ApiServer:
-    def __init__(self, front: AppFrontend, host: str = "127.0.0.1", port: int = 0) -> None:
+    def __init__(
+        self, front: AppFrontend, host: str = "127.0.0.1", port: int = 0,
+        site: Site | None = None,
+    ) -> None:  # fmt: skip
         self.front = front
         clock = front.svc.clock
         section = front.svc.config.section("api")
         self.origins = {str(o).rstrip("/") for o in section.get("origins") or []}
         self.by_address = RateLimiter(clock, ADDRESS_PER_MINUTE)
         self.sign_ins = RateLimiter(clock, SIGN_INS_PER_MINUTE)
+        self.for_pages = RateLimiter(clock, PAGES_PER_MINUTE)
+        self.site = site if site is not None else site_for(dict(section))
         api = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -62,6 +87,9 @@ class ApiServer:
 
             def do_GET(self) -> None:
                 api.handle(self, "GET")
+
+            def do_HEAD(self) -> None:
+                api.handle(self, "HEAD")
 
             def do_POST(self) -> None:
                 api.handle(self, "POST")
@@ -109,8 +137,9 @@ class ApiServer:
     def _send(
         self, request: BaseHTTPRequestHandler, status: int, body: Any,
         headers: dict[str, str] | None = None, raw: bytes | None = None,
-        content_type: str = "application/json; charset=utf-8",
+        content_type: str = "application/json; charset=utf-8", head: bool = False,
     ) -> None:  # fmt: skip
+        """``head`` answers a HEAD request: everything but the body."""
         data = raw if raw is not None else json.dumps(body, ensure_ascii=False).encode("utf-8")
         with contextlib.suppress(OSError):  # the app went away before it was answered
             request.send_response(status)
@@ -121,7 +150,8 @@ class ApiServer:
             for name, value in {**self._cors(request), **(headers or {})}.items():
                 request.send_header(name, value)
             request.end_headers()
-            request.wfile.write(data)
+            if not head:
+                request.wfile.write(data)
 
     def _body(self, request: BaseHTTPRequestHandler) -> dict[str, Any]:
         try:
@@ -140,11 +170,44 @@ class ApiServer:
             raise Refused(400, "bad_request", "an object was expected")
         return body
 
+    def _page(self, request: BaseHTTPRequestHandler, method: str, path: str) -> None:
+        """One of the web build's files, or its own page for an address with nothing at it."""
+        assert self.site is not None
+        if not self.for_pages.allow(self._address(request)):
+            raise Refused(429, "slow_down", "too many requests from here; wait a minute")
+        page: Page | None = self.site.find(path)
+        status = 200
+        if page is None:
+            page, status = self.site.missing, 404
+            if page is None:
+                raise Refused(404, "not_found", "there is nothing at that address")
+        unchanged = status == 200 and request.headers.get("If-None-Match", "") == page.etag
+        body = b"" if unchanged or method == "HEAD" else page.body
+        with contextlib.suppress(OSError):  # the browser went away before it was answered
+            request.send_response(304 if unchanged else status)
+            request.send_header("Content-Type", page.content_type)
+            if not unchanged:
+                request.send_header("Content-Length", str(len(page.body)))
+            request.send_header("Cache-Control", page.cache if status == 200 else "no-store")
+            request.send_header("ETag", page.etag)
+            request.send_header("X-Content-Type-Options", "nosniff")
+            # A start code or an invitation rides in a page's address: it is not passed on
+            # to any other site a page might link to.
+            request.send_header("Referrer-Policy", "same-origin")
+            request.end_headers()
+            request.wfile.write(body)
+
     def handle(self, request: BaseHTTPRequestHandler, method: str) -> None:
         try:
             if method == "OPTIONS":
                 self._send(request, 204, None, raw=b"")
                 return
+            path = urlparse(request.path).path
+            if self.site is not None and method in ("GET", "HEAD") and not _is_api(path):
+                self._page(request, method, path)
+                return
+            if method == "HEAD":
+                raise Refused(405, "bad_request", "ask with GET")
             address = self._address(request)
             if not self.by_address.allow(address):
                 raise Refused(429, "slow_down", "too many requests from here; wait a minute")
@@ -155,10 +218,12 @@ class ApiServer:
                 self._send(request, status, body)
         except Refused as refused:
             self._send(request, refused.status,
-                       {"error": refused.code, "message": refused.message})  # fmt: skip
+                       {"error": refused.code, "message": refused.message},
+                       head=method == "HEAD")  # fmt: skip
         except Exception as exc:  # the server must outlive any one request
             self.front.svc.events.log("turn.failed", step="api", error=type(exc).__name__)
-            self._send(request, 500, {"error": "failed", "message": "something went wrong here"})
+            self._send(request, 500, {"error": "failed", "message": "something went wrong here"},
+                       head=method == "HEAD")  # fmt: skip
 
     def route(self, request: BaseHTTPRequestHandler, method: str, address: str) -> tuple[int, Any]:
         front = self.front

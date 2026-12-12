@@ -103,9 +103,10 @@ From `app/`, after `npm install`:
 
 | Command | What it shows |
 | --- | --- |
-| `npm test` | 26 component tests: the client (a move by id, asking again, refusals), the first screen and every way of getting in, the front page, beginning a story from the shelf and what is shown when the game says no or asks something first, the story screen's goal header, the table screen for a private chat and for a group |
+| `npm test` | 29 component tests: the client (a move by id, asking again, refusals), the first screen and every way of getting in, the front page, beginning a story from the shelf and what is shown when the game says no or asks something first, the story screen's goal header, the table screen for a private chat and for a group, the terms and notices |
 | `npm run typecheck` | The TypeScript compiles |
-| `npm run e2e` | Starts the engine on stand-in models (no keys, nothing spent), exports the web build, and drives it in a real browser at phone size: 23 checks |
+| `npm run e2e` | Builds the pages, starts the engine on stand-in models (no keys, nothing spent) serving them from its own address as a server does, and drives them in a real browser at phone size: 28 checks |
+| `npm run site:check` | The pages committed in `site/` are what the app builds now |
 
 The browser test, in order: a visitor finds the front page, is asked nothing, and its
 button leads to the bot; an invitation lets its holder in and nobody after them; the
@@ -127,8 +128,10 @@ stand-in models and the app beside it, and Ctrl-C stops both.
 - **The real Telegram.** Opening as a Mini App was tested with data signed the way
   Telegram documents, against a stand-in. Whether the button under a scene opens it, and
   whether the group link hands over the table's name, wait on the maker's bot.
-- **Hosting.** The export is plain static files (`app/dist/`). Putting them on Cloudflare
-  Pages and the API behind a tunnel is in the launch kit.
+- **The tunnel.** The game serves the pages itself (`site/`, read into memory at start;
+  `engine/src/paracosm/api/site.py`), and that is tested in a real browser. Carrying an
+  address to it is `paracosm site <address>`, which follows Cloudflare's guide and is
+  tested against a stand-in for Cloudflare's program, never against Cloudflare itself.
 
 ## Not built
 

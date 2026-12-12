@@ -1,0 +1,30 @@
+# The tunnel that carries the site's address to the game on this machine.
+#
+# Nothing here is installed by hand. `paracosm site <address>` signs in to Cloudflare,
+# makes the tunnel, fills in this file and puts it where systemd looks for it.
+#
+# The game listens on this machine only. This program dials out to Cloudflare and brings
+# requests for the site's address back down that connection, so the server has no open
+# port. Its settings (/etc/paracosm/tunnel.yml) say which tunnel it is and where the game
+# listens; its credentials (/etc/paracosm/tunnel.json) let it run that one tunnel and
+# nothing else.
+
+[Unit]
+Description=Paracosm: the tunnel that carries the site to this machine
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=@USER@
+Group=@USER@
+# The form Cloudflare's own service uses: the settings file names the tunnel.
+ExecStart=@CLOUDFLARED@ --no-autoupdate --config @CONFIG@ tunnel run
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

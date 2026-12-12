@@ -27,6 +27,8 @@ import re
 import shutil
 import subprocess
 import sys
+import tomllib
+import urllib.request
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -62,7 +64,8 @@ TRIES = 3
 LOW_CREDIT_USD = 2.0
 # What is copied onto the machine: the game, its service files, this script, and the
 # documents (the terms and notices are sent to players from there; the runbook is for you).
-APP_PARTS = ("engine", "deploy", "docs", "start.sh")
+APP_PARTS = ("engine", "deploy", "docs", "site", "start.sh")
+SITE_WAIT_SECONDS = 120.0
 NOT_COPIED = (
     "data", "tests", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "*.pyc",
 )  # fmt: skip
@@ -154,6 +157,19 @@ class System:
         except OSError as exc:
             return 127, str(exc)
         return done.returncode, (done.stdout + done.stderr).strip()
+
+    def show(self, command: Sequence[str]) -> int:
+        """Run a command the person watches and answers: it has the terminal itself."""
+        try:
+            return subprocess.run(list(command), check=False).returncode
+        except OSError:
+            return 127
+
+    def fetch(self, url: str) -> bytes:
+        """A small file from the network, whole."""
+        with urllib.request.urlopen(url, timeout=30) as response:  # noqa: S310
+            data: bytes = response.read(4 * 1024 * 1024)
+            return data
 
     def has_systemd(self) -> bool:
         return Path("/run/systemd/system").is_dir()
@@ -371,6 +387,112 @@ class Setup:
             self.say("\nStopped. Nothing was changed.")
             self._bring_back()
             return 130
+
+    def site(self, given: str) -> int:
+        """Put the site, and the app's way in, at an address of the maker's own.
+
+        One Cloudflare tunnel carries the address to the game, which goes on listening on
+        this machine only. Cloudflare's sign-in is the one thing asked of the person."""
+        from paracosm.admin import settings as game_settings
+        from paracosm.admin.tunnel import (
+            DEFAULT_PORT,
+            UNIT_FILE,
+            Tunnel,
+            TunnelStopped,
+            clean_host,
+        )  # fmt: skip
+
+        lay = self.layout
+        try:
+            try:
+                host = clean_host(given)
+            except TunnelStopped as wrong:
+                raise SetupStopped(str(wrong)) from None
+            if not (read_env(lay.keys).get(BOT_TOKEN) and lay.config.exists()):
+                raise SetupStopped(
+                    "The game is not set up on this machine yet. Run the same command "
+                    "without --site first."
+                )
+            if not (self.as_service and self.system.is_admin() and lay.units is not None):
+                raise SetupStopped(
+                    "The site needs the game running as a service on a server, and an "
+                    "administrator to set it up. This game runs in a terminal window."
+                )
+            if not (lay.app / "site" / "index.html").is_file():
+                raise SetupStopped(
+                    "This copy of the game has no pages to serve. Update it first "
+                    "(`paracosm update`), then run this again."
+                )
+            self.first_time = False
+            with open(lay.config, "rb") as fh:
+                port = int((tomllib.load(fh).get("api") or {}).get("port") or DEFAULT_PORT)
+            self.say(
+                f"Putting the game's site at https://{host}\n"
+                "The game keeps listening on this machine only. One Cloudflare tunnel\n"
+                "carries that address to it, so the server still has no open port."
+            )
+            tunnel = Tunnel(
+                run=lambda command: self.system.run(command), show=self.system.show,
+                say=self.say, ask=self.console.ask, fetch=self.system.fetch,
+                home=Path.home(), etc=lay.config.parent, units=lay.units,
+                root=lay.units.parents[2], user=lay.user or SERVICE_USER,
+            )  # fmt: skip
+            try:
+                self._step(
+                    "setting up the tunnel",
+                    lambda: tunnel.up(host, port, lay.app / "deploy" / UNIT_FILE),
+                )
+            except TunnelStopped as wrong:
+                raise SetupStopped(f"\n{wrong}") from None
+            # The game is told its own address, and to open its way in.
+            before = lay.config.read_text(encoding="utf-8")
+            try:
+                game_settings.apply(lay.config, "api.port", str(port))
+                game_settings.apply(lay.config, "api.site", f"https://{host}")
+            except game_settings.Refused as refused:
+                lay.config.write_text(before, encoding="utf-8")
+                raise SetupStopped(f"The game's settings could not be changed: {refused}") from None
+            self._hand_over()
+            code, said = self.system.run(["systemctl", "restart", SERVICE])
+            if code != 0:
+                raise SetupStopped(f"The game could not be restarted: {said[-300:]}")
+            answers = self._site_answers(host)
+            self.say(
+                f"\nThe site is up: https://{host}"
+                if answers
+                else f"\nThe tunnel is set up, but https://{host} does not answer yet. A new "
+                "address can take a few minutes to be known everywhere.\n"
+                f"Try it in a browser shortly. If it still does not answer: paracosm logs tunnel"
+            )
+            self.say(
+                "\nTwo things only you can do, in Telegram, with @BotFather, for your bot:\n"
+                f'  1. Set its Mini App (the "main Mini App") to  https://{host}\n'
+                "     That puts the map and the character sheet one tap from any scene, and\n"
+                "     lets a group's scene link to its table.\n"
+                f"  2. Set its privacy policy to  https://{host}/privacy\n"
+                "\nAn invitation now opens either door:  paracosm invite new"
+            )
+            return 0 if answers else 1
+        except SetupStopped as stop:
+            self.say(str(stop))
+            return 1
+        except KeyboardInterrupt:
+            self.say("\nStopped.")
+            return 130
+
+    def _site_answers(self, host: str) -> bool:
+        """Whether the game answers at its new address, from here, within two minutes."""
+        waited = 0.0
+        while waited < SITE_WAIT_SECONDS:
+            try:
+                status, _, body = self.http("GET", f"https://{host}/v1/health", timeout=10.0)
+                if status == 200 and isinstance(body, dict) and body.get("ok"):
+                    return True
+            except (HttpError, HttpTimeout, HttpUnreachable):
+                pass
+            self.clock.sleep(5.0)
+            waited += 5.0
+        return False
 
     def _bring_back(self) -> None:
         """An update stopped the game and then did not finish: start it again as it is."""

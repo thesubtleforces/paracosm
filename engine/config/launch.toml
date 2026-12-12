@@ -184,7 +184,7 @@ window_days = 28
   [[step.gate]]
   id = "app_door"
   check = "app_door"
-  say = "The app's way in is set up: a port, a site, and the addresses allowed to call it"
+  say = "The app's way in is set up: a port, the site's address, and its pages"
 
   [[step.gate]]
   id = "device_list"

@@ -25,6 +25,16 @@ safe to paste: no keys, no ids, none of anyone's words.
 | It runs, but answers nobody | `/maintenance off` in your chat with it. If it does not answer you either: `paracosm restart` |
 | It was down for hours | Nothing to do. When it comes back it finishes any turn that was half-done, once, with the dice already rolled, and every plan is given a day back for each day it was down |
 
+## The site does not open
+
+| What you see | Do |
+| --- | --- |
+| The address shows an error from Cloudflare | `paracosm logs tunnel`. If the tunnel is not running: `sudo systemctl restart paracosm-tunnel` |
+| The tunnel runs and the page is still an error | The game is down: `paracosm status`, then the section above |
+| The page opens and says the game cannot be reached | `paracosm doctor`: the line "app" says whether the game is listening and serving its pages |
+| It worked, and stopped after you changed the domain | `paracosm site <the address>` again. It is safe to repeat |
+| The button under a scene does nothing in Telegram | The bot's Mini App address in @BotFather must be the site's address, exactly |
+
 ## Players are waiting too long
 
 ```sh

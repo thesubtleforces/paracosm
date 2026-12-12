@@ -20,6 +20,8 @@ from typing import Any
 from paracosm.admin import stats
 from paracosm.admin.doctor import FAIL, Check, looks_encrypted, mount_of
 from paracosm.admin.econ import MEASURED_KEY
+from paracosm.api.server import site_for
+from paracosm.api.site import SiteError
 from paracosm.app import Services
 from paracosm.paths import CONFIG_DIR
 
@@ -284,8 +286,16 @@ def _check(svc: Services, gate: Gate, sight: Sight) -> Result:
         return yes() if done else no("the five steps of /paytest have not been finished here")
     if what == "app_door":
         section = cfg.section("api")
-        missing = [name for name in ("port", "site", "origins") if not section.get(name)]
-        return no("not set: " + ", ".join(f"api.{n}" for n in missing)) if missing else yes()
+        missing = [name for name in ("port", "site") if not section.get(name)]
+        if missing:
+            return no("not set: " + ", ".join(f"api.{n}" for n in missing))
+        try:
+            pages = site_for(dict(section))
+        except SiteError as wrong:
+            return no(str(wrong))
+        if pages is None and not section.get("origins"):
+            return no("the app's pages are not served from here, and api.origins is not set")
+        return yes()
     raise LaunchFileError(f"the launch file asks for a check nobody wrote: {what!r}")
 
 

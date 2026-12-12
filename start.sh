@@ -36,6 +36,9 @@ Paracosm: one command that puts the game on this machine and starts it.
   bash start.sh --update      fetch the newest version first
   bash start.sh --takeover    move the game to another bot (the one your players
                               already know): stories, players and plans stay
+  bash start.sh --site play.example.com
+                              put the game's site at an address of your own, on a
+                              domain you have added to Cloudflare, through one tunnel
   bash start.sh --test-payments
                               put every price at 1 Star, for you alone, so that buying
                               and refunding can be tried for real: then send /paytest
@@ -62,6 +65,7 @@ main() {
       --cheap)       PASS+=("--cheap") ;;
       --test-payments) PASS+=("--test-payments") ;;
       --takeover)    PASS+=("--takeover") ;;
+      --site)        PASS+=("--site" "${2:-}"); shift ;;
       --update)      UPDATE=1 ;;
       --source)      shift; SOURCE="${1:-}" ;;
       --python)      shift; PARACOSM_PYTHON="${1:-}" ;;

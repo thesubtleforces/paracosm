@@ -59,7 +59,14 @@ path or a key typed by hand.
 | Write, read and approve a chapter of the Daily (`docs/launch/COMMUNITY.md`) | `paracosm daily` |
 | Switch on pictures, clips and voice (asks for a fal.ai key, once) | `paracosm media on` |
 | Pause them, or see what was made and spent | `paracosm media off`, `paracosm media` |
+| The launch, step by step, and what stands in the way of the next step | `paracosm gates` |
+| Change one setting (the game restarts with it, or keeps the old one if it cannot) | `paracosm set <name> <value>`; `paracosm set` lists them |
+| Let anyone play, or take that back | `paracosm doors open`, `paracosm doors closed` |
+| Put the game's site at an address of your own, through one tunnel | `paracosm site play.example.com` |
+| Move the game to the bot your players already know | `paracosm takeover` |
 | Every other command | `paracosm help` |
+
+The launch itself, in order, is `docs/launch/RUNBOOK.md`.
 
 ## What is in this folder
 
@@ -68,11 +75,16 @@ path or a key typed by hand.
 | `paracosm.service` | The bot as a systemd service: one process, restarted if it dies or hangs |
 | `paracosm-backup.service`, `.timer` | The nightly backup |
 | `paracosm-nightly.service`, `.timer` | A nightly check of the game on real models. Not enabled by setup: it spends a little each night |
+| `paracosm-tunnel.service` | The tunnel that carries the site's address to the game. Put in place by `paracosm site`, not by setup |
 | `paracosm.sh` | The short command, before setup fills in this machine's paths |
 | `monitor.py` | The watchdog. It runs on a **second** machine |
 
 Setup copies the service files into place. Nothing here is installed by hand, and neither
 the keys nor the settings are ever committed.
+
+Beside this folder, setup also installs `site/`: the app's web build as plain files, made
+ahead of time (`app/scripts/site.sh`). The game serves those pages itself, from the same
+address as the app's API, so a server never needs Node and the outside needs one way in.
 
 ## Before strangers play
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import stat
@@ -75,12 +76,61 @@ class FakeConsole(Console):
         return "\n".join(self.lines)
 
 
+class Cloudflare:
+    """Cloudflare's tunnel program, behaving as its own guide says it does: a sign-in
+    leaves a certificate, making a tunnel leaves its credentials beside it, and an
+    address that already leads somewhere is not repointed unless told to."""
+
+    def __init__(self, home: Path) -> None:
+        self.folder = home / ".cloudflared"
+        self.installed = True
+        self.signs_in = True
+        self.taken: set[str] = set()  # addresses that already lead somewhere else
+        self.routes: dict[str, str] = {}
+        self.tunnels: dict[str, str] = {}  # id -> name
+
+    def login(self) -> int:
+        if not self.signs_in:
+            return 1
+        self.folder.mkdir(parents=True, exist_ok=True)
+        (self.folder / "cert.pem").write_text("-----BEGIN ARGO TUNNEL TOKEN-----\n")
+        return 0
+
+    def run(self, args: list[str]) -> tuple[int, str]:
+        if not self.installed:
+            return 127, "cloudflared: command not found"
+        if args == ["--version"]:
+            return 0, "cloudflared version 2026.11.0"
+        if not (self.folder / "cert.pem").is_file():
+            return 1, "Cannot determine default origin certificate path. No file cert.pem"
+        if args[:2] == ["tunnel", "create"]:
+            tunnel = f"0f0e0d0c-0b0a-4908-8706-0504030201{len(self.tunnels):02d}"
+            self.tunnels[tunnel] = args[2]
+            held = {"AccountTag": "acct", "TunnelSecret": "c2VjcmV0", "TunnelID": tunnel}
+            (self.folder / f"{tunnel}.json").write_text(json.dumps(held))
+            return 0, f"Created tunnel {args[2]} with id {tunnel}"
+        if args[:3] == ["tunnel", "route", "dns"]:
+            tunnel, host = args[-2:]
+            if host in self.taken and "--overwrite-dns" not in args:
+                return 1, (
+                    f"Failed to add route: code: 1003, reason: Failed to create record {host} "
+                    "with err An A, AAAA, or CNAME record with that host already exists."
+                )
+            self.routes[host] = tunnel
+            return 0, f"Added CNAME {host} which will route to this tunnel tunnelID={tunnel}"
+        return 1, f"unknown command: {' '.join(args)}"
+
+
 class FakeSystem(System):
     """A machine that records what it was told to do."""
 
     def __init__(self, *, admin: bool = False, systemd: bool = False) -> None:
         self.admin = admin
         self.systemd = systemd
+        self.cloudflare: Cloudflare | None = None  # Cloudflare's program, on machines with it
+        self.apt = True  # whether this system installs packages with apt-get
+        self.shown: list[list[str]] = []  # commands the person watched and answered
+        self.fetched: list[str] = []
         self.commands: list[list[str]] = []
         self.replaced: list[tuple[list[str], dict[str, str]]] = []
         self.users: set[str] = set()
@@ -95,6 +145,14 @@ class FakeSystem(System):
         for start, answer in self.answers.items():
             if line.startswith(start):
                 return answer
+        if cmd[0].endswith("cloudflared"):
+            return self.cloudflare.run(cmd[1:]) if self.cloudflare else (127, "not found")
+        if cmd[0] == "apt-get":
+            if not self.apt:
+                return 127, "apt-get: command not found"
+            if cmd[1:3] == ["install", "-y"] and self.cloudflare is not None:
+                self.cloudflare.installed = True
+            return 0, ""
         if cmd[:2] == ["id", "-u"]:
             return (0, "999") if cmd[2] in self.users else (1, "no such user")
         if cmd[0] == "useradd":
@@ -106,6 +164,17 @@ class FakeSystem(System):
         if cmd[:2] == ["systemctl", "is-active"]:
             return (0, "active") if self.active else (3, "inactive")
         return 0, ""
+
+    def show(self, command: Sequence[str]) -> int:
+        cmd = list(command)
+        self.shown.append(cmd)
+        if self.cloudflare is not None and cmd[1:] == ["tunnel", "login"]:
+            return self.cloudflare.login()
+        return 1
+
+    def fetch(self, url: str) -> bytes:
+        self.fetched.append(url)
+        return b"a package signing key"
 
     def has_systemd(self) -> bool:
         return self.systemd
@@ -179,6 +248,19 @@ class Machine:
         self.clock = FakeClock()
         self.source = source or light_source(tmp_path)
         self.console = FakeConsole()
+        # The site's own address: how many times it is asked before it answers (None: never).
+        self.site_answers_after: int | None = 0
+        self.health_asked: list[str] = []
+
+    def http(self, method: str, url: str, **kwargs: Any) -> tuple[int, dict[str, str], Any]:
+        """The network as setup sees it: the model vendor, and the site's own address."""
+        if url.endswith("/v1/health"):
+            self.health_asked.append(url)
+            wait = self.site_answers_after
+            if wait is None or len(self.health_asked) <= wait:
+                raise HttpUnreachable(url)
+            return 200, {}, {"ok": True}
+        return self.vendor(method, url, **kwargs)
 
     def setup(
         self, secrets: Sequence[str] = (), answers: Sequence[str] = (), **options: Any
@@ -190,7 +272,7 @@ class Machine:
         return Setup(
             self.layout, self.console, self.system,
             telegram=lambda token: self.public if token == PUBLIC_TOKEN else self.tg,
-            http=self.vendor, clock=self.clock, **options,
+            http=self.http, clock=self.clock, **options,
         )  # fmt: skip
 
     def run(self, secrets: Sequence[str] = (), **options: Any) -> int:
@@ -666,6 +748,13 @@ def test_the_real_code_is_copied_without_data_tests_or_caches(tmp_path: Path) ->
     # The terms and notices are sent to players from here, and the runbook is for the maker.
     assert (app / "docs" / "legal" / "terms.md").is_file()
     assert (app / "docs" / "legal" / "privacy.md").is_file()
+    # The app's web build goes with it, whole: the server that serves it never needs Node.
+    from paracosm.api.site import Site
+
+    site = Site.load(app / "site")
+    assert site is not None and site.find("/story") is not None
+    assert site.find("/terms") is not None and site.find("/_sitemap") is None
+    assert (app / "deploy" / "paracosm-tunnel.service").is_file()
     assert not (app / "engine" / "data").exists()
     assert not (app / "engine" / "tests").exists()
     assert not list(app.rglob("__pycache__"))
@@ -851,3 +940,211 @@ def test_the_real_client_talks_to_the_stand_in_over_http() -> None:
         assert standin.shown(5)["messages"][-1]["text"] == "Hello"
     finally:
         standin.stop()
+
+
+# -- the site, at an address of the maker's own ----------------------------------------------------
+
+ADDRESS = "play.example.com"
+
+
+@pytest.fixture
+def with_site(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Machine:
+    """A server with the game running on it, the pages to serve, and Cloudflare's program."""
+    monkeypatch.setenv("HOME", str(tmp_path / "admin"))
+    made = Machine(tmp_path, server=True, systemd=True)
+    (made.source / "site").mkdir()
+    (made.source / "site" / "index.html").write_text("<!doctype html>the front page")
+    assert made.first_run() == 0
+    made.system.cloudflare = Cloudflare(tmp_path / "admin")
+    made.system.commands.clear()
+    return made
+
+
+def tunnel_files(machine: Machine) -> tuple[Path, Path, Path]:
+    etc = machine.layout.config.parent
+    assert machine.layout.units is not None
+    return etc / "tunnel.yml", etc / "tunnel.json", machine.layout.units / "paracosm-tunnel.service"
+
+
+def test_one_command_puts_the_site_at_an_address_of_the_makers_own(with_site: Machine) -> None:
+    machine, system = with_site, with_site.system
+    assert system.cloudflare is not None
+
+    assert machine.setup().site("https://Play.Example.com/") == 0
+
+    # Cloudflare's sign-in is the one thing the person does, and nothing else is asked.
+    assert system.shown == [["cloudflared", "tunnel", "login"]]
+    assert machine.console.asked == []
+    settings_file, credentials, unit = tunnel_files(machine)
+    (tunnel,) = system.cloudflare.tunnels
+    assert system.cloudflare.routes == {ADDRESS: tunnel}
+    # The tunnel's settings are as Cloudflare's guide writes them, and point at the game.
+    assert settings_file.read_text().splitlines()[1:] == [
+        f"tunnel: {tunnel}",
+        f"credentials-file: {credentials}",
+        "url: http://127.0.0.1:8787",
+    ]
+    assert json.loads(credentials.read_text())["TunnelID"] == tunnel
+    assert stat.S_IMODE(credentials.stat().st_mode) == 0o600
+    assert system.ran("chown", "paracosm:paracosm", str(credentials))
+    words = unit.read_text()
+    assert f"ExecStart=cloudflared --no-autoupdate --config {settings_file} tunnel run" in words
+    assert "User=paracosm" in words and "@" not in words.split("[Unit]")[1]
+    # The game is told its address and opens its way in, on this machine only.
+    api = load_config(machine.layout.config).section("api")
+    assert api["port"] == 8787 and api["site"] == f"https://{ADDRESS}"
+    assert stat.S_IMODE(machine.layout.config.stat().st_mode) == 0o640
+    # In order: the tunnel is made, the address pointed at it, and then both are started.
+    assert (
+        system.order("cloudflared", "tunnel", "create")
+        < system.order("cloudflared", "tunnel", "route", "dns")
+        < system.order("systemctl", "enable", "paracosm-tunnel")
+        < system.order("systemctl", "restart", "paracosm-tunnel")
+        < system.order("systemctl", "restart", "paracosm")
+    )
+    assert machine.health_asked == [f"https://{ADDRESS}/v1/health"]
+    said = machine.console.text
+    assert f"The site is up: https://{ADDRESS}" in said
+    assert f'Set its Mini App (the "main Mini App") to  https://{ADDRESS}' in said
+    assert f"Set its privacy policy to  https://{ADDRESS}/privacy" in said
+
+
+def test_running_it_again_keeps_the_tunnel_and_asks_for_no_second_sign_in(
+    with_site: Machine,
+) -> None:
+    machine, system = with_site, with_site.system
+    assert system.cloudflare is not None
+    assert machine.setup().site(ADDRESS) == 0
+    system.commands.clear()
+    system.shown.clear()
+
+    assert machine.setup().site(ADDRESS) == 0
+
+    assert system.shown == [] and len(system.cloudflare.tunnels) == 1
+    assert not system.ran("cloudflared", "tunnel", "create")
+    assert system.ran("systemctl", "restart", "paracosm-tunnel")
+    # A second address is pointed at the same tunnel.
+    assert machine.setup().site("table.example.com") == 0
+    (tunnel,) = system.cloudflare.tunnels
+    assert system.cloudflare.routes == {ADDRESS: tunnel, "table.example.com": tunnel}
+    assert load_config(machine.layout.config).section("api")["site"] == "https://table.example.com"
+
+
+def test_cloudflares_program_is_installed_from_its_own_package_list_when_it_is_missing(
+    with_site: Machine,
+) -> None:
+    machine, system = with_site, with_site.system
+    assert system.cloudflare is not None and machine.layout.units is not None
+    system.cloudflare.installed = False
+    root = machine.layout.units.parents[2]
+
+    assert machine.setup().site(ADDRESS) == 0
+
+    assert system.fetched == ["https://pkg.cloudflare.com/cloudflare-main.gpg"]
+    keyring = root / "usr/share/keyrings/cloudflare-main.gpg"
+    assert keyring.read_bytes() == b"a package signing key"
+    assert (root / "etc/apt/sources.list.d/cloudflared.list").read_text() == (
+        "deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] "
+        "https://pkg.cloudflare.com/cloudflared any main\n"
+    )
+    assert system.order("apt-get", "update") < system.order("apt-get", "install", "-y")
+    assert "Installing Cloudflare's tunnel program" in machine.console.text
+
+
+def test_without_the_program_or_a_way_to_install_it_nothing_is_changed(with_site: Machine) -> None:
+    machine, system = with_site, with_site.system
+    assert system.cloudflare is not None
+    system.cloudflare.installed = False
+    system.apt = False
+    before = machine.layout.config.read_text()
+
+    assert machine.setup().site(ADDRESS) == 1
+
+    assert "is not installed, and this system has no apt-get" in machine.console.text
+    assert "developers.cloudflare.com" in machine.console.text
+    assert machine.layout.config.read_text() == before
+    assert not any(path.exists() for path in tunnel_files(machine))
+    assert not system.ran("systemctl", "restart", "paracosm")
+
+
+def test_a_sign_in_that_is_not_finished_changes_nothing(with_site: Machine) -> None:
+    machine, system = with_site, with_site.system
+    assert system.cloudflare is not None
+    system.cloudflare.signs_in = False
+    before = machine.layout.config.read_text()
+
+    assert machine.setup().site(ADDRESS) == 1
+
+    assert "Cloudflare's sign-in did not finish. Nothing was changed." in machine.console.text
+    assert machine.layout.config.read_text() == before
+    assert system.cloudflare.tunnels == {} and not any(p.exists() for p in tunnel_files(machine))
+
+
+def test_an_address_that_leads_somewhere_else_is_repointed_only_on_a_yes(
+    with_site: Machine,
+) -> None:
+    machine, system = with_site, with_site.system
+    assert system.cloudflare is not None
+    system.cloudflare.taken.add(ADDRESS)
+    before = machine.layout.config.read_text()
+
+    assert machine.setup(answers=["no"]).site(ADDRESS) == 1
+
+    assert machine.console.asked == [
+        f"{ADDRESS} already leads somewhere else. Point it at the game instead? Type yes to do it: "
+    ]
+    assert f"{ADDRESS} was left as it is" in machine.console.text
+    assert system.cloudflare.routes == {} and machine.layout.config.read_text() == before
+    assert not system.ran("systemctl", "restart", "paracosm")
+
+    assert machine.setup(answers=["yes"]).site(ADDRESS) == 0
+    assert system.ran("cloudflared", "tunnel", "route", "dns", "--overwrite-dns")
+    assert list(system.cloudflare.routes) == [ADDRESS]
+
+
+def test_an_address_that_does_not_answer_yet_is_said_plainly(with_site: Machine) -> None:
+    machine = with_site
+    machine.site_answers_after = None
+
+    assert machine.setup().site(ADDRESS) == 1
+
+    said = machine.console.text
+    assert f"The tunnel is set up, but https://{ADDRESS} does not answer yet" in said
+    assert "paracosm logs tunnel" in said and "The site is up" not in said
+    assert len(machine.health_asked) == 24  # every five seconds for two minutes
+    # It answers on the fourth try: a new address takes a moment to be known.
+    machine.site_answers_after, machine.health_asked = 3, []
+    assert machine.setup().site(ADDRESS) == 0 and len(machine.health_asked) == 4
+
+
+@pytest.mark.parametrize(
+    "given", ["", "localhost", "play", "play.example.com:8787", "10.0.0.7", "pläy.example.com",
+              "play example.com", "-play.example.com"],
+)  # fmt: skip
+def test_what_is_not_a_name_on_a_domain_is_refused_before_anything_is_done(
+    with_site: Machine, given: str
+) -> None:
+    assert with_site.setup().site(given) == 1
+    assert "is not an address I can use" in with_site.console.text
+    assert with_site.system.commands == [] and with_site.system.shown == []
+
+
+def test_the_site_needs_the_game_set_up_as_a_service_with_its_pages(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path / "admin"))
+    fresh = Machine(tmp_path / "fresh", server=True, systemd=True)
+    assert fresh.setup().site(ADDRESS) == 1
+    assert "The game is not set up on this machine yet" in fresh.console.text
+
+    mine = Machine(tmp_path / "mine")  # in a folder of one's own, run in a terminal
+    assert mine.first_run() == 0
+    assert mine.setup().site(ADDRESS) == 1
+    assert "The site needs the game running as a service" in mine.console.text
+
+    bare = Machine(tmp_path / "bare", server=True, systemd=True)  # no pages in this copy
+    assert bare.first_run() == 0
+    bare.system.cloudflare = Cloudflare(tmp_path / "admin")
+    assert bare.setup().site(ADDRESS) == 1
+    assert "has no pages to serve" in bare.console.text
+    assert bare.system.shown == []

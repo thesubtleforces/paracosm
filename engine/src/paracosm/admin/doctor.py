@@ -20,6 +20,8 @@ from typing import Any
 
 from paracosm.admin.backup import list_backups, made_at
 from paracosm.admin.watchdog import heartbeat_age
+from paracosm.api.server import site_for
+from paracosm.api.site import SiteError
 from paracosm.app import Services
 from paracosm.config import SEED_LINES
 from paracosm.game.worlds import WorldLibrary
@@ -302,12 +304,23 @@ class Doctor:
                 "reached through a tunnel, so that the box has no open port",
             )  # fmt: skip
             return
-        missing = [name for name in ("site", "origins") if not section.get(name)]
-        if missing:
-            self.add(WARN, "app", f"the API is on port {port}, but [api] {' and '.join(missing)} "
-                     "is not set: links on cards and the web build will not work")  # fmt: skip
+        try:
+            pages = site_for(dict(section))
+        except SiteError as wrong:
+            self.add(FAIL, "app", str(wrong))
+            return
+        if not section.get("site"):
+            self.add(WARN, "app", f"the API is on port {port}, but [api] site is not set: links "
+                     "on cards and the button under a scene have nowhere to point")  # fmt: skip
+        elif pages is None and not section.get("origins"):
+            self.add(
+                WARN, "app",
+                "the app's pages are not served from here, and [api] origins names no other "
+                "address that may call the API: the web build cannot work",
+            )  # fmt: skip
         else:
-            self.add(PASS, "app", f"the API listens on this machine only, port {port}")
+            where = f"with the app's pages ({len(pages)} files)" if pages else "the API alone"
+            self.add(PASS, "app", f"listens on this machine only, port {port}, {where}")
         if self.svc.switches.get("app_devices"):
             self.add(
                 WARN, "app",

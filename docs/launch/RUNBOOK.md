@@ -264,6 +264,51 @@ The same other machine should watch the game, so that you hear when it stops thr
 something that is not the game. One line in its crontab, described in
 `deploy/README.md` under "The watchdog on a second machine".
 
+## The site
+
+The game has pages of its own: a front page that says what it is and where to play, the
+terms and notices, a support page, and the app itself. Inside Telegram the same pages are
+each player's map, sheet and quest log, one tap from any scene. The game serves them from
+its own address, so putting them on the internet takes one thing: a tunnel.
+
+You need a domain, added to Cloudflare (the free plan does). Then:
+
+```sh
+paracosm site play.example.com
+```
+
+| It does | You do |
+| --- | --- |
+| Installs Cloudflare's tunnel program if it is not there | Nothing |
+| Asks Cloudflare to sign you in | Open the address it prints in any browser, sign in, choose your domain |
+| Makes a tunnel, points the address at it, runs it as a service | Nothing |
+| Tells the game its own address and restarts it | Nothing |
+| Checks that the address answers | Nothing |
+
+The game still listens on this machine only, and the server still has no open port: the
+tunnel dials out. Run the same command again at any time, with the same address or a new
+one. `paracosm logs tunnel` shows what the tunnel has been doing.
+
+Then, in Telegram, with @BotFather, for your bot (only you can do these):
+
+1. Set its Mini App (the "main Mini App") to the site's address. That puts the map and
+   the sheet one tap from any scene, lets a group's scene link to its table, and makes
+   the bot eligible for Telegram's Mini App Store.
+2. Set its privacy policy to the site's `/privacy` page.
+
+An invitation now opens either door: `paracosm invite new` prints one link for the chat
+and one for the site. The site stays closed to everyone without an invitation until you
+open it (`paracosm switch app_devices on`), which waits for the launch.
+
+The sign-in leaves a certificate in the administrator's home folder
+(`/root/.cloudflared/cert.pem`). It can make tunnels and point addresses on your domain,
+and is needed again only to point another address. Deleting it afterwards is safe:
+`sudo rm /root/.cloudflared/cert.pem`. The running tunnel does not use it.
+
+This command has not been run against Cloudflare itself. It follows Cloudflare's own
+guide step for step and is tested against a stand-in that behaves as the guide says. If
+it stops, it says what it was doing: paste that back to whoever builds the game.
+
 ## Moving the game to the bot your players know
 
 The installer set the game up on a new test bot. When the pilot is ready for the bot

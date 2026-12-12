@@ -19,7 +19,8 @@ development server at `http://localhost:8081`. Ctrl-C stops both.
 ```bash
 npm test            # component tests
 npm run typecheck   # TypeScript
-npm run e2e         # starts the game, exports the web build, plays it in a real browser
+npm run e2e         # builds the pages, has the game serve them, plays it in a real browser
+npm run site:check  # is the build committed in ../site what the app builds now?
 ```
 
 `npm run e2e` needs Python 3.11 or newer and Playwright's Chromium on the machine. It
@@ -29,11 +30,19 @@ also saves a picture of each screen.
 ## Build the site
 
 ```bash
-EXPO_PUBLIC_API_URL=https://api.your-domain.example npm run export:web
+npm run site
 ```
 
-The result is plain static files in `dist/`. The API's address is fixed into the build, so
-build once for each place the API lives.
+The result is plain static files in `../site`, which is committed. The game serves those
+pages itself, from the same address as its API, so the build calls the API at no address
+at all and one build works wherever the game lives. A server never needs Node: it gets
+the files with the rest of the game. After changing the app, run `npm run site` and
+commit `site/` with the change. `SKIP_EXPORT=1 npm run e2e` tests the committed pages
+as they are.
+
+To host the pages somewhere else instead, build with the API's address fixed in:
+`EXPO_PUBLIC_API_URL=https://api.your-domain.example npm run export:web` (the result is
+in `dist/`), set `[api] pages = ""` and name the pages' address in `[api] origins`.
 
 ## Other commands
 

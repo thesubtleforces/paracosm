@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Make the web build that the engine serves: plain files in ../site, committed with the
+# code, so that a server running the game never needs Node.
+#
+#   scripts/site.sh            build it into ../site
+#   scripts/site.sh --check    build it somewhere else, and say whether ../site is up to date
+#   scripts/site.sh <folder>   build it into a folder of your choosing
+#
+# The engine serves these pages from the API's own address, so the build calls the API at
+# no address at all ("/v1/..."): one way in from outside, and nothing to allow.
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+kept="$(cd "$here/.." && pwd)/site"
+check=0
+out="$kept"
+case "${1:-}" in
+  --check) check=1; out="$(mktemp -d)/site" ;;
+  "") ;;
+  *) out="$1" ;;
+esac
+
+cd "$here"
+node scripts/legal.mjs > /dev/null
+log="$(mktemp)"
+rm -rf "$out"
+if ! EXPO_PUBLIC_API_URL="" EXPO_NO_TELEMETRY=1 CI=1 \
+    npx expo export --platform web --output-dir "$out" > "$log" 2>&1; then
+  tail -30 "$log" >&2
+  exit 1
+fi
+rm -f "$log"
+# Expo's own list of every route: a developer's page, and nothing a visitor needs.
+rm -f "$out/_sitemap.html"
+
+if [ "$check" = 1 ]; then
+  if diff -r "$out" "$kept" > /dev/null 2>&1; then
+    echo "site/ is up to date with the app."
+    rm -rf "$(dirname "$out")"
+    exit 0
+  fi
+  echo "site/ is not what the app builds now. Run scripts/site.sh and commit site/." >&2
+  diff -rq "$out" "$kept" 2>&1 | head -10 >&2 || true
+  rm -rf "$(dirname "$out")"
+  exit 1
+fi
+echo "built $(find "$out" -type f | wc -l | tr -d ' ') files into $out ($(du -sh "$out" | cut -f1))"

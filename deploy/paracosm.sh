@@ -13,12 +13,13 @@ SERVICE="@SERVICE@"  # the systemd unit; empty when the game runs in a terminal
 usage() {
   cat <<'WORDS'
 paracosm status     is it running?
-paracosm logs       what it has been doing (add -f to follow)
+paracosm logs       what it has been doing (add -f to follow; `logs tunnel` for the site's)
 paracosm stop       stop it
 paracosm start      start it again
 paracosm restart    stop and start
 paracosm update     fetch the newest version and restart
 paracosm takeover   move the game to another bot: the one your players already know
+paracosm site <address>   put the game's site at an address of your own (one tunnel)
 paracosm report     a short report to paste back to Claude: no keys, ids or anyone's words
 paracosm doctor     check everything that should be true
 paracosm budget     what has been spent
@@ -75,7 +76,9 @@ case "${1:-}" in
   logs)
     need_service
     shift
-    as_admin journalctl -u "$SERVICE" -n 80 --no-pager "$@"
+    unit="$SERVICE"
+    if [ "${1:-}" = "tunnel" ]; then unit="paracosm-tunnel"; shift; fi
+    as_admin journalctl -u "$unit" -n 80 --no-pager "$@"
     exit $?
     ;;
   update)
@@ -85,6 +88,15 @@ case "${1:-}" in
   takeover)
     shift
     exec bash "$APP/start.sh" --takeover "$@"
+    ;;
+  site)
+    shift
+    if [ -z "${1:-}" ]; then
+      echo "Say the address: paracosm site play.example.com" >&2
+      echo "(a name on a domain you have added to Cloudflare)" >&2
+      exit 2
+    fi
+    exec bash "$APP/start.sh" --site "$@"
     ;;
   set)
     shift

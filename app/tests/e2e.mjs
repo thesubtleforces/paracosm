@@ -4,36 +4,21 @@
 // screen to an ending. Last, the same build is opened the way Telegram opens a Mini App,
 // with data signed by the test bot's token.
 //
-// Run through scripts/e2e.sh, which starts the engine and exports the build.
+// The engine serves the pages itself, from the API's own address, as it does on a server.
+//
+// Run through scripts/e2e.sh, which builds the pages and starts the engine.
 import { execFileSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
-import { createReadStream, existsSync, mkdirSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { extname, join, normalize } from 'node:path';
+import { join } from 'node:path';
 
 // Playwright is this machine's own, not one of the app's packages.
 const { chromium } = createRequire(import.meta.url)('playwright');
 
-const SITE = process.env.SITE_DIR;
 const SHOTS = process.env.SHOTS_DIR;
 const TOKEN = process.env.BOT_TOKEN;
-const PORT = Number(process.env.SITE_PORT || 8090);
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
-  '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.ttf': 'font/ttf' };
-
-function serve() {
-  return createServer((request, response) => {
-    const path = decodeURIComponent(new URL(request.url, 'http://x').pathname);
-    let file = normalize(join(SITE, path));
-    if (!file.startsWith(SITE)) return response.writeHead(403).end();
-    if (path.endsWith('/')) file = join(file, 'index.html');
-    else if (!extname(file)) file += '.html'; // static pages: /story is story.html
-    if (!existsSync(file)) file = join(SITE, '+not-found.html');
-    response.writeHead(200, { 'Content-Type': TYPES[extname(file)] || 'application/octet-stream' });
-    createReadStream(file).pipe(response);
-  }).listen(PORT, '127.0.0.1');
-}
+const base = process.env.SITE_URL; // the engine: its pages and its API at one address
 
 /** One of the maker's own commands, run against the same game the API is serving. */
 function maker(...words) {
@@ -58,13 +43,24 @@ function signedInitData(userId) {
   return new URLSearchParams(fields).toString();
 }
 
-const server = serve();
 const browser = await chromium.launch();
 const failures = [];
 try {
   if (SHOTS) mkdirSync(SHOTS, { recursive: true });
   const shot = async (page, name) => SHOTS && page.screenshot({ path: join(SHOTS, `${name}.png`) });
-  const base = `http://127.0.0.1:${PORT}`;
+
+  // -- the engine hands the pages over itself ---------------------------------------------------
+  const front = await fetch(base + '/');
+  check(front.status === 200 && (front.headers.get('content-type') || '').startsWith('text/html'),
+    'the engine serves the front page at its own address');
+  const script = (await front.text()).match(/src="(\/_expo\/static\/js\/web\/entry-[0-9a-f]+\.js)"/);
+  const bundle = script ? await fetch(base + script[1]) : null;
+  check(bundle && bundle.status === 200 && (bundle.headers.get('cache-control') || '').includes('immutable'),
+    'the app itself is a file named by its contents, kept by the browser for good');
+  const lost = await fetch(base + '/no/such/../page');
+  check(lost.status === 404 && (await lost.text()).includes('<html'),
+    'an address with nothing at it gets the site\'s own page for that');
+  check((await fetch(base + '/v1/health')).status === 200, 'and the API answers at the same address');
 
   // -- a visitor, while the app is not open to everyone ---------------------------------------
   const passing = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
@@ -198,5 +194,4 @@ try {
   console.log('\nall of it passed');
 } finally {
   await browser.close();
-  server.close();
 }

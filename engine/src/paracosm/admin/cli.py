@@ -35,6 +35,7 @@ from paracosm.admin.watchdog import (
 )
 from paracosm.api.front import AppFrontend
 from paracosm.api.server import ApiServer
+from paracosm.api.site import Site
 from paracosm.app import OPENED_KEY, Services, build_services
 from paracosm.billing.plans import CatalogueError
 from paracosm.billing.sales import outage_days
@@ -536,7 +537,13 @@ def cmd_api(args: argparse.Namespace, svc: Services) -> int:
     front = AppFrontend(svc, engine, worlds_dir=WORLDS_DIR)
     section = svc.config.section("api")
     port = int(args.port or section.get("port") or 8787)
-    api = ApiServer(front, host="127.0.0.1", port=port)
+    site = None
+    if args.pages:
+        site = Site.load(Path(args.pages))
+        if site is None:
+            print(f"{args.pages} is not a web build: it has no index.html", file=sys.stderr)
+            return 2
+    api = ApiServer(front, host="127.0.0.1", port=port, site=site)
     if args.origin:
         api.origins.update(origin.rstrip("/") for origin in args.origin)
     api.start()
@@ -548,6 +555,8 @@ def cmd_api(args: argparse.Namespace, svc: Services) -> int:
         signal.signal(sig, lambda *_: stop.set())
     note = " (stand-in models: no keys, nothing spent)" if args.fake_llm else ""
     print(f"the app's API is listening on 127.0.0.1:{api.port}{note}", flush=True)
+    if api.site is not None:
+        print(f"and serving the app's web build: http://127.0.0.1:{api.port}/", flush=True)
     try:
         while not stop.wait(1.0):
             pass
@@ -567,7 +576,8 @@ def start_api(svc: Services, engine: Engine) -> ApiServer | None:
         return None
     front = AppFrontend(svc, engine, worlds_dir=WORLDS_DIR)
     api = ApiServer(front, host=str(section.get("host") or "127.0.0.1"), port=port).start()
-    print(f"the app's API is listening on {section.get('host') or '127.0.0.1'}:{api.port}")
+    pages = f", with the app's {len(api.site)} pages and files" if api.site is not None else ""
+    print(f"the app's API is listening on {section.get('host') or '127.0.0.1'}:{api.port}{pages}")
     return api
 
 
@@ -1203,6 +1213,8 @@ def setup(args: argparse.Namespace) -> int:
         fake_llm=args.fake_llm, telegram_api=args.telegram_api or "",
         test_payments=args.test_payments,
     )  # fmt: skip
+    if args.site:
+        return made.site(args.site)
     return made.takeover() if args.takeover else made.go()
 
 
@@ -1815,6 +1827,10 @@ def build_parser() -> argparse.ArgumentParser:
     setting_up.add_argument("--foreground", action="store_true", help="run in this terminal")
     setting_up.add_argument("--takeover", action="store_true",
                             help="move the game to another bot: the one players know")  # fmt: skip
+    setting_up.add_argument(
+        "--site", default="", metavar="ADDRESS",
+        help="put the site at an address of your own, through one tunnel",
+    )  # fmt: skip
     setting_up.add_argument("--fake-llm", action="store_true", help=argparse.SUPPRESS)
     setting_up.add_argument("--telegram-api", default=None, help=argparse.SUPPRESS)
     setting_up.add_argument(
@@ -1845,6 +1861,7 @@ def build_parser() -> argparse.ArgumentParser:
     api.add_argument(
         "--bot", default="", help="the bot's username, for the site's links, if no bot has run here"
     )
+    api.add_argument("--pages", default="", help="a web build to serve, if not the one that ships")
     api.set_defaults(func=cmd_api)
 
     stats = sub.add_parser("stats", help="players, stories, speed, money: counts only")
