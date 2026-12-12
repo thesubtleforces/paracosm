@@ -1,0 +1,383 @@
+"""The commons: who makes this, what is being worked on, and where a player stands in it.
+
+`/about`, `/board`, `/news`, `/me`, `/founders` and `/notes` are answered here by code,
+beside the story and never in its way. The Game Master does not speak in this room: these
+are the maker's words and the players' own.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+from paracosm.community.board import VOTABLE, BoardItem
+from paracosm.community.jam import Jam, JamError
+from paracosm.community.loop import maker_name, month_start
+from paracosm.core.actions import Action, Choice, Reply
+from paracosm.core.outcome import TurnOutcome
+from paracosm.safety.classifier import classify
+from paracosm.store.identities import Player
+
+if TYPE_CHECKING:
+    from paracosm.core.engine import Engine
+
+COMMANDS = ("about", "board", "news", "me", "founders", "notes", "pick", "jam")
+PRIVATE_ONLY = ("board", "me", "founders", "notes", "pick", "jam")
+WALL_FLAG = "wall_name"  # "1" when a Founder has said their name may be shown
+MAX_VOTE_BUTTONS = 6
+DAY = 86_400.0
+
+
+class Commons:
+    def __init__(self, engine: Engine) -> None:
+        self.e = engine
+        self.svc = engine.svc
+        self.jam = Jam(engine.svc.db, engine.svc.clock)
+
+    def _t(self, key: str, /, **values: Any) -> str:
+        return self.svc.strings.t(key, **values)
+
+    def _notice(self, key: str, /, **values: Any) -> TurnOutcome:
+        return TurnOutcome(Reply(kind="notice", text=self._t(key, **values), extra={"aside": True}))
+
+    def _card(self, lines: list[str], choices: list[Choice] | None = None) -> TurnOutcome:
+        return TurnOutcome(
+            Reply(kind="card", text="\n".join(lines), choices=tuple(choices or ()),
+                  extra={"aside": True})
+        )  # fmt: skip
+
+    def _private(self, action: Action) -> bool:
+        table = self.e.table_of(action)
+        return table is None or table.kind != "group"
+
+    def _player(self, action: Action) -> Player | None:
+        return self.svc.identities.get_player(action.player_id)
+
+    def _maker(self) -> dict[str, str]:
+        section = self.svc.config.section("maker")
+        return {key: str(section.get(key) or "").strip()
+                for key in ("name", "about", "devlog", "founders_room")}  # fmt: skip
+
+    # -- commands and buttons ------------------------------------------------------------------
+
+    def command(self, action: Action, name: str) -> TurnOutcome | None:
+        if name not in COMMANDS:
+            return None
+        if name in PRIVATE_ONLY and not self._private(action):
+            return self._notice("commons.private_only")
+        if name == "about":
+            return self.about()
+        if name == "board":
+            return self.board(action)
+        if name == "news":
+            return self.news()
+        if name == "me":
+            return self.me(action)
+        if name == "founders":
+            return self.founders(action)
+        if name == "notes":
+            return self.notes(action)
+        if name == "pick":
+            return self.pick(action)
+        return self.world_jam(action, action.text.strip())
+
+    def menu(self, action: Action, key: str) -> TurnOutcome | None:
+        head, _, rest = key.partition(":")
+        if head == "vote" and rest:
+            return self._vote(action, rest)
+        if head == "credit" and rest:
+            return self._credit(action, rest)
+        if key in ("notes:on", "notes:off"):
+            self.svc.identities.set_notes(action.player_id, key == "notes:on")
+            return self._notice("notes.on" if key == "notes:on" else "notes.off")
+        if key in ("wall:on", "wall:off"):
+            self.svc.flags.set(action.player_id, WALL_FLAG, "1" if key == "wall:on" else "0")
+            return self._notice("founders.named" if key == "wall:on" else "founders.unnamed")
+        if head == "pickvote" and rest:
+            return self._pick_vote(action, rest)
+        if head == "jamvote" and rest:
+            return self._jam_vote(action, rest)
+        if key == "board":
+            return self.board(action)
+        return None
+
+    # -- /about --------------------------------------------------------------------------------
+
+    def about(self) -> TurnOutcome:
+        maker = self._maker()
+        lines = [self._t("about.game")]
+        if maker["name"]:
+            lines.extend(["", self._t("about.maker", name=maker["name"])])
+            if maker["about"]:
+                lines.extend(["", maker["about"]])
+        else:
+            lines.extend(["", self._t("about.unsigned")])
+        lines.extend(["", self._t("about.reach")])
+        if maker["devlog"]:
+            lines.extend(["", self._t("about.follow", link=maker["devlog"])])
+        return TurnOutcome(Reply(kind="notice", text="\n".join(lines), extra={"aside": True}))
+
+    # -- /board --------------------------------------------------------------------------------
+
+    def board(self, action: Action) -> TurnOutcome:
+        items = self.svc.board.items()
+        mine = self.svc.board.voted(action.player_id)
+        lines = [self._t("board.title")]
+
+        def column(status: str, limit: int = 8) -> list[BoardItem]:
+            return [i for i in items if i.status == status][:limit]
+
+        def show(item: BoardItem) -> str:
+            votes = self._t("board.votes", n=item.votes) if item.votes else ""
+            yours = self._t("board.yours") if item.id in mine else ""
+            return "  • " + item.title + "".join(f" · {extra}" for extra in (votes, yours) if extra)
+
+        for status in ("now", "next", "considering"):
+            found = column(status)
+            if found:
+                lines.extend(["", self._t(f"board.{status}")])
+                lines.extend(show(item) for item in found)
+        shipped = sorted(column("shipped", 50), key=lambda i: -(i.shipped_at or 0))[:5]
+        if shipped:
+            lines.extend(["", self._t("board.shipped")])
+            lines.extend("  • " + item.title for item in shipped)
+        declined = column("declined", 6)
+        if declined:
+            lines.extend(["", self._t("board.declined")])
+            lines.extend(f"  • {item.title}: {item.reason}" for item in declined)
+        if len(lines) == 1:
+            lines.extend(["", self._t("board.empty")])
+        open_to_me = [i for i in items if i.status in VOTABLE and i.id not in mine]
+        choices = [
+            Choice(key=f"vote:{item.id}", label=item.title[:44], emoji="👍")
+            for item in open_to_me[:MAX_VOTE_BUTTONS]
+        ]
+        lines.extend(["", self._t("board.how" if choices else "board.how_ask")])
+        return self._card(lines, choices)
+
+    def _vote(self, action: Action, item_id: str) -> TurnOutcome:
+        player = self._player(action)
+        if player is None or player.stories_finished < 1:
+            # A vote is for someone who has played a story through: it keeps the board
+            # the players' own, and costs a passer-by nothing to earn.
+            return self._notice("board.vote_after_ending")
+        item = self.svc.board.get(item_id)
+        result = self.svc.board.vote(item_id, action.player_id)
+        title = item.title if item else ""
+        return self._notice(f"board.{result}", title=title)
+
+    def _credit(self, action: Action, item_id: str) -> TurnOutcome:
+        if item_id not in self.svc.board.voted(action.player_id):
+            return self._notice("board.gone", title="")
+        self.svc.board.credit(item_id, action.player_id)
+        return self._notice("board.credited")
+
+    # -- /news ---------------------------------------------------------------------------------
+
+    def news(self) -> TurnOutcome:
+        entries = self.svc.news.latest(5)
+        if not entries:
+            return self._notice("news.none")
+        now = self.svc.clock.now()
+        lines = [self._t("news.title")]
+        for entry in entries:
+            days = int((now - entry.created_at) // DAY)
+            when = self._t("news.today") if days < 1 else self._t("news.days_ago", n=days)
+            mark = "✅" if entry.kind == "shipped" else "📰"
+            lines.extend(["", f"{mark} {entry.title} · {when}"])
+            if entry.kind == "shipped":
+                names = self._credits(entry.title)
+                if names:
+                    lines.append(self._t("news.asked_by", names=names))
+            if entry.body:
+                lines.append(entry.body[:500])
+        devlog = self._maker()["devlog"]
+        if devlog:
+            lines.extend(["", self._t("about.follow", link=devlog)])
+        return TurnOutcome(Reply(kind="notice", text="\n".join(lines), extra={"aside": True}))
+
+    def _credits(self, title: str) -> str:
+        """The players who asked for a shipped item and said they may be named."""
+        item = self.svc.board.find(title)
+        if item is None:
+            return ""
+        names = []
+        for player_id in self.svc.board.credited(item.id):
+            player = self.svc.identities.get_player(player_id)
+            if player is not None and player.display_name:
+                names.append(player.display_name[:30])
+        if len(names) > 4:
+            return ", ".join(names[:4]) + self._t("news.and_others", n=len(names) - 4)
+        return ", ".join(names)
+
+    # -- /me -----------------------------------------------------------------------------------
+
+    def marks(self, player: Player) -> list[str]:
+        """What a player has done here, worked out from what the game already knows."""
+        svc = self.svc
+        found = []
+        founder = svc.sales.founder(player.id)
+        if founder is not None:
+            found.append(self._t("marks.founder", n=founder.number))
+        if player.stories_finished >= 20:
+            found.append(self._t("marks.endings_20"))
+        elif player.stories_finished >= 5:
+            found.append(self._t("marks.endings_5"))
+        elif player.stories_finished >= 1:
+            found.append(self._t("marks.endings_1"))
+        if svc.events.count("table.hosted", player_id=player.id):
+            found.append(self._t("marks.host"))
+        voices = svc.db.query(
+            "SELECT v.kind, i.status FROM board_voices v JOIN board_items i ON i.id = v.item_id "
+            "WHERE v.player_id = ?",
+            (player.id,),
+        )
+        if any(r["kind"] == "asked" and r["status"] == "shipped" for r in voices):
+            found.append(self._t("marks.asked_shipped"))
+        elif voices:
+            found.append(self._t("marks.voice"))
+        return found
+
+    def me(self, action: Action) -> TurnOutcome:
+        player = self._player(action)
+        if player is None:
+            return self._notice("commons.private_only")
+        svc = self.svc
+        standing = svc.entitlements.standing(player)
+        lines = [self._t("me.title")]
+        lines.extend(self.e.shop._standing_lines(player, standing))
+        lines.extend(["", self._t("me.stories", n=player.stories_finished)])
+        marks = self.marks(player)
+        if marks:
+            lines.append(self._t("me.marks", marks=" · ".join(marks)))
+        lines.extend(["", self._t("notes.state_on" if player.notes_opt_in else "notes.state_off")])
+        choices = [
+            Choice(key="notes:off", label=self._t("notes.stop"), emoji="🔕")
+            if player.notes_opt_in
+            else Choice(key="notes:on", label=self._t("notes.start"), emoji="✉️")
+        ]
+        if svc.sales.founder(player.id) is not None:
+            shown = svc.flags.get(player.id, WALL_FLAG) == "1"
+            lines.append(self._t("founders.state_named" if shown else "founders.state_unnamed"))
+            choices.append(
+                Choice(key="wall:off", label=self._t("founders.hide"), emoji="🙈")
+                if shown
+                else Choice(key="wall:on", label=self._t("founders.show"), emoji="🏛")
+            )
+            room = self._maker()["founders_room"]
+            if room:
+                lines.extend(["", self._t("founders.room", link=room)])
+        return self._card(lines, choices)
+
+    # -- /founders -----------------------------------------------------------------------------
+
+    def founders(self, action: Action) -> TurnOutcome:
+        founders = self.svc.sales.founders()
+        if not founders:
+            return self._notice("founders.none")
+        lines = [self._t("founders.title", n=len(founders), of=self.svc.catalogue.founders)]
+        for founder in founders[:100]:
+            player = self.svc.identities.get_player(founder.player_id)
+            name = player.display_name if player is not None else None
+            shown = bool(name) and self.svc.flags.get(founder.player_id, WALL_FLAG) == "1"
+            who = str(name)[:30] if shown else self._t("founders.anon")
+            lines.append(self._t("founders.line", n=founder.number, who=who))
+        mine = self.svc.sales.founder(action.player_id)
+        lines.extend(["", self._t("founders.you", n=mine.number) if mine
+                      else self._t("founders.how")])  # fmt: skip
+        return TurnOutcome(Reply(kind="notice", text="\n".join(lines), extra={"aside": True}))
+
+    # -- /notes --------------------------------------------------------------------------------
+
+    def notes(self, action: Action) -> TurnOutcome:
+        player = self._player(action)
+        on = bool(player and player.notes_opt_in)
+        name = maker_name(self.svc) or self._t("notes.the_maker")
+        lines = [self._t("notes.about", maker=name), "",
+                 self._t("notes.state_on" if on else "notes.state_off")]  # fmt: skip
+        choice = (
+            Choice(key="notes:off", label=self._t("notes.stop"), emoji="🔕")
+            if on
+            else Choice(key="notes:on", label=self._t("notes.start"), emoji="✉️")
+        )
+        return self._card(lines, [choice])
+
+    # -- the Founders' Pick (switched off until there are Founders to ask) ----------------------
+
+    def pick(self, action: Action) -> TurnOutcome:
+        if not self.svc.switches.get("founders_pick"):
+            return self._notice("pick.closed")
+        if self.svc.sales.founder(action.player_id) is None:
+            return self._notice("pick.founders_only")
+        items = self.svc.board.pickable()
+        if not items:
+            return self._notice("pick.nothing")
+        counts = {item.id: n for item, n in self.svc.board.picks(self._month())}
+        lines = [self._t("pick.title"), ""]
+        lines.extend(f"  • {i.title}" + (f" · {counts[i.id]}" if i.id in counts else "")
+                     for i in items)  # fmt: skip
+        choices = [Choice(key=f"pickvote:{i.id}", label=i.title[:44], emoji="🏛")
+                   for i in items[:MAX_VOTE_BUTTONS]]  # fmt: skip
+        return self._card(lines, choices)
+
+    def _month(self) -> float:
+        return month_start(self.svc.clock.now())
+
+    def _pick_vote(self, action: Action, item_id: str) -> TurnOutcome:
+        if not self.svc.switches.get("founders_pick"):
+            return self._notice("pick.closed")
+        if self.svc.sales.founder(action.player_id) is None:
+            return self._notice("pick.founders_only")
+        result = self.svc.board.pick(item_id, action.player_id, self._month())
+        item = self.svc.board.get(item_id)
+        return self._notice(f"pick.{result}", title=item.title if item else "")
+
+    # -- the world jam (switched off until there are players to enter it) ------------------------
+
+    def world_jam(self, action: Action, words: str) -> TurnOutcome:
+        if not self.svc.switches.get("world_jam"):
+            return self._notice("jam.closed")
+        player = self._player(action)
+        if player is None or player.stories_finished < 1:
+            return self._notice("jam.after_ending")
+        if words:
+            title, _, pitch = words.partition(":")
+            if not pitch.strip():
+                return self._notice("jam.how")
+            # A world put before everyone is held to the same lines as one a player builds.
+            if classify(words, "world_prompt") is not None or self.e.check_world_prompt(words):
+                return self._notice("jam.refused")
+            try:
+                self.jam.enter(action.player_id, title, pitch)
+            except JamError as refused:
+                return self._notice(f"jam.{refused}")
+            self.svc.events.log("jam.entered", player_id=action.player_id)
+            return self._notice("jam.entered", title=" ".join(title.split())[:60])
+        entries = self.jam.entries()
+        voted = self.jam.voted(action.player_id)
+        lines = [self._t("jam.title"), ""]
+        lines.extend(
+            f"  • {entry.title}: {entry.pitch}" + (f" · {entry.votes}" if entry.votes else "")
+            for entry in entries
+        )
+        if not entries:
+            lines.append(self._t("jam.empty"))
+        lines.extend(["", self._t("jam.how")])
+        choices = [
+            Choice(key=f"jamvote:{entry.id}", label=entry.title[:44], emoji="🌍")
+            for entry in entries
+            if entry.id not in voted and entry.player_id != action.player_id
+        ][:MAX_VOTE_BUTTONS]
+        return self._card(lines, choices)
+
+    def _jam_vote(self, action: Action, entry_id: str) -> TurnOutcome:
+        if not self.svc.switches.get("world_jam"):
+            return self._notice("jam.closed")
+        player = self._player(action)
+        if player is None or player.stories_finished < 1:
+            return self._notice("jam.after_ending")
+        try:
+            self.jam.vote(entry_id, action.player_id)
+        except JamError as refused:
+            return self._notice(f"jam.{refused}")
+        self.svc.events.log("jam.voted", player_id=action.player_id)
+        return self._notice("jam.voted")

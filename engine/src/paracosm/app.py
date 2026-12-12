@@ -13,7 +13,9 @@ from paracosm.billing.plans import Catalogue as PriceList
 from paracosm.billing.plans import at_test_prices, load_catalogue
 from paracosm.billing.sales import Sales
 from paracosm.clock import Clock, SystemClock
+from paracosm.community.board import Board
 from paracosm.community.desk import Desk
+from paracosm.community.news import News
 from paracosm.config import Config
 from paracosm.core.queues import TableQueues
 from paracosm.events import EventLog
@@ -65,6 +67,8 @@ class Services:
     admissions: Admissions
     limiter: RateLimiter
     desk: Desk
+    board: Board
+    news: News
     blocklist: Blocklist
     invites: Invites
     strings: Catalogue
@@ -121,6 +125,8 @@ def build_services(config: Config, clock: Clock | None = None) -> Services:
         admissions=admissions,
         limiter=RateLimiter(clk, per_minute=int(limits.get("actions_per_minute", 20))),
         desk=desk,
+        board=Board(db, clk, events),
+        news=News(db, clk),
         blocklist=Blocklist(db, clk),
         invites=Invites(db, clk),
         strings=Catalogue(),

@@ -201,6 +201,13 @@ class Stars:
         if markup is None and key in PLANS_BUTTON_FOR:
             data = make_callback(RULES_VERSION, 0, "plans")
             markup = inline_keyboard([[button("⭐ " + svc.strings.t("plans.see"), data)]])
+        asked = [pair for pair in job.payload.get("buttons") or [] if len(pair) == 2]
+        if markup is None and asked:
+            # Whatever the message invites: one tap each, read as a tap on the game's own menu.
+            markup = inline_keyboard(
+                [[button(str(words), make_callback(RULES_VERSION, 0, str(what)))]
+                 for words, what in asked]
+            )  # fmt: skip
         table = svc.identities.find_table(PLATFORM, chat)
 
         def send() -> bool:

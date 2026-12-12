@@ -12,13 +12,22 @@ from typing import Any
 
 from paracosm.admin.health import check_health
 from paracosm.app import Services
+from paracosm.community.board import BoardError
 from paracosm.community.desk import DeskItem
+from paracosm.community.loop import day_name, send_note, set_away, ship, to_board
 from paracosm.core.actions import Action, parse_callback
 from paracosm.core.counter import DESK_NOTIFY_JOB
 from paracosm.core.engine import Engine
 from paracosm.core.jobs import Job
 from paracosm.safety.invites import PREFIX as INVITE_PREFIX
-from paracosm.telegram.client import Bot, TelegramError, TelegramTimeout, TelegramUnreachable
+from paracosm.telegram.client import (
+    Bot,
+    TelegramError,
+    TelegramTimeout,
+    TelegramUnreachable,
+    button,
+    inline_keyboard,
+)
 from paracosm.telegram.deliver import TelegramDeliverer
 from paracosm.telegram.paytest import TAP_PREFIX, PaymentRecorder, PaymentTest
 from paracosm.telegram.poller import Inbox
@@ -29,6 +38,11 @@ PLATFORM = "telegram"
 REFUSAL_REPEAT_SECONDS = 300.0  # how often a closed-door notice may repeat in one chat
 DESK_DELIVER_JOB = "desk_deliver"
 OWNER_COMMANDS = ("status", "pause", "resume", "maintenance", "invite", "allow")
+# The maker's side of the board and the notes, from their own chat.
+MAKER_COMMANDS = ("items", "additem", "ship", "decline", "move", "retitle", "note", "away",
+                  "back")  # fmt: skip
+BOARD_FROM = ("feedback", "rating", "report")  # what a player said that may become an item
+DESK_TAP = "dk:"
 # What a paused account may still do: ask for help, read the rules, and delete its data.
 OPEN_TO_RESTRICTED = ("support", "paysupport", "terms", "privacy", "deletemydata", "help")
 
@@ -104,7 +118,13 @@ class TelegramFrontend:
         item = self.svc.desk.get(str(job.payload.get("item_id", "")))
         if owner is None or item is None or item.desk_ref:
             return
-        message_id = self.deliverer.notice(int(owner), desk_card(item))
+        markup = None
+        if item.kind in BOARD_FROM and item.text.strip():
+            # One tap turns what a player said into an item everyone can vote for.
+            markup = inline_keyboard(
+                [[button("➕ Put on the board", f"{DESK_TAP}board:{item.id}")]]
+            )
+        message_id = self.deliverer.notice(int(owner), desk_card(item), markup)
         if message_id is None:
             raise RuntimeError("the desk item could not be shown to the maker")  # retried
         self.svc.desk.set_ref(item.id, f"{PLATFORM}:{message_id}")
@@ -155,6 +175,14 @@ class TelegramFrontend:
             self._payment_test(routed, name, tapped)
             self.inbox.done(update_id)
             return True
+        if not routed.is_group and tapped.startswith(DESK_TAP):
+            self._desk_tap(routed, tapped[len(DESK_TAP) :])
+            self.inbox.done(update_id)
+            return True
+        if not routed.is_group and name in MAKER_COMMANDS:
+            self.deliverer.notice(chat_id, self._maker_command(name, routed.text.strip()))
+            self.inbox.done(update_id)
+            return True
         if routed.is_group:
             if name != "allowhere":
                 return False  # in a group the maker is a player like any other
@@ -190,6 +218,78 @@ class TelegramFrontend:
             return False
         self.inbox.done(update_id)
         return True
+
+    def _desk_tap(self, routed: Routed, what: str) -> None:
+        """A button under a desk card."""
+        callback_id = routed.data.get("callback_id")
+        verb, _, item_id = what.partition(":")
+        said = "That button does nothing any more."
+        if verb == "board":
+            try:
+                item = to_board(self.svc, item_id)
+                said = f"On the board: {item.title}\n{item.id} · /retitle {item.id} <better words>"
+            except BoardError as refused:
+                said = f"Not put on the board: {refused}."
+        if callback_id:
+            try:
+                self.bot.answer_callback(str(callback_id))
+            except (TelegramError, TelegramTimeout, TelegramUnreachable):
+                pass
+        self.deliverer.notice(int(routed.chat_id or 0), said)
+
+    def _maker_command(self, name: str, arg: str) -> str:
+        """The board and the notes, from the maker's own chat. Each of these is said to
+        players, so each is the maker's own act: nothing here happens unasked."""
+        svc = self.svc
+        first, _, rest = arg.partition(" ")
+        try:
+            if name == "ship":
+                done = ship(svc, first, rest.strip())
+                if done.news is None:
+                    return f"{done.item.title} had already shipped. Nobody is told twice."
+                return f"Shipped: {done.item.title}. {done.told} told, and it is in /news."
+            if name == "decline":
+                item = svc.board.find(first)
+                if item is None:
+                    return "There is no such item. /items lists them."
+                svc.board.move(item.id, "declined", rest)
+                return f"Declined: {item.title}. The board says why."
+            if name == "move":
+                item = svc.board.find(first)
+                if item is None:
+                    return "There is no such item. /items lists them."
+                svc.board.move(item.id, rest.strip().lower())
+                return f"{item.title} is under {rest.strip().lower()} now."
+            if name == "retitle":
+                item = svc.board.find(first)
+                if item is None:
+                    return "There is no such item. /items lists them."
+                svc.board.retitle(item.id, rest)
+                return "Retitled."
+            if name == "additem":
+                added = svc.board.add(arg)
+                return f"On the board, under Asked for: {added.title} ({added.id})"
+            if name in ("away", "back"):
+                days = float(first) if name == "away" and first.replace(".", "", 1).isdigit() else 0
+                until = set_away(svc, days)
+                if until is None:
+                    return "You are back: notes to the desk are answered as usual."
+                return (
+                    f"Away until {day_name(until)}. Players who write are told so. Payment "
+                    "questions keep their two-day deadline: /back ends this early."
+                )
+            if name == "note":
+                if not arg:
+                    return (
+                        "Say what the note says: /note <a few lines>. It goes to everyone "
+                        "who asked for notes."
+                    )
+                entry, told = send_note(svc, arg)
+                return f"Sent to {told} who asked for notes, and kept in the log ({entry.id})."
+        except (BoardError, ValueError) as refused:
+            return f"Not done: {refused}."
+        lines = [f"{i.id} · {i.status} · {i.votes} · {i.title}" for i in svc.board.items()]
+        return "\n".join(lines) or "The board is empty. /additem <title> adds to it."
 
     def wanted(self, update: dict[str, Any]) -> bool:
         """Whether an update is for the bot at all. A group's own talk is not, and the

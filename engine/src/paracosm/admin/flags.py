@@ -23,6 +23,8 @@ SWITCHES: dict[str, str] = {
     "free_play_paused": "Free players cannot start new stories (trips on a spend alarm).",
     "media_paused": "No generated pictures, clips or voice (trips on a spend alarm).",
     "payment_test": "Every price is 1 Star and only the maker can buy. Ignored in production.",
+    "founders_pick": "Founders choose, once a month, what comes next (/pick).",
+    "world_jam": "Players put forward worlds of their own and vote (/jam).",
 }
 
 _TRUE = "1"

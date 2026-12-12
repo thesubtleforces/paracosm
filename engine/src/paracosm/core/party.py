@@ -23,6 +23,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from paracosm.core.actions import Action, Choice, Deliverer, Reply, amend, parse_callback
+from paracosm.core.commons import COMMANDS as COMMONS_COMMANDS
 from paracosm.core.counter import RATINGS
 from paracosm.core.deadline import Deadline
 from paracosm.core.jobs import Job
@@ -258,6 +259,10 @@ class Party:
             return self._notice("table.say_it_inline", command=name)
         if name in ("paysupport", "deletemydata", *SHOP_COMMANDS):
             return self._notice("table.private_only", command=name)
+        if name in COMMONS_COMMANDS:
+            # Who makes this and what changed can be asked anywhere; what is a player's
+            # own (their page, their votes) is answered in their own chat.
+            return e.commons.command(action, name) or self._where(store, table)
         if name == "new":
             return self._new(store, action, table)
         if name in BUILD_COMMANDS:

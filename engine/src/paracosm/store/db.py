@@ -354,8 +354,57 @@ CREATE INDEX media_campaign ON media (campaign_id, kind, created_at);
 CREATE INDEX media_created ON media (created_at);
 """
 
+# The board (what is being worked on, what players asked for, what was decided against),
+# the news (the dev log inside the game), and the monthly world jam.
+_V8 = """
+CREATE TABLE board_items (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL,                           -- now | next | considering | shipped | declined
+    reason TEXT,                                    -- why not, or what shipped
+    pick INTEGER NOT NULL DEFAULT 0,                -- may be put to the Founders' Pick
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL,
+    shipped_at REAL
+);
+CREATE TABLE board_voices (
+    item_id TEXT NOT NULL REFERENCES board_items(id) ON DELETE CASCADE,
+    player_id TEXT NOT NULL,
+    kind TEXT NOT NULL,                             -- asked | vote | pick
+    credit INTEGER NOT NULL DEFAULT 0,              -- may be named when it ships
+    created_at REAL NOT NULL,
+    PRIMARY KEY (item_id, player_id, kind)
+);
+CREATE INDEX board_voices_player ON board_voices (player_id);
+CREATE TABLE news (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,                             -- post | shipped | note
+    title TEXT NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    created_at REAL NOT NULL,
+    published_at REAL                               -- when it went out beyond the game
+);
+CREATE INDEX news_created ON news (created_at);
+CREATE TABLE jam_entries (
+    id TEXT PRIMARY KEY,
+    month TEXT NOT NULL,                            -- 2027-01
+    player_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    pitch TEXT NOT NULL,
+    created_at REAL NOT NULL,
+    UNIQUE (month, player_id)
+);
+CREATE TABLE jam_votes (
+    entry_id TEXT NOT NULL REFERENCES jam_entries(id) ON DELETE CASCADE,
+    player_id TEXT NOT NULL,
+    created_at REAL NOT NULL,
+    PRIMARY KEY (entry_id, player_id)
+);
+"""
+
 MIGRATIONS: list[tuple[int, str]] = [
-    (1, _V1), (2, _V2), (3, _V3), (4, _V4), (5, _V5), (6, _V6), (7, _V7),
+    (1, _V1), (2, _V2), (3, _V3), (4, _V4), (5, _V5), (6, _V6), (7, _V7), (8, _V8),
 ]  # fmt: skip
 
 

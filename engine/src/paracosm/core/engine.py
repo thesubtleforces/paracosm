@@ -20,6 +20,7 @@ from paracosm import RULES_VERSION
 from paracosm.app import Services
 from paracosm.billing.entitlements import Refusal
 from paracosm.core.actions import Action, Choice, Deliverer, Reply, amend, parse_callback
+from paracosm.core.commons import Commons
 from paracosm.core.counter import DESK_NOTIFY_JOB, FORGET_JOB, Counter
 from paracosm.core.deadline import Deadline
 from paracosm.core.guard import Guard
@@ -121,6 +122,7 @@ class Engine:
         self.counter = Counter(services)
         self.party = Party(self)
         self.shop = Shop(self)
+        self.commons = Commons(self)
         self.jobs = Jobs(services.db, services.clock)
         self.deliverers: dict[str, Deliverer] = {}
         # The budget line free play is booked to: the pilot's while the doors are closed,
@@ -824,7 +826,11 @@ class Engine:
 
     def _command(self, store: TableStore, turn: TurnRow, action: Action) -> TurnOutcome:
         name = str(action.data.get("name", "")).lower()
-        asked = self.counter.command(store, action, name) or self.shop.command(action, name)
+        asked = (
+            self.counter.command(store, action, name)
+            or self.shop.command(action, name)
+            or self.commons.command(action, name)
+        )
         if asked is not None:
             return asked
         if name == "new":
@@ -877,7 +883,11 @@ class Engine:
         delivery: dict[str, Any],
         key: str,
     ) -> TurnOutcome:
-        asked = self.counter.menu(store, action, key) or self.shop.menu(turn, action, key)
+        asked = (
+            self.counter.menu(store, action, key)
+            or self.shop.menu(turn, action, key)
+            or self.commons.menu(action, key)
+        )
         if asked is not None:
             return asked
         if key.startswith("start:") or key in ("build", "surprise", "begin"):

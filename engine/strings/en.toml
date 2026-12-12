@@ -54,6 +54,7 @@ ask_payment = "What went wrong with a payment? Type it, and a person will read i
 received = "Got it. A person reads these and will answer you here, usually within three days."
 received_payment = "Got it. Payment questions are answered here within two days."
 from_maker = "A note from the maker of the game:\n\n{text}"
+away = "The maker is away until {day}. Your note is kept, and will be read then."
 
 [legal]
 terms = """The terms, in short:
@@ -129,8 +130,9 @@ text = """How to play:
 • Tap a choice, or type its number.
 • Or type anything your character does, in plain words.
 • LOOK, SHEET, INVENTORY, QUESTS, RECAP and ROLLS work at any time and cost no time.
-• Start a line with ooc: to talk about the game itself (rating, dice, pictures).
-• /new starts a different story. /help shows this again."""
+• Start a line with ooc: to talk about the game itself (rating, dice, pictures, voice).
+• /new starts a different story. /help shows this again.
+• /feedback reaches the person who makes this. /board shows what they are working on, and takes your vote. /me is where you stand."""
 
 [rolls]
 title = "The roll log. Each line shows what was set before the die was rolled."
@@ -361,3 +363,114 @@ ended = "{name} has ended. Your stories are saved, and you play as a Visitor now
 ended_change = "{name} has ended. As you asked, here is {next}. Nothing is charged unless you pay."
 refunded = "{stars} Stars have been refunded to you, and {name}, which they paid for, has ended."
 duplicate = "You were charged {stars} Stars for {name}, which you already have. That charge is being refunded now: you do not need to do anything."
+
+# -- the commons: who makes this, what is being worked on, where a player stands ---------------
+# None of this is the Game Master speaking. It is the maker, and the game's own plain voice.
+
+[commons]
+private_only = "That one is for our own chat. Open a chat with me and ask there."
+
+[about]
+game = "Paracosm is a text adventure with a Game Master that is an AI. It writes each scene as you play. The dice are real: every roll's difficulty is set before the die is cast, and /rolls shows the log. Every story has an ending."
+maker = "It is made by one person: {name}."
+unsigned = "It is made by one person, who has not signed this page yet."
+reach = "/feedback reaches me, and I read every note. /board shows what I am working on and what players have asked for. /news is the log of what changed."
+follow = "The dev log: {link}"
+
+[board]
+title = "📋 The board: what is being worked on, and what players have asked for. No dates: it ships when it is right."
+now = "🔨 Now"
+next = "⏭ Next"
+considering = "🤔 Asked for (vote for what you want most)"
+shipped = "✅ Shipped lately"
+declined = "🚫 Not going to happen, and why"
+empty = "Nothing is on it yet. /feedback is how something gets here."
+votes = "{n} for it"
+yours = "you are for it"
+how = "Tap one to add your voice. One vote for each thing, as many things as you like. /feedback puts a new idea in front of me."
+how_ask = "/feedback puts a new idea in front of me."
+vote_after_ending = "Votes are for players who have finished a story, and yours counts from your first ending. /feedback reaches me any time."
+voted = "Counted: {title}. If it ships, you will hear from me."
+already = "You are already for that one."
+closed = "That one is no longer open to votes. /board shows where it stands."
+gone = "That is no longer on the board."
+credit_me = "🖊 Name me in the notes"
+credited = "Thank you. Your name will be beside it in /news."
+yours_is_on = "Something you told me is on the board now: {title}. Others can vote for it, and you will hear from me if it ships. /board shows it."
+shipped_asked = "You asked for this, and it is live: {title}.{note}"
+shipped_voted = "You voted for this, and it is live: {title}.{note}"
+
+[news]
+title = "📰 What changed"
+none = "Nothing has been written here yet."
+today = "today"
+days_ago = "{n} days ago"
+asked_by = "Asked for by {names}."
+and_others = " and {n} more"
+
+[me]
+title = "🪪 You, here"
+stories = "Stories finished: {n}."
+marks = "{marks}"
+
+[marks]
+founder = "🏛 Founder No. {n}"
+endings_1 = "📖 Reached an ending"
+endings_5 = "📚 Five endings"
+endings_20 = "🗝 Twenty endings"
+host = "🪑 Hosted a table"
+voice = "🗳 Has a say on the board"
+asked_shipped = "💡 Asked for something that shipped"
+
+[notes]
+about = "Now and then {maker} writes a short note about the game: what changed, what is next, a question. Never an advert, and never more than one a week."
+the_maker = "the maker"
+state_on = "Notes from the maker: on."
+state_off = "Notes from the maker: off."
+start = "Send me the notes"
+stop = "Stop the notes"
+on = "You will get the notes. /notes turns them off again."
+off = "No notes. /news has everything they would have said."
+
+[maker]
+note = "✉️ A note from {maker}, who makes this game:\n\n{text}\n\n(/notes turns these off. /feedback answers me.)"
+note_unsigned = "✉️ A note from the maker of this game:\n\n{text}\n\n(/notes turns these off. /feedback answers me.)"
+
+[founders]
+title = "🏛 The Founders: the first to back this game. {n} of {of} numbers are taken."
+line = "No. {n} · {who}"
+anon = "a Founder"
+none = "There are no Founders yet. The first players to take a plan are numbered, and keep their price for as long as they stay."
+you = "You are No. {n}. /me lets you put your name on the wall, or take it off."
+how = "The first players to take a plan are numbered, and keep their price for as long as they stay."
+state_named = "Your name is on the Founders' wall."
+state_unnamed = "You are on the Founders' wall by number only."
+show = "Put my name on the wall"
+hide = "Take my name off the wall"
+named = "Your name is on the wall. /founders shows it."
+unnamed = "Your name is off the wall. Your number stays."
+room = "The Founders' room, where I am: {link}"
+
+[pick]
+closed = "The Founders' Pick is not open at the moment."
+founders_only = "The Founders' Pick is for Founders. /founders says who they are."
+nothing = "Nothing is up for the Pick this month yet."
+title = "🏛 The Founders' Pick. Each of these can be done. Choose the one you want next: one pick each a month, and picking again moves it."
+picked = "Your pick this month: {title}."
+moved = "Your pick is moved to: {title}."
+news_title = "The Founders picked: {title}"
+news_body = "{n} Founders chose it this month. It is next."
+
+[jam]
+closed = "The world jam is not open at the moment."
+after_ending = "The world jam is for players who have finished a story."
+title = "🌍 This month's world jam. Players put forward a world of their own; the one with the most votes is named in /news."
+empty = "No worlds have been put forward yet this month."
+how = "To enter yours: /jam A title: one or two sentences about the world. One entry each a month. It must be your own: no one else's characters or worlds."
+entered = "Your world is in: {title}. /jam shows it with the others."
+refused = "That is not a world I can put in front of everyone. Try another, and keep it your own."
+voted = "Counted."
+one_each = "You have already put a world forward this month."
+over = "That entry is from a month that has closed."
+own = "You cannot vote for your own world."
+already = "You have already voted for that one."

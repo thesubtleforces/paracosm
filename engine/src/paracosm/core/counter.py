@@ -12,6 +12,8 @@ from typing import Any
 
 from paracosm.app import Services
 from paracosm.community.desk import DESK_NOTIFY_JOB
+from paracosm.community.jam import Jam
+from paracosm.community.loop import away_until, day_name
 from paracosm.core.actions import Action, Choice, Reply
 from paracosm.core.jobs import Job
 from paracosm.core.outcome import TurnOutcome
@@ -147,6 +149,12 @@ class Counter:
         key = {"feedback": "feedback.thanks", "support": "support.received",
                "payment": "support.received_payment"}[kind]  # fmt: skip
         outcome = self._notice(key)
+        back = away_until(self.svc)
+        if back is not None and kind != "payment":
+            # Said plainly, so that silence is not taken for being ignored. A question
+            # about money keeps its own deadline whoever is away.
+            words = self._t(key) + "\n\n" + self._t("support.away", day=day_name(back))
+            outcome = TurnOutcome(Reply(kind="notice", text=words, extra={"aside": True}))
         outcome.outbox.append(self._notify(item.id))
         return outcome
 
@@ -232,6 +240,8 @@ class Counter:
             svc.queues.submit(table_id, destroy).result(timeout=60)
             svc.identities.drop_table(table_id)
         svc.desk.forget_player(player_id)
+        svc.board.forget_player(player_id)  # their votes go; the items are the maker's
+        Jam(svc.db, svc.clock).forget_player(player_id)
         svc.sales.forget(player_id)  # a deleted account must not be charged again
         if player.status in ("restricted", "blocked"):
             # A closed account stays closed: only a scrambled marker of the id is kept.

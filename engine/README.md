@@ -169,6 +169,9 @@ data/        created on first run; never committed
 - Pictures, clips and voice (`docs/design/MEDIA.md`): every starter world opens with its
   own picture, at no cost; plans get turn art that keeps the hero recognisable, a clip at
   an ending and scenes read aloud. Always behind the scene, never in its way.
+- Listening (`docs/launch/COMMUNITY.md`): `/about`, a board with votes and a column for
+  what was declined and why, `/news`, notes from the maker for those who ask for them,
+  Founders, and `/me`. When something ships, everyone who asked or voted is told, once.
 - A Telegram front end, tested against a stand-in Telegram, in process and over HTTP
   against the installed service. It has not yet been run against the real Telegram: that
   is the maker's first run of the one command above.

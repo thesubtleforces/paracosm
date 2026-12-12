@@ -158,6 +158,7 @@ On the server itself, systemd restarts the bot if it exits or if it stops answer
 | Pause new free stories, or lift the pause | `/pause`, `/resume` |
 | Close the table for a while | `/maintenance on`, `/maintenance off` |
 | Read and answer players | `/desk`, then reply to a card; or `paracosm desk` |
+| The board, the news and notes to players | `docs/launch/COMMUNITY.md` |
 | Pause one account, or lift it | `paracosm player restrict <id>`, `unrestrict` |
 | Close an account for good, or delete its data | `paracosm player block <id> --yes`, `forget <id> --yes` |
 | Delete everything one group table has played | `paracosm table drop <id> --yes` |

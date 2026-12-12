@@ -51,6 +51,14 @@ outage_hours = 4         # down for longer than this, every plan gets the days b
 terms_version = "draft-1"   # change it when the terms change: players are asked again
 seller = ""                 # who sells the plans; payments cannot be switched on without it
 
+[maker]                  # who makes the game, as players see it in /about. All optional
+name = ""                # how you sign: /about, and the notes players asked for
+about = ""               # a few sentences of your own, in the first person
+devlog = ""              # the one place to follow: a link to your dev log
+channel = ""             # a Telegram channel (@handle) for `paracosm news publish`
+founders_room = ""       # a link only Founders are shown
+discord_webhook = ""     # `paracosm news publish` also posts here, if set
+
 [links]                  # where /terms and /privacy point for the full text
 terms = ""
 privacy = ""

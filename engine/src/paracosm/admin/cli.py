@@ -1113,6 +1113,183 @@ def cmd_paytest(args: argparse.Namespace, svc: Services) -> int:
     return 0
 
 
+def cmd_board(args: argparse.Namespace, svc: Services) -> int:
+    """The board: what is being worked on, what players asked for, what was declined."""
+    from paracosm.community.board import COLUMNS, BoardError
+    from paracosm.community.loop import close_pick, ship, to_board
+
+    words = " ".join(args.words).strip()
+    try:
+        if args.action == "add":
+            item = svc.board.add(words, args.body or "", status=args.to)
+            print(f"{item.id}  {item.status}  {item.title}")
+        elif args.action == "from-desk":
+            first, _, title = words.partition(" ")
+            item = to_board(svc, first, title.strip())
+            print(f"{item.id}  {item.status}  {item.title}  (its player will hear of it)")
+        elif args.action in ("move", "decline", "title", "remove", "pick", "ship"):
+            first, _, rest = words.partition(" ")
+            found = svc.board.find(first)
+            if found is None:
+                print("There is no such item. `paracosm board` lists them.", file=sys.stderr)
+                return 1
+            if args.action == "move":
+                svc.board.move(found.id, rest.strip().lower(), args.reason or "")
+                print(f"{found.title}: {rest.strip().lower()}")
+            elif args.action == "decline":
+                svc.board.move(found.id, "declined", args.reason or rest)
+                print(f"{found.title}: declined, and the board says why")
+            elif args.action == "title":
+                svc.board.retitle(found.id, rest, args.body)
+                print("retitled")
+            elif args.action == "remove":
+                if not args.yes:
+                    print(f"This takes '{found.title}' and its {found.votes} voices off the "
+                          "board for good. Add --yes.")  # fmt: skip
+                    return 2
+                svc.board.remove(found.id)
+                print("removed")
+            elif args.action == "pick":
+                svc.board.set_pick(found.id, rest.strip().lower() != "off")
+                print(f"{found.title}: {'in' if rest.strip().lower() != 'off' else 'out of'} "
+                      "the Founders' Pick")  # fmt: skip
+            else:
+                done = ship(svc, found.id, args.note or rest)
+                if done.news is None:
+                    print(f"{done.item.title} had already shipped. Nobody is told twice.")
+                else:
+                    print(f"Shipped: {done.item.title}. {done.told} will be told by the running "
+                          "game, and it is in the news.")  # fmt: skip
+        elif args.action == "pick-close":
+            winner = close_pick(svc)
+            print(f"The Founders picked: {winner.title}. It is under Next, and in the news."
+                  if winner else "Nobody has picked this month.")  # fmt: skip
+        else:
+            items = svc.board.items()
+            for column in COLUMNS:
+                found_items = [i for i in items if i.status == column]
+                if found_items:
+                    print(column.upper())
+                for item in found_items:
+                    pick = "  [pick]" if item.pick else ""
+                    why = f"  ({item.reason})" if item.reason else ""
+                    print(f"  {item.id}  {item.votes:>3}  {item.title}{pick}{why}")
+            if not items:
+                print("The board is empty. `paracosm board add <title>` puts something on it.")
+    except BoardError as refused:
+        print(f"Not done: {refused}.", file=sys.stderr)
+        return 1
+    return 0
+
+
+def cmd_news(args: argparse.Namespace, svc: Services) -> int:
+    """The dev log inside the game: post to it, draft the week, send an entry out."""
+    words = " ".join(args.words).strip()
+    if args.action == "post":
+        if not words:
+            print("usage: paracosm news post <title> [--body TEXT]", file=sys.stderr)
+            return 2
+        entry = svc.news.post(words, args.body or "")
+        print(f"{entry.id}  in /news: {entry.title}")
+        return 0
+    if args.action == "draft":
+        week = svc.clock.now() - 7 * 86_400.0
+        players = int(svc.db.scalar(
+            "SELECT COUNT(DISTINCT player_id) FROM events WHERE name = 'turn.delivered' "
+            "AND ts >= ?", (week,)
+        ) or 0)  # fmt: skip
+        print(svc.news.weekly_draft(
+            svc.board, players=players, endings=svc.events.count("story.ended", since=week)
+        ))  # fmt: skip
+        return 0
+    if args.action == "publish":
+        return _publish_news(args, svc, words)
+    for entry in svc.news.latest(20, kinds=("post", "shipped", "note")):
+        day = datetime.fromtimestamp(entry.created_at, tz=UTC).strftime("%d %b")
+        out = "  (sent out)" if entry.published_at else ""
+        print(f"{entry.id}  {day}  {entry.kind:<8} {entry.title}{out}")
+    return 0
+
+
+def _publish_news(args: argparse.Namespace, svc: Services, entry_id: str) -> int:
+    """Send one entry beyond the game: to the maker's channel and, if set, a Discord
+    webhook. Never done unasked: it shows what would go and waits for --yes."""
+    entry = svc.news.get(entry_id)
+    maker = svc.config.section("maker")
+    channel = str(maker.get("channel") or "").strip()
+    webhook = str(maker.get("discord_webhook") or "").strip()
+    if entry is None:
+        print("There is no such entry. `paracosm news` lists them.", file=sys.stderr)
+        return 1
+    if not channel and not webhook:
+        print("Nowhere to send it: set [maker] channel or discord_webhook.", file=sys.stderr)
+        return 1
+    text = entry.title + ("\n\n" + entry.body if entry.body else "")
+    where = " and ".join(w for w in (channel, "the Discord webhook" if webhook else "") if w)
+    if not args.yes:
+        print(f"This would go to {where}, where anyone can read it:\n\n{text}\n\nAdd --yes.")
+        return 2
+    sent = []
+    if channel and svc.config.bot_token:
+        client = BotAPI(svc.config.bot_token, svc.config.telegram_api_base)
+        client.call("sendMessage", {"chat_id": channel, "text": text}, timeout=20.0)
+        sent.append(channel)
+    if webhook:
+        from paracosm.net import request_json
+
+        request_json("POST", webhook, body={"content": text[:1900]}, timeout=20.0)
+        sent.append("Discord")
+    svc.news.mark_published(entry.id)
+    print("Sent to " + " and ".join(sent) + "." if sent else "Nothing was sent: no bot token.")
+    return 0 if sent else 1
+
+
+def cmd_note(args: argparse.Namespace, svc: Services) -> int:
+    """A note from the maker to the players who asked for notes."""
+    from paracosm.community.loop import maker_name, send_note
+
+    text = " ".join(args.words).strip()
+    wanting = len(svc.identities.wanting_notes())
+    if not text:
+        print(f"{wanting} players have asked for notes. usage: paracosm note <words> --yes")
+        return 0
+    if not args.yes:
+        signed = maker_name(svc) or "the maker (set [maker] name to sign it)"
+        print(f"This goes to {wanting} players, from {signed}:\n\n{text}\n\nAdd --yes.")
+        return 2
+    try:
+        entry, told = send_note(svc, text, force=args.force)
+    except ValueError as refused:
+        print(f"Not sent: {refused}.", file=sys.stderr)
+        return 1
+    print(f"Queued for {told} players; the running game sends them. Kept in the log: {entry.id}")
+    return 0
+
+
+def cmd_jam(args: argparse.Namespace, svc: Services) -> int:
+    """The month's world jam: see the entries, or close the month and name the winner."""
+    from paracosm.community.jam import Jam
+
+    jam = Jam(svc.db, svc.clock)
+    month = args.month or jam.month()
+    if args.action == "close":
+        winner = jam.winner(month)
+        if winner is None:
+            print(f"No entry in {month} has a vote.")
+            return 1
+        player = svc.identities.get_player(winner.player_id)
+        by = (player.display_name if player else None) or "a player"
+        entry = svc.news.post(
+            f"The world of {month}: {winner.title}",
+            f"{winner.pitch}\n\nPut forward by {by}. {winner.votes} voted.",
+        )
+        print(f"{winner.title} by {by}, {winner.votes} votes. In the news: {entry.id}")
+        return 0
+    for found in jam.entries(month):
+        print(f"{found.id}  {found.votes:>3}  {found.title}: {found.pitch}  ({found.player_id})")
+    return 0
+
+
 def cmd_media(args: argparse.Namespace, svc: Services) -> int:
     """Pictures, clips and voice: switch them on with a key, pause them, see what was made."""
     from paracosm.admin.setup import Console, SetupStopped, read_env, write_env
@@ -1384,6 +1561,39 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="every price 1 Star, only you can buy: then send /paytest to the bot",
     )
+
+    board = sub.add_parser("board", help="what is being worked on, and what players asked for")
+    board.add_argument(
+        "action", nargs="?", default="list",
+        choices=["list", "add", "from-desk", "move", "decline", "title", "remove", "pick",
+                 "ship", "pick-close"],
+    )  # fmt: skip
+    board.add_argument("words", nargs="*", help="an item's id, then what is said of it")
+    board.add_argument("--to", default="considering", help="the column a new item begins in")
+    board.add_argument("--body", default=None, help="a line or two more about the item")
+    board.add_argument("--reason", default=None, help="why an item is declined")
+    board.add_argument("--note", default=None, help="what to say of an item that shipped")
+    board.add_argument("--yes", action="store_true")
+    board.set_defaults(func=cmd_board)
+
+    news = sub.add_parser("news", help="the dev log inside the game")
+    news.add_argument("action", nargs="?", default="list",
+                      choices=["list", "post", "draft", "publish"])  # fmt: skip
+    news.add_argument("words", nargs="*")
+    news.add_argument("--body", default=None)
+    news.add_argument("--yes", action="store_true", help="send it where anyone can read it")
+    news.set_defaults(func=cmd_news)
+
+    note = sub.add_parser("note", help="a note to the players who asked for notes")
+    note.add_argument("words", nargs="*")
+    note.add_argument("--yes", action="store_true")
+    note.add_argument("--force", action="store_true", help="a second note inside a week")
+    note.set_defaults(func=cmd_note)
+
+    jam = sub.add_parser("jam", help="the month's world jam")
+    jam.add_argument("action", nargs="?", default="list", choices=["list", "close"])
+    jam.add_argument("--month", default=None, help="a month, as 2027-01 (default: this one)")
+    jam.set_defaults(func=cmd_jam)
 
     media_cmd = sub.add_parser("media", help="pictures, clips and voice: on, off, what was made")
     media_cmd.add_argument("action", nargs="?", choices=["status", "on", "off"], default="status")

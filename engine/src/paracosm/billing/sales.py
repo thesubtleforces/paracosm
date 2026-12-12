@@ -23,7 +23,7 @@ from __future__ import annotations
 import json
 import math
 import sqlite3
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -373,12 +373,21 @@ class Sales:
 
     # -- telling people, and asking the platform ---------------------------------------------
 
-    def tell(self, player_id: str, key: str, *, job_id: str, **values: Any) -> None:
-        """Queue a message to a player about their money. ``job_id`` makes it once."""
-        self.jobs.add(
-            BILL_TELL_JOB, payload={"player_id": player_id, "key": key, "values": values},
-            job_id=job_id, priority=3,
-        )  # fmt: skip
+    def tell(
+        self,
+        player_id: str,
+        key: str,
+        *,
+        job_id: str,
+        buttons: Sequence[tuple[str, str]] = (),
+        **values: Any,
+    ) -> None:
+        """Queue a message to a player, in their own chat, behind whatever their story is
+        doing. ``job_id`` makes it once. ``buttons`` are (words, what tapping it means)."""
+        payload: dict[str, Any] = {"player_id": player_id, "key": key, "values": values}
+        if buttons:
+            payload["buttons"] = [list(pair) for pair in buttons]
+        self.jobs.add(BILL_TELL_JOB, payload=payload, job_id=job_id, priority=3)
 
     def _ask_stop(self, sub: Subscription) -> None:
         self.jobs.add(

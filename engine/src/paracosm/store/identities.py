@@ -181,6 +181,21 @@ class Identities:
         with self.db.tx() as conn:
             conn.execute("UPDATE players SET status = ? WHERE id = ?", (status, player_id))
 
+    def set_notes(self, player_id: str, wanted: bool) -> None:
+        """Whether a player has asked for the maker's occasional notes."""
+        with self.db.tx() as conn:
+            conn.execute(
+                "UPDATE players SET notes_opt_in = ? WHERE id = ?",
+                (1 if wanted else 0, player_id),
+            )
+
+    def wanting_notes(self) -> list[str]:
+        """The players who asked for notes and can still play."""
+        rows = self.db.query(
+            "SELECT id FROM players WHERE notes_opt_in = 1 AND status = 'active' ORDER BY id"
+        )
+        return [str(r["id"]) for r in rows]
+
     def set_rating_pref(self, player_id: str, rating: str) -> None:
         with self.db.tx() as conn:
             conn.execute("UPDATE players SET rating_pref = ? WHERE id = ?", (rating, player_id))
