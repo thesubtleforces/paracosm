@@ -78,6 +78,10 @@ class TelegramDeliverer:
         chat_id = int(delivery.get("chat_id") or action.origin["chat_id"])
         text, markup = render_reply(reply)
         message_id = delivery.get("message_id")
+        if reply.extra.get("force_reply") and chat_id < 0 and not delivery.get("shown"):
+            # In a group the bot only receives replies to its own messages, so the
+            # question is sent with a reply box. That cannot be done by editing.
+            return self._ask_with_reply_box(action, chat_id, text, reply, delivery)
         if message_id:
             try:
                 self._edit(chat_id, int(message_id), text, markup)
@@ -108,6 +112,35 @@ class TelegramDeliverer:
         if reply.pin:
             self._update_pin(chat_id, reply.pin)
         return delivery
+
+    def _ask_with_reply_box(
+        self, action: Action, chat_id: int, text: str, reply: Reply, delivery: dict[str, Any]
+    ) -> dict[str, Any]:
+        markup: dict[str, Any] = {"force_reply": True, "selective": True}
+        if reply.extra.get("placeholder"):
+            markup["input_field_placeholder"] = str(reply.extra["placeholder"])[:64]
+        params: dict[str, Any] = {
+            "chat_id": chat_id,
+            "text": text,
+            "parse_mode": "HTML",
+            "reply_markup": markup,
+        }
+        if action.origin.get("message_id"):
+            params["reply_parameters"] = {
+                "message_id": action.origin["message_id"],
+                "allow_sending_without_reply": True,
+            }
+        message = self.sender.call("sendMessage", params, chat_id=chat_id)
+        placeholder = delivery.get("message_id")
+        if placeholder:
+            try:
+                self.sender.call(
+                    "deleteMessage", {"chat_id": chat_id, "message_id": placeholder},
+                    chat_id=chat_id, repeatable=True,
+                )  # fmt: skip
+            except _SOFT_ERRORS:
+                pass
+        return {**delivery, "message_id": int(message["message_id"]), "shown": True}
 
     def stale(self, action: Action) -> None:
         callback_id = action.origin.get("callback_id")

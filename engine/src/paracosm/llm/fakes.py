@@ -152,5 +152,128 @@ def fake_narrator(request: LLMRequest) -> dict[str, Any]:
     }
 
 
+def fake_opening(request: LLMRequest) -> dict[str, Any]:
+    ctx = request.meta.get("context", {})
+    prompt = " ".join(str(ctx.get("prompt", "a strange place")).split())
+    words = [w.strip(".,!?\"'") for w in prompt.split()]
+    title = " ".join(w.capitalize() for w in words[:4]) or "An Untitled Story"
+    named = next((w for w in words if w.istitle() and len(w) > 3), "")
+    inspired = named if "like" in prompt.lower().split() else ""
+    return {
+        "title": title,
+        "pitch": prompt[:150],
+        "tone": "wry adventure",
+        "style": "bold ink lines, warm lamplight, deep shadow",
+        "inspired_by": inspired,
+        "goal": "Find out what is wrong here and put it right before dawn.",
+        "stakes": "Everyone who lives here.",
+        "clock": {"unit": "hours", "until": "dawn", "steps": 4},
+        "hero": {
+            "name": "Rowan Ashby",
+            "concept": "a traveller with good boots",
+            "look": "a lean traveller in a weathered coat, lantern in hand",
+            "items": ["a lantern", "a coil of rope", "a pocket knife"],
+            "stats": {"might": 0, "agility": 1, "wits": 2, "presence": 1, "spirit": -1},
+        },
+        "chapter": {
+            "title": "Arrival",
+            "objective": {"id": "first_signs", "label": "signs of trouble", "total": 2,
+                          "lead": "Look for what is out of place"},
+        },
+        "scene": {
+            "location": "The edge of it all",
+            "situation": "The traveller has just arrived and something is plainly wrong.",
+            "narration": (
+                f"You arrive at dusk, and the first thing you notice is the quiet. {prompt[:80]} "
+                "That is what you were told to expect, and it is nothing like what you find. "
+                "A door stands open that should be shut. A light burns where no one lives. "
+                "Somebody has been waiting for a stranger, and it may as well be you."
+            ),
+            "picture": "A lone traveller with a lantern at the edge of a quiet place at dusk.",
+            "choices": [
+                {"label": "Look for what is out of place", "emoji": "🔎", "stat": "wits",
+                 "difficulty": "routine", "risk": "none", "objective": "first_signs"},
+                {"label": "Go through the open door", "emoji": "🚪", "stat": "agility",
+                 "difficulty": "routine", "risk": "trouble", "objective": "first_signs"},
+                {"label": "Call out a greeting", "emoji": "👋", "stat": "none",
+                 "difficulty": "none", "risk": "none", "objective": "none"},
+            ],
+        },
+    }  # fmt: skip
+
+
+def fake_plan(request: LLMRequest) -> dict[str, Any]:
+    ctx = request.meta.get("context", {})
+    wanted = int(ctx.get("chapters", 3))
+    first = list(
+        ctx.get("first_objectives") or [{"id": "first_signs", "label": "signs", "total": 2}]
+    )
+    chapters: list[dict[str, Any]] = [
+        {
+            "title": str(ctx.get("first_title") or "Arrival"),
+            "premise": "Nothing here is an accident, and the first signs say so.",
+            "exit": "The signs point to one place, and it is not a safe one.",
+            "push": "Someone slips a warning under the door.",
+            "objectives": [
+                {"id": str(o["id"]), "label": str(o["label"]), "total": int(o.get("total", 1)),
+                 "lead": "Look for what is out of place",
+                 "hidden": "Each sign was left on purpose by the one who needs help."}
+                for o in first
+            ],
+        }
+    ]  # fmt: skip
+    middles = [
+        ("The Locked Room", "locked_room", "get into the locked room"),
+        ("The Bargain", "bargain", "strike the bargain"),
+        ("The Long Night", "long_night", "last the night"),
+    ]
+    for index in range(1, wanted - 1):
+        title, oid, label = middles[(index - 1) % len(middles)]
+        chapters.append(
+            {
+                "title": title,
+                "premise": "What stands in the way is a person, not a wall.",
+                "exit": "The way to the heart of it lies open.",
+                "push": "The one in the way makes the first move.",
+                "objectives": [{"id": f"{oid}_{index}", "label": label, "total": 1,
+                                "lead": "Press on toward the heart of it",
+                                "hidden": "The keeper of the way can be persuaded or outwitted."}],
+            }
+        )  # fmt: skip
+    if wanted > 1:
+        chapters.append(
+            {
+                "title": "Before Dawn",
+                "premise": "It all comes down to one act before the light.",
+                "exit": "It is done, one way or another.",
+                "push": "The sky begins to pale.",
+                "objectives": [{"id": "put_right", "label": "put it right", "total": 1,
+                                "lead": "Do what must be done",
+                                "hidden": "The thing can be mended only by giving something up."}],
+            }
+        )  # fmt: skip
+    return {
+        "truth": "The one who caused the trouble did it to protect someone, and is ashamed.",
+        "shape": "mystery",
+        "chapters": chapters,
+        "finale": "At the heart of it, the traveller must choose between justice and mercy.",
+        "flags": [{"key": "showed_mercy", "meaning": "the one responsible was forgiven"}],
+        "endings": [
+            {"id": "mercy", "title": "A Kinder Morning", "sketch": "It is mended, and forgiven.",
+             "when": [{"flag": "showed_mercy", "value": True}]},
+            {"id": "justice", "title": "A Clear Morning",
+             "sketch": "It is mended, and answered for.",
+             "when": []},
+        ],
+    }  # fmt: skip
+
+
+def fake_planner(request: LLMRequest) -> dict[str, Any]:
+    kind = request.meta.get("context", {}).get("kind")
+    return fake_opening(request) if kind == "opening" else fake_plan(request)
+
+
 def scripted_models(name: str = "fake") -> FakeLLM:
-    return FakeLLM({"referee": fake_referee, "narrator": fake_narrator}, name=name)
+    return FakeLLM(
+        {"referee": fake_referee, "narrator": fake_narrator, "planner": fake_planner}, name=name
+    )

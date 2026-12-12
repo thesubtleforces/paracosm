@@ -22,6 +22,7 @@ refused = "The Game Master closes the book on that thread and turns the page. So
 
 [scene]
 free_text = "…or do anything. Just type it."
+goal = "🎯 Goal: {goal}"
 chosen = "▶ {label}"
 
 [lobby]
@@ -95,3 +96,36 @@ title = "THE END"
 stats = "{turns} turns · best roll {best} · worst roll {worst}"
 stats_no_rolls = "{turns} turns, and not one roll of the dice"
 again = "Tell another story"
+continue = "Continue this story"
+continue_locked = "Continuing a story is not open yet."
+
+[hint]
+tap = "Tap a choice to act."
+type = "Or say it your own way. Try typing: {suggestion}"
+dice = "That die was real, and its difficulty was set before it was rolled. ROLLS shows the log."
+
+[build]
+button = "Build your own world"
+surprise = "Surprise me"
+ask = "Describe the world or story you want, in a sentence or two. It can be your own idea, or something like a film, show, book or game you love."
+placeholder = "A heist on a floating casino…"
+too_short = "Give me a little more to go on: a place, a person, a problem."
+refused = "That is one story I will not build. Try a different idea."
+failed = "The story would not come together this time. Send your idea again, or pick one from the shelf."
+seeds = [
+    "A night train that has not stopped at a station in three days, and a conductor who will not say why.",
+    "A drowned city where the tide brings back one lost thing each night, and tonight it brought back a person.",
+    "The last bakery on a street the council will demolish on Friday, and an oven that remembers recipes nobody taught it.",
+    "A lighthouse on the edge of a desert of glass, where travellers trade memories for water.",
+    "A wedding at a snowed-in mountain inn, where the ring has vanished and every guest has a reason.",
+    "A salvage crew cutting into a derelict ship whose distress call is dated next week.",
+    "A village that must choose a new guardian by dawn, and the only volunteer is the fox everyone blames for the last one.",
+    "A museum night shift where one exhibit has started leaving notes.",
+]
+
+[cast]
+button = "Play someone else"
+title = "Who will you be?"
+line = "{n}. {name}, {concept} ({stats})"
+now = "You are {name}, {concept}."
+too_late = "The story has begun, and it is {name}'s to finish."

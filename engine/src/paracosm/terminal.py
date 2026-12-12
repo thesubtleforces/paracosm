@@ -7,7 +7,7 @@ It is how the game loop is exercised in tests and how a prompt change is tried b
 from __future__ import annotations
 
 import textwrap
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from typing import Any, TextIO
 
 from paracosm import RULES_VERSION
@@ -31,6 +31,8 @@ def format_reply(reply: Reply, width: int = WIDTH) -> str:
             lines.extend(f"> {line}" if line else ">" for line in wrapped)
         else:
             lines.extend(textwrap.wrap(paragraph, width) or [""])
+    if reply.extra.get("goal_line"):
+        lines.extend(["", str(reply.extra["goal_line"])])
     if reply.status_line and reply.kind != "ending":
         lines.extend(["", f"[{reply.status_line}]"])
     if reply.kind == "ending" and reply.extra.get("stats"):
@@ -136,10 +138,13 @@ def play(
     lines: Iterable[str] | None,
     out: TextIO,
     stop_at_ending: bool = True,
+    after_each: Callable[[], object] | None = None,
 ) -> int:
     """Run a session from a script, or interactively when ``lines`` is None."""
     session = TerminalSession(services, engine, out)
     session.start(world_id)
+    if after_each is not None:
+        after_each()
     if lines is None:
 
         def prompt() -> Iterable[str]:
@@ -157,6 +162,8 @@ def play(
         if line in ("/quit", "/exit"):
             break
         session.send(line)
+        if after_each is not None:
+            after_each()  # background work, such as writing the rest of a story's plan
         if stop_at_ending and session.ended():
             break
     return 0

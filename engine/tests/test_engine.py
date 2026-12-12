@@ -40,7 +40,9 @@ def test_one_tap_from_the_card_to_scene_one_with_the_goal_in_view(bench: Bench) 
     bench.say(ALICE, ALICE, "/start")
     card = bench.last(ALICE)
     assert "An AI Game Master" in card.text and "18 or older" in card.text
-    assert [b["text"] for b in card.buttons()] == ["🗼 The Drowned Light"]
+    assert [b["text"] for b in card.buttons()] == [
+        "🗼 The Drowned Light", "✨ Build your own world", "🎲 Surprise me",
+    ]  # fmt: skip
 
     calls_before = len(bench.engine.models.models["fake"].calls)  # type: ignore[attr-defined]
     bench.tap(ALICE, ALICE, 0)
@@ -49,7 +51,11 @@ def test_one_tap_from_the_card_to_scene_one_with_the_goal_in_view(bench: Bench) 
     )
     assert "the lighthouse stands over you" in scene.text
     assert "Chapter 1 of 3 · 0 of 2 lamp faults found · 3 hours until" in scene.text
-    assert len(scene.buttons()) == 3 and scene.buttons()[0]["text"].startswith("1  🪜")
+    assert "🎯 Goal: Relight the lamp before the supply ship reaches the reef." in scene.text
+    assert "Tap a choice to act." in scene.text  # a first story teaches by playing
+    labels = [b["text"] for b in scene.buttons()]
+    assert labels[0].startswith("1  🪜") and labels[-1] == "🎭 Play someone else"
+    assert len(labels) == 4
     # Scene 1 is pre-written: no model was called to show it.
     assert len(bench.engine.models.models["fake"].calls) == calls_before  # type: ignore[attr-defined]
     # The goal is pinned.
@@ -108,7 +114,9 @@ def test_a_whole_story_reaches_its_ending(bench: Bench) -> None:
         bench.tap(ALICE, ALICE, 0)
     ending = bench.scenes(ALICE)[-1]
     assert "<b>" in ending.text and "turns" in ending.text
-    assert [b["text"] for b in ending.buttons()] == ["📖 Tell another story"]
+    assert [b["text"] for b in ending.buttons()] == [
+        "➡️ Continue this story", "📖 Tell another story",
+    ]  # fmt: skip
     player = bench.services.identities.find_player("telegram", ALICE)
     assert player is not None and player.stories_finished == 1
     assert bench.services.events.count("story.ended") == 1

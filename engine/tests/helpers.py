@@ -9,6 +9,8 @@ from typing import Any
 
 from paracosm.app import Services
 from paracosm.core.engine import Engine
+from paracosm.core.jobs import JobRunner
+from paracosm.core.stories import PLAN_JOB
 from paracosm.game.demo import demo_library
 from paracosm.game.mechanics import Dice
 from paracosm.game.models import CampaignState, load_state
@@ -81,13 +83,29 @@ class Bench:
     frontend: TelegramFrontend
     poller: Poller
 
-    def pump(self) -> None:
+    def pump(self, jobs: bool = True) -> None:
         """Deliver every waiting update and let every table finish its work."""
         while True:
             fresh = self.poller.poll_once(timeout=0)
             assert self.services.queues.join(timeout=20), "a table never finished its turn"
             if fresh == 0 and self.tg.pending_updates() == 0:
                 break
+        if jobs:
+            self.run_jobs()
+
+    def run_jobs(self) -> int:
+        """Run background work that is due (for example writing the rest of a plan)."""
+        ran = self.jobs.run_due()
+        assert self.services.queues.join(timeout=20)
+        return ran
+
+    @property
+    def jobs(self) -> JobRunner:
+        return JobRunner(
+            self.engine.jobs,
+            {PLAN_JOB: self.engine.stories.plan_job},
+            on_failure=self.engine.stories.plan_failed,
+        )
 
     def say(self, chat_id: int, user_id: int, text: str, **kw: Any) -> None:
         self.tg.user_says(chat_id, user_id, text, **kw)

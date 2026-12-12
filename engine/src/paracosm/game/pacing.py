@@ -87,13 +87,19 @@ def update_recap(state: CampaignState, sentence: str) -> None:
 
 
 def advance(
-    state: CampaignState, spine: Spine | None, res: Resolution, *, seasoned: bool = False
+    state: CampaignState,
+    spine: Spine | None,
+    res: Resolution,
+    *,
+    seasoned: bool = False,
+    more_coming: bool = False,
 ) -> Direction:
     """Move the story's clockwork one turn. Call after the dice have been applied.
 
     Counts the turn, spends the clock, closes a chapter whose objectives are done or
     whose turns have run out, pushes when play has stalled, and calls the ending when the
-    last chapter closes or the clock runs out.
+    last chapter closes or the clock runs out. ``more_coming`` says the story's full plan
+    has not arrived yet, so its last known chapter must not be taken for the last one.
     """
     out = Direction()
     took_time = res.check.kind != "question"
@@ -122,6 +128,17 @@ def advance(
         out.mode = "ending"
         out.ending = spine.endings[-1] if spine and spine.endings else None
         out.directives.append("The hero has died. This is the final scene: honour them.")
+        return out
+
+    is_last_known = state.chapter >= len(state.chapters) - 1
+    if more_coming and is_last_known and not out_of_time and (chapter.complete or out_of_turns):
+        # The rest of this story's plan is still being written. Hold the chapter open
+        # for a turn instead of ending a story that has more to come.
+        chapter.turn_limit = chapter.turns_used + 1
+        state.notes["held"] = state.notes.get("held", 0) + 1
+        out.directives.append(
+            "Keep the scene moving toward what comes next. Do not conclude anything yet."
+        )
         return out
 
     if chapter.complete or out_of_turns or out_of_time:

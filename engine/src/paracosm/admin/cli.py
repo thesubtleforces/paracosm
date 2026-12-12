@@ -21,6 +21,8 @@ from paracosm.admin.flags import SWITCHES
 from paracosm.app import Services, build_services
 from paracosm.config import SEED_LINES, load_config
 from paracosm.core.engine import Engine
+from paracosm.core.jobs import JobRunner
+from paracosm.core.stories import PLAN_JOB
 from paracosm.game.demo import demo_spine, demo_world
 from paracosm.game.mechanics import Dice
 from paracosm.game.worlds import WorldLibrary
@@ -148,6 +150,13 @@ def build_engine(svc: Services, *, fake: bool, seed: int | None = None) -> Engin
     return Engine(svc, router, library, dice)
 
 
+def job_runner(engine: Engine) -> JobRunner:
+    """The background jobs the engine needs: for now, writing the rest of a story's plan."""
+    return JobRunner(
+        engine.jobs, {PLAN_JOB: engine.stories.plan_job}, on_failure=engine.stories.plan_failed
+    )
+
+
 def cmd_play(args: argparse.Namespace, svc: Services) -> int:
     engine = build_engine(svc, fake=args.fake_llm, seed=args.seed)
     if args.line:
@@ -155,7 +164,10 @@ def cmd_play(args: argparse.Namespace, svc: Services) -> int:
     lines = None
     if args.script is not None:
         lines = Path(args.script).read_text(encoding="utf-8").splitlines()
-    return play(svc, engine, world_id=args.world, lines=lines, out=sys.stdout)
+    runner = job_runner(engine)
+    return play(
+        svc, engine, world_id=args.world, lines=lines, out=sys.stdout, after_each=runner.run_due
+    )
 
 
 def cmd_run(args: argparse.Namespace, svc: Services) -> int:
@@ -176,10 +188,15 @@ def cmd_run(args: argparse.Namespace, svc: Services) -> int:
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
     resumed = engine.recover()
+    runner = job_runner(engine)
+    runner.start(workers=2)
     svc.events.log("ops.started", resumed=resumed, bot=str(frontend.me.get("username")))
     print(f"running as @{frontend.me.get('username')}; resumed {resumed} unfinished turns")
-    poller.run(stop)
-    svc.queues.join(timeout=30)
+    try:
+        poller.run(stop)
+    finally:
+        runner.stop()
+        svc.queues.join(timeout=30)
     return 0
 
 
