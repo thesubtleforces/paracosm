@@ -1,0 +1,483 @@
+"""The app as a front end: the same engine, the same queues, a different way of showing.
+
+Telegram shows a turn by editing a message. The app is handed the turn as a record and
+draws it itself, so "delivering" here is only writing down that the record is ready. A
+record is fetched by the id the app made for it, which is why asking twice for the same
+turn returns the same turn, and a table's feed is its turns in order, which is how the
+app picks up what the game said unasked (the card after an ending, a picture).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+import threading
+from collections.abc import Mapping
+from concurrent.futures import TimeoutError as FutureTimeout
+from pathlib import Path
+from typing import Any
+
+from paracosm import RULES_VERSION, __version__
+from paracosm.api.sessions import Session, Sessions, device_id, telegram_user
+from paracosm.app import Services
+from paracosm.core.actions import Action, Reply, make_callback
+from paracosm.core.commons import MEDIA
+from paracosm.core.engine import Engine
+from paracosm.game.models import CampaignState, dump_state, load_state
+from paracosm.game.pacing import chapter_count, status_line
+from paracosm.game.saga import place
+from paracosm.safety.invites import PREFIX as INVITE_PREFIX
+from paracosm.store.identities import Player, TableRef
+from paracosm.store.tables import TableStore, TurnRow
+
+PLATFORM = "app"
+WAIT_SECONDS = 25.0  # how long a request waits for its turn before saying "still coming"
+CLIENT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+KINDS = {"start": "start", "tap": "tap", "text": "typed", "command": "command"}
+TOOL_KEYS = ("t:say", "t:x")
+MAX_TEXT = 1000
+ART_FILE = "opening.jpg"
+
+
+class Refused(Exception):
+    """A request the API will not act on. ``code`` is for the app, the words for a person."""
+
+    def __init__(self, status: int, code: str, message: str = "") -> None:
+        super().__init__(message or code)
+        self.status, self.code, self.message = status, code, message or code
+
+
+class AppDeliverer:
+    """The app's way of being shown a turn: nothing is pushed, the record is fetched."""
+
+    def __init__(self, services: Services) -> None:
+        self.clock = services.clock
+        self._lock = threading.Lock()
+        self._stale: dict[str, float] = {}
+        self._progress: dict[str, str] = {}
+
+    def begin(self, action: Action, delivery: dict[str, Any]) -> dict[str, Any]:
+        return {**delivery, "chat_id": action.origin.get("chat_id")}
+
+    def progress(self, action: Action, delivery: dict[str, Any], text: str) -> None:
+        with self._lock:
+            self._progress[action.id] = text
+
+    def finish(
+        self, action: Action, seq: int, delivery: dict[str, Any], reply: Reply
+    ) -> dict[str, Any]:
+        with self._lock:
+            self._progress.pop(action.id, None)
+        return {**delivery, "shown_at": self.clock.now()}
+
+    def stale(self, action: Action) -> None:
+        now = self.clock.now()
+        with self._lock:
+            self._stale[action.id] = now
+            for old in [key for key, at in self._stale.items() if now - at > 600]:
+                del self._stale[old]
+
+    def origin(self, external_id: str) -> Mapping[str, Any]:
+        return {"chat_id": external_id}
+
+    def was_stale(self, action_id: str) -> bool:
+        with self._lock:
+            return action_id in self._stale
+
+    def progress_of(self, action_id: str) -> str:
+        with self._lock:
+            return self._progress.get(action_id, "")
+
+
+class AppFrontend:
+    def __init__(self, services: Services, engine: Engine, worlds_dir: Path | None = None) -> None:
+        self.svc = services
+        self.engine = engine
+        self.sessions = Sessions(services.db, services.clock)
+        self.deliverer = AppDeliverer(services)
+        self.worlds_dir = worlds_dir
+        section = services.config.section("api")
+        self.site = str(section.get("site") or "").rstrip("/")
+        self.min_version = str(section.get("min_app_version") or "")
+        engine.register(PLATFORM, self.deliverer)
+        if self.site:
+            engine.start_links[PLATFORM] = lambda code: f"{self.site}/s/{code}"
+        if engine.studio is not None:
+            engine.studio.shows[PLATFORM] = self._show_media
+
+    def _t(self, key: str, /, **values: Any) -> str:
+        return self.svc.strings.t(key, **values)
+
+    # -- signing in ----------------------------------------------------------------------------
+
+    def _signed_in(self, player: Player, platform: str, external_id: str) -> dict[str, Any]:
+        token, expires = self.sessions.issue(player.id, platform, external_id)
+        return {"token": token, "expires_at": expires, "new": player.age_confirmed_at is None}
+
+    def sign_in_device(self, install: str, source: str = "") -> dict[str, Any]:
+        external = device_id(install)
+        if external is None:
+            raise Refused(400, "bad_install", "the app must show its own secret to sign in")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", source or "x"):
+            source = ""
+        player = self.svc.identities.player_for(PLATFORM, external, source=source or None)
+        if source.startswith(INVITE_PREFIX) and self.svc.invites.redeem(source, player.id):
+            self.svc.identities.allow(PLATFORM, external, note=f"invited ({source})")
+        return self._signed_in(player, PLATFORM, external)
+
+    def sign_in_telegram(self, init_data: str) -> dict[str, Any]:
+        token = self.svc.config.bot_token or ""
+        user = telegram_user(init_data, token, self.svc.clock.now())
+        if user is None:
+            raise Refused(401, "bad_telegram_data", "that did not come from Telegram, or is old")
+        player = self.svc.identities.player_for("telegram", str(user["id"]))
+        return self._signed_in(player, "telegram", str(user["id"]))
+
+    def session(self, token: str) -> Session:
+        found = self.sessions.find(token)
+        if found is None:
+            raise Refused(401, "signed_out", "sign in again")
+        return found
+
+    # -- where a session plays -----------------------------------------------------------------
+
+    def _player(self, session: Session) -> Player:
+        player = self.svc.identities.get_player(session.player_id)
+        if player is None or not self.svc.identities.identities_of(player.id):
+            raise Refused(401, "signed_out", "that account is gone")
+        return player
+
+    def _table(self, session: Session, player: Player, create: bool = True) -> TableRef | None:
+        ids = self.svc.identities
+        if session.platform == PLATFORM and create:
+            return ids.table_for(PLATFORM, session.external_id, "private",
+                                 host_player_id=player.id)  # fmt: skip
+        return ids.find_table(session.platform, session.external_id)
+
+    # -- turns ---------------------------------------------------------------------------------
+
+    def act(self, session: Session, body: Mapping[str, Any]) -> dict[str, Any]:
+        """Make one move and wait a while for its turn. Asking again with the same id
+        returns the same turn, whether or not it had finished the first time."""
+        if session.platform != PLATFORM:
+            raise Refused(403, "play_in_chat", "in Telegram, play happens in the chat")
+        client_id = str(body.get("id") or "")
+        kind = KINDS.get(str(body.get("kind") or ""))
+        if not CLIENT_ID_RE.match(client_id) or kind is None:
+            raise Refused(400, "bad_turn", "a turn needs an id of its own and a kind")
+        player = self._player(session)
+        table = self._table(session, player)
+        assert table is not None
+        action_id = f"app:{player.id}:{client_id}"
+        known = self._record(table.id, action_id, client_id)
+        if known is not None:
+            return known
+        verdict = self.svc.gate.admit(
+            platform=PLATFORM, player=player, user_external_id=session.external_id,
+            chat_external_id=session.external_id,
+        )  # fmt: skip
+        if not verdict.allowed:
+            self.svc.events.log(verdict.event or "access.denied", player_id=player.id,
+                                table_id=table.id, reason=verdict.reason)  # fmt: skip
+            crisis = self.engine.guard.crisis_text(str(body.get("text") or ""))
+            words = crisis or self._t(verdict.reason, **verdict.values)
+            return {"id": client_id, "status": "refused", "reply": _notice(words)}
+        if not self.svc.limiter.allow(player.id):
+            return {"id": client_id, "status": "refused",
+                    "reply": _notice(self._t("access.slow_down"))}  # fmt: skip
+        text = str(body.get("text") or "")[:MAX_TEXT]
+        data: dict[str, Any] = {}
+        if kind == "start":
+            payload = str(body.get("payload") or "")
+            data["payload"] = payload if re.fullmatch(r"[A-Za-z0-9_-]{1,64}", payload) else ""
+        elif kind == "tap":
+            data["data"] = str(body.get("data") or "")[:64]
+        elif kind == "command":
+            name = str(body.get("name") or "").lower()
+            if not re.fullmatch(r"[a-z][a-z0-9_]{0,31}", name):
+                raise Refused(400, "bad_turn", "that is not a command")
+            data["name"] = name
+        action = Action(
+            id=action_id, platform=PLATFORM, player_id=player.id, table_id=table.id, kind=kind,
+            text=text, data=data, received_at=self.svc.clock.now(),
+            origin={"chat_id": session.external_id},
+        )  # fmt: skip
+        future = self.engine.submit(action)
+        try:
+            future.result(timeout=WAIT_SECONDS)
+        except FutureTimeout:
+            pass
+        return self.turn(session, client_id)
+
+    def turn(self, session: Session, client_id: str) -> dict[str, Any]:
+        if not CLIENT_ID_RE.match(client_id):
+            raise Refused(400, "bad_turn", "that is not a turn's id")
+        player = self._player(session)
+        table = self._table(session, player, create=False)
+        action_id = f"app:{player.id}:{client_id}"
+        found = self._record(table.id, action_id, client_id) if table is not None else None
+        if found is not None:
+            return found
+        if self.deliverer.was_stale(action_id):
+            return {"id": client_id, "status": "stale",
+                    "reply": _notice(self._t("system.stale_button"))}  # fmt: skip
+        return {"id": client_id, "status": "pending",
+                "progress": self.deliverer.progress_of(action_id)}  # fmt: skip
+
+    def _record(self, table_id: str, action_id: str, client_id: str) -> dict[str, Any] | None:
+        if not TableStore.exists(self.svc.config.home, table_id):
+            return None
+        with TableStore(self.svc.config.home, table_id, self.svc.clock) as store:
+            turn = store.turn_by_action(action_id)
+        if turn is None or turn.reply is None or turn.phase not in ("committed", "delivered"):
+            return None
+        return record(turn, client_id)
+
+    def feed(self, session: Session, after: int, limit: int = 50) -> dict[str, Any]:
+        """A table's turns in order, after the last one the app has."""
+        player = self._player(session)
+        table = self._table(session, player, create=False)
+        if table is None or not TableStore.exists(self.svc.config.home, table.id):
+            return {"turns": [], "last_seq": 0}
+        with TableStore(self.svc.config.home, table.id, self.svc.clock) as store:
+            turns = store.turns_after(max(0, after), max(1, min(100, limit)))
+            last = store.last_seq()
+        mine = f"app:{player.id}:"
+        shown = []
+        for turn in turns:
+            client_id = turn.action_id[len(mine) :] if turn.action_id.startswith(mine) else ""
+            made = record(turn, client_id)
+            if made["reply"]["kind"] != "none":
+                shown.append(made)
+        return {"turns": shown, "last_seq": turns[-1].seq if turns else last}
+
+    # -- pictures, clips and voice, as items in the feed ----------------------------------------
+
+    def _show_media(
+        self, chat: str, kind: str, source: str | Path, caption: str = ""
+    ) -> str | None:
+        table = self.svc.identities.find_table(PLATFORM, chat)
+        if table is None:
+            return None
+        if isinstance(source, Path):
+            # One of the starter worlds' own pictures: the app fetches it from here.
+            url = f"/v1/art/{source.parent.name}/{source.name}"
+        else:
+            url = str(source)
+        key = hashlib.sha256(f"{kind}:{url}:{caption}".encode()).hexdigest()[:24]
+        self.engine.system_action(
+            table.id, MEDIA, key=f"media:{key}",
+            data={"media": kind, "url": url, "caption": caption[:1024]},
+        )  # fmt: skip
+        return url
+
+    def art(self, world_id: str, name: str) -> Path | None:
+        """A starter world's own picture, if it has one. Nothing else is ever served."""
+        if self.worlds_dir is None or name != ART_FILE:
+            return None
+        if self.engine.worlds.get(world_id) is None:
+            return None
+        found = self.worlds_dir / world_id / ART_FILE
+        return found if found.is_file() else None
+
+    # -- what the app's own screens show --------------------------------------------------------
+
+    def home(self, session: Session) -> dict[str, Any]:
+        svc = self.svc
+        player = self._player(session)
+        table = self._table(session, player, create=False)
+        state, last_seq = self._state(table)
+        standing = svc.entitlements.standing(player)
+        founder = svc.sales.founder(player.id)
+        worlds = []
+        for world in self.engine.worlds.playable():
+            has_art = self.art(world.id, ART_FILE) is not None
+            worlds.append({"id": world.id, "title": world.title, "pitch": world.pitch,
+                           "emoji": world.emoji,
+                           "art": f"/v1/art/{world.id}/{ART_FILE}" if has_art else ""})  # fmt: skip
+        daily = None
+        if self.engine.daily.on():
+            today = svc.daily.today()
+            if today is not None:
+                play = svc.daily.play(today.day, player.id)
+                daily = {"serial": today.entry.serial, "chapter": today.entry.chapter,
+                         "title": today.entry.world.title, "begun": play is not None,
+                         "finished": bool(play and play.finished)}  # fmt: skip
+        return {
+            "version": __version__,
+            "player": {
+                "new": player.age_confirmed_at is None,
+                "stories_finished": player.stories_finished,
+                "plan": standing.plan.name if standing.plan else svc.catalogue.free.name,
+                "founder": founder.number if founder else None,
+                "linked": sorted({p for p, _ in svc.identities.identities_of(player.id)}),
+            },
+            "open": summary(state) if state is not None and not state.ended else None,
+            "worlds": worlds,
+            "daily": daily,
+            "news": [{"title": n.title, "kind": n.kind, "at": n.created_at}
+                     for n in svc.news.latest(3)],
+            "last_seq": last_seq,
+            "words": {"welcome": self._t("lobby.welcome"), "adults": self._t("lobby.adults")},
+        }  # fmt: skip
+
+    def _state(self, table: TableRef | None) -> tuple[CampaignState | None, int]:
+        if table is None or not TableStore.exists(self.svc.config.home, table.id):
+            return None, 0
+        with TableStore(self.svc.config.home, table.id, self.svc.clock) as store:
+            campaign = store.campaign()
+            last = store.last_seq()
+        if campaign is None or not campaign.state:
+            return None, last
+        return load_state(campaign.state), last
+
+    def table_view(self, session: Session) -> dict[str, Any]:
+        """The story's standing, as the map, the sheet, the bag and the quest log show it.
+        Only what a player is meant to see: nothing of the plan behind it."""
+        player = self._player(session)
+        state, _ = self._state(self._table(session, player, create=False))
+        if state is None:
+            return {"story": None}
+        chapter = state.current_chapter()
+        mine = [seat for seat in state.seats if seat.player_id == player.id] or state.seats[:1]
+        return {
+            "story": {
+                **summary(state),
+                "stakes": state.stakes,
+                "saga": state.saga.aim if state.saga else "",
+                "chapter": {
+                    "n": state.chapter + 1,
+                    "of": chapter_count(state),
+                    "title": chapter.title if chapter else "",
+                    "objectives": [
+                        {"label": o.label, "done": o.done, "total": o.total}
+                        for o in (chapter.objectives if chapter else [])
+                    ],
+                },
+                "clock": (
+                    {"left": state.clock.left, "unit": state.clock.unit,
+                     "until": state.clock.until}
+                    if state.clock is not None else None
+                ),
+                "here": state.scene.location,
+                "places": list(state.places),
+                "recap": [line for line in state.recap.split("\n") if line.strip()],
+                "ended": state.ended,
+            },
+            "heroes": [
+                {"name": s.name, "concept": s.concept, "hp": s.hp, "hp_max": s.hp_max,
+                 "conditions": list(s.conditions), "stats": dict(s.stats),
+                 "inventory": list(s.inventory), "mine": s in mine}
+                for s in state.seats if s.player_id or not state.party
+            ],
+        }  # fmt: skip
+
+    # -- joining an app account to a Telegram one -----------------------------------------------
+
+    def link(self, session: Session, code: str) -> dict[str, Any]:
+        """Fold this app account into the Telegram account a code stands for."""
+        svc = self.svc
+        if session.platform != PLATFORM:
+            raise Refused(403, "not_here", "a code is typed into the app")
+        mine = self._player(session)
+        into_id = self.sessions.redeem(code)
+        into = svc.identities.get_player(into_id) if into_id else None
+        if into is None or not svc.identities.identities_of(into.id):
+            raise Refused(400, "bad_code", "that code is wrong, used or out of date")
+        if into.id == mine.id:
+            return {"linked": True}
+        if mine.status != "active" or into.status != "active":
+            raise Refused(403, "account_paused", "a paused account cannot be joined to another")
+        tables = svc.identities.private_tables_of(mine.id)
+        svc.identities.merge(mine.id, into.id)
+        for table_id in tables:
+            self._queue_reseat(table_id, mine.id, into.id)
+        allowed = any(
+            svc.identities.is_allowed(platform, [external])
+            for platform, external in svc.identities.identities_of(into.id)
+        )
+        if allowed:
+            svc.identities.allow(PLATFORM, session.external_id, note="joined to a Telegram account")
+        svc.events.log("player.linked", player_id=into.id)
+        return {"linked": True}
+
+    def _queue_reseat(self, table_id: str, old: str, new: str) -> None:
+        def work() -> bool:
+            return self._reseat(table_id, old, new)
+
+        self.svc.queues.submit(table_id, work).result(timeout=60)
+
+    def _reseat(self, table_id: str, old: str, new: str) -> bool:
+        """In every story at a table, the seats one account held are the other's now."""
+        if not TableStore.exists(self.svc.config.home, table_id):
+            return False
+        with TableStore(self.svc.config.home, table_id, self.svc.clock) as store:
+            for campaign in store.campaigns():
+                if not campaign.state:
+                    continue
+                state = load_state(campaign.state)
+                changed = False
+                for seat in state.seats:
+                    if seat.player_id == old:
+                        seat.player_id, changed = new, True
+                if changed:
+                    store.save_state(campaign.id, dump_state(state))
+        return True
+
+
+# -- records -----------------------------------------------------------------------------------
+
+
+def _notice(text: str) -> dict[str, Any]:
+    return shape(Reply(kind="notice", text=text))
+
+
+def summary(state: CampaignState) -> dict[str, Any]:
+    return {
+        "title": state.title,
+        "goal": state.goal,
+        "status": status_line(state),
+        "turn": state.turn,
+        "form": state.form,
+        "place": place(state.saga) if state.saga else "",
+    }
+
+
+def shape(reply: Reply) -> dict[str, Any]:
+    """A reply as the app is given it: the words and the parts, and for each choice what
+    to send back when it is tapped."""
+    extra = reply.extra
+    seq = int(extra.get("choice_seq") or 0)
+    choices = []
+    for choice in reply.choices:
+        owned = choice.key.isdigit() or choice.key in TOOL_KEYS
+        data = "" if choice.url else make_callback(RULES_VERSION, seq if owned else 0, choice.key)
+        choices.append({"key": choice.key, "label": choice.label, "emoji": choice.emoji,
+                        "url": choice.url, "data": data})  # fmt: skip
+    return {
+        "kind": reply.kind,
+        "text": reply.text,
+        "dice": reply.dice_line,
+        "status": reply.status_line,
+        "hint": reply.hint,
+        "say": reply.free_text_hint,
+        "pin": reply.pin,
+        "title": str(extra.get("title") or ""),
+        "goal": str(extra.get("goal_line") or ""),
+        "hero": str(extra.get("hero_line") or ""),
+        "stats": str(extra.get("stats") or ""),
+        "round": str(extra.get("round_line") or ""),
+        "aside": bool(extra.get("aside")),
+        "toast": str(extra.get("toast") or ""),
+        "ask": bool(extra.get("force_reply")),
+        "placeholder": str(extra.get("placeholder") or ""),
+        "media": str(extra.get("media") or ""),
+        "url": str(extra.get("url") or ""),
+        "choices": choices,
+    }
+
+
+def record(turn: TurnRow, client_id: str = "") -> dict[str, Any]:
+    reply = Reply.from_json(turn.reply or {})
+    return {"id": client_id, "seq": turn.seq, "status": "done", "at": turn.created_at,
+            "reply": shape(reply)}  # fmt: skip

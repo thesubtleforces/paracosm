@@ -1,0 +1,604 @@
+"""The app's API: signing in, turns by id, the feed, the views, and joining a Telegram account."""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import http.client
+import json
+import secrets
+import threading
+import urllib.error
+import urllib.request
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlencode
+
+import pytest
+
+from helpers import Bench, FixedDice, make_bench
+from paracosm.api.front import AppFrontend
+from paracosm.api.server import ApiServer, version_tuple
+from paracosm.api.sessions import Sessions, device_id, telegram_user
+from paracosm.app import Services, build_services
+from paracosm.clock import Clock, FakeClock, SystemClock
+from paracosm.config import load_config
+from paracosm.game.demo import DEMO_ID
+from paracosm.game.models import load_state
+from paracosm.store.tables import TableStore
+
+ALICE, BOB = 111, 222
+TOKEN = "123456:TEST-token-for-the-mini-app"
+ORIGIN = "https://play.example"
+ART = b"\xff\xd8\xff\xe0 the demonstration world's own opening picture"
+
+
+class Client:
+    """One install of the app, talking to the API over HTTP."""
+
+    def __init__(self, port: int, install: str | None = None, version: str = "") -> None:
+        self.base = f"http://127.0.0.1:{port}"
+        self.install = install or secrets.token_hex(24)
+        self.token = ""
+        self.version = version
+        self.last_seq = 0
+
+    def call(
+        self, method: str, path: str, body: dict[str, Any] | None = None, *,
+        headers: dict[str, str] | None = None, raw: bool = False,
+    ) -> tuple[int, Any]:  # fmt: skip
+        data = json.dumps(body).encode() if body is not None else None
+        request = urllib.request.Request(self.base + path, data=data, method=method)  # noqa: S310
+        request.add_header("Content-Type", "application/json")
+        if self.token:
+            request.add_header("Authorization", f"Bearer {self.token}")
+        if self.version:
+            request.add_header("X-App-Version", self.version)
+        for name, value in (headers or {}).items():
+            request.add_header(name, value)
+        try:
+            with urllib.request.urlopen(request, timeout=40) as response:  # noqa: S310
+                payload = response.read()
+                self.headers = dict(response.headers)
+                return response.status, payload if raw else (
+                    json.loads(payload) if payload else None
+                )
+        except urllib.error.HTTPError as error:
+            payload = error.read()
+            self.headers = dict(error.headers)
+            return error.code, json.loads(payload) if payload else None
+        except (http.client.RemoteDisconnected, ConnectionError):
+            return 0, None  # the process died before it could answer
+
+    def sign_in(self, source: str = "") -> dict[str, Any]:
+        status, body = self.call("POST", "/v1/session/device",
+                                 {"install": self.install, "source": source})  # fmt: skip
+        assert status == 200, body
+        self.token = body["token"]
+        return body
+
+    def turn(self, kind: str, **fields: Any) -> dict[str, Any]:
+        body = {"id": fields.pop("id", None) or secrets.token_hex(8), "kind": kind, **fields}
+        status, made = self.call("POST", "/v1/turns", body)
+        assert status in (200, 202), made
+        if made.get("seq"):
+            self.last_seq = max(self.last_seq, made["seq"])
+        return made
+
+    def tap(self, reply: dict[str, Any], label: str = "", index: int = 0) -> dict[str, Any]:
+        choices = [c for c in reply["choices"] if c["data"]]
+        choice = next((c for c in choices if label and label in c["label"]), choices[index])
+        return self.turn("tap", data=choice["data"])
+
+    def feed(self, after: int | None = None) -> list[dict[str, Any]]:
+        status, body = self.call(
+            "GET", f"/v1/feed?after={self.last_seq if after is None else after}"
+        )
+        assert status == 200
+        self.last_seq = max(self.last_seq, body["last_seq"])
+        return list(body["turns"])
+
+
+class Rig:
+    def __init__(self, svc: Services, tmp_path: Path, **bench_args: Any) -> None:
+        self.svc = svc
+        self.bench: Bench = make_bench(svc, **bench_args)
+        worlds = tmp_path / "worlds"
+        (worlds / DEMO_ID).mkdir(parents=True)
+        (worlds / DEMO_ID / "opening.jpg").write_bytes(ART)
+        self.front = AppFrontend(svc, self.bench.engine, worlds_dir=worlds)
+        self.api = ApiServer(self.front).start()
+
+    def client(self, **kw: Any) -> Client:
+        return Client(self.api.port, **kw)
+
+    def restart(self, *clients: Client, **engine_args: Any) -> None:
+        """A new process over the same data: a new engine and a new API on a new port."""
+        self.api.stop()
+        self.bench = self.bench.restart(**engine_args)
+        self.front = AppFrontend(self.svc, self.bench.engine, worlds_dir=self.front.worlds_dir)
+        self.api = ApiServer(self.front).start()
+        for client in clients:
+            client.base = f"http://127.0.0.1:{self.api.port}"
+
+    def settle(self) -> None:
+        assert self.svc.queues.join(timeout=20)
+        self.bench.run_jobs()
+
+    def state(self, client: Client) -> Any:
+        external = device_id(client.install)
+        table = self.svc.identities.find_table("app", external or "")
+        assert table is not None
+        with TableStore(self.svc.config.home, table.id, self.svc.clock) as store:
+            campaign = store.campaign()
+            assert campaign is not None
+            return load_state(campaign.state)
+
+
+def config_text(extra: str = "") -> str:
+    return (
+        '[access]\nmode = "open"\n[api]\nsite = "https://play.example"\n'
+        f'origins = ["{ORIGIN}"]\n{extra}'
+    )
+
+
+@pytest.fixture
+def svc(
+    tmp_path: Path, home: Path, clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[Services]:
+    monkeypatch.setenv("PARACOSM_BOT_TOKEN", TOKEN)
+    path = tmp_path / "paracosm.toml"
+    path.write_text(config_text())
+    services = build_services(load_config(path, home=home), clock)
+    yield services
+    services.close()
+
+
+@pytest.fixture
+def rig(svc: Services, tmp_path: Path) -> Iterator[Rig]:
+    made = Rig(svc, tmp_path)
+    yield made
+    made.api.stop()
+
+
+def play_out(rig: Rig, app: Client, reply: dict[str, Any]) -> dict[str, Any]:
+    for _ in range(40):
+        if reply["kind"] == "ending":
+            return reply
+        reply = app.tap(reply)["reply"]
+    raise AssertionError("the story never ended")
+
+
+# -- the door ------------------------------------------------------------------------------------
+
+
+def test_health_needs_no_sign_in_and_everything_else_does(rig: Rig) -> None:
+    app = rig.client()
+    assert app.call("GET", "/v1/health") == (200, {"ok": True, "version": "0.1.0",
+                                                   "min_app_version": ""})  # fmt: skip
+    for method, path in (("GET", "/v1/home"), ("GET", "/v1/table"), ("GET", "/v1/feed"),
+                         ("POST", "/v1/turns"), ("POST", "/v1/link")):  # fmt: skip
+        status, body = app.call(method, path, {} if method == "POST" else None)
+        assert status == 401 and body["error"] == "signed_out"
+    app.token = "not-a-token"
+    assert app.call("GET", "/v1/home")[0] == 401
+    assert app.call("GET", "/v1/nothing")[0] == 404 and app.call("GET", "/etc/passwd")[0] == 404
+    assert app.call("GET", "/v1/art/..%2F..%2Fetc/passwd")[0] == 404
+    # The answer says nothing about what it is built on.
+    assert app.headers.get("Server") == "paracosm"
+
+
+def test_a_device_signs_in_with_its_own_secret_and_is_the_same_player_next_time(rig: Rig) -> None:
+    app = rig.client()
+    first = app.sign_in()
+    assert first["new"] is True and len(first["token"]) >= 40
+    again = rig.client(install=app.install)
+    again.sign_in()
+    assert again.token != app.token
+    one = rig.front.session(app.token)
+    two = rig.front.session(again.token)
+    assert one.player_id == two.player_id and one.external_id.startswith("dev_")
+    # The secret itself is nowhere in the database, and neither is a token.
+    dump = "\n".join(
+        str(tuple(row)) for table in ("sessions", "identities", "players")
+        for row in rig.svc.db.query(f"SELECT * FROM {table}")
+    )  # fmt: skip
+    assert app.install not in dump and app.token not in dump and again.token not in dump
+    for bad in ("", "short", "x" * 300, "é" * 40):
+        assert (
+            rig.client(install=bad).call("POST", "/v1/session/device", {"install": bad})[0] == 400
+        )
+    assert app.call("POST", "/v1/session/end")[0] == 200
+    assert app.call("GET", "/v1/home")[0] == 401
+
+
+def test_too_many_sign_ins_from_one_address_are_refused(rig: Rig) -> None:
+    statuses = []
+    for _ in range(8):
+        fresh = {"install": secrets.token_hex(24)}
+        statuses.append(rig.client().call("POST", "/v1/session/device", fresh)[0])
+    assert statuses[:6] == [200] * 6 and statuses[6:] == [429, 429]
+    # The address is the one the tunnel names, when the request comes from this machine.
+    other = rig.client()
+    status, _ = other.call("POST", "/v1/session/device", {"install": other.install},
+                           headers={"CF-Connecting-IP": "203.0.113.9"})  # fmt: skip
+    assert status == 200
+
+
+def test_an_app_too_old_is_told_to_update_and_nothing_else(tmp_path: Path, home: Path) -> None:
+    path = tmp_path / "paracosm.toml"
+    path.write_text(config_text('min_app_version = "1.2.0"\n'))
+    services = build_services(load_config(path, home=home), FakeClock())
+    rig = Rig(services, tmp_path)
+    try:
+        old = rig.client(version="1.1.9")
+        status, body = old.call("POST", "/v1/session/device", {"install": old.install})
+        assert status == 426 and body["error"] == "update_needed"
+        assert old.call("GET", "/v1/health")[0] == 200  # so that it can find out why
+        new = rig.client(version="1.2.0")
+        assert new.call("POST", "/v1/session/device", {"install": new.install})[0] == 200
+        assert version_tuple("1.10.0") > version_tuple("1.9.3") and version_tuple("") == ()
+    finally:
+        rig.api.stop()
+        services.close()
+
+
+def test_only_the_sites_named_may_call_it_from_a_browser(rig: Rig) -> None:
+    app = rig.client()
+    app.call("GET", "/v1/health", headers={"Origin": ORIGIN})
+    assert app.headers["Access-Control-Allow-Origin"] == ORIGIN
+    app.call("OPTIONS", "/v1/turns", headers={"Origin": ORIGIN})
+    assert "Authorization" in app.headers["Access-Control-Allow-Headers"]
+    app.call("GET", "/v1/health", headers={"Origin": "https://elsewhere.example"})
+    assert "Access-Control-Allow-Origin" not in app.headers
+
+
+def test_a_request_that_is_too_big_or_not_json_is_refused(rig: Rig) -> None:
+    app = rig.client()
+    app.sign_in()
+    status, body = app.call("POST", "/v1/turns", {"id": "a" * 12, "kind": "text",
+                                                  "text": "x" * 40_000})  # fmt: skip
+    assert status == 413 and body["error"] == "too_large"
+    request = urllib.request.Request(app.base + "/v1/turns", data=b"{not json", method="POST")  # noqa: S310
+    request.add_header("Authorization", f"Bearer {app.token}")
+    with pytest.raises(urllib.error.HTTPError) as refused:
+        urllib.request.urlopen(request, timeout=10)  # noqa: S310
+    assert refused.value.code == 400
+    for body in ({"kind": "text", "text": "hello"}, {"id": "short", "kind": "text"},
+                 {"id": "a" * 12, "kind": "teleport"}, {"id": "a" * 12, "kind": "command",
+                                                        "name": "DROP TABLE"}):  # fmt: skip
+        assert app.call("POST", "/v1/turns", body)[0] == 400
+
+
+# -- playing ---------------------------------------------------------------------------------------
+
+
+def test_a_story_is_played_through_the_api_from_the_shelf_to_its_ending(rig: Rig) -> None:
+    app = rig.client()
+    app.sign_in()
+    status, home = app.call("GET", "/v1/home")
+    assert status == 200 and home["player"]["new"] is True and home["open"] is None
+    assert home["worlds"] == [{
+        "id": DEMO_ID, "title": "The Drowned Light", "emoji": "🗼",
+        "pitch": "A storm, a dark lighthouse, and a ship that cannot see the reef.",
+        "art": f"/v1/art/{DEMO_ID}/opening.jpg",
+    }]  # fmt: skip
+    assert app.call("GET", home["worlds"][0]["art"], raw=True) == (200, ART)
+
+    shelf = app.turn("start")
+    assert shelf["status"] == "done" and shelf["reply"]["kind"] == "card"
+    assert "By choosing one you confirm you are 18 or older" in shelf["reply"]["text"]
+    scene = app.tap(shelf["reply"], "The Drowned Light")["reply"]
+    assert scene["kind"] == "scene" and scene["text"].startswith("Rain comes sideways")
+    assert scene["goal"] == "🎯 Goal: Relight the lamp before the supply ship reaches the reef."
+    assert scene["status"].startswith("Chapter 1 of 3") and scene["hero"].startswith("🎭 You are")
+    assert [c["key"] for c in scene["choices"]][:3] == ["1", "2", "3"]
+    assert all(c["data"] for c in scene["choices"])
+
+    second = app.tap(scene, index=1)
+    assert second["reply"]["kind"] == "scene" and "d20(" in second["reply"]["dice"]
+    typed = app.turn("text", text="search the stair for the keeper's lantern")["reply"]
+    assert typed["kind"] == "scene" and rig.state(app).turn == 2
+    # The story's standing, for the map, the sheet, the bag and the quest log.
+    status, view = app.call("GET", "/v1/table")
+    story, hero = view["story"], view["heroes"][0]
+    assert story["title"] == "The Drowned Light" and story["chapter"]["of"] == 3
+    assert story["chapter"]["objectives"][0]["label"] == "lamp faults found"
+    assert story["places"] and story["here"] == story["places"][-1]
+    assert hero["name"] == "Mira Voss" and hero["mine"] and "tinderbox" in hero["inventory"]
+    # Nothing of the plan behind the story is in what the app is given.
+    told = json.dumps(view) + json.dumps(typed)
+    assert "Aldous Brine put the lamp out" not in told and "truth" not in told
+
+    ending = play_out(rig, app, typed)
+    assert ending["title"] and ending["stats"] and rig.state(app).ended
+    labels = [c["label"] for c in ending["choices"]]
+    assert "Tell another story" in labels
+    rig.settle()
+    # What the game said unasked after the ending is in the feed, in order.
+    later = app.feed()
+    card = next(t for t in later if t["reply"]["text"].startswith("🎴"))
+    assert card["id"] == "" and "https://play.example/s/s_" in card["reply"]["text"]
+    assert app.call("GET", "/v1/home")[1]["player"]["stories_finished"] == 1
+
+
+def test_asking_twice_for_the_same_turn_returns_the_same_turn(rig: Rig) -> None:
+    app = rig.client()
+    app.sign_in()
+    scene = app.tap(app.turn("start")["reply"], "The Drowned Light")["reply"]
+    first = app.turn("tap", id="turn-0000001", data=scene["choices"][0]["data"])
+    again = app.turn("tap", id="turn-0000001", data=scene["choices"][0]["data"])
+    assert again == first and rig.state(app).turn == 1
+    # Fetched by its id, it is the same record once more.
+    assert app.call("GET", "/v1/turns/turn-0000001") == (200, first)
+    # A choice from a scene that has passed is refused politely, and plays nothing.
+    stale = app.turn("tap", data=scene["choices"][1]["data"])
+    assert stale["status"] == "stale" and rig.state(app).turn == 1
+    assert app.call("GET", "/v1/turns/never-asked-for")[0] == 202
+
+
+def test_the_feed_is_a_tables_turns_in_order_and_resumes_where_the_app_left_off(rig: Rig) -> None:
+    app = rig.client()
+    app.sign_in()
+    scene = app.tap(app.turn("start")["reply"], "The Drowned Light")["reply"]
+    app.tap(scene)
+    everything = app.feed(after=0)
+    assert [t["seq"] for t in everything] == sorted(t["seq"] for t in everything)
+    assert [t["reply"]["kind"] for t in everything] == ["card", "scene", "scene"]
+    assert app.feed(after=everything[-1]["seq"]) == []
+    assert [t["seq"] for t in app.feed(after=everything[0]["seq"])] == [
+        t["seq"] for t in everything[1:]
+    ]
+
+
+def test_everything_the_game_answers_with_is_there_for_the_app_to_draw(rig: Rig) -> None:
+    app = rig.client()
+    app.sign_in()
+    app.tap(app.turn("start")["reply"], "The Drowned Light")
+    for name, opening in (("passport", "Your passport is empty."), ("saves", "📚 Your stories"),
+                          ("board", "📋 The board"), ("me", "🪪 You, here"), ("about", "Paracosm"),
+                          ("help", "How to play")):  # fmt: skip
+        reply = app.turn("command", name=name)["reply"]
+        assert opening in reply["text"], name
+    # A note to the maker reaches the desk with where it came from.
+    app.turn("command", name="feedback", text="the dice feel fair")
+    (item,) = rig.svc.desk.items()
+    assert item.text == "the dice feel fair"
+    # Deleting the account from inside the app signs it out.
+    asked = app.turn("command", name="deletemydata")["reply"]
+    assert "cannot be undone" in asked["text"]
+    app.tap(asked, "Delete everything")
+    rig.settle()
+    assert app.call("GET", "/v1/home")[0] == 401
+    assert rig.svc.db.query("SELECT * FROM sessions") == []
+
+
+def test_two_installs_never_see_each_others_stories(rig: Rig) -> None:
+    one, two = rig.client(), rig.client()
+    one.sign_in()
+    two.sign_in()
+    first = one.tap(one.turn("start")["reply"], "The Drowned Light")["reply"]
+    one.turn("text", text="shout CANARY-ONE into the dark of the stair")
+    assert two.call("GET", "/v1/table")[1] == {"story": None}
+    assert two.feed(after=0) == []
+    # One install cannot play another's choice, or fetch another's turn.
+    stolen = two.turn("tap", data=first["choices"][0]["data"])
+    assert stolen["status"] in ("stale", "done") and rig.state(one).turn == 1
+    assert "CANARY-ONE" not in json.dumps(two.feed(after=0))
+
+
+def test_while_the_doors_are_closed_the_app_is_refused_in_the_games_own_words(
+    tmp_path: Path, home: Path
+) -> None:
+    path = tmp_path / "paracosm.toml"
+    path.write_text('[access]\nmode = "allowlist"\n')
+    services = build_services(load_config(path, home=home), FakeClock())
+    rig = Rig(services, tmp_path)
+    try:
+        app = rig.client()
+        app.sign_in()
+        refused = app.turn("start")
+        assert refused["status"] == "refused" and refused["reply"]["kind"] == "notice"
+        assert refused["reply"]["text"] == services.strings.t("access.closed")
+        # An invitation, opened in the app, lets that install in.
+        invite = services.invites.new(1, "a friend")
+        guest = rig.client()
+        guest.sign_in(source=invite.payload)
+        assert guest.turn("start")["status"] == "done"
+    finally:
+        rig.api.stop()
+        services.close()
+
+
+CRASH_POINTS = ["accepted", "begun", "rolled", "played", "committed", "shown", "delivered"]
+
+
+@pytest.mark.parametrize("point", CRASH_POINTS)
+def test_a_crash_at_any_step_of_an_app_turn_leaves_one_turn_and_asking_again_returns_it(
+    svc: Services, tmp_path: Path, point: str
+) -> None:
+    rig = Rig(svc, tmp_path, dice=FixedDice([13]))
+    try:
+        app = rig.client()
+        app.sign_in()
+        scene = app.tap(app.turn("start")["reply"], "The Drowned Light")["reply"]
+
+        class Crash(BaseException):
+            """The process dies here."""
+
+        def die(step: str) -> None:
+            if step == point:
+                raise Crash(step)
+
+        rig.bench.engine.checkpoint = die
+        move = {"id": "the-move-0001", "kind": "tap", "data": scene["choices"][1]["data"]}
+        status, body = app.call("POST", "/v1/turns", move)
+        assert status == 0, body  # the process died: the app was told nothing
+        assert rig.svc.queues.join(timeout=20)
+
+        # A new process starts over the same data, and the app asks again with the same id.
+        rolled = point not in ("accepted", "begun")
+        dice = FixedDice([1] if rolled else [13])
+        rig.restart(app, dice=dice)
+        rig.bench.engine.recover()
+        assert rig.svc.queues.join(timeout=20)
+        made = app.turn("tap", id="the-move-0001", data=scene["choices"][1]["data"])
+        assert made["status"] == "done" and made["reply"]["kind"] == "scene"
+        assert "d20(13)" in made["reply"]["dice"]  # the roll that was made stands
+        if rolled:
+            assert dice.rolled == [], "the dice were rolled again after a crash"
+        assert rig.state(app).turn == 1
+        # Once more, for good measure: the same record, and still one turn.
+        assert app.turn("tap", id="the-move-0001", data=scene["choices"][1]["data"]) == made
+        scenes = [t for t in app.feed(after=0) if t["reply"]["kind"] == "scene"]
+        assert len(scenes) == 2 and rig.state(app).turn == 1
+    finally:
+        rig.api.stop()
+
+
+# -- Telegram's own sign-in ----------------------------------------------------------------------
+
+
+def signed(
+    user_id: int, token: str = TOKEN, *, age: float = 0.0, clock: Clock | None = None
+) -> str:
+    now = (clock or SystemClock()).now()
+    fields = {"auth_date": str(int(now - age)), "query_id": "AAE",
+              "user": json.dumps({"id": user_id, "first_name": "Alice"})}  # fmt: skip
+    check = "\n".join(f"{key}={fields[key]}" for key in sorted(fields))
+    key = hmac.new(b"WebAppData", token.encode(), hashlib.sha256).digest()
+    fields["hash"] = hmac.new(key, check.encode(), hashlib.sha256).hexdigest()
+    return urlencode(fields)
+
+
+def test_data_signed_by_telegram_names_its_user_and_anything_else_names_nobody(
+    clock: FakeClock,
+) -> None:
+    now = clock.now()
+    good = signed(ALICE, clock=clock)
+    user = telegram_user(good, TOKEN, now)
+    assert user is not None and user["id"] == ALICE
+    assert telegram_user(good, "999:another-bots-token", now) is None
+    assert telegram_user(good.replace("Alice", "Mallory"), TOKEN, now) is None
+    assert telegram_user(good.replace(str(ALICE), str(BOB)), TOKEN, now) is None
+    assert telegram_user(signed(ALICE, clock=clock, age=2 * 86_400), TOKEN, now) is None
+    assert telegram_user(signed(ALICE, clock=clock, age=-600), TOKEN, now) is None
+    assert telegram_user("user=%7B%22id%22%3A1%7D", TOKEN, now) is None  # no signature at all
+    assert telegram_user(good, "", now) is None and telegram_user("", TOKEN, now) is None
+
+
+def test_inside_telegram_the_app_shows_the_chats_own_story_and_plays_nothing(
+    rig: Rig, clock: FakeClock
+) -> None:
+    bench = rig.bench
+    bench.tg.add_user(ALICE, "Alice")
+    bench.say(ALICE, ALICE, "/start")
+    bench.tap_label(ALICE, ALICE, "The Drowned Light")
+    if bench.state_or_none(ALICE) is None:
+        bench.tap(ALICE, ALICE, 0)
+    bench.tap(ALICE, ALICE, 0)
+    mini = rig.client()
+    status, body = mini.call(
+        "POST", "/v1/session/telegram", {"init_data": signed(ALICE, clock=clock)}
+    )
+    assert status == 200
+    mini.token = body["token"]
+    view = mini.call("GET", "/v1/table")[1]
+    assert view["story"]["title"] == "The Drowned Light" and view["story"]["turn"] == 1
+    assert mini.call("GET", "/v1/home")[1]["open"]["title"] == "The Drowned Light"
+    refused = mini.call("POST", "/v1/turns", {"id": "a" * 12, "kind": "start"})
+    assert refused[0] == 403 and refused[1]["error"] == "play_in_chat"
+    assert mini.call("POST", "/v1/session/telegram", {"init_data": "hash=abc"})[0] == 401
+
+
+# -- joining the app to a Telegram account -------------------------------------------------------
+
+
+def test_a_code_from_telegram_joins_the_apps_account_to_it(rig: Rig) -> None:
+    bench, svc = rig.bench, rig.svc
+    bench.tg.add_user(ALICE, "Alice")
+    bench.say(ALICE, ALICE, "/start")
+    telegram = svc.identities.find_player("telegram", ALICE)
+    assert telegram is not None
+    svc.grants.give(telegram.id, "plan:worldbuilder", "gift")
+    svc.passport.stamp(telegram.id, world_id=DEMO_ID, title="The Drowned Light", ending_id="saved")
+
+    app = rig.client()
+    app.sign_in()
+    scene = app.tap(app.turn("start")["reply"], "The Drowned Light")["reply"]
+    app.tap(scene)
+    before = rig.front.session(app.token).player_id
+    assert before != telegram.id
+
+    assert app.call("POST", "/v1/link", {"code": "ZZZZ-ZZZZ"})[0] == 400
+    bench.say(ALICE, ALICE, "/link")
+    said = bench.last(ALICE).text
+    code = said.split("Your code is ", 1)[1].split(".", 1)[0]
+    assert len(code) == 9 and "within ten minutes" in said
+    assert app.call("POST", "/v1/link", {"code": code.lower()}) == (200, {"linked": True})
+    assert app.call("POST", "/v1/link", {"code": code})[0] == 400  # it works once
+
+    # The same token is now the Telegram account's, with its plan and its passport.
+    assert rig.front.session(app.token).player_id == telegram.id
+    home = app.call("GET", "/v1/home")[1]
+    assert home["player"]["plan"] == "Worldbuilder" and home["player"]["linked"] == [
+        "app",
+        "telegram",
+    ]
+    assert "The Drowned Light" in app.turn("command", name="passport")["reply"]["text"]
+    # The story begun in the app is still the app's, and its hero is still theirs to play.
+    assert home["open"]["turn"] == 1
+    assert app.tap(app.turn("text", text="look")["reply"])["reply"]["kind"] == "scene"
+    assert rig.state(app).seats[0].player_id == telegram.id and rig.state(app).turn == 2
+    # The account that was folded in names nobody now.
+    assert svc.identities.identities_of(before) == []
+    assert Sessions(svc.db, svc.clock).redeem(code) is None
+
+
+# -- together with Telegram ----------------------------------------------------------------------
+
+
+def test_app_installs_and_telegram_chats_play_at_once_without_a_word_crossing(rig: Rig) -> None:
+    bench = rig.bench
+    chats = [1000 + n for n in range(6)]
+    for chat in chats:
+        bench.tg.add_user(chat, f"Player {chat}")
+        bench.say(chat, chat, "/start")
+        bench.tap_label(chat, chat, "The Drowned Light")
+        if bench.state_or_none(chat) is None:
+            bench.tap(chat, chat, 0)
+    apps = [rig.client() for _ in range(6)]
+    told: dict[int, list[str]] = {}
+
+    def play(index: int, app: Client) -> None:
+        app.sign_in()
+        scene = app.tap(app.turn("start")["reply"], "The Drowned Light")["reply"]
+        said = [scene["text"]]
+        for step in range(4):
+            reply = app.turn("text", text=f"call out APP-CANARY-{index} at step {step}")["reply"]
+            said.append(json.dumps(reply))
+        told[index] = said
+
+    threads = [threading.Thread(target=play, args=(i, app)) for i, app in enumerate(apps)]
+    for thread in threads:
+        thread.start()
+    for step in range(4):
+        for chat in chats:
+            bench.tg.user_says(chat, chat, f"call out TG-CANARY-{chat} at step {step}")
+        bench.pump(jobs=False)
+    for thread in threads:
+        thread.join(timeout=120)
+        assert not thread.is_alive()
+    bench.pump()
+    assert len(told) == 6
+    for index, app in enumerate(apps):
+        seen = json.dumps(app.feed(after=0)) + "".join(told[index])
+        assert "TG-CANARY" not in seen
+        assert not any(f"APP-CANARY-{other}" in seen for other in range(6) if other != index)
+        assert rig.state(app).turn == 4
+    for chat in chats:
+        seen = "\n".join(bench.tg.texts(chat))
+        assert "APP-CANARY" not in seen
+        assert not any(f"TG-CANARY-{other}" in seen for other in chats if other != chat)
+        assert bench.state(chat).turn == 4

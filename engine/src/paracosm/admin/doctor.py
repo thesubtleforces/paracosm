@@ -278,6 +278,28 @@ class Doctor:
                 "`paracosm media on` adds the rest",
             )  # fmt: skip
 
+    def app_door(self) -> None:
+        """The app's way in, if this game has one."""
+        section = self.svc.config.section("api")
+        port = int(section.get("port") or 0)
+        if not port:
+            self.add(PASS, "app", "no API port is set: the game is reached through Telegram only")
+            return
+        host = str(section.get("host") or "127.0.0.1")
+        if host not in ("127.0.0.1", "::1", "localhost"):
+            self.add(
+                FAIL, "app",
+                f"the API listens on {host}: it must listen on this machine only and be "
+                "reached through a tunnel, so that the box has no open port",
+            )  # fmt: skip
+            return
+        missing = [name for name in ("site", "origins") if not section.get(name)]
+        if missing:
+            self.add(WARN, "app", f"the API is on port {port}, but [api] {' and '.join(missing)} "
+                     "is not set: links on cards and the web build will not work")  # fmt: skip
+        else:
+            self.add(PASS, "app", f"the API listens on this machine only, port {port}")
+
     def models(self) -> None:
         if self.routes is None:
             return
@@ -521,8 +543,8 @@ class Doctor:
         self.add(PASS, "python", sys.version.split()[0])
         for step in (
             self.storage, self.databases, self.settings, self.secrets, self.models, self.worlds,
-            self.pictures, self.money_and_desk, self.backups, self.never_verified, self.nightly,
-            self.running,
+            self.pictures, self.app_door, self.money_and_desk, self.backups, self.never_verified,
+            self.nightly, self.running,
         ):  # fmt: skip
             step()
         self.bot(fix_commands)

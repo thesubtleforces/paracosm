@@ -99,15 +99,19 @@ class Admissions:
         """
         if self.admitted(player_id):
             return 0
+        # One transaction, so that people who ask in the same instant are counted one after
+        # another: each sees the ones before them, and nobody waits while there is room.
         with self.db.tx() as conn:
             conn.execute(
                 "INSERT OR IGNORE INTO waitlist (player_id, joined_at) VALUES (?, ?)",
                 (player_id, self.clock.now()),
             )
-        if room and self.position(player_id) == 1 and self.places_left() > 0:
-            self.admit(player_id)
-            return 0
-        return self.position(player_id)
+            place = self.position(player_id)
+            if room and 1 <= place <= self.places_left():
+                # There is room for everyone ahead of them as well, so no one is passed.
+                self.admit(player_id)
+                return 0
+            return place
 
     def admit_waiting(self, *, room: bool = True) -> list[str]:
         """Seat as many waiting players as there are places for, first come first."""

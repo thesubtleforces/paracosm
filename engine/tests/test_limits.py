@@ -264,3 +264,41 @@ def test_the_running_bot_s_chores_are_assembled_from_real_parts(services: Servic
 
     report = json.loads((services.config.home / "health.json").read_text())
     assert report["ok"] is False and "never polled" in report["problems"][0]
+
+
+def test_people_who_ask_for_a_seat_in_the_same_instant_do_not_wait_while_there_is_room(
+    services: Services,
+) -> None:
+    """The app answers many people at once. Asking for a seat is one step, so that each
+    of them sees the ones before and none is put in line while the day has seats left."""
+
+    doors = Admissions(services.db, services.clock, per_day=50)
+    places: dict[str, int] = {}
+    barrier = threading.Barrier(12)
+
+    def ask(name: str) -> None:
+        barrier.wait()
+        places[name] = doors.request(name)
+
+    threads = [threading.Thread(target=ask, args=(f"pl_{n:016d}",)) for n in range(12)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=20)
+    assert sorted(places.values()) == [0] * 12 and doors.waiting() == 0
+
+    # With three seats left in the day, three are seated and the rest are in order behind.
+    few = Admissions(services.db, services.clock, per_day=15)
+    later: dict[str, int] = {}
+    barrier = threading.Barrier(8)
+
+    def ask_late(name: str) -> None:
+        barrier.wait()
+        later[name] = few.request(name)
+
+    threads = [threading.Thread(target=ask_late, args=(f"pl_late{n:012d}",)) for n in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=20)
+    assert sorted(later.values()) == [0, 0, 0, 1, 2, 3, 4, 5]

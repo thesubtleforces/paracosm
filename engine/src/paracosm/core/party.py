@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Any
 
 from paracosm.core.actions import Action, Choice, Deliverer, Reply, amend, parse_callback
 from paracosm.core.commons import COMMANDS as COMMONS_COMMANDS
-from paracosm.core.commons import SAY, SHARE
+from paracosm.core.commons import MEDIA, SAY, SHARE
 from paracosm.core.counter import RATINGS
 from paracosm.core.daily import DAILY
 from paracosm.core.deadline import Deadline
@@ -66,7 +66,7 @@ from paracosm.game.narrator import (
     party_request,
     validate_scene,
 )
-from paracosm.game.pacing import Direction, advance, quest_text, update_recap
+from paracosm.game.pacing import Direction, advance, quest_text, remember_place, update_recap
 from paracosm.game.spine import Spine
 from paracosm.game.text import shorten
 from paracosm.game.verbs import (
@@ -174,7 +174,7 @@ class Party:
                 return not self.svc.strings.has(str(action.data.get("say") or ""))
             if action.data.get("name") == NUDGE:
                 return not self.e.nudges.worth_saying(store, action)
-            if action.data.get("name") == DAILY:
+            if action.data.get("name") in (DAILY, MEDIA):
                 return False
             return not self._due(store, action)
         if action.kind != "tap":
@@ -1245,6 +1245,7 @@ class Party:
 
         if draft.location:
             state.scene.location = draft.location
+        remember_place(state)
         state.scene.summary = draft.situation or state.scene.summary
         state.scene.last_narration = draft.narration
         state.scene.softened = False

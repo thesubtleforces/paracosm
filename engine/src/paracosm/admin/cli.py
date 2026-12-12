@@ -32,6 +32,8 @@ from paracosm.admin.watchdog import (
     ping_if_alive,
     sd_notify,
 )
+from paracosm.api.front import AppFrontend
+from paracosm.api.server import ApiServer
 from paracosm.app import OPENED_KEY, Services, build_services
 from paracosm.billing.sales import outage_days
 from paracosm.config import SEED_LINES, load_config
@@ -491,6 +493,7 @@ def cmd_run(args: argparse.Namespace, svc: Services) -> int:
             f"The game was down long enough that every plan has been given {owed[0]} more "
             f"day(s): {owed[1]} plans.",
         )
+    api = start_api(svc, engine)
     resumed = engine.recover()
     runner = job_runner(engine)
     for kind, handler in frontend.job_handlers().items():
@@ -505,9 +508,24 @@ def cmd_run(args: argparse.Namespace, svc: Services) -> int:
         poller.run(stop)
     finally:
         sd_notify("STOPPING=1")
+        if api is not None:
+            api.stop()
         runner.stop()
         svc.queues.join(timeout=30)
     return 0
+
+
+def start_api(svc: Services, engine: Engine) -> ApiServer | None:
+    """The app's way in, if this game has one: `[api] port` in the config. It listens on
+    this machine only; a tunnel is what carries it to the outside."""
+    section = svc.config.section("api")
+    port = int(section.get("port") or 0)
+    if not port:
+        return None
+    front = AppFrontend(svc, engine, worlds_dir=WORLDS_DIR)
+    api = ApiServer(front, host=str(section.get("host") or "127.0.0.1"), port=port).start()
+    print(f"the app's API is listening on {section.get('host') or '127.0.0.1'}:{api.port}")
+    return api
 
 
 def credit_for_downtime(svc: Services) -> tuple[int, int] | None:

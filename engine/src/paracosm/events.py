@@ -19,6 +19,7 @@ EVENTS: frozenset[str] = frozenset(
         "player.created",
         "player.age_confirmed",
         "player.deleted",
+        "player.linked",
         "access.denied",
         "access.waitlisted",
         "access.admitted",

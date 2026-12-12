@@ -86,6 +86,17 @@ def quest_text(state: CampaignState) -> str:
     return "\n".join(lines)
 
 
+MAX_PLACES = 12
+
+
+def remember_place(state: CampaignState) -> None:
+    """Keep the places a story has been, in the order they were first reached: the map."""
+    place_now = " ".join(state.scene.location.split())[:80]
+    if not place_now or (state.places and state.places[-1] == place_now):
+        return
+    state.places = [p for p in state.places if p != place_now][-(MAX_PLACES - 1) :] + [place_now]
+
+
 def update_recap(state: CampaignState, sentence: str) -> None:
     """Keep a short rolling memory of what happened, oldest lines dropping off."""
     sentence = sentence.strip()

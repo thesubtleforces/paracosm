@@ -460,9 +460,31 @@ CREATE TABLE daily_plays (
 );
 """
 
+# The app: who is signed in, and the codes that join an app account to a Telegram one. A
+# token is kept only as its hash, so a copy of this file signs nobody in.
+_V11 = """
+CREATE TABLE sessions (
+    token_hash TEXT PRIMARY KEY,
+    player_id TEXT NOT NULL,
+    platform TEXT NOT NULL,                         -- app | telegram: how they signed in
+    external_id TEXT NOT NULL,                      -- the device, or the Telegram user
+    created_at REAL NOT NULL,
+    expires_at REAL NOT NULL,
+    last_seen REAL NOT NULL
+);
+CREATE INDEX sessions_player ON sessions (player_id);
+CREATE TABLE link_codes (
+    code_hash TEXT PRIMARY KEY,
+    player_id TEXT NOT NULL,                        -- the account the code was given to
+    created_at REAL NOT NULL,
+    expires_at REAL NOT NULL,
+    used_at REAL
+);
+"""
+
 MIGRATIONS: list[tuple[int, str]] = [
     (1, _V1), (2, _V2), (3, _V3), (4, _V4), (5, _V5), (6, _V6), (7, _V7), (8, _V8), (9, _V9),
-    (10, _V10),
+    (10, _V10), (11, _V11),
 ]  # fmt: skip
 
 

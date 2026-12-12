@@ -620,3 +620,7 @@ feature = "Feature"
 epic = "Epic"
 infinite = "Without end"
 
+[link]
+code = "Your code is {code}. Type it into the app (Settings, then Join my Telegram account) within ten minutes. The app's stories, plan and passport become this account's. It works once."
+from_telegram = "A code comes from Telegram: send /link to the game there, and type the code it gives you here."
+

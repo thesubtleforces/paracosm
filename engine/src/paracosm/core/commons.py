@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from paracosm.api.sessions import Sessions
 from paracosm.community.board import VOTABLE, BoardItem
 from paracosm.community.jam import Jam, JamError
 from paracosm.community.loop import maker_name, month_start
@@ -23,10 +24,13 @@ from paracosm.store.tables import TableStore
 if TYPE_CHECKING:
     from paracosm.core.engine import Engine
 
-COMMANDS = ("about", "board", "news", "me", "founders", "notes", "pick", "jam", "passport")
-PRIVATE_ONLY = ("board", "me", "founders", "notes", "pick", "jam", "passport")
+COMMANDS = (
+    "about", "board", "news", "me", "founders", "notes", "pick", "jam", "passport", "link",
+)  # fmt: skip
+PRIVATE_ONLY = ("board", "me", "founders", "notes", "pick", "jam", "passport", "link")
 SHARE = "share"  # the game's own move after an ending: the card to pass on
 SAY = "say"  # the game's own word to a table, by the name of one of its own lines
+MEDIA = "media"  # the game's own move where a picture is an item in a feed (the app)
 WALL_FLAG = "wall_name"  # "1" when a Founder has said their name may be shown
 MAX_VOTE_BUTTONS = 6
 DAY = 86_400.0
@@ -85,6 +89,8 @@ class Commons:
             return self.pick(action)
         if name == "passport":
             return self.passport(action)
+        if name == "link":
+            return self.link_code(action)
         return self.world_jam(action, action.text.strip())
 
     def menu(self, action: Action, key: str) -> TurnOutcome | None:
@@ -270,6 +276,15 @@ class Commons:
         if world is None:
             return None, self._t("share.opened_own")
         return world.id, self._t("share.opened", title=world.title)
+
+    # -- /link ---------------------------------------------------------------------------------
+
+    def link_code(self, action: Action) -> TurnOutcome:
+        """A code that joins the app to this account: given here, typed there."""
+        if action.platform == "app":
+            return self._notice("link.from_telegram")
+        code = Sessions(self.svc.db, self.svc.clock).link_code(action.player_id)
+        return self._notice("link.code", code=code)
 
     # -- /passport -----------------------------------------------------------------------------
 

@@ -265,6 +265,7 @@ class CampaignState:
     party: bool = False  # a table of several players, played in rounds
     round: Round | None = None
     saga: Saga | None = None  # set when this story is one arc of a longer one
+    places: list[str] = field(default_factory=list)  # where the story has been, newest last
 
     # -- lookups -------------------------------------------------------------------
 

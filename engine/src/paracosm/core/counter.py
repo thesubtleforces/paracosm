@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from paracosm.api.sessions import Sessions
 from paracosm.app import Services
 from paracosm.community.desk import DESK_NOTIFY_JOB
 from paracosm.community.jam import Jam
@@ -244,6 +245,7 @@ class Counter:
         Jam(svc.db, svc.clock).forget_player(player_id)
         svc.passport.forget_player(player_id)  # stamps and keepsakes go; cards lose their name
         svc.daily.forget_player(player_id)
+        Sessions(svc.db, svc.clock).end_all(player_id)  # and the app is signed out
         svc.sales.forget(player_id)  # a deleted account must not be charged again
         if player.status in ("restricted", "blocked"):
             # A closed account stays closed: only a scrambled marker of the id is kept.

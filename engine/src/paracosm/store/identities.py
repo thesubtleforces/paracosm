@@ -229,6 +229,53 @@ class Identities:
                 (now, player_id),
             )
 
+    def merge(self, from_id: str, into_id: str) -> None:
+        """Fold one account into another: its sign-ins, its tables, what it bought, what
+        it has earned and what it kept all become the other's. The emptied account is
+        closed. The cost ledger and the event log keep the old id, which now names nobody.
+
+        Stories are in table folders: the caller rewrites who sits in them.
+        """
+        require_id(from_id, PLAYER)
+        require_id(into_id, PLAYER)
+        if from_id == into_id:
+            return
+        now = self.clock.now()
+        moved = ("grants", "orders", "payments", "subscriptions", "credits", "allowance_use",
+                 "desk_items", "stamps", "shares", "sessions")  # fmt: skip
+        # Where both accounts may hold the same thing, the one being joined to keeps its own.
+        either = ("player_flags", "board_voices", "jam_votes", "daily_plays", "invite_uses")
+        with self.db.tx() as conn:
+            conn.execute("UPDATE identities SET player_id = ? WHERE player_id = ?",
+                         (into_id, from_id))  # fmt: skip
+            conn.execute("UPDATE game_tables SET host_player_id = ? WHERE host_player_id = ?",
+                         (into_id, from_id))  # fmt: skip
+            for table in moved:
+                conn.execute(f"UPDATE {table} SET player_id = ? WHERE player_id = ?",
+                             (into_id, from_id))  # fmt: skip
+            for table in either:
+                conn.execute(f"UPDATE OR IGNORE {table} SET player_id = ? WHERE player_id = ?",
+                             (into_id, from_id))  # fmt: skip
+                conn.execute(f"DELETE FROM {table} WHERE player_id = ?", (from_id,))
+            conn.execute("UPDATE OR IGNORE founders SET player_id = ? WHERE player_id = ?",
+                         (into_id, from_id))  # fmt: skip
+            conn.execute("DELETE FROM founders WHERE player_id = ?", (from_id,))
+            conn.execute("DELETE FROM waitlist WHERE player_id = ?", (from_id,))
+            old = conn.execute("SELECT * FROM players WHERE id = ?", (from_id,)).fetchone()
+            if old is not None:
+                conn.execute(
+                    "UPDATE players SET stories_finished = stories_finished + ?, "
+                    "age_confirmed_at = COALESCE(age_confirmed_at, ?), "
+                    "terms_version = COALESCE(terms_version, ?) WHERE id = ?",
+                    (int(old["stories_finished"]), old["age_confirmed_at"], old["terms_version"],
+                     into_id),
+                )  # fmt: skip
+            conn.execute(
+                "UPDATE players SET display_name = NULL, source = NULL, notes_opt_in = 0, "
+                "status = 'blocked', deleted_at = ? WHERE id = ?",
+                (now, from_id),
+            )
+
     def private_tables_of(self, player_id: str) -> list[str]:
         """The tables that are this player's alone: their private chat, their app."""
         rows = self.db.query(

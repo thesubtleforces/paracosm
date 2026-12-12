@@ -1,0 +1,219 @@
+"""The HTTP face of the app's API.
+
+It listens on this machine only. The one way in from outside is a tunnel that ends here,
+so the box has no open port. Every route but the health check and the two sign-ins needs
+a session token. Requests are small, answers are JSON, and anything unexpected is refused
+with a plain reason and no detail about the inside of the game.
+
+It is built on the standard library alone, like the rest of the engine: there is nothing
+to install.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import re
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+from urllib.parse import parse_qs, urlparse
+
+from paracosm import __version__
+from paracosm.api.front import AppFrontend, Refused
+from paracosm.safety.limits import RateLimiter
+
+MAX_BODY = 16 * 1024
+ADDRESS_PER_MINUTE = 60  # requests from one address, signed in or not
+SIGN_INS_PER_MINUTE = 6  # new sessions from one address
+ROUTE = re.compile(r"^/v1/([a-z]+)(?:/([A-Za-z0-9_-]{1,64}))?(?:/([A-Za-z0-9_.-]{1,64}))?/?$")
+LOCAL = ("127.0.0.1", "::1", "localhost")
+KNOWN = ("session", "home", "table", "feed", "turns", "link")
+
+
+def version_tuple(text: str) -> tuple[int, ...]:
+    parts = re.findall(r"\d+", text)[:4]
+    return tuple(int(part) for part in parts)
+
+
+class ApiServer:
+    def __init__(self, front: AppFrontend, host: str = "127.0.0.1", port: int = 0) -> None:
+        self.front = front
+        clock = front.svc.clock
+        section = front.svc.config.section("api")
+        self.origins = {str(o).rstrip("/") for o in section.get("origins") or []}
+        self.by_address = RateLimiter(clock, ADDRESS_PER_MINUTE)
+        self.sign_ins = RateLimiter(clock, SIGN_INS_PER_MINUTE)
+        api = self
+
+        class Handler(BaseHTTPRequestHandler):
+            server_version = "paracosm"
+            sys_version = ""
+            protocol_version = "HTTP/1.1"
+            timeout = 40  # a socket that says nothing for this long is closed
+
+            def log_message(self, format: str, *args: Any) -> None:
+                pass  # nothing about a request is written to the service's log
+
+            def version_string(self) -> str:
+                return "paracosm"  # and nothing about what it is built on is sent out
+
+            def do_GET(self) -> None:
+                api.handle(self, "GET")
+
+            def do_POST(self) -> None:
+                api.handle(self, "POST")
+
+            def do_OPTIONS(self) -> None:
+                api.handle(self, "OPTIONS")
+
+        self.httpd = ThreadingHTTPServer((host, port), Handler)
+        self.httpd.daemon_threads = True
+        self.port = int(self.httpd.server_address[1])
+        self._thread: threading.Thread | None = None
+
+    def start(self) -> ApiServer:
+        self._thread = threading.Thread(target=self.httpd.serve_forever, name="api", daemon=True)
+        self._thread.start()
+        return self
+
+    def stop(self) -> None:
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        if self._thread is not None:
+            self._thread.join(timeout=5)
+
+    # -- one request ---------------------------------------------------------------------------
+
+    def _address(self, request: BaseHTTPRequestHandler) -> str:
+        """Who is asking. Behind the tunnel every connection comes from this machine, and
+        the tunnel says whose it really is; that header is believed from nowhere else."""
+        peer = str(request.client_address[0])
+        forwarded = request.headers.get("CF-Connecting-IP", "").strip()
+        return forwarded[:64] if peer in LOCAL and forwarded else peer
+
+    def _cors(self, request: BaseHTTPRequestHandler) -> dict[str, str]:
+        origin = request.headers.get("Origin", "").rstrip("/")
+        if not origin or origin not in self.origins:
+            return {}
+        return {
+            "Access-Control-Allow-Origin": origin,
+            "Access-Control-Allow-Headers": "Authorization, Content-Type, X-App-Version",
+            "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+            "Access-Control-Max-Age": "600",
+            "Vary": "Origin",
+        }
+
+    def _send(
+        self, request: BaseHTTPRequestHandler, status: int, body: Any,
+        headers: dict[str, str] | None = None, raw: bytes | None = None,
+        content_type: str = "application/json; charset=utf-8",
+    ) -> None:  # fmt: skip
+        data = raw if raw is not None else json.dumps(body, ensure_ascii=False).encode("utf-8")
+        with contextlib.suppress(OSError):  # the app went away before it was answered
+            request.send_response(status)
+            request.send_header("Content-Type", content_type)
+            request.send_header("Content-Length", str(len(data)))
+            request.send_header("Cache-Control", "public, max-age=86400" if raw else "no-store")
+            request.send_header("X-Content-Type-Options", "nosniff")
+            for name, value in {**self._cors(request), **(headers or {})}.items():
+                request.send_header(name, value)
+            request.end_headers()
+            request.wfile.write(data)
+
+    def _body(self, request: BaseHTTPRequestHandler) -> dict[str, Any]:
+        try:
+            length = int(request.headers.get("Content-Length", "0"))
+        except ValueError:
+            raise Refused(400, "bad_request", "no length") from None
+        if length <= 0:
+            return {}
+        if length > MAX_BODY:
+            raise Refused(413, "too_large", "that is more than a move needs")
+        try:
+            body = json.loads(request.rfile.read(length).decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            raise Refused(400, "bad_request", "that is not JSON") from None
+        if not isinstance(body, dict):
+            raise Refused(400, "bad_request", "an object was expected")
+        return body
+
+    def handle(self, request: BaseHTTPRequestHandler, method: str) -> None:
+        try:
+            if method == "OPTIONS":
+                self._send(request, 204, None, raw=b"")
+                return
+            address = self._address(request)
+            if not self.by_address.allow(address):
+                raise Refused(429, "slow_down", "too many requests from here; wait a minute")
+            status, body = self.route(request, method, address)
+            if isinstance(body, tuple):  # a file: (bytes, content type)
+                self._send(request, status, None, raw=body[0], content_type=body[1])
+            else:
+                self._send(request, status, body)
+        except Refused as refused:
+            self._send(request, refused.status,
+                       {"error": refused.code, "message": refused.message})  # fmt: skip
+        except Exception as exc:  # the server must outlive any one request
+            self.front.svc.events.log("turn.failed", step="api", error=type(exc).__name__)
+            self._send(request, 500, {"error": "failed", "message": "something went wrong here"})
+
+    def route(self, request: BaseHTTPRequestHandler, method: str, address: str) -> tuple[int, Any]:
+        front = self.front
+        url = urlparse(request.path)
+        match = ROUTE.match(url.path)
+        if match is None:
+            raise Refused(404, "not_found", "there is nothing at that address")
+        what, first, second = match.group(1), match.group(2) or "", match.group(3) or ""
+        query = {key: values[0] for key, values in parse_qs(url.query).items()}
+        if what == "health" and method == "GET":
+            return 200, {"ok": True, "version": __version__, "min_app_version": front.min_version}
+        if what == "art" and method == "GET":
+            found = front.art(first, second)
+            if found is None:
+                raise Refused(404, "not_found", "there is no such picture")
+            return 200, (found.read_bytes(), "image/jpeg")
+        if what not in KNOWN:
+            raise Refused(404, "not_found", "there is nothing at that address")
+        self._check_version(request)
+        if what == "session" and method == "POST" and first != "end":
+            if not self.sign_ins.allow(address):
+                raise Refused(429, "slow_down", "too many sign-ins from here; wait a minute")
+            body = self._body(request)
+            if first == "device":
+                return 200, front.sign_in_device(str(body.get("install") or ""),
+                                                 str(body.get("source") or ""))  # fmt: skip
+            if first == "telegram":
+                return 200, front.sign_in_telegram(str(body.get("init_data") or ""))
+            raise Refused(404, "not_found", "there is no such way to sign in")
+        session = front.session(self._token(request))
+        if what == "home" and method == "GET":
+            return 200, front.home(session)
+        if what == "table" and method == "GET":
+            return 200, front.table_view(session)
+        if what == "feed" and method == "GET":
+            after = int(query.get("after", "0")) if query.get("after", "0").isdigit() else 0
+            return 200, front.feed(session, after)
+        if what == "turns" and method == "POST" and not first:
+            made = front.act(session, self._body(request))
+            return (202 if made["status"] == "pending" else 200), made
+        if what == "turns" and method == "GET" and first:
+            made = front.turn(session, first)
+            return (202 if made["status"] == "pending" else 200), made
+        if what == "link" and method == "POST":
+            return 200, front.link(session, str(self._body(request).get("code") or ""))
+        if what == "session" and method == "POST" and first == "end":
+            front.sessions.end(self._token(request))
+            return 200, {"ok": True}
+        raise Refused(404, "not_found", "there is nothing at that address")
+
+    def _token(self, request: BaseHTTPRequestHandler) -> str:
+        given = request.headers.get("Authorization", "")
+        return given[7:].strip() if given.lower().startswith("bearer ") else ""
+
+    def _check_version(self, request: BaseHTTPRequestHandler) -> None:
+        """An app too old to be understood is told to update, and nothing else."""
+        wanted = version_tuple(self.front.min_version)
+        given = request.headers.get("X-App-Version", "")
+        if wanted and given and version_tuple(given) < wanted:
+            raise Refused(426, "update_needed", "this version of the app is too old: update it")

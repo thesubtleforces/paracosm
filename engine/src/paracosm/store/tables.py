@@ -524,6 +524,15 @@ class TableStore:
         )
         return [_turn(r) for r in rows]
 
+    def turns_after(self, seq: int, limit: int = 50) -> list[TurnRow]:
+        """The turns that have a reply, after a given one, oldest first: a table's feed."""
+        rows = self.db.query(
+            "SELECT * FROM turns WHERE seq > ? AND phase IN ('committed', 'delivered') "
+            "AND reply IS NOT NULL ORDER BY seq LIMIT ?",
+            (int(seq), int(limit)),
+        )
+        return [_turn(r) for r in rows]
+
     def latest_turn(self, campaign_id: str | None = None) -> TurnRow | None:
         if campaign_id is None:
             row = self.db.query_one("SELECT * FROM turns ORDER BY seq DESC LIMIT 1")

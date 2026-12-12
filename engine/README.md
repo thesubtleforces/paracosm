@@ -199,6 +199,11 @@ data/        created on first run; never committed
 - The numbers (`docs/launch/METRICS.md`): `paracosm stats` for the funnel, speed, where
   players came from, money and spending, as counts only; `paracosm link <label>` for a
   start link for each place the game is posted; and a few lines to the maker each morning.
+- The app's API (`docs/design/API.md`): a second front end over the same engine and the
+  same queues, on the standard library alone. Sign-in by device or by Telegram's own
+  signed data, turns fetched by an id the app makes (so a lost connection or a crash is
+  answered by asking again), a feed, and a table view. It is off until a port is set, and
+  listens on the machine only.
 - A Telegram front end, tested against a stand-in Telegram, in process and over HTTP
   against the installed service. It has not yet been run against the real Telegram: that
   is the maker's first run of the one command above.

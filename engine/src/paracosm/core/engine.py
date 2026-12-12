@@ -21,7 +21,7 @@ from paracosm import RULES_VERSION
 from paracosm.app import Services
 from paracosm.billing.entitlements import Refusal
 from paracosm.core.actions import Action, Choice, Deliverer, Reply, amend, parse_callback
-from paracosm.core.commons import SAY, SHARE, Commons
+from paracosm.core.commons import MEDIA, SAY, SHARE, Commons
 from paracosm.core.counter import DESK_NOTIFY_JOB, FORGET_JOB, Counter
 from paracosm.core.daily import DAILY, DailyRoom
 from paracosm.core.deadline import Deadline
@@ -73,7 +73,7 @@ from paracosm.game.narrator import (
     narrator_request,
     validate_scene,
 )
-from paracosm.game.pacing import Direction, advance, quest_text, update_recap
+from paracosm.game.pacing import Direction, advance, quest_text, remember_place, update_recap
 from paracosm.game.planner import MAX_PROMPT, partial_spine
 from paracosm.game.referee import RefereeInvalid, check_from_ruling, referee_request
 from paracosm.game.saga import INFINITE, SAGAS, first_frame, goes_on, is_last, next_arc, place
@@ -443,6 +443,13 @@ class Engine:
         if action.kind == "system":
             if action.data.get("name") == SHARE:
                 return self.commons.share_card(action)
+            if action.data.get("name") == MEDIA:
+                # A picture, a clip or a voice note, as an item in a table's feed.
+                shown = {"media": str(action.data.get("media") or ""),
+                         "url": str(action.data.get("url") or ""), "aside": True}  # fmt: skip
+                return TurnOutcome(
+                    Reply(kind="media", text=str(action.data.get("caption") or ""), extra=shown)
+                )
             if action.data.get("name") == NUDGE:
                 return self.nudges.remind(store, action)
             if action.data.get("name") == DAILY:
@@ -1245,6 +1252,7 @@ class Engine:
 
         if draft.location:
             state.scene.location = draft.location
+        remember_place(state)
         state.scene.summary = draft.situation or state.scene.summary
         state.scene.last_narration = draft.narration
         if draft.threat is not None:
