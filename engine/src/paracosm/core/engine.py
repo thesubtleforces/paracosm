@@ -20,7 +20,7 @@ from paracosm import RULES_VERSION
 from paracosm.app import Services
 from paracosm.billing.entitlements import Refusal
 from paracosm.core.actions import Action, Choice, Deliverer, Reply, amend, parse_callback
-from paracosm.core.commons import SHARE, Commons
+from paracosm.core.commons import SAY, SHARE, Commons
 from paracosm.core.counter import DESK_NOTIFY_JOB, FORGET_JOB, Counter
 from paracosm.core.deadline import Deadline
 from paracosm.core.guard import Guard
@@ -174,6 +174,8 @@ class Engine:
         self.extra_jobs: dict[str, Callable[[Job], None]] = {}
         # The studio itself, once installed: a front end tells it how to show a piece.
         self.studio: Any = None
+        # What makes an illustrated chronicle, once there is a studio to make it with.
+        self.illustrator: Any = None
         # How each platform spells a link that opens the game with a start code. Without
         # one (a terminal) there is nothing to pass on, and no share card is made.
         self.start_links: dict[str, Callable[[str], str]] = {}
@@ -414,6 +416,12 @@ class Engine:
         if action.kind == "system":
             if action.data.get("name") == SHARE:
                 return self.commons.share_card(action)
+            if action.data.get("name") == SAY:
+                # One of the game's own lines, by name: never words from anywhere else.
+                line = str(action.data.get("say") or "")
+                text = self._t(line) if self.svc.strings.has(line) else ""
+                return TurnOutcome(Reply(kind="notice" if text else "none", text=text,
+                                         extra={"aside": True}))  # fmt: skip
             return self.party.system(store, turn, action, deliverer, delivery)
         table = self.table_of(action)
         if table is not None and table.kind == "group":

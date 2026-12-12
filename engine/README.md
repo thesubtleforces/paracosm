@@ -182,6 +182,9 @@ data/        created on first run; never committed
   wait with their story, so neither putting a story aside nor branching it earns a second
   roll. A free player moves between one unfinished story at a time; the others are kept,
   closed, and never deleted.
+- The illustrated chronicle (`docs/design/MEDIA.md`): a finished story retold by the top
+  writer in three chapters, each with a picture, paid for by a plan's allowance or a
+  credit, and only once the first chapter has arrived.
 - The numbers (`docs/launch/METRICS.md`): `paracosm stats` for the funnel, speed, where
   players came from, money and spending, as counts only; `paracosm link <label>` for a
   start link for each place the game is posted; and a few lines to the maker each morning.

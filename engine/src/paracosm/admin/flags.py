@@ -25,6 +25,7 @@ SWITCHES: dict[str, str] = {
     "payment_test": "Every price is 1 Star and only the maker can buy. Ignored in production.",
     "founders_pick": "Founders choose, once a month, what comes next (/pick).",
     "world_jam": "Players put forward worlds of their own and vote (/jam).",
+    "oneoffs_on_inspired": "One-off purchases are sold on stories built on a named property.",
 }
 
 _TRUE = "1"

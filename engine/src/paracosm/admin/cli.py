@@ -47,6 +47,7 @@ from paracosm.llm.costs import BudgetLine
 from paracosm.llm.registry import build_router, load_router_config
 from paracosm.media.fal import KEY_ENV as FAL_KEY_ENV
 from paracosm.media.fal import Fal
+from paracosm.media.keepsake import Illustrator
 from paracosm.media.studio import Studio
 from paracosm.paths import WORLDS_DIR
 from paracosm.telegram.client import DEFAULT_ALLOWED_UPDATES, Bot, BotAPI
@@ -288,6 +289,7 @@ def build_engine(
     if not fake:
         key = os.environ.get(FAL_KEY_ENV, "")
         engine.studio = Studio(engine, Fal(key) if key else None).install()
+        Illustrator(engine.studio).install()
     return engine
 
 

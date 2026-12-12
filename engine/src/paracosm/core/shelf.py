@@ -134,6 +134,9 @@ class Shelf:
             return self._branch(store, turn, action, saved)
         if verb == "x":
             return self._export(store, action, saved)
+        if verb == "i" and self.e.illustrator is not None:
+            asked: TurnOutcome = self.e.illustrator.ask(store, action, *saved)
+            return asked
         return self.shelf(store, action)
 
     def _is_host(self, table: TableRef | None, action: Action) -> bool:
@@ -228,6 +231,9 @@ class Shelf:
                                       emoji="🌿"))  # fmt: skip
         if not group:
             choices.append(Choice(key=f"sv:x:{row.id}", label=self._t("saves.export"), emoji="📜"))
+            if state.ended and self.e.illustrator is not None:
+                choices.append(Choice(key=f"sv:i:{row.id}", label=self._t("chronicle.button"),
+                                      emoji="🖼"))  # fmt: skip
         choices.append(Choice(key=f"sv:d:{row.id}", label=self._t("saves.delete"), emoji="🗑"))
         choices.append(Choice(key="saves", label=self._t("saves.back_to_shelf"), emoji="📚"))
         return self._card(lines, choices)

@@ -314,15 +314,18 @@ class Studio:
     def _image_payload(self, piece: Piece, prompt: str, reference: str = "") -> dict[str, Any]:
         payload: dict[str, Any] = {
             "prompt": prompt,
-            "image_size": {
-                "width": int(piece.options.get("width", 896)),
-                "height": int(piece.options.get("height", 672)),
-            },
             "enable_prompt_expansion": False,  # the prompt is the style: it is not rewritten
             "enable_safety_checker": self.config.safety,
             "output_format": "jpeg",
             "num_images": 1,
         }
+        if piece.options.get("aspect_ratio"):
+            payload["aspect_ratio"] = str(piece.options["aspect_ratio"])  # a shape, not a size
+        else:
+            payload["image_size"] = {
+                "width": int(piece.options.get("width", 896)),
+                "height": int(piece.options.get("height", 672)),
+            }
         if reference:
             payload["image_urls"] = [reference]
         return payload

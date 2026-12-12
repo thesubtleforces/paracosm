@@ -22,7 +22,7 @@ walk = 0.63               # one step-inside scene, capped at 90 seconds
 plan_default = 0.005      # writing a build-your-own world's plan: the everyday planner
 plan_premium = 0.05       # ... the premium planner
 plan_top = 0.15           # ... the top planner
-chronicle = 0.40          # one illustrated chronicle
+chronicle = 0.40          # one illustrated chronicle, as the plan assumed. One real run on 12 Dec cost $0.19
 
 [platforms.telegram]
 name = "Telegram"         # receipts come from the Star price and tiers.toml's usd_per_star

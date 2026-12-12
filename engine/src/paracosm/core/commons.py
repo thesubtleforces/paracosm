@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 COMMANDS = ("about", "board", "news", "me", "founders", "notes", "pick", "jam", "passport")
 PRIVATE_ONLY = ("board", "me", "founders", "notes", "pick", "jam", "passport")
 SHARE = "share"  # the game's own move after an ending: the card to pass on
+SAY = "say"  # the game's own word to a table, by the name of one of its own lines
 WALL_FLAG = "wall_name"  # "1" when a Founder has said their name may be shown
 MAX_VOTE_BUTTONS = 6
 DAY = 86_400.0

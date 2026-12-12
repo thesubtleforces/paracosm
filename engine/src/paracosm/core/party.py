@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Any
 
 from paracosm.core.actions import Action, Choice, Deliverer, Reply, amend, parse_callback
 from paracosm.core.commons import COMMANDS as COMMONS_COMMANDS
-from paracosm.core.commons import SHARE
+from paracosm.core.commons import SAY, SHARE
 from paracosm.core.counter import RATINGS
 from paracosm.core.deadline import Deadline
 from paracosm.core.jobs import Job
@@ -168,6 +168,8 @@ class Party:
         if action.kind == "system":
             if action.data.get("name") == SHARE:
                 return not self.e.commons.can_share(action)
+            if action.data.get("name") == SAY:
+                return not self.svc.strings.has(str(action.data.get("say") or ""))
             return not self._due(store, action)
         if action.kind != "tap":
             return False

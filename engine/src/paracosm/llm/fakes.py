@@ -300,8 +300,33 @@ def fake_plan(request: LLMRequest) -> dict[str, Any]:
     }  # fmt: skip
 
 
+def fake_retelling(request: LLMRequest) -> dict[str, Any]:
+    """Three chapters that say where they came from, long enough to pass for a retelling."""
+    ctx = request.meta.get("context", {})
+    hero = str(ctx.get("hero") or "The traveller")
+    filler = (
+        "The road was long and the night was longer, and nothing on it gave itself up "
+        "without being asked twice. There were doors that opened and doors that did not, "
+        "and a choice at each of them that could not be taken back once it was made."
+    )
+    parts = (("How It Began", "set out"), ("How It Turned", "pressed on"),
+             ("How It Ended", "came to the end of it"))  # fmt: skip
+    return {
+        "chapters": [
+            {
+                "title": title,
+                "text": f"{hero} {did} in {ctx.get('title') or 'the story'}. {filler}",
+                "picture": f"A lone figure with a lantern, chapter {n} of the tale, at dusk.",
+            }
+            for n, (title, did) in enumerate(parts, start=1)
+        ]
+    }
+
+
 def fake_planner(request: LLMRequest) -> dict[str, Any]:
     kind = request.meta.get("context", {}).get("kind")
+    if kind == "chronicle":
+        return fake_retelling(request)
     return fake_opening(request) if kind == "opening" else fake_plan(request)
 
 

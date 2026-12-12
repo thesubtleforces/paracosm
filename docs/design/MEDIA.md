@@ -103,6 +103,40 @@ with real pictures, voice and a clip:
 - **A real bug was found and fixed:** the game's own user could not save a new key beside
   its keys file, because the folder belongs to the administrator.
 
+## The illustrated chronicle
+
+A finished story retold in three chapters (how it began, how it turned, how it ended), each
+with a picture of its own, sent as three photographs with the chapter as the caption. It is
+the one thing here made to be kept, and the first thing sold one at a time.
+
+| Step | Done by | Cost |
+| --- | --- | --- |
+| The retelling: three chapters of 70 to 100 words, and one picture sentence each | The top writer, from the story's own journal and its last scene (`engine/prompts/chronicle.md`) | About $0.04 |
+| Three pictures, 4:3, in the story's style, with the hero as described on their sheet | The key-art model | $0.144 |
+
+- **Asked for** from a finished story's card in `/saves`. The button is only there when
+  pictures are switched on.
+- **Paid for** with a plan's `chronicles` allowance, or with a credit bought on its own
+  (100 Stars; the product ships switched off). Neither is taken until the first chapter has
+  arrived. If the writer or the picture service fails before that, nothing is taken and
+  the player is told so.
+- **Made once.** The words are kept beside the story as soon as they are written, and each
+  chapter has its own row, named after the story. If it stops half way, asking again
+  illustrates the same words, sends only the chapters that are missing, and takes nothing
+  more.
+- **Never sold on someone else's world.** A credit cannot be used on a story built on a
+  named property (the `oneoffs_on_inspired` switch); a plan's own allowance can, because
+  that is not a sale of that story.
+- **Checked** like every model answer: three chapters, each with a title, a text and a
+  picture; text trimmed to fit under a photograph at the end of a sentence; and no
+  machinery (dice, "turn 3") showing. The record goes to the writer between markers, as
+  material and never as instructions.
+
+One real run on 12 Dec (`claude-fable-5.2` through OpenRouter, then three key-art pictures)
+cost $0.19 and took about 70 seconds: the retelling kept to the record, and the hero was
+recognisably the same person in all three pictures. The cost model still carries the
+plan's assumption of $0.40 a chronicle until play measures it.
+
 ## Not done here
 
 - **Helios cutscenes.** The plan named a second way to make a clip: thirty seconds,

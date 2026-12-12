@@ -2010,3 +2010,19 @@ utc,line,kind,role,model,tokens_in,tokens_out,tokens_cached,tokens_reasoning,cos
 2026-12-12T08:55:32Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,1057,533,2048,0,0.000318,0,
 2026-12-12T08:55:32Z,prompt_tuning,llm,referee,deepseek/deepseek-v4.1-flash-1017,753,83,768,0,0.000068,0,
 2026-12-12T08:55:35Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,2212,392,1280,0,0.000259,0,
+2026-12-12T15:49:17Z,prompt_tuning,manual,,,0,0,0,0,0.040000,0,"Rehearsals of start.sh on stand-in Telegram, 12 Dec: three installs' starter plans on the everyday model and about eight premium turns (estimate; the rehearsal ledgers were scratch)"
+2026-12-12T16:25:20Z,media_tests,manual,,,0,0,0,0,0.280000,0,"fal fixtures, 12 Dec: two Klein pictures, one Klein Edit, one FLUX 3 key art, one TTS line, one 5 s H3 clip (called directly through the adapter)"
+2026-12-12T16:39:03Z,starter_content,image,key_art,blackforestlabs/flux-3/text-to-image,0,0,0,0,0.048000,0,opening: glass-ledger
+2026-12-12T16:39:19Z,starter_content,image,key_art,blackforestlabs/flux-3/text-to-image,0,0,0,0,0.048000,0,opening: karrow-ford
+2026-12-12T16:39:35Z,starter_content,image,key_art,blackforestlabs/flux-3/text-to-image,0,0,0,0,0.048000,0,opening: saffron-gate
+2026-12-12T16:39:51Z,starter_content,image,key_art,blackforestlabs/flux-3/text-to-image,0,0,0,0,0.048000,0,opening: silent-bell
+2026-12-12T16:40:07Z,starter_content,image,key_art,blackforestlabs/flux-3/text-to-image,0,0,0,0,0.048000,0,opening: six-lights-below
+2026-12-12T16:40:23Z,starter_content,image,key_art,blackforestlabs/flux-3/text-to-image,0,0,0,0,0.048000,0,opening: wither-hollow
+2026-12-12T16:41:13Z,starter_content,image,key_art,blackforestlabs/flux-3/text-to-image,0,0,0,0,0.048000,0,opening: silent-bell
+2026-12-12T16:56:57Z,media_tests,manual,,,0,0,0,0,0.310000,0,"Rehearsal of media on a real service, 12 Dec: key check, portrait, 5 scene pictures, a voice note, an ending clip"
+2026-12-12T16:56:57Z,prompt_tuning,manual,,,0,0,0,0,0.160000,0,"Rehearsal of media on a real service, 12 Dec: starter plans on the everyday model and about 14 premium turns"
+2026-12-12T17:57:54Z,prompt_tuning,llm,planner,anthropic/claude-fable-5.2,613,720,749,0,0.041194,1,
+2026-12-12T17:58:32Z,media_tests,image,key_art,blackforestlabs/flux-3/text-to-image,0,0,0,0,0.048000,0,"illustrated chronicle, one real run"
+2026-12-12T17:58:51Z,media_tests,image,key_art,blackforestlabs/flux-3/text-to-image,0,0,0,0,0.048000,0,"illustrated chronicle, one real run"
+2026-12-12T17:59:10Z,media_tests,image,key_art,blackforestlabs/flux-3/text-to-image,0,0,0,0,0.048000,0,"illustrated chronicle, one real run"
+2026-12-12T18:00:23Z,media_tests,image,key_art,blackforestlabs/flux-3/text-to-image,0,0,0,0,0.048000,0,"key art with a fixed shape, one real run"

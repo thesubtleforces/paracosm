@@ -25,7 +25,9 @@ list and are counted by the same code, but the card a player sees lists only wha
 does today. Their lines are added to the card when those features ship.
 
 Also built and switched off: a day pass (150 Stars), a single chronicle (100 Stars) and a
-single step-inside scene (250 Stars).
+single step-inside scene (250 Stars). The illustrated chronicle itself is built
+(`docs/design/MEDIA.md`): a plan's allowance makes one today wherever pictures are on, and
+the single purchase opens when its product is switched on.
 
 ## The rules
 
