@@ -2,10 +2,62 @@
 
 *n. — a richly detailed imaginary world.*
 
-## Try the new engine: one command
+A text-adventure Game Master that lives in your Telegram. Describe any world you can
+imagine, or pick one, and play a fair, finished story: real dice, a goal you can always
+see, and an ending that depends on what you chose. Alone, or with the group chat you
+already have.
 
-Paracosm is being rebuilt as an engine of its own for a public launch (`engine/`). To run
-it as a private test bot that only you can play, on a Linux server or a Raspberry Pi:
+```
+> You stand at the edge of the ruined causeway. Below, the salt marsh
+> exhales its evening fog. Something in the reeds is wearing a lantern
+> the way a angler-fish wears its lure.
+>
+> The ferryman said three coins. You have two.
+
+what do you do?
+```
+
+**Where it stands (December 2026).** The game is built and tested, and not yet open to
+the public. It has been proven against stand-ins for Telegram and on real models; its
+first run on the real Telegram is the one command below. What is and is not proven is
+listed under "Where it stands", further down.
+
+## What it is
+
+- **One tap to start.** A stranger presses Start, confirms they are an adult, and is in
+  the first scene. The first story takes about ten minutes and has a real ending.
+- **You always know what you are doing.** Every story has a goal, stakes and a clock, in
+  view from the first scene to the last: `Chapter 2 of 3 · 1 of 3 bell clues · 2 days to
+  the festival`.
+- **The dice are fair, and you can check.** Difficulty is set before the die is rolled,
+  the die is rolled by code and not by the storyteller, and `ROLLS` shows every roll of
+  the story in order.
+- **Stories end.** Three chapters, a finale, and one of several endings chosen by what
+  you did. Then a card to pass on, and "Continue this story".
+- **Any world you can describe.** Your own idea, a mash-up, or something in the spirit of
+  a film, show, book or game you love. The game tells a new story with its own plot and
+  people. It does not copy anyone's.
+- **A table in the chat you already have.** Add the bot to a group and it runs the
+  table: seats, turns at the pace you choose (live, relaxed, or a move a day), and one
+  resolution for everyone's move.
+- **Pictures, and things to keep.** A picture for the moments that matter, a passport of
+  the endings you have reached, and an illustrated chronicle of a finished story.
+- **The Daily.** One five-minute chapter a day that everyone plays alone, then compares.
+  What most players did is where tomorrow's chapter opens.
+- **A map and a sheet, one tap from any scene.** The same game as a page: the quest log,
+  the map and every hero, inside Telegram. It is also the start of the iPhone app.
+
+It is for adults. Stories are PG-13 unless a player asks for R in a private chat, and
+never explicit. It is written by an AI and says so on the first screen.
+
+Six worlds ship with it, all original: a mountain town's silenced bell, a house that has
+locked its doors, a ledger of every debt going under the hammer, twelve soldiers and one
+bridge, a race across a glass desert, and six lights on the sea floor.
+
+## Run it: one command
+
+To run it as a private test bot that only you can play, on a Linux server or a Raspberry
+Pi:
 
 1. In Telegram, message @BotFather: `/newbot`, a name, a username. It replies with a
    token. Use a new bot, not one that is in use.
@@ -22,30 +74,65 @@ The game then runs as a service: you can close the window, and it comes back by 
 after a restart. Pasting the same line again later updates it and asks nothing. It costs
 about $1 once, on your OpenRouter key, to write the six starter stories, and roughly ten
 cents a story to play. To see that it runs on your machine first, with no keys and nothing
-installed, add ` -s -- --demo` to the end of the line. More in
-[`engine/README.md`](engine/README.md) and [`deploy/README.md`](deploy/README.md).
+installed, add ` -s -- --demo` to the end of the line.
 
-Everything below describes the classic edition: the persona and skill pack for Hermes
-Agent, which still works as it always has.
+Afterwards one short command does everything else, with no flags or paths to remember:
 
-A text-adventure Game Master that lives in your Telegram. Modern AI wearing the skin of
-the classics — Zork's `>` prompt, the basement D&D table, the MUD at 2am — with real dice,
-real consequences, illustrated scenes, and worlds generated the moment you ask for them.
+| To | Run |
+| --- | --- |
+| See that it is running, and what it has been doing | `paracosm status`, `paracosm logs` |
+| See the launch, step by step, and what stands before the next step | `paracosm gates` |
+| Let a friend in | `/invite` in your chat with the bot |
+| Change a setting | `paracosm set <name> <value>` |
+| Put the game's site at an address of your own | `paracosm site play.example.com` |
+| Get a report that is safe to paste to whoever builds the game | `paracosm report` |
 
-Built as a persona + skill pack for [NousResearch Hermes Agent](https://github.com/nousresearch/hermes-agent).
-No app, no server code of its own: markdown, a few small scripts, and a good brain.
+The launch, in order, with a command for every step: [`docs/launch/RUNBOOK.md`](docs/launch/RUNBOOK.md).
+
+## What is in this repository
 
 ```
-> You stand at the edge of the ruined causeway. Below, the salt marsh
-> exhales its evening fog. Something in the reeds is wearing a lantern
-> the way a angler-fish wears its lure.
->
-> The ferryman said three coins. You have two.
-
-what do you do?
+engine/           the game: rules, dice, story structure, limits, money, the API
+                  (Python 3.11+, standard library only: nothing to install)
+app/              the app: one Expo project for the web pages and the iPhone
+site/             the app's web build as plain files, served by the engine itself
+deploy/           the service files and the short `paracosm` command
+start.sh          the one command
+docs/launch/      the runbook, incidents, takedown, the first fifty players, metrics
+docs/legal/       terms, privacy, content policy, refunds: drafts for approval
+docs/design/      how the engine, the stories, the prices, the media and the app work
+docs/research/    what was read before building, with dates
+hermes/, templates/, install.sh, IMPLEMENTATION.md
+                  the classic edition (below)
 ```
 
-## What it does
+## Where it stands
+
+| | |
+| --- | --- |
+| Built | The game on Telegram, alone and in groups; story structure with goals, clocks and endings; real models with fallbacks; safety and limits in code; Stars payments (switched off); pictures, clips and voice; the board, the desk and Founders; the Daily, the passport and the chronicle; long campaigns; the app's API; the app's pages, served by the engine |
+| Checked | 866 engine tests; a drill of 200 chats at once with crashes and outages injected, and shown failing when isolation is broken on purpose; 29 tests of the app's screens; a real browser playing a story through the pages to its ending, and opening them the way Telegram opens a Mini App (28 checks) |
+| Proven on real services | The models (a bake-off across the roles), pictures, an illustrated chronicle, the Daily's first week (written twice) |
+| Not yet proven | The real Telegram (everything ran against a stand-in), systemd starting the service, a Raspberry Pi, real Stars, the tunnel against Cloudflare, a real phone |
+| Not built yet | The iPhone build and its purchases; the step-inside scene; a check that an app install is one device |
+
+Nothing is sold, offered or posted until its switch is turned, and every switch ships
+off.
+
+## The classic edition
+
+Paracosm began as a persona and nine skills for
+[NousResearch Hermes Agent](https://github.com/nousresearch/hermes-agent): no server code
+of its own, only markdown, a few small scripts and a good model, for a private table of
+friends. It still works as it always has, and it is no longer developed: the engine above
+replaces it for anything public, because a pack of instructions to a model is not a
+boundary a stranger cannot argue with. Its files are untouched, and
+[IMPLEMENTATION.md](IMPLEMENTATION.md) is still its setup guide.
+
+It has the feel of the classics: a parser's `>` prompt, a basement tabletop, a multi-user
+dungeon at two in the morning.
+
+### What it does
 
 - **⚡ Playing in two messages** — `/new-game` deals three illustrated table cards
   (distinct genres, ready-made characters) plus "describe your own scenario." Pick one and
@@ -80,7 +167,7 @@ And it is *only* a Game Master. Ask it to write code and you'll meet the Fourth 
 unwinnable meta-mystery with escalating flavor text. (Your actual answer is one polite
 sentence: it only runs games.)
 
-## Repo tour
+### Its files
 
 ```
 hermes/SOUL.md            the Game Master persona & ethics
@@ -93,7 +180,7 @@ install.sh / install.ps1  idempotent installers (--dry-run supported)
 IMPLEMENTATION.md         the full setup guide: Pi / VPS / macOS / Windows
 ```
 
-## Quick start
+### Installing it
 
 ```bash
 git clone https://github.com/thesubtleforces/paracosm
@@ -104,7 +191,12 @@ Prereqs: a working Hermes Agent install with a Telegram bot connected, and (opti
 `FAL_KEY` for images/video. **[IMPLEMENTATION.md](IMPLEMENTATION.md)** walks the whole
 path — box provisioning to test checklist — in ~30 minutes.
 
-## License & the emulation note
+## Licence, and worlds inspired by other works
 
-Personal-use project. Emulation mode is homage at a private table: it riffs on worlds,
-never reproduces copyrighted text.
+No licence has been chosen for this repository yet. What remains of Expo's template in
+`app/` is covered by `app/THIRD-PARTY-NOTICES.md`.
+
+A player may ask for a world in the spirit of something they love. The game riffs on
+tone and rules and never reproduces anyone's text, scenes or characters; nothing the game
+itself ships, sells or shows in public uses another work; and a work whose owner objects
+is blocked ([`docs/launch/TAKEDOWN.md`](docs/launch/TAKEDOWN.md)).

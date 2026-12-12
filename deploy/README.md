@@ -86,6 +86,36 @@ Beside this folder, setup also installs `site/`: the app's web build as plain fi
 ahead of time (`app/scripts/site.sh`). The game serves those pages itself, from the same
 address as the app's API, so a server never needs Node and the outside needs one way in.
 
+## In a container
+
+For those who would rather run the game in a container than as a service. It is the same
+engine, with nothing set up for you: you bring the settings file and the keys. The one
+command above remains the supported way.
+
+**This image has not been built or run where it was written** (there was no container
+daemon there). Its layout and environment were tried outside a container. Treat your
+first build as a test, and say what happened.
+
+```sh
+docker build -t paracosm .
+mkdir paracosm-config
+cp engine/config/paracosm.example.toml paracosm-config/paracosm.toml
+# In that file, under [access], set owner_telegram_id to your own Telegram id.
+printf 'PARACOSM_BOT_TOKEN=%s\nOPENROUTER_API_KEY=%s\n' '<the bot token>' '<the key>' > paracosm.env
+chmod 600 paracosm.env
+
+game="--env-file paracosm.env -v $PWD/paracosm-config:/config:ro -v paracosm-data:/data paracosm"
+docker run --rm $game worlds build      # the six starter stories' plans: about $1, once
+docker run -d --name paracosm --restart unless-stopped $game
+docker logs -f paracosm
+```
+
+The game talks to Telegram by asking, so the container needs no port published. Stories
+are in the `paracosm-data` volume; back that up, and everything under "Before strangers
+play" applies to it as it does to a server. Any of the game's own commands runs the same
+way: `docker run --rm $game budget`. The site and the app's API are not covered here:
+they need the tunnel, which `paracosm site` sets up on a server.
+
 ## Before strangers play
 
 For you and friends you invite, the command above is all of it. Before the doors open to
