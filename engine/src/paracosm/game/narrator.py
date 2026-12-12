@@ -13,7 +13,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from paracosm.game.mechanics import Resolution, make_threat
+from paracosm.game.mechanics import OUTCOME_WORDS, Resolution, make_threat
 from paracosm.game.models import (
     DIFFICULTIES,
     DIFFICULTY_LABEL,
@@ -88,7 +88,7 @@ def narrator_schema(objective_ids: Sequence[str], flag_keys: Sequence[str]) -> d
             "attack",
         ],  # fmt: skip
         "properties": {
-            "label": {"type": "string", "maxLength": 120},
+            "label": {"type": "string", "maxLength": 400},
             "emoji": {"type": "string", "maxLength": 16},
             "stat": {"type": "string", "enum": [*STATS, "none"]},
             "difficulty": {"type": "string", "enum": [*DIFFICULTIES, "none"]},
@@ -115,23 +115,23 @@ def narrator_schema(objective_ids: Sequence[str], flag_keys: Sequence[str]) -> d
         ],  # fmt: skip
         "properties": {
             "outcome_echo": {"type": "string", "enum": ["success", "failure", "none"]},
-            "narration": {"type": "string", "maxLength": 2400},
-            "location": {"type": "string", "maxLength": 120},
-            "situation": {"type": "string", "maxLength": 400},
-            "journal": {"type": "string", "maxLength": 300},
+            "narration": {"type": "string", "maxLength": 6000},
+            "location": {"type": "string", "maxLength": 400},
+            "situation": {"type": "string", "maxLength": 1200},
+            "journal": {"type": "string", "maxLength": 1200},
             "choices": {"type": "array", "maxItems": 8, "items": choice},
             "threat": {
                 "type": "object",
                 "additionalProperties": False,
                 "required": ["name", "tier"],
                 "properties": {
-                    "name": {"type": "string", "maxLength": 80},
+                    "name": {"type": "string", "maxLength": 400},
                     "tier": {"type": "string", "enum": ["none", *THREAT_TIERS]},
                 },
             },
-            "item_gained": {"type": "string", "maxLength": 80},
-            "item_used": {"type": "string", "maxLength": 80},
-            "picture": {"type": "string", "maxLength": 400},
+            "item_gained": {"type": "string", "maxLength": 400},
+            "item_used": {"type": "string", "maxLength": 400},
+            "picture": {"type": "string", "maxLength": 1200},
         },
     }
 
@@ -472,12 +472,5 @@ def dice_line(res: Resolution, shown: bool) -> str:
         f"Defense {roll.dc}" if res.fought
         else f"{DIFFICULTY_LABEL.get(check.difficulty or '', 'DC')} {roll.dc}"
     )  # fmt: skip
-    words = {
-        "critical": "natural 20, a flourish",
-        "strong": "clean success",
-        "success": "success",
-        "failure": "failure",
-        "hard_failure": "failure, with a cost",
-        "fumble": "natural 1, a complication",
-    }[roll.outcome]
+    words = OUTCOME_WORDS[roll.outcome]
     return f"🎲 {stat}: {die} {sign} {abs(roll.modifier)} = {roll.total} vs {against}: {words}"

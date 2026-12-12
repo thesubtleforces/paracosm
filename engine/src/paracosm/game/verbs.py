@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from paracosm.core.actions import Choice, Reply
+from paracosm.game.mechanics import OUTCOME_WORDS
 from paracosm.game.models import (
     DIFFICULTY_LABEL,
     RATINGS,
@@ -145,7 +146,7 @@ def rolls_reply(records: Sequence[dict[str, Any]], strings: Catalogue, limit: in
         lines.append(
             strings.t(
                 "rolls.line",
-                turn=record.get("turn"),
+                turn=record.get("story_turn") or record.get("turn"),
                 who=record.get("who", ""),
                 stat=str(record.get("stat") or "").capitalize(),
                 against=against,
@@ -154,7 +155,7 @@ def rolls_reply(records: Sequence[dict[str, Any]], strings: Catalogue, limit: in
                 sign="+" if modifier >= 0 else "−",
                 modifier=abs(modifier),
                 total=record.get("total"),
-                outcome=str(record.get("outcome", "")).replace("_", " "),
+                outcome=OUTCOME_WORDS.get(str(record.get("outcome")), str(record.get("outcome"))),
             )
         )
     return Reply(kind="sheet", text="\n".join(lines))

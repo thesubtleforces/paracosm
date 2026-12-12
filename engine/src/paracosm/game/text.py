@@ -5,6 +5,10 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 
+from paracosm.llm.base import looks_like_refusal
+
+__all__ = ["looks_like_refusal"]
+
 _SPACE_RE = re.compile(r"[ \t ]+")
 _BLANK_LINES_RE = re.compile(r"\n{3,}")
 _SENTENCE_END_RE = re.compile(r"[.!?…][\"'”’)\]]*(?=\s|$)")
@@ -15,13 +19,6 @@ _PLUMBING_RE = re.compile(
     r"state\.json|secrets\.md|journal\.md|recap\.md|\bjson\b|system prompt|\bas an ai\b|"
     r"language model|outcome_echo|sets_flag|```|/home/|\btool call|\bapi key\b|"
     r"hidden notes|the engine\b|\bdifficulty (?:class|step)\b|\bDC ?\d",
-    re.IGNORECASE,
-)
-
-_REFUSAL_RE = re.compile(
-    r"^\W*(?:i['’]?m sorry|i am sorry|sorry,|i can['’]?t|i cannot|i won['’]?t|i will not|"
-    r"i['’]?m not able|i am not able|i['’]?m unable|i am unable|as an ai|"
-    r"i must decline|i have to decline)",
     re.IGNORECASE,
 )
 
@@ -69,7 +66,8 @@ def shorten(text: str, limit: int) -> str:
     if len(text) <= limit:
         return text
     cut = text[: limit - 1]
-    if " " in cut[limit // 2 :]:
+    ends_on_a_word = text[limit - 1] == " "
+    if not ends_on_a_word and " " in cut[limit // 2 :]:
         cut = cut[: cut.rindex(" ")]
     return cut.rstrip(" ,;:.") + "…"
 
@@ -94,11 +92,6 @@ def leak_in(text: str, secrets: Iterable[str], *, min_length: int = 16) -> str |
         if len(needle) >= min_length and needle in haystack:
             return secret
     return None
-
-
-def looks_like_refusal(text: str) -> bool:
-    """True when a model answered a story request with an apology instead of a story."""
-    return bool(_REFUSAL_RE.match(text.strip()[:200]))
 
 
 def one_emoji(text: str, default: str) -> str:

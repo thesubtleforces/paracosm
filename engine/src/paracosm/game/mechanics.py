@@ -308,13 +308,26 @@ def apply(state: CampaignState, character: Character, res: Resolution) -> None:
     tick_clock(state, res.clock_ticks)
 
 
-def roll_record(res: Resolution, who: str, seq: int) -> dict[str, Any] | None:
+OUTCOME_WORDS = {
+    "critical": "natural 20, a flourish",
+    "strong": "clean success",
+    "success": "success",
+    "failure": "failure",
+    "hard_failure": "failure, with a cost",
+    "fumble": "natural 1, a complication",
+}
+
+
+def roll_record(
+    res: Resolution, who: str, seq: int, story_turn: int | None = None
+) -> dict[str, Any] | None:
     """One line of the fairness log: the commitment first, then the die."""
     if res.roll is None:
         return None
     roll, check = res.roll, res.check
     return {
         "turn": seq,
+        "story_turn": story_turn,
         "who": who,
         "intent": check.intent,
         "stat": check.stat,

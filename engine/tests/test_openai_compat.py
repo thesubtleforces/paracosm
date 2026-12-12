@@ -131,8 +131,12 @@ def test_refusals_truncation_and_bad_json_are_told_apart() -> None:
     assert filtered.refused
     cut = adapter.parse(answer('{"narration": "You', finish="length"), _request(), 1)
     assert cut.stop_reason == "max_tokens" and cut.data is None
+    # An apology in place of the JSON is a refusal: it must never look like a broken
+    # answer, because broken answers are retried on the next model.
+    sorry = adapter.parse(answer("I'm sorry, I can't continue this story."), _request(), 1)
+    assert sorry.refused and sorry.data is None
     with pytest.raises(LLMError) as bad:
-        adapter.parse(answer("I'm sorry, I can't continue this story."), _request(), 1)
+        adapter.parse(answer("Here is your scene: the door opens."), _request(), 1)
     assert bad.value.kind == "bad_output" and not bad.value.is_outage
     with pytest.raises(LLMError) as down:
         adapter.parse({"error": {"code": 503, "message": "overloaded"}}, _request(), 1)

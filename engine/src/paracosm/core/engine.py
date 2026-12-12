@@ -492,7 +492,7 @@ class Engine:
                     return TurnOutcome(reply, campaign_id=campaign.id, state=dump_state(state))
                 check = ruled
             res = resolve(state, character, check, self.dice)
-            record = roll_record(res, character.name, turn.seq)
+            record = roll_record(res, character.name, turn.seq, story_turn=state.turn + 1)
             store.save_work(
                 turn.id,
                 {"resolution": to_json(res), "pending_seq": state.pending_seq},

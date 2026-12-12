@@ -6,6 +6,7 @@ JSON schema the answer must fit. A model never receives a tool, a path or a plat
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -13,6 +14,22 @@ from typing import Any, Protocol
 from paracosm.llm.costs import Usage
 
 STOP_REASONS = ("end", "refusal", "max_tokens", "content_filter")
+
+_REFUSAL_RE = re.compile(
+    r"^\W*(?:i['’]?m sorry|i am sorry|sorry,|i can['’]?t|i cannot|i won['’]?t|i will not|"
+    r"i['’]?m not able|i am not able|i['’]?m unable|i am unable|as an ai|"
+    r"i must decline|i have to decline)",
+    re.IGNORECASE,
+)
+
+
+def looks_like_refusal(text: str) -> bool:
+    """True when a model answered a request for structured output with an apology.
+
+    Vendors often deliver a refusal as an ordinary answer. Treating it as a broken answer
+    would send the same request to the next model, which is exactly what must not happen.
+    """
+    return bool(_REFUSAL_RE.match(text.strip()[:200]))
 
 
 @dataclass(frozen=True)

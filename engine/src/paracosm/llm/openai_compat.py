@@ -13,7 +13,7 @@ import time
 from collections.abc import Mapping
 from typing import Any
 
-from paracosm.llm.base import LLMError, LLMRequest, LLMResult
+from paracosm.llm.base import LLMError, LLMRequest, LLMResult, looks_like_refusal
 from paracosm.llm.costs import Price, Usage, cost_of
 from paracosm.net import HttpError, HttpTimeout, HttpUnreachable, request_json
 
@@ -199,7 +199,9 @@ class OpenAICompat:
         data: dict[str, Any] | None = None
         if request.schema is not None and stop == "end":
             data = parse_json_text(text)
-            if data is None:
+            if data is None and looks_like_refusal(text):
+                stop = "refusal"  # an apology in place of a scene is a refusal, not an outage
+            elif data is None:
                 raise LLMError("bad_output", f"{self.name}: the answer was not the JSON asked for")
         return LLMResult(
             text=text,
