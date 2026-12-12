@@ -17,8 +17,8 @@ TIERS_PATH = CONFIG_DIR / "tiers.toml"
 PLAN_PREFIX = "plan:"
 PERIOD_SECONDS = 30 * 86_400.0  # the only subscription period Telegram offers
 ALLOWANCES = (
-    "turns", "builds", "premium_turns", "top_beats", "pictures", "voice", "cutscenes",
-    "walks", "chronicles",
+    "turns", "builds", "premium_turns", "top_beats", "pictures", "key_art", "voice",
+    "cutscenes", "walks", "chronicles",
 )  # fmt: skip
 
 

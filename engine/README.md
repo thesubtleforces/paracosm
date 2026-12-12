@@ -47,6 +47,11 @@ story from your own description; `/new` puts the current story back on the shelf
 | `models` | Show each model's route and each role's chain; `--ping` calls each once |
 | `bakeoff` | Give every candidate model the same work and compare them; `--quick` is the nightly check of the model in use; `--dry-run` costs nothing |
 | `budget` | Spending against each budget line; `budget export <file.csv>` for the books |
+| `plans` | The price list as the game reads it, the money switches, and who is paying |
+| `econ` | What each plan costs to serve and what it leaves: `--defaults` from the stated assumptions, `--measured` from the cost log. Exits 1 if the gate for taking payments does not hold |
+| `payments`, `refund`, `statement` | Every payment and what became of it; give one back (`--yes`); a month's charges and refunds as a CSV |
+| `reconcile` | Check the books against Telegram's own list of Star transactions (the bot also does this at every start and daily) |
+| `grant`, `founder` | Give a plan without a payment, or see what a player holds; the Founders, and adding the pilot players |
 | `fixtures` | Record real answers from real services for the tests |
 | `allow`, `switch` | Who may play while the doors are closed; the launch switches |
 | `doctor` | Check everything that should be true before strangers play; `--live` also reads the bot's own settings from Telegram |
@@ -134,6 +139,10 @@ data/        created on first run; never committed
   answers, and the desk: feedback, reports, support and data deletion answered by a person.
 - Limits that fail safe: a rate limit, a waitlist for new players, and alarms that pause free
   play on their own when a budget line runs out.
+- Plans and payments (`docs/design/PRICING.md`): a price list in one file; allowances as the
+  only limits; Telegram Stars subscriptions with renewals, failed renewals, cancellations,
+  upgrades, downgrades and refunds; a daily check of the books against Telegram's own; and
+  `econ`, which rebuilds the pricing tables. Offers and payments ship switched off.
 - A Telegram front end, tested against a fake Telegram. It has not yet been run against the
   real service from this repository: that needs a bot token.
 
@@ -143,4 +152,6 @@ data/        created on first run; never committed
   middle of turns, model outages and Telegram timeouts injected, nothing was shown in the
   wrong chat, lost, doubled or left blank.
 
-Not built yet: payments, pictures and sound, the app. They are the next milestones.
+Not built yet: pictures and sound, the app. They are the next milestones. Payments have been
+tested against a fake Telegram only: one real purchase and refund on a staging bot comes
+before the switch is turned on.

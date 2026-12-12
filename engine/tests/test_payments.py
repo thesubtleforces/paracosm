@@ -880,6 +880,21 @@ def test_deleting_an_account_stops_its_plan_from_charging_again(bench: Bench) ->
     assert not svc.grants.active(pid)
     kept = svc.sales.payment(sub.first_charge_id)
     assert kept is not None and kept.stars == 250  # the record of the money stays
+    assert kept.external_user_id == str(ALICE)  # with who paid, so it can still be refunded
+    # ... and nothing left ties that person to the random id the cost ledger keeps.
+    money = "".join(
+        str(tuple(row))
+        for table in ("payments", "subscriptions", "orders")
+        for row in svc.db.query(f"SELECT * FROM {table}")
+    )
+    assert pid not in money and str(ALICE) in money
+    # A charge that still arrives for it is given to nobody, and the maker is told.
+    with bench.tg._cond:
+        late = bench.tg._charge(ALICE, bench.tg.invoices[bench.link(ALICE)], first=False)
+    bench.pump()
+    stray = svc.sales.payment(late.id)
+    assert stray is not None and stray.kind == "unknown" and stray.player_id is None
+    assert any("could not place" in item.text for item in svc.desk.items())
 
 
 def test_a_payment_the_game_cannot_place_goes_to_the_maker_not_into_the_void(

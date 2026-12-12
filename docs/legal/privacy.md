@@ -24,7 +24,7 @@
 | Your Telegram user id, or an app device id, and the display name you use | To know which stories are yours | Until you delete your account |
 | What you type or tap to the game, and the scenes it writes back | To run the story and let you come back to it | Until you delete the story or your account |
 | Your confirmation that you are 18 or over, and which version of the terms you accepted | We are required to ask | Until you delete your account |
-| Purchases: what was bought, when, and the payment platform's reference | To give you what you paid for, to refund you, and for tax records | Seven years **[VERIFY with an accountant]** |
+| Purchases: what was bought, when, the payment platform's reference, and the platform account that paid | To give you what you paid for, to refund you, and for tax records | Seven years **[VERIFY with an accountant]** |
 | A count of your turns and what they cost us, under a random id | To enforce plan limits and understand our costs | Kept; cannot be tied back to you after deletion |
 | Events such as "a story started" or "a story ended", under the same random id | To see where players get stuck | 13 months |
 | Messages you send through `/feedback`, `/report` or `/support` | To answer you | 12 months after the last reply |
@@ -52,9 +52,11 @@ Character names you invent are part of the story text and are sent.
 
 - **See your data:** `/me` shows what the game holds about you; ask through `/support` for a
   full copy.
-- **Delete it:** `/deletemydata` deletes your account and stories. Purchase records are kept
-  as long as the law requires, and cost counts remain under an id that can no longer be tied
-  to you. Backups age out within 30 days.
+- **Delete it:** `/deletemydata` deletes your account and stories, and stops any plan from
+  renewing. Purchase records are kept as long as the law requires, with the platform account
+  that paid, so that a payment can still be refunded. Cost counts remain under a random id
+  that is removed from those records, so it can no longer be tied to you. Backups age out
+  within 30 days.
 - **Object or ask a question:** [PRIVACY ADDRESS].
 
 If you live in the EU, the UK or California you have rights of access, correction, deletion

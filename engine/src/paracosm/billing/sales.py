@@ -55,6 +55,7 @@ DAY_SECONDS = 86_400.0
 REFUNDS_FLAG = "refunds"
 MAX_REFUNDS_FOR_ONE_OFFS = 2
 SOURCES = {"telegram": "stars", "apple": "apple", "google": "google"}
+GONE = "gone"  # in place of a deleted account's id, on the money records that must be kept
 CREDIT_PRODUCTS = ("chronicle", "walk")
 
 
@@ -514,8 +515,9 @@ class Sales:
             order = self.order(parsed[0]) if parsed else None
             product = parsed[1] if parsed else "unknown"
             payer = self.identities.find_player(platform, ext)
-            # Whoever paid gets what was paid for.
-            player_id = payer.id if payer else (order.player_id if order else None)
+            # Whoever paid gets what was paid for. A payer the game does not know (an
+            # account since deleted) is given nothing, and the maker is told.
+            player_id = payer.id if payer else None
             usd = round(int(stars) * self.catalogue.usd_per_star, 4)
 
             def write(kind: str, paid_to: float | None = None, refund: str | None = None) -> None:
@@ -845,6 +847,25 @@ class Sales:
                 name=self.catalogue.name(payment.product), stars=payment.stars,
             )  # fmt: skip
         return True
+
+    def forget(self, player_id: str) -> None:
+        """An account is being deleted. Its plans stop renewing, and the records of its
+        money, which have to be kept, no longer say which player they were.
+
+        The cost ledger holds only a player's random id. A payment has to hold the
+        platform account that paid, to be able to give the money back. Keeping both on one
+        row would tie the two together for good, so the random id comes off.
+        """
+        for plan in self.subscriptions(player_id, live=True):
+            self.ask_stop(plan.id)
+        with self.db.tx() as conn:
+            conn.execute("UPDATE payments SET player_id = NULL WHERE player_id = ?", (player_id,))
+            conn.execute(
+                "UPDATE subscriptions SET player_id = ? WHERE player_id = ?", (GONE, player_id)
+            )
+            conn.execute("DELETE FROM orders WHERE player_id = ? AND status = 'open'", (player_id,))
+            conn.execute("UPDATE orders SET player_id = ? WHERE player_id = ?", (GONE, player_id))
+        self.allowances.forget(player_id)
 
     # -- time passing ------------------------------------------------------------------------
 

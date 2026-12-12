@@ -226,6 +226,14 @@ class TelegramFrontend:
             f"Seed budget: ${seed.used:.2f} of ${seed.limit or 0:.2f}. "
             f"Free play: ${free.used:.2f} of ${free.limit or 0:.2f}.",
         ]
+        if svc.switches.get("payments_enabled"):
+            paying = svc.db.scalar(
+                "SELECT COUNT(DISTINCT player_id) FROM subscriptions "
+                "WHERE status IN ('active', 'cancelled', 'failed')"
+            )
+            month = svc.sales.receipts_usd(svc.clock.now() - 30 * 86_400)
+            lines.append(f"Paying players: {int(paying or 0)}. Received in 30 days: about "
+                         f"${month:.2f}.")  # fmt: skip
         if report["switches_on"]:
             lines.append("Switches on: " + ", ".join(report["switches_on"]))
         return "\n".join(lines)

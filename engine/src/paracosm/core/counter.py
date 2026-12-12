@@ -215,9 +215,7 @@ class Counter:
             svc.queues.submit(table_id, destroy).result(timeout=60)
             svc.identities.drop_table(table_id)
         svc.desk.forget_player(player_id)
-        for plan in svc.sales.subscriptions(player_id, live=True):
-            svc.sales.ask_stop(plan.id)  # a deleted account must not be charged again
-        svc.allowances.forget(player_id)
+        svc.sales.forget(player_id)  # a deleted account must not be charged again
         if player.status in ("restricted", "blocked"):
             # A closed account stays closed: only a scrambled marker of the id is kept.
             reason = svc.flags.get(player_id, "restricted_for") or player.status

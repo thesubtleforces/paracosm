@@ -15,6 +15,15 @@
 - Refunds on Telegram are returned as Stars to the account that paid.
 - When a plan is refunded it ends at once. Your stories are kept.
 
+## Changing plan
+
+- **Moving up** starts the bigger plan at once, at its full price, and stops the smaller one
+  from renewing. The days left on the smaller plan are not refunded automatically. If you
+  moved up within 72 hours of paying for the smaller plan, ask through `/paysupport` and that
+  earlier charge is refunded.
+- **Moving down** charges nothing. Your current plan stops renewing and runs to the end of the
+  period you paid for; that day the game sends you the smaller plan's checkout.
+
 ## In the iPhone app
 
 Purchases in the app are made through Apple. Apple decides refunds for App Store purchases:
@@ -28,8 +37,8 @@ You do not need to ask.
 
 ## Cancelling
 
-- **Telegram:** open the bot's profile, then your Stars subscriptions, and cancel there. The
-  plan runs to the end of the period you paid for.
+- **Telegram:** send `/plans` and tap "Stop renewing", or open Telegram's Settings, My Stars,
+  and cancel there. The plan runs to the end of the period you paid for.
 - **iPhone:** Settings, your name, Subscriptions. The plan runs to the end of the period you
   paid for.
 

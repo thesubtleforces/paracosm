@@ -49,6 +49,7 @@ from paracosm.telegram.deliver import TelegramDeliverer
 from paracosm.telegram.frontend import TelegramFrontend
 from paracosm.telegram.poller import Poller
 from paracosm.telegram.sender import PacedSender
+from paracosm.telegram.stars import Stars
 from paracosm.terminal import play
 
 Command = Callable[[argparse.Namespace, Services], int]
@@ -791,6 +792,249 @@ def cmd_table(args: argparse.Namespace, svc: Services) -> int:
     return 0
 
 
+# -- money -----------------------------------------------------------------------------------
+
+
+def _when(moment: float | None) -> str:
+    if moment is None:
+        return "-"
+    return datetime.fromtimestamp(moment, tz=UTC).strftime("%Y-%m-%d %H:%M")
+
+
+def cmd_econ(args: argparse.Namespace, svc: Services) -> int:
+    """The pricing tables, from the price list and the assumptions, or from real costs."""
+    from paracosm.admin import econ
+
+    assumptions = econ.load_assumptions(args.assumptions)
+    measured = None
+    if args.measured:
+        lines = tuple(args.lines.split(",")) if args.lines else econ.PLAY_LINES
+        measured = econ.measure(svc.db, lines)
+    report = econ.build_report(svc.catalogue, assumptions, measured)
+    if args.json:
+        import json
+
+        print(json.dumps(report.to_json(), indent=2, sort_keys=True))
+    else:
+        print(econ.render(report, assumptions))
+    if args.measured and not args.lines and econ.record_verdict(svc.db, report, svc.clock.now()):
+        print("\nRecorded: the economics have been run on measured costs.")
+    return 0 if report.gate["holds"] else 1
+
+
+def cmd_plans(args: argparse.Namespace, svc: Services) -> int:
+    """The price list as the game reads it, and who is on what."""
+    catalogue, now = svc.catalogue, svc.clock.now()
+    switches = svc.switches.all()
+    print(
+        f"payments {'ON' if switches['payments_enabled'] else 'off'}, "
+        f"offers {'ON' if switches['offers_enabled'] else 'off'}, "
+        f"sales {'STOPPED' if switches['sales_stopped'] else 'not stopped'}"
+    )
+    for plan in sorted(catalogue.plans.values(), key=lambda p: p.rank):
+        live = svc.db.scalar(
+            "SELECT COUNT(*) FROM subscriptions WHERE product = ? AND status IN "
+            "('active', 'cancelled', 'failed')",
+            (plan.id,),
+        )
+        state = "on sale" if plan.enabled else "switched off"
+        print(f"  {plan.name:<14} {plan.stars:>5} Stars  ${plan.usd:>6.2f}  {state:<12} "
+              f"{int(live or 0)} paying")  # fmt: skip
+    for product in catalogue.products.values():
+        state = "on sale" if product.enabled else "switched off"
+        print(f"  {product.name:<22} {product.stars:>5} Stars  ${product.usd:>6.2f}  {state}")
+    month = svc.sales.receipts_usd(now - 30 * 86_400)
+    print(f"received in the last 30 days: about ${month:,.2f}; "
+          f"Founders: {len(svc.sales.founders())}")  # fmt: skip
+    return 0
+
+
+def cmd_grant(args: argparse.Namespace, svc: Services) -> int:
+    """Give a player a plan without a payment, look at what they hold, or take one back."""
+    if args.action == "revoke":
+        svc.grants.revoke(args.who)
+        print(f"revoked {args.who}")
+        return 0
+    player_id = _find_player(svc, args.who, args.platform)
+    if player_id is None:
+        print("no such player", file=sys.stderr)
+        return 1
+    if args.action == "give":
+        plan = svc.catalogue.plan(args.plan or "")
+        if plan is None:
+            print(f"no such plan: {args.plan}", file=sys.stderr)
+            return 2
+        until = svc.clock.now() + float(args.days) * 86_400
+        grant = svc.grants.give(player_id, plan.id, args.source, expires_at=until)
+        print(f"{player_id} has {plan.name} until {_when(until)} ({grant.id}, {args.source})")
+        return 0
+    standing = svc.entitlements.standing(svc.identities.get_player(player_id))
+    held = standing.held.name if standing.held else "Visitor"
+    print(f"{player_id}: {held}" + (f" (from {standing.source})" if standing.source else ""))
+    if standing.held is not None:
+        print(f"  this period: {standing.used('turns')} of {standing.allowance('turns')} turns, "
+              f"{standing.left('builds')} worlds left")  # fmt: skip
+    for grant in svc.grants.all(player_id):
+        state = "revoked" if grant.revoked_at else ("active" if grant.active_at(svc.clock.now())
+                                                    else "ended")  # fmt: skip
+        print(f"  {grant.id}  {grant.kind:<18} {grant.source:<8} to {_when(grant.expires_at)}  "
+              f"{state}")  # fmt: skip
+    return 0
+
+
+def cmd_founder(args: argparse.Namespace, svc: Services) -> int:
+    """The Founders: list them, add a pilot player, or add every pilot player at once."""
+    if args.action == "add":
+        player_id = _find_player(svc, args.who or "", args.platform)
+        if player_id is None:
+            print("no such player", file=sys.stderr)
+            return 1
+        founder = svc.sales.enrol_founder(player_id, "pilot")
+        print(f"{player_id} is Founder No. {founder.number}" if founder else "not enrolled")
+        return 0
+    if args.action == "pilots":
+        # Everyone who has begun a story so far: the people who played before the doors opened.
+        rows = svc.db.query(
+            "SELECT id FROM players WHERE age_confirmed_at IS NOT NULL AND deleted_at IS NULL "
+            "AND status = 'active' ORDER BY created_at, id"
+        )
+        if not args.yes:
+            print(f"this gives a Founder number to {len(rows)} players: add --yes to go ahead")
+            return 2
+        for row in rows:
+            svc.sales.enrol_founder(str(row["id"]), "pilot")
+    for founder in svc.sales.founders():
+        kept = "prices kept" if founder.lock_lost_at is None else "prices no longer kept"
+        print(f"No. {founder.number:<4} {founder.player_id}  {founder.source:<6} "
+              f"{_when(founder.joined_at)}  {kept}")  # fmt: skip
+    return 0
+
+
+def cmd_payments(args: argparse.Namespace, svc: Services) -> int:
+    """Every payment, newest last, with what became of it."""
+    player_id = _find_player(svc, args.who, args.platform) if args.who else None
+    if args.who and player_id is None:
+        print("no such player", file=sys.stderr)
+        return 1
+    since = svc.clock.now() - float(args.days) * 86_400
+    for p in svc.sales.payments(player_id, since):
+        fate = "refunded" if p.refunded_at else ("refund asked" if p.refund_asked_at else "")
+        print(f"{_when(p.paid_at)}  {p.charge_id}  {p.product:<18} {p.stars:>5} Stars  "
+              f"{p.kind:<9} {p.player_id or 'unknown payer'}  {fate}")  # fmt: skip
+    return 0
+
+
+def _stars(svc: Services) -> Stars | None:
+    """A way to talk to Telegram about payments from the command line, if there is a token."""
+    token = svc.config.bot_token
+    if not token:
+        return None
+    client = BotAPI(token, svc.config.telegram_api_base)
+    deliverer = TelegramDeliverer(PacedSender(client, svc.clock), svc.strings, svc.events)
+    return Stars(svc, Bot(client), deliverer)
+
+
+def _run_money_jobs(svc: Services) -> str:
+    """Do what was just asked of Telegram: by the running bot if there is one, else here."""
+    age = heartbeat_age(svc.db, svc.clock)
+    if age is not None and age < STALE_AFTER_SECONDS:
+        return "queued: the running bot will do it within a few seconds"
+    stars = _stars(svc)
+    if stars is None:
+        return "queued: it will be done when the bot next runs (no token here to do it now)"
+    JobRunner(svc.sales.jobs, stars.job_handlers()).run_due()
+    svc.queues.join(timeout=60)
+    return "done"
+
+
+def cmd_refund(args: argparse.Namespace, svc: Services) -> int:
+    """Give a payment back. What it paid for ends as soon as Telegram confirms."""
+    payment = svc.sales.payment(args.charge_id)
+    if payment is None:
+        print("no such payment: `paracosm payments` lists them", file=sys.stderr)
+        return 1
+    if payment.refunded_at is not None:
+        print(f"already refunded on {_when(payment.refunded_at)}")
+        return 0
+    if not args.yes:
+        print(f"this returns {payment.stars} Stars for {payment.product} to "
+              f"{payment.player_id or 'the payer'} and ends what it paid for: add --yes",
+              file=sys.stderr)  # fmt: skip
+        return 2
+    svc.sales.ask_refund(args.charge_id, args.reason or "refunded by the maker")
+    print(_run_money_jobs(svc))
+    return 0
+
+
+def cmd_reconcile(args: argparse.Namespace, svc: Services) -> int:
+    """Check the books against Telegram's own list, and make good what was missed."""
+    stars = _stars(svc)
+    if stars is None:
+        print("PARACOSM_BOT_TOKEN is not set", file=sys.stderr)
+        return 2
+    found = stars.reconcile()
+    balance = stars.balance()
+    print(f"read {found['read']} transactions: {found['payments']} payments and "
+          f"{found['refunds']} refunds had been missed, and are now written down")  # fmt: skip
+    if balance is not None:
+        print(f"the bot holds {balance:,} Stars")
+    print(_run_money_jobs(svc) if found["payments"] or found["refunds"] else "nothing to do")
+    return 0
+
+
+def cmd_statement(args: argparse.Namespace, svc: Services) -> int:
+    """Every charge and every refund in a month, as a file the treasury can book.
+
+    This is the game's own record. Revenue counts when Telegram's statement agrees with it.
+    """
+    month = args.month or datetime.fromtimestamp(svc.clock.now(), tz=UTC).strftime("%Y-%m")
+    try:
+        start = datetime.strptime(month, "%Y-%m").replace(tzinfo=UTC)
+    except ValueError:
+        print("--month is written YYYY-MM", file=sys.stderr)
+        return 2
+    end = start.replace(year=start.year + (start.month == 12), month=start.month % 12 + 1)
+    rows: list[list[object]] = []
+    stars_in = stars_out = 0
+    for p in svc.sales.payments(since=0.0):
+        stamp = datetime.fromtimestamp(p.paid_at, tz=UTC)
+        if start <= stamp < end:
+            rows.append(
+                [
+                    stamp.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    "payment",
+                    p.charge_id,
+                    p.platform,
+                    p.product,
+                    p.kind,
+                    p.stars,
+                    f"{p.usd_received:.4f}",
+                    p.player_id or "",
+                ]
+            )
+            stars_in += p.stars
+        if p.refunded_at is not None:
+            back = datetime.fromtimestamp(p.refunded_at, tz=UTC)
+            if start <= back < end:
+                rows.append([back.strftime("%Y-%m-%dT%H:%M:%SZ"), "refund", p.charge_id,
+                             p.platform, p.product, p.kind, -p.stars, f"{-p.usd_received:.4f}",
+                             p.player_id or ""])  # fmt: skip
+                stars_out += p.stars
+    rows.sort(key=lambda r: str(r[0]))
+    path = Path(args.file)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(["utc", "what", "charge_id", "platform", "product", "kind", "stars",
+                         "usd_estimated", "player"])  # fmt: skip
+        writer.writerows(rows)
+    net = stars_in - stars_out
+    worth = net * svc.catalogue.usd_per_star
+    print(f"{month}: {stars_in:,} Stars in, {stars_out:,} refunded, {net:,} net "
+          f"(about ${worth:,.2f}); {len(rows)} rows written to {path}")  # fmt: skip
+    return 0
+
+
 def drill(args: argparse.Namespace) -> int:
     """Many chats at once, with things going wrong, and every reply checked. It uses a
     data folder of its own and never the game's."""
@@ -951,6 +1195,53 @@ def build_parser() -> argparse.ArgumentParser:
     table.add_argument("table", nargs="?", help="a table id (tb_...)")
     table.add_argument("--yes", action="store_true", help="confirm a deletion")
     table.set_defaults(func=cmd_table)
+
+    econ = sub.add_parser("econ", help="what each plan costs to serve and what it leaves")
+    econ.add_argument("--defaults", action="store_true", help="from the stated assumptions")
+    econ.add_argument("--measured", action="store_true", help="from the cost log where it can be")
+    econ.add_argument("--lines", default=None, help="budget lines to measure (not the play lines)")
+    econ.add_argument("--assumptions", type=Path, default=None, help="another econ.toml")
+    econ.add_argument("--json", action="store_true")
+    econ.set_defaults(func=cmd_econ)
+
+    plans = sub.add_parser("plans", help="the price list, the switches and who is paying")
+    plans.set_defaults(func=cmd_plans)
+
+    grant = sub.add_parser("grant", help="give a plan without a payment, or see what is held")
+    grant.add_argument("action", choices=("give", "list", "revoke"))
+    grant.add_argument("who", help="a player id, a Telegram id, or a grant id to revoke")
+    grant.add_argument("plan", nargs="?", default=None, help="resident, worldbuilder...")
+    grant.add_argument("--days", type=float, default=30.0)
+    grant.add_argument("--source", choices=("comp", "gift", "pilot"), default="comp")
+    grant.add_argument("--platform", default="telegram")
+    grant.set_defaults(func=cmd_grant)
+
+    founder = sub.add_parser("founder", help="the Founders, and adding the pilot players")
+    founder.add_argument("action", choices=("list", "add", "pilots"))
+    founder.add_argument("who", nargs="?", default=None)
+    founder.add_argument("--platform", default="telegram")
+    founder.add_argument("--yes", action="store_true")
+    founder.set_defaults(func=cmd_founder)
+
+    payments = sub.add_parser("payments", help="every payment and what became of it")
+    payments.add_argument("who", nargs="?", default=None, help="one player's only")
+    payments.add_argument("--days", type=float, default=90.0)
+    payments.add_argument("--platform", default="telegram")
+    payments.set_defaults(func=cmd_payments)
+
+    refund = sub.add_parser("refund", help="give a payment back and end what it paid for")
+    refund.add_argument("charge_id")
+    refund.add_argument("--reason", default=None)
+    refund.add_argument("--yes", action="store_true")
+    refund.set_defaults(func=cmd_refund)
+
+    reconcile = sub.add_parser("reconcile", help="check the books against Telegram's own list")
+    reconcile.set_defaults(func=cmd_reconcile)
+
+    statement = sub.add_parser("statement", help="a month's charges and refunds, as a CSV")
+    statement.add_argument("file")
+    statement.add_argument("--month", default=None, help="YYYY-MM (this month unless said)")
+    statement.set_defaults(func=cmd_statement)
 
     drilling = sub.add_parser("drill", help="many chats at once, with faults, all checked")
     drilling.add_argument("--chats", type=int, default=20)

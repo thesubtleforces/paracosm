@@ -1,0 +1,121 @@
+# What the pricing was worked out from. `paracosm econ --defaults` turns these numbers and
+# the price list (tiers.toml) into the tables in docs/design/PRICING.md.
+# `paracosm econ --measured` replaces each cost with what the cost log shows, wherever the
+# log has enough to go on, and says which numbers are still assumptions.
+#
+# These are estimates made before launch, from vendors' price lists on 12 December 2026.
+
+gate_keep_share = 0.50    # payments open only if a typical month keeps this much on Telegram
+floor_usd = 375.0         # what the game must bring in each month to pay its way
+
+[unit_costs]              # dollars for one of each
+everyday_turn = 0.0012    # a turn on a Flash-class model: the narrator, and the referee when typed
+everyday_turn_haiku = 0.003   # the same turn on a Haiku-class model
+premium_turn = 0.010      # a turn written by the premium narrator
+top_beat = 0.06           # an ending or epilogue by the top writer
+picture = 0.008           # one turn picture
+consistent_picture = 0.009    # one picture that keeps a character recognisable
+key_art = 0.045           # one piece of top key art
+voice = 0.007             # one voice note or voiced turn
+cutscene = 0.20           # one five-second clip with sound
+walk = 0.63               # one step-inside scene, capped at 90 seconds
+plan_default = 0.005      # writing a build-your-own world's plan: the everyday planner
+plan_premium = 0.05       # ... the premium planner
+plan_top = 0.15           # ... the top planner
+chronicle = 0.40          # one illustrated chronicle
+
+[platforms.telegram]
+name = "Telegram"         # receipts come from the Star price and tiers.toml's usd_per_star
+
+[platforms.iphone]
+name = "iPhone"
+share = 0.85              # what the store pays out of the dollar price
+
+# A typical month on each plan: about a fifth of the turns, and most of the extras.
+[typical.resident]
+everyday_turns = 160
+pictures = 104
+builds = 1
+
+[typical.worldbuilder]
+premium_turns = 160
+top_beats = 4
+pictures = 104
+cutscenes = 2
+voice = 28
+builds = 2
+chronicles = 1
+
+[typical.architect]
+premium_turns = 200
+top_beats = 25
+pictures = 130
+key_art = 10
+cutscenes = 7
+voice = 60
+walks = 2
+builds = 3
+chronicles = 2
+
+[free]
+first_story_turns = 10    # what a newcomer plays before deciding
+regular_turns = 89        # a month of a Visitor who keeps coming back
+regular_builds = 1
+share_who_return = 0.30   # of newcomers, how many become that regular
+first_month_share = 0.5   # a newcomer is here for about half of the month they arrive in
+
+[funnel.telegram]
+pay_share = 0.02          # of new players, how many come to pay
+churn = 0.275             # of payers, how many leave each month (the median for subscription apps)
+
+[funnel.iphone]
+pay_share = 0.013         # the median for games on the App Store
+churn = 0.275
+
+[mix]                     # of payers, who is on which plan
+resident = 0.60
+worldbuilder = 0.33
+architect = 0.07
+
+[bad_cases]
+ai_churn_factor = 1.3     # AI apps lose subscribers about 30% faster
+telegram_pay_share = 0.005
+telegram_churn = 0.45
+price_shock = 2.0         # text and image prices doubling
+
+[[scenarios]]
+name = "Telegram, a cautious first quarter"
+telegram = 150
+pay_share = 0.02
+churn = 0.275
+
+[[scenarios]]
+name = "Telegram, at a reach we cannot count on"
+telegram = 800
+pay_share = 0.02
+churn = 0.275
+
+[[scenarios]]
+name = "iPhone, a slow start"
+iphone = 300
+pay_share = 0.013
+churn = 0.36
+
+[[scenarios]]
+name = "iPhone, at the median for games"
+iphone = 900
+pay_share = 0.013
+churn = 0.275
+
+[[scenarios]]
+name = "iPhone, at the median for all apps"
+iphone = 450
+pay_share = 0.029
+churn = 0.275
+
+[[scenarios]]
+name = "Both, with an engaged community"
+telegram = 200
+iphone = 600
+pay_share = 0.04
+churn = 0.20

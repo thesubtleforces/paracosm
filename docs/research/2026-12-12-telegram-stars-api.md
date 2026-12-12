@@ -69,3 +69,19 @@ Telegram says it cannot control that.
 - Topics in private chats and the 15% fee on Star purchases they bring are a BotFather and
   terms matter. The API pages read here do not state the fee; `doctor --live` fails if the
   bot reports topics enabled.
+
+## Still to be seen on a real bot
+
+The payment code is tested against a fake Telegram built from the pages above. These are the
+things the pages do not settle, to be checked with a 1-Star subscription on the staging bot:
+
+1. Does a renewal send a `pre_checkout_query`? The code says yes to one for a plan the buyer
+   holds, and tells a renewal from a second purchase by `is_first_recurring` on the charge.
+2. Does `editUserStarSubscription` with `is_canceled` true also send a `subscription` update?
+   The code marks the plan cancelled when the call succeeds, and an update changes nothing.
+3. After `state: "failed"`, does Telegram try the charge again? The code keeps the plan
+   through a two-day grace and lets the buyer subscribe afresh at once.
+4. The error text for refunding a charge twice. The code treats any description containing
+   `ALREADY_REFUNDED` as done.
+5. Whether the same invoice link can be paid twice by one user while their subscription
+   runs. If it can, the second charge is refunded by the game on its own.

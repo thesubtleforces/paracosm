@@ -102,10 +102,34 @@ On the server itself, systemd restarts the bot if it exits or if it stops answer
 | Close an account for good, or delete its data | `paracosm player block <id> --yes`, `forget <id> --yes` |
 | Delete everything one group table has played | `paracosm table drop <id> --yes` |
 | Stop a property being used, at its owner's request | `paracosm takedown add "<name>" --alias "<other name>"` |
-| See the money | `paracosm budget` |
+| See what was spent | `paracosm budget` |
+| See what came in, and who is paying | `paracosm plans`, `paracosm payments` |
+| Give a payment back | `paracosm refund <charge id> --yes --reason "..."` (the plan it paid for ends) |
+| Give someone a plan | `paracosm grant give <id> worldbuilder --days 30 --source gift` |
+| A month's charges and refunds for the books | `paracosm statement <file.csv> --month 2027-01` |
 
 Anything that deletes is command-line only, asks for `--yes`, and is carried out by the
 running bot behind whatever that table is doing.
+
+## Taking payments
+
+Offers and payments are two switches, and both ship off. `docs/design/PRICING.md` says what
+is sold and what the game does with each thing Telegram can tell it. Before turning them on:
+
+1. Name the seller (`[legal] seller`) and link the full terms (`[links] terms`).
+2. Buy and refund each product once on the staging bot, with a staging price list at 1 Star
+   (`[billing] tiers = "/etc/paracosm/tiers-staging.toml"`).
+3. Run `paracosm econ --measured` on the pilot's real costs. It says whether a typical month
+   keeps enough, and `doctor` fails payments that are on without it.
+4. Enrol the pilot players as Founders: `paracosm founder pilots --yes`.
+5. `paracosm doctor --live`, then `paracosm switch payments_enabled on`. Turn
+   `offers_enabled` on when plans should also be shown at an ending and at a weekly limit.
+
+After that the bot looks after itself: it answers checkouts, reminds buyers three days
+before a renewal, ends plans that were not renewed, refunds a charge for something already
+held, checks its books against Telegram's every day, and stops selling while it is unwell.
+Payment questions land on the desk with a two-day deadline. Everything else about money is
+yours: a refund is always a command you run.
 
 ## How many players at once
 

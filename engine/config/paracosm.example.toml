@@ -9,6 +9,7 @@ workers = 32             # players who can be mid-turn at once; each holds one m
 [access]
 mode = "allowlist"       # allowlist | open. Ships closed.
 owner_telegram_id = 0    # your own Telegram user id; the owner is always admitted
+pilot_plan = "worldbuilder"  # while the doors are closed, everyone let in plays on this plan
 
 [limits]
 actions_per_minute = 20     # per player; more than this in a minute is dropped, not queued
@@ -37,8 +38,18 @@ nightly = 6
 reserve = 16
 free_play = 50           # a rolling 30 days; the eight lines above are the one-time seed
 
+[free_play]              # what free play may cost once the launch period is over
+launch_days = 90         # until then it is budgets.free_play above
+floor_usd = 10           # after that: this much ...
+share_of_receipts = 0.30 # ... plus this share of the last 30 days' receipts
+
+[billing]
+tiers = ""               # another price list than config/tiers.toml (staging: 1-Star prices)
+outage_hours = 4         # down for longer than this, every plan gets the days back
+
 [legal]
 terms_version = "draft-1"   # change it when the terms change: players are asked again
+seller = ""                 # who sells the plans; payments cannot be switched on without it
 
 [links]                  # where /terms and /privacy point for the full text
 terms = ""
