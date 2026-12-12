@@ -1,0 +1,50 @@
+# Secrets. Keys never live in the repository.
+.env
+.env.*
+!.env.example
+*.pem
+*.p8
+*.key
+
+# Player data, hidden story plans and chat exports never enter the tree.
+/data/
+engine/data/
+**/spine.json
+chat-exports/
+exports/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite3
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+
+# Node and Expo
+node_modules/
+.expo/
+web-build/
+*.tsbuildinfo
+app/ios/
+app/android/
+
+# Editors and operating systems
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Local Claude Code settings
+.claude/settings.local.json
