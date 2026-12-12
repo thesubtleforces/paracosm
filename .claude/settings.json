@@ -7,7 +7,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "^mcp__(claude_ai_)?Firecrawl__",
+        "matcher": "^mcp__((claude_ai_)?Firecrawl__|claude-code-remote__get_environment$)",
         "hooks": [
           {
             "type": "command",
