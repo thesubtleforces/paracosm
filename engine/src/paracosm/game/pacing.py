@@ -36,7 +36,10 @@ def status_line(state: CampaignState) -> str:
     parts: list[str] = []
     chapter = state.current_chapter()
     if chapter is not None and state.chapters:
-        parts.append(f"Chapter {state.chapter + 1} of {len(state.chapters)}")
+        # While the rest of a plan is still being written, the story's length is known
+        # even though its later chapters are not.
+        total = max(len(state.chapters), state.notes.get("chapters", 0))
+        parts.append(f"Chapter {state.chapter + 1} of {total}")
         open_now = chapter.open_objectives()
         focus = (
             open_now[0] if open_now else (chapter.objectives[-1] if chapter.objectives else None)

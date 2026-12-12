@@ -344,7 +344,10 @@ class Engine:
         self, store: TableStore, turn: TurnRow, action: Action, world_id: str | None
     ) -> TurnOutcome:
         open_story = self._open_story(store)
-        if open_story is not None:
+        # A story this very turn began before a restart is not "already in progress":
+        # the turn is finishing what it started, and shows its opening scene.
+        mine = store.campaign(campaign_id_for(turn))
+        if open_story is not None and mine is None:
             _, state = open_story
             lead = self._t("lobby.in_progress", title=state.title)
             return TurnOutcome(look_reply(state, self.svc.strings, lead))
@@ -387,26 +390,28 @@ class Engine:
         form: str | None = None,
         hero: Character | None = None,
         previously: str = "",
+        continues: str = "",
     ) -> TurnOutcome:
         """Start a story from a player's own description."""
-        if self._open_story(store) is not None:
-            return self._where_things_stand(store)
-        if form is None:
-            form = self.story_form(self.svc.identities.get_player(action.player_id))
-        if len(prompt.split()) < MIN_PROMPT_WORDS:
-            store.meta_set("awaiting", "world_prompt")
-            return TurnOutcome(Reply(kind="notice", text=self._t("build.too_short")))
-        if self.check_world_prompt(prompt) is not None:
-            self._event("safety.hardline", action, where="world_prompt")
-            return TurnOutcome(Reply(kind="notice", text=self._t("build.refused")))
         campaign_id = campaign_id_for(turn)
         existing = store.campaign(campaign_id)
         stored = store.meta_get(f"brief:{campaign_id}")
         if existing is not None and stored is not None:
-            # This turn already built its world before a restart. Use it; do not ask twice.
-            state, world = load_state(existing.state), Brief.load(stored).world
-            inspired = bool(state.notes.get("inspired"))
+            # This turn already built its world before a restart. Use it: the opening is
+            # not paid for twice, and the turn still shows Scene 1 and queues the plan.
+            brief = Brief.load(stored)
+            state, world = load_state(existing.state), brief.world
         else:
+            if self._open_story(store) is not None:
+                return self._where_things_stand(store)
+            if form is None:
+                form = self.story_form(self.svc.identities.get_player(action.player_id))
+            if len(prompt.split()) < MIN_PROMPT_WORDS:
+                store.meta_set("awaiting", "world_prompt")
+                return TurnOutcome(Reply(kind="notice", text=self._t("build.too_short")))
+            if self.check_world_prompt(prompt) is not None:
+                self._event("safety.hardline", action, where="world_prompt")
+                return TurnOutcome(Reply(kind="notice", text=self._t("build.refused")))
             player = self.svc.identities.get_player(action.player_id)
             rating = player.rating_pref if player else "PG-13"
             meta = {"player_id": action.player_id, "table_id": action.table_id, "turn_id": turn.id}
@@ -426,27 +431,36 @@ class Engine:
             brief = Brief(
                 world=world, form=form, rating=rating, inspired_by=inspired_by,
                 previously=previously, spend_line=self.spend_line, player_id=action.player_id,
+                continues=continues,
             )  # fmt: skip
             campaign_id, state = self.stories.create(
                 store, turn, action, world, partial_spine(world, form),
                 form=form, rating=rating, brief=brief, hero=hero,
             )  # fmt: skip
-            inspired = bool(inspired_by)
         store.meta_set("awaiting", None)
         reply = self._opening_reply(state, world, action)
+        outbox: list[dict[str, Any]] = [
+            {
+                "kind": "event",
+                "name": "story.started",
+                "props": {
+                    "world": "custom",
+                    "inspired": bool(brief.inspired_by),
+                    "form": brief.form,
+                },
+            },
+            {"kind": "job", "job": PLAN_JOB, "payload": {"campaign_id": campaign_id}},
+        ]
+        if brief.continues:
+            outbox.append(
+                {"kind": "event", "name": "story.continued", "props": {"from": brief.continues}}
+            )
         return TurnOutcome(
             reply,
             campaign_id=campaign_id,
             state=dump_state(state),
             journal={"turn": 0, "summary": f"{world.title} begins."},
-            outbox=[
-                {
-                    "kind": "event",
-                    "name": "story.started",
-                    "props": {"world": "custom", "inspired": inspired, "form": form},
-                },
-                {"kind": "job", "job": PLAN_JOB, "payload": {"campaign_id": campaign_id}},
-            ],
+            outbox=outbox,
         )
 
     def _surprise(self, store: TableStore, turn: TurnRow, action: Action) -> TurnOutcome:
@@ -456,6 +470,8 @@ class Engine:
 
     def _continue(self, store: TableStore, turn: TurnRow, action: Action) -> TurnOutcome:
         """Carry a finished story on: same hero, a new plan grown from how it ended."""
+        if store.campaign(campaign_id_for(turn)) is not None:
+            return self._build(store, turn, action, "")  # this turn already began the sequel
         campaign = store.campaign()
         if campaign is None:
             return self._lobby()
@@ -470,15 +486,10 @@ class Engine:
             self._t("ending.title"),
         )
         prompt, previously = self.stories.sequel_prompt(state, ending)
-        hero = self.stories.carried_hero(state)
-        outcome = self._build(
-            store, turn, action, prompt, form="full", hero=hero, previously=previously
-        )
-        if outcome.campaign_id is not None:
-            outcome.outbox.append(
-                {"kind": "event", "name": "story.continued", "props": {"from": campaign.id}}
-            )
-        return outcome
+        return self._build(
+            store, turn, action, prompt, form="full", hero=self.stories.carried_hero(state),
+            previously=previously, continues=campaign.id,
+        )  # fmt: skip
 
     def _cast_card(self, store: TableStore) -> TurnOutcome:
         open_story = self._open_story(store)

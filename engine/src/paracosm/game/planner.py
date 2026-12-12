@@ -76,7 +76,9 @@ def fit_to_form(spine: Spine, form: str) -> Spine:
             room = max(1, room - objective.total)
     if spine.clock is not None:
         spine.clock.steps = max(3, min(5, spine.clock.steps))
-        total = sum(c.turn_limit for c in spine.chapters)
+        # Pace the clock over the whole story, even when only its first chapter is known
+        # yet: a story still being planned must not run out of time in chapter one.
+        total = max(turn_budget(form), sum(c.turn_limit for c in spine.chapters))
         spine.clock.every_turns = max(1, math.ceil(total / spine.clock.steps))
     return spine
 

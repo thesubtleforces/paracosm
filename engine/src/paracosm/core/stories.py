@@ -28,6 +28,7 @@ from paracosm.game.models import (
 )
 from paracosm.game.planner import (
     PlanInvalid,
+    chapter_limits,
     fallback_spine,
     fit_to_form,
     opening_request,
@@ -66,6 +67,7 @@ class Brief:
     previously: str = ""
     spend_line: str = "pilot"
     player_id: str = ""
+    continues: str = ""  # the campaign this story carries on from, if any
 
     def dump(self) -> str:
         return json.dumps(to_json(self), ensure_ascii=False)
@@ -144,6 +146,7 @@ class StoryMaker:
         state.pending_seq = turn.seq
         if brief is not None:
             state.notes["planning"] = 1
+            state.notes["chapters"] = len(chapter_limits(form))
             if brief.inspired_by:
                 state.notes["inspired"] = 1
             store.meta_set(f"brief:{campaign_id}", brief.dump())
