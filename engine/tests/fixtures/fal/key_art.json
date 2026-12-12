@@ -1,0 +1,185 @@
+[
+ {
+  "method": "POST",
+  "url": "https://queue.fal.run/blackforestlabs/flux-3/text-to-image",
+  "sent": {
+   "prompt": "storybook gouache, alpine blues and lantern gold, soft snowlight. A mountain town square at dusk under a silent bell tower, festival lanterns being hung, snow on the slopes above. No text, no lettering, no watermark.",
+   "image_size": {
+    "width": 1024,
+    "height": 768
+   },
+   "enable_prompt_expansion": false,
+   "enable_safety_checker": true,
+   "output_format": "jpeg",
+   "num_images": 1
+  },
+  "status": 200,
+  "answer": {
+   "status": "IN_QUEUE",
+   "request_id": "00000000-0000-7000-8000-000000000002",
+   "response_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002",
+   "status_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002/status",
+   "cancel_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002/cancel",
+   "logs": null,
+   "metrics": {},
+   "queue_position": 0,
+   "user_queue_position": 0,
+   "user_queued_count": 1
+  }
+ },
+ {
+  "method": "GET",
+  "url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002/status",
+  "sent": null,
+  "status": 202,
+  "answer": {
+   "status": "IN_PROGRESS",
+   "request_id": "00000000-0000-7000-8000-000000000002",
+   "response_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002",
+   "status_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002/status",
+   "cancel_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002/cancel",
+   "logs": null,
+   "metrics": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002/status",
+  "sent": null,
+  "status": 202,
+  "answer": {
+   "status": "IN_PROGRESS",
+   "request_id": "00000000-0000-7000-8000-000000000002",
+   "response_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002",
+   "status_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002/status",
+   "cancel_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002/cancel",
+   "logs": null,
+   "metrics": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002/status",
+  "sent": null,
+  "status": 202,
+  "answer": {
+   "status": "IN_PROGRESS",
+   "request_id": "00000000-0000-7000-8000-000000000002",
+   "response_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002",
+   "status_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002/status",
+   "cancel_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002/cancel",
+   "logs": null,
+   "metrics": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002/status",
+  "sent": null,
+  "status": 202,
+  "answer": {
+   "status": "IN_PROGRESS",
+   "request_id": "00000000-0000-7000-8000-000000000002",
+   "response_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002",
+   "status_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002/status",
+   "cancel_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002/cancel",
+   "logs": null,
+   "metrics": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002/status",
+  "sent": null,
+  "status": 202,
+  "answer": {
+   "status": "IN_PROGRESS",
+   "request_id": "00000000-0000-7000-8000-000000000002",
+   "response_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002",
+   "status_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002/status",
+   "cancel_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002/cancel",
+   "logs": null,
+   "metrics": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002/status",
+  "sent": null,
+  "status": 202,
+  "answer": {
+   "status": "IN_PROGRESS",
+   "request_id": "00000000-0000-7000-8000-000000000002",
+   "response_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002",
+   "status_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002/status",
+   "cancel_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002/cancel",
+   "logs": null,
+   "metrics": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002/status",
+  "sent": null,
+  "status": 202,
+  "answer": {
+   "status": "IN_PROGRESS",
+   "request_id": "00000000-0000-7000-8000-000000000002",
+   "response_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002",
+   "status_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002/status",
+   "cancel_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002/cancel",
+   "logs": null,
+   "metrics": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002/status",
+  "sent": null,
+  "status": 202,
+  "answer": {
+   "status": "IN_PROGRESS",
+   "request_id": "00000000-0000-7000-8000-000000000002",
+   "response_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002",
+   "status_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002/status",
+   "cancel_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002/cancel",
+   "logs": null,
+   "metrics": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002/status",
+  "sent": null,
+  "status": 200,
+  "answer": {
+   "status": "COMPLETED",
+   "request_id": "00000000-0000-7000-8000-000000000002",
+   "response_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002",
+   "status_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002/status",
+   "cancel_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002/cancel",
+   "logs": null,
+   "metrics": {
+    "inference_time": 16.09999990463257
+   }
+  }
+ },
+ {
+  "method": "GET",
+  "url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000002",
+  "sent": null,
+  "status": 200,
+  "answer": {
+   "images": [
+    {
+     "url": "https://v3b.fal.media/files/b/00000000/example.jpg",
+     "content_type": "image/jpeg",
+     "file_name": "BBp-_dWa25PzeCfnd_Ft1_Lx867nUr.jpg",
+     "file_size": null,
+     "width": 1360,
+     "height": 768
+    }
+   ]
+  }
+ }
+]

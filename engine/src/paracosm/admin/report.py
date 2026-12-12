@@ -33,7 +33,7 @@ COUNTED = (
     "table.hosted", "table.joined", "feedback.rating", "feedback.note", "report.turn",
     "safety.hardline", "safety.crisis", "safety.minor", "allowance.reached", "alarm.raised",
     "purchase.completed", "purchase.refused", "purchase.refunded", "subscription.renewed",
-    "ops.started", "ops.recovered_turn",
+    "ops.started", "ops.recovered_turn", "media.shown", "media.failed", "media.refused",
 )  # fmt: skip
 BOT_FLAGS = (
     "can_join_groups", "can_read_all_group_messages", "supports_inline_queries",

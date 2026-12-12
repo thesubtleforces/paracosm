@@ -102,6 +102,11 @@ def merge_plan(state: CampaignState, spine: Spine) -> None:
     state.notes.pop("held", None)
 
 
+# What a player last asked for, kept beside their account so that it holds for the next story.
+TASTE_PICTURES, TASTE_VOICE = "taste_pictures", "taste_voice"
+PICTURE_LEVELS = ("off", "fewer", "normal", "more")
+
+
 class StoryMaker:
     def __init__(self, services: Services, models: ModelRouter) -> None:
         self.svc = services
@@ -111,6 +116,19 @@ class StoryMaker:
         self.plan_seconds = float(turn_cfg.get("plan_budget_seconds", 75.0))
 
     # -- creating a campaign -------------------------------------------------------------
+
+    def remember_tastes(self, player_id: str, state: CampaignState) -> None:
+        """What a player asked for about pictures and voice holds for their next story
+        too: someone who said "no pictures" is not shown one when a new story opens."""
+        self.svc.flags.set(player_id, TASTE_PICTURES, state.settings.pictures)
+        self.svc.flags.set(player_id, TASTE_VOICE, state.settings.voice)
+
+    def _apply_tastes(self, player_id: str, state: CampaignState) -> None:
+        pictures = self.svc.flags.get(player_id, TASTE_PICTURES)
+        if pictures in PICTURE_LEVELS:
+            state.settings.pictures = pictures
+        if self.svc.flags.get(player_id, TASTE_VOICE) in ("on", "off"):
+            state.settings.voice = str(self.svc.flags.get(player_id, TASTE_VOICE))
 
     def create(
         self,
@@ -145,6 +163,7 @@ class StoryMaker:
         if hero is not None:
             hero.seat, hero.player_id = "a", action.player_id
             state.seats = [hero]
+        self._apply_tastes(action.player_id, state)
         state.pending_seq = turn.seq
         if brief is not None:
             state.notes["planning"] = 1

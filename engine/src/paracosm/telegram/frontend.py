@@ -82,6 +82,8 @@ class TelegramFrontend:
         )
         engine.register(PLATFORM, deliverer)
         engine.shop.sellers[PLATFORM] = self.stars
+        if engine.studio is not None:
+            engine.studio.shows[PLATFORM] = deliverer.media
 
     # -- the desk ----------------------------------------------------------------------------
 

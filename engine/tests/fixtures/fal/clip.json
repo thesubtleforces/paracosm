@@ -1,0 +1,122 @@
+[
+ {
+  "method": "POST",
+  "url": "https://queue.fal.run/minimax/h3-max-turbo/image-to-video",
+  "sent": {
+   "prompt": "Snow drifts past the silent bell; far below, lanterns sway and flicker.",
+   "image_url": "https://v3b.fal.media/files/b/00000000/example.jpg",
+   "duration": 5,
+   "resolution": "768P",
+   "prompt_expansion_mode": "disabled",
+   "enable_safety_checker": true
+  },
+  "status": 200,
+  "answer": {
+   "status": "IN_QUEUE",
+   "request_id": "00000000-0000-7000-8000-000000000004",
+   "response_url": "https://queue.fal.run/minimax/h3-max-turbo/requests/00000000-0000-7000-8000-000000000004",
+   "status_url": "https://queue.fal.run/minimax/h3-max-turbo/requests/00000000-0000-7000-8000-000000000004/status",
+   "cancel_url": "https://queue.fal.run/minimax/h3-max-turbo/requests/00000000-0000-7000-8000-000000000004/cancel",
+   "logs": null,
+   "metrics": {},
+   "queue_position": 0,
+   "user_queue_position": 0,
+   "user_queued_count": 1
+  }
+ },
+ {
+  "method": "GET",
+  "url": "https://queue.fal.run/minimax/h3-max-turbo/requests/00000000-0000-7000-8000-000000000004/status",
+  "sent": null,
+  "status": 202,
+  "answer": {
+   "status": "IN_PROGRESS",
+   "request_id": "00000000-0000-7000-8000-000000000004",
+   "response_url": "https://queue.fal.run/minimax/h3-max-turbo/requests/00000000-0000-7000-8000-000000000004",
+   "status_url": "https://queue.fal.run/minimax/h3-max-turbo/requests/00000000-0000-7000-8000-000000000004/status",
+   "cancel_url": "https://queue.fal.run/minimax/h3-max-turbo/requests/00000000-0000-7000-8000-000000000004/cancel",
+   "logs": null,
+   "metrics": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "https://queue.fal.run/minimax/h3-max-turbo/requests/00000000-0000-7000-8000-000000000004/status",
+  "sent": null,
+  "status": 202,
+  "answer": {
+   "status": "IN_PROGRESS",
+   "request_id": "00000000-0000-7000-8000-000000000004",
+   "response_url": "https://queue.fal.run/minimax/h3-max-turbo/requests/00000000-0000-7000-8000-000000000004",
+   "status_url": "https://queue.fal.run/minimax/h3-max-turbo/requests/00000000-0000-7000-8000-000000000004/status",
+   "cancel_url": "https://queue.fal.run/minimax/h3-max-turbo/requests/00000000-0000-7000-8000-000000000004/cancel",
+   "logs": null,
+   "metrics": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "https://queue.fal.run/minimax/h3-max-turbo/requests/00000000-0000-7000-8000-000000000004/status",
+  "sent": null,
+  "status": 202,
+  "answer": {
+   "status": "IN_PROGRESS",
+   "request_id": "00000000-0000-7000-8000-000000000004",
+   "response_url": "https://queue.fal.run/minimax/h3-max-turbo/requests/00000000-0000-7000-8000-000000000004",
+   "status_url": "https://queue.fal.run/minimax/h3-max-turbo/requests/00000000-0000-7000-8000-000000000004/status",
+   "cancel_url": "https://queue.fal.run/minimax/h3-max-turbo/requests/00000000-0000-7000-8000-000000000004/cancel",
+   "logs": null,
+   "metrics": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "https://queue.fal.run/minimax/h3-max-turbo/requests/00000000-0000-7000-8000-000000000004/status",
+  "sent": null,
+  "status": 202,
+  "answer": {
+   "status": "IN_PROGRESS",
+   "request_id": "00000000-0000-7000-8000-000000000004",
+   "response_url": "https://queue.fal.run/minimax/h3-max-turbo/requests/00000000-0000-7000-8000-000000000004",
+   "status_url": "https://queue.fal.run/minimax/h3-max-turbo/requests/00000000-0000-7000-8000-000000000004/status",
+   "cancel_url": "https://queue.fal.run/minimax/h3-max-turbo/requests/00000000-0000-7000-8000-000000000004/cancel",
+   "logs": null,
+   "metrics": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "https://queue.fal.run/minimax/h3-max-turbo/requests/00000000-0000-7000-8000-000000000004/status",
+  "sent": null,
+  "status": 200,
+  "answer": {
+   "status": "COMPLETED",
+   "request_id": "00000000-0000-7000-8000-000000000004",
+   "response_url": "https://queue.fal.run/minimax/h3-max-turbo/requests/00000000-0000-7000-8000-000000000004",
+   "status_url": "https://queue.fal.run/minimax/h3-max-turbo/requests/00000000-0000-7000-8000-000000000004/status",
+   "cancel_url": "https://queue.fal.run/minimax/h3-max-turbo/requests/00000000-0000-7000-8000-000000000004/cancel",
+   "logs": null,
+   "metrics": {
+    "inference_time": 4.9070000648498535
+   }
+  }
+ },
+ {
+  "method": "GET",
+  "url": "https://queue.fal.run/minimax/h3-max-turbo/requests/00000000-0000-7000-8000-000000000004",
+  "sent": null,
+  "status": 200,
+  "answer": {
+   "video": {
+    "url": "https://v3b.fal.media/files/b/00000000/example.mp4",
+    "content_type": "video/mp4",
+    "file_name": "OXvtqpVN1nCgaudh6h-4K_minimax-h3.mp4",
+    "file_size": 5199935
+   },
+   "expanded_prompt": null,
+   "timings": {
+    "inference": 0.554646111002512
+   }
+  }
+ }
+]

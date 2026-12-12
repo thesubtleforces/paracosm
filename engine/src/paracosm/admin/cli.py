@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import random
 import signal
 import sys
@@ -44,6 +45,9 @@ from paracosm.game.mechanics import Dice
 from paracosm.game.worlds import WorldLibrary, brief_digest, read_plan_meta
 from paracosm.llm.costs import BudgetLine
 from paracosm.llm.registry import build_router, load_router_config
+from paracosm.media.fal import KEY_ENV as FAL_KEY_ENV
+from paracosm.media.fal import Fal
+from paracosm.media.studio import Studio
 from paracosm.paths import WORLDS_DIR
 from paracosm.telegram.client import DEFAULT_ALLOWED_UPDATES, Bot, BotAPI
 from paracosm.telegram.deliver import TelegramDeliverer
@@ -280,6 +284,11 @@ def build_engine(
     engine = Engine(svc, router, library, dice)
     if plans:
         svc.entitlements.install(engine)
+    # Pictures, clips and voice. Without a key the studio still shows the starter worlds'
+    # own opening pictures, which ship with the game; with the stand-in models it is left out.
+    if not fake:
+        key = os.environ.get(FAL_KEY_ENV, "")
+        engine.studio = Studio(engine, Fal(key) if key else None).install()
     return engine
 
 
@@ -386,6 +395,20 @@ def cmd_worlds(args: argparse.Namespace, svc: Services) -> int:
     library = load_library(svc)
     spines_dir = svc.config.home / "worlds"
     failed = False
+    if args.action == "art":
+        # The maker's own job, done once: the pictures are kept with the worlds.
+        from paracosm.media.config import load_media
+        from paracosm.tools.starterart import make_starter_art
+
+        key = os.environ.get(FAL_KEY_ENV, "")
+        if not key:
+            print(f"{FAL_KEY_ENV} is not set", file=sys.stderr)
+            return 2
+        made = make_starter_art(
+            svc, library, Fal(key), load_media(), WORLDS_DIR, only=args.ids, force=args.force,
+            line=args.line,
+        )  # fmt: skip
+        return 1 if any(art.status == "failed" for art in made) else 0
     if args.action == "build":
         router = build_router(svc.ledger, svc.events, fake=args.fake_llm)
         try:
@@ -1090,6 +1113,82 @@ def cmd_paytest(args: argparse.Namespace, svc: Services) -> int:
     return 0
 
 
+def cmd_media(args: argparse.Namespace, svc: Services) -> int:
+    """Pictures, clips and voice: switch them on with a key, pause them, see what was made."""
+    from paracosm.admin.setup import Console, SetupStopped, read_env, write_env
+    from paracosm.media.config import load_media
+    from paracosm.media.fal import MediaError, MediaRefused
+    from paracosm.media.prompts import picture_prompt
+
+    media = load_media()
+    if args.action == "off":
+        svc.switches.set("media_paused", True, reason="paracosm media off", by="cli")
+        print("Media is paused: no new pictures, clips or voice. Starter pictures still show.")
+        return 0
+    if args.action == "on":
+        keys_file = os.environ.get("PARACOSM_KEYS_FILE", "")
+        key = os.environ.get(FAL_KEY_ENV, "")
+        if not key:
+            print("Pictures, clips and voice are made by fal.ai. A key from fal.ai/dashboard/keys")
+            print("is all it needs. It is checked by making one picture, for under a cent.")
+            try:
+                key = Console().secret("fal key (hidden): ").strip()
+            except SetupStopped as stop:
+                print(stop, file=sys.stderr)
+                return 2
+        piece = media.piece("picture")
+        if not key or piece is None:
+            print("No key was given.", file=sys.stderr)
+            return 2
+        try:
+            Fal(key).run(
+                piece.endpoint,
+                {"prompt": picture_prompt("ink wash", "A lantern on a stone stair at dusk"),
+                 "image_size": {"width": 512, "height": 512}, "enable_prompt_expansion": False,
+                 "enable_safety_checker": True, "output_format": "jpeg", "num_images": 1},
+                wait_seconds=60, expire_seconds=3600,
+            )  # fmt: skip
+        except MediaRefused as refused:
+            print(f"fal would not take that key, or the request: {str(refused)[:160]}",
+                  file=sys.stderr)  # fmt: skip
+            return 1
+        except MediaError as down:
+            print(f"fal could not be reached just now ({str(down)[:80]}). Try again in a "
+                  "minute.", file=sys.stderr)  # fmt: skip
+            return 1
+        svc.ledger.record(
+            budget="media_tests", kind="image", cost_usd=piece.cost(), role="picture",
+            model=piece.endpoint, note="checking the key",
+        )  # fmt: skip
+        if keys_file and os.environ.get(FAL_KEY_ENV, "") != key:
+            write_env(Path(keys_file), {**read_env(Path(keys_file)), FAL_KEY_ENV: key})
+            print("The key works, and is saved where only the game can read it.")
+        else:
+            print("The key works." + ("" if keys_file else f" Keep it in {FAL_KEY_ENV}."))
+        svc.switches.set("media_paused", False, reason="paracosm media on", by="cli")
+        print("Media is on. It takes effect when the game restarts.")
+        return 0
+    paused = svc.switches.get("media_paused")
+    has_key = bool(os.environ.get(FAL_KEY_ENV))
+    state = "paused" if paused else ("on" if has_key else "starter pictures only (no key)")
+    print(f"Media: {state}.")
+    day = svc.clock.now() - 86_400.0
+    spent = svc.db.scalar(
+        "SELECT COALESCE(SUM(cost_usd), 0) FROM usage_ledger "
+        "WHERE kind IN ('image', 'video', 'voice') AND ts >= ?", (day,)
+    )  # fmt: skip
+    print(f"Spent in the last day: ${float(spent or 0):.2f} of ${media.daily_usd:.2f} at most.")
+    rows = svc.db.query(
+        "SELECT kind, status, COUNT(*) AS n FROM media WHERE created_at >= ? "
+        "GROUP BY kind, status ORDER BY kind, status", (svc.clock.now() - 7 * 86_400.0,)
+    )  # fmt: skip
+    for row in rows:
+        print(f"  {row['kind']:<11} {row['status']:<8} {int(row['n'])}")
+    if not rows:
+        print("  nothing made or shown in the last week")
+    return 0
+
+
 def cmd_report(args: argparse.Namespace, svc: Services) -> int:
     """How the game is doing here, in a form that is safe to paste to whoever builds it."""
     from paracosm.admin.report import build_report
@@ -1194,7 +1293,7 @@ def build_parser() -> argparse.ArgumentParser:
     bakeoff.set_defaults(func=cmd_bakeoff)
 
     worlds = sub.add_parser("worlds", help="list the starter worlds or write their hidden plans")
-    worlds.add_argument("action", nargs="?", choices=["list", "build"], default="list")
+    worlds.add_argument("action", nargs="?", choices=["list", "build", "art"], default="list")
     worlds.add_argument("ids", nargs="*", help="only these worlds (default: all)")
     worlds.add_argument("--force", action="store_true", help="replace plans that already exist")
     worlds.add_argument("--fake-llm", action="store_true", help="scripted plans, no network")
@@ -1279,6 +1378,10 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="every price 1 Star, only you can buy: then send /paytest to the bot",
     )
+
+    media_cmd = sub.add_parser("media", help="pictures, clips and voice: on, off, what was made")
+    media_cmd.add_argument("action", nargs="?", choices=["status", "on", "off"], default="status")
+    media_cmd.set_defaults(func=cmd_media)
 
     paytest = sub.add_parser("paytest", help="the payment test: 1-Star prices, maker only")
     paytest.add_argument("action", nargs="?", choices=["status", "on", "off", "export"],

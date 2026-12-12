@@ -224,6 +224,8 @@ class Identities:
     def drop_table(self, table_id: str) -> None:
         with self.db.tx() as conn:
             conn.execute("DELETE FROM game_tables WHERE id = ?", (table_id,))
+            # What was drawn or spoken for that table goes with it.
+            conn.execute("DELETE FROM media WHERE table_id = ?", (table_id,))
 
     def set_host(self, table_id: str, player_id: str | None) -> None:
         """Say who hosts a table. At a group table the host is whoever opened its story."""

@@ -634,11 +634,14 @@ def test_a_dry_run_says_when_the_payment_test_would_be_switched_on(server: Machi
     assert not (server.tmp / "root").exists()
 
 
-def test_the_short_command_restarts_the_game_when_the_payment_test_is_switched() -> None:
+def test_the_short_command_restarts_the_game_when_a_switch_needs_it() -> None:
     words = (REPO / "deploy" / "paracosm.sh").read_text()
-    switch = words[words.index("  paytest)") : words.index("esac", words.index("  paytest)"))]
-    assert "payment-test" in switch and 'systemctl restart "$SERVICE"' in switch
-    assert "paracosm paytest on" in words
+    begin = words.index("  paytest|media)")
+    switch = words[begin : words.index("exit 0", begin)]
+    assert "paytest:on|paytest:off|media:on" in switch
+    assert 'systemctl restart "$SERVICE"' in switch
+    assert "paracosm paytest on" in words and "paracosm media on" in words
+    assert 'export PARACOSM_KEYS_FILE="$KEYS"' in words  # where a new key is saved
 
 
 def run_script(*args: str, stdin: str = "", env: Mapping[str, str] | None = None) -> Any:

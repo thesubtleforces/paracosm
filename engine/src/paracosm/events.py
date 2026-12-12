@@ -84,6 +84,8 @@ EVENTS: frozenset[str] = frozenset(
         "ops.recovered_turn",
         "ops.reconciled",
         "ops.outage_credit",
+        "media.shown",
+        "media.refused",
     }
 )
 

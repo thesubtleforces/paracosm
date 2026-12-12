@@ -354,6 +354,7 @@ class Party:
                 return self._notice("table.host_only")
             reply, changed = ooc_reply(state, ooc, strings, max_rating=TABLE_MAX_RATING)
             if changed:
+                e.stories.remember_tastes(action.player_id, state)
                 return TurnOutcome(reply, campaign_id=campaign.id, state=dump_state(state))
             return TurnOutcome(reply)
         word = text.lower().strip(" .!")
@@ -633,6 +634,10 @@ class Party:
             },
         )
         reply = amend(reply, pin=quest_text(state))
+        art = self.e.media(
+            action, state, campaign.id, state.pending_seq, "opening",
+            world.opening.picture if world else "",
+        )  # fmt: skip
         return TurnOutcome(
             reply,
             campaign_id=campaign.id,
@@ -642,7 +647,8 @@ class Party:
                     "kind": "event",
                     "name": "story.scene1_shown",
                     "props": {"seats": len(state.players())},
-                }
+                },
+                *art,
             ],  # fmt: skip
         )
 
@@ -1264,6 +1270,13 @@ class Party:
             e._event("turn.truncated", action)
         if "echo_ignored" in draft.repairs:
             e._event("turn.invalid_output", action, role="narrator", why="echo, let through")
+        moment = "ending" if ended else ("chapter" if direction.chapter_closed else "scene")
+        outbox.extend(
+            e.media(
+                action, state, campaign.id, state.pending_seq, moment, draft.picture,
+                draft.narration,
+            )
+        )  # fmt: skip
         reply = self._scene(
             state, draft.narration, dice="\n".join(lines),
             kind="ending" if ended else "scene", extra=extra,

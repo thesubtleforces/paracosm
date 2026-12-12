@@ -245,6 +245,33 @@ class Doctor:
                 "stand-in models can run",
             )  # fmt: skip
 
+    def pictures(self) -> None:
+        """What the game can show: its starter worlds' own pictures, and whatever a key adds."""
+        from paracosm.media.studio import OPENING_FILE
+        from paracosm.paths import WORLDS_DIR
+
+        every = self.library.all() if self.library is not None else []
+        # Only a world with a folder of its own has anywhere to keep a picture.
+        worlds = [w for w in every if (WORLDS_DIR / w.id / "world.toml").is_file()]
+        have = [w.id for w in worlds if (WORLDS_DIR / w.id / OPENING_FILE).is_file()]
+        if worlds and len(have) < len(worlds):
+            missing = sorted({w.id for w in worlds} - set(have))
+            self.add(WARN, "starter pictures", f"no opening picture for: {', '.join(missing)}")
+        elif worlds:
+            self.add(PASS, "starter pictures", f"{len(have)} of {len(worlds)} worlds open with one")
+        if self.svc.switches.get("media_paused"):
+            return  # said already, among the switches that are on
+        if self.env.get("FAL_KEY"):
+            self.add(
+                PASS, "pictures", "a key is set: pictures, clips and voice for plans with them"
+            )
+        else:
+            self.add(
+                PASS, "pictures",
+                "no FAL_KEY: the game is words and its starter pictures. "
+                "`paracosm media on` adds the rest",
+            )  # fmt: skip
+
     def models(self) -> None:
         if self.routes is None:
             return
@@ -385,7 +412,7 @@ class Doctor:
         media = int(self.svc.db.scalar(
             "SELECT COUNT(*) FROM usage_ledger WHERE kind IN ('image', 'video', 'voice', 'walk')"
         ) or 0)  # fmt: skip
-        if media == 0:
+        if media == 0 and self.env.get("FAL_KEY"):
             untested.append("pictures, clips and voice")
         if untested:
             self.add(WARN, "never run for real", "; ".join(untested))
@@ -488,7 +515,8 @@ class Doctor:
         self.add(PASS, "python", sys.version.split()[0])
         for step in (
             self.storage, self.databases, self.settings, self.secrets, self.models, self.worlds,
-            self.money_and_desk, self.backups, self.never_verified, self.nightly, self.running,
+            self.pictures, self.money_and_desk, self.backups, self.never_verified, self.nightly,
+            self.running,
         ):  # fmt: skip
             step()
         self.bot(fix_commands)

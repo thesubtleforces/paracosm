@@ -154,7 +154,7 @@ def fake_narrator(request: LLMRequest) -> dict[str, Any]:
         "threat": {"name": "", "tier": "none"},
         "item_gained": "",
         "item_used": "",
-        "picture": "",
+        "picture": f"A lone figure by lantern light in {ctx.get('location') or 'a quiet place'}.",
     }
     if actors:
         del scene["outcome_echo"]

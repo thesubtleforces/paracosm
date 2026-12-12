@@ -217,6 +217,12 @@ def ooc_reply(
         if level is not None:
             state.settings.pictures = level
             return Reply(kind="notice", text=strings.t("ooc.pictures_set", level=level)), True
+    if "voice" in text or "read aloud" in text or "read it" in text:
+        if any(word in text for word in ("no ", "off", "stop", "none", "quiet")):
+            state.settings.voice = "off"
+            return Reply(kind="notice", text=strings.t("ooc.voice_off")), True
+        state.settings.voice = "on"
+        return Reply(kind="notice", text=strings.t("ooc.voice_on")), True
     if "rating" in text or "rated" in text:
         wanted = None
         for rating in sorted(RATINGS, key=len, reverse=True):

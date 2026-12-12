@@ -159,6 +159,16 @@ class Engine:
         self.tier_for: Callable[[Player | None, str, str], str] = lambda player, role, beat: (
             "default"
         )
+        # What to make for a scene that has just been written (a picture, a clip, a
+        # voice), as jobs for the turn's outbox. The studio decides, once one is installed
+        # (``media/studio.py``); until then nothing is made. Called with the action, the
+        # story's state, its campaign id, the scene's marker (``pending_seq``), the beat
+        # ("opening", "scene", "chapter", "ending"), the picture line and the narration.
+        self.media: Callable[..., list[dict[str, Any]]] = lambda *args, **kwargs: []
+        # Background work added by whatever is installed on this engine.
+        self.extra_jobs: dict[str, Callable[[Job], None]] = {}
+        # The studio itself, once installed: a front end tells it how to show a piece.
+        self.studio: Any = None
         # Test hook: called with a step name at each point a crash could happen.
         self.checkpoint: Callable[[str], None] = lambda step: None
         self._acting = threading.local()
@@ -175,6 +185,7 @@ class Engine:
             DESK_NOTIFY_JOB: lambda job: None,
             ROUND_JOB: self.party.round_job,
             DROP_TABLE_JOB: self.party.drop_table_job,
+            **self.extra_jobs,
         }
 
     def _forget_job(self, job: Job) -> None:
@@ -572,6 +583,9 @@ class Engine:
         campaign_id, state = self.stories.create(store, turn, action, world, spine, form=form)
         store.meta_set("awaiting", None)
         reply = self._opening_reply(state, world, action)
+        art = self.media(
+            action, state, campaign_id, state.pending_seq, "opening", world.opening.picture
+        )
         return TurnOutcome(
             reply,
             campaign_id=campaign_id,
@@ -584,6 +598,7 @@ class Engine:
                     "props": {"world": world.id, "form": state.form},
                 },
                 *self._use(action, "story"),
+                *art,
             ],  # fmt: skip
         )
 
@@ -707,6 +722,14 @@ class Engine:
         else:
             # Carrying a story on is what a plan is for: it is not counted as a new world.
             outbox.extend(self._use(action, "host_build" if group else "build"))
+        if not group:
+            # At a table the opening picture waits for the players to take their seats.
+            outbox.extend(
+                self.media(
+                    action, state, campaign_id, state.pending_seq, "opening",
+                    world.opening.picture,
+                )
+            )  # fmt: skip
         return TurnOutcome(
             reply,
             campaign_id=campaign_id,
@@ -908,6 +931,7 @@ class Engine:
         if ooc is not None:
             reply, changed = ooc_reply(state, ooc, self.svc.strings)
             if changed:
+                self.stories.remember_tastes(action.player_id, state)
                 return TurnOutcome(reply, campaign_id=campaign.id, state=dump_state(state))
             return TurnOutcome(reply)
         word = text.lower().strip(" .!")
@@ -1082,6 +1106,13 @@ class Engine:
             )
         if "truncated" in draft.repairs:
             self._event("turn.truncated", action)
+        beat = "ending" if ended else ("chapter" if direction.chapter_closed else "scene")
+        outbox.extend(
+            self.media(
+                action, state, campaign.id, state.pending_seq, beat, draft.picture,
+                draft.narration,
+            )
+        )  # fmt: skip
         hint = "" if ended else self._hint(state, spine, res, bool(line), first_story)
         warned = self.heads_up(player, tier)
         if warned is not None:

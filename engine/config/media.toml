@@ -1,0 +1,53 @@
+# Pictures, clips and voice: which service makes each, and what a piece costs.
+#
+# Everything here is made by fal.ai, through its queue (one key: FAL_KEY). The endpoints and
+# prices were read from fal's own pages on 12 Dec 2026 and each was called once for real
+# (tests/fixtures/fal). A price here is what the cost log books for one piece; fal's own
+# statement is the last word, and `paracosm econ --measured` compares the two.
+#
+# Without a key the game is text, with the starter worlds' own opening pictures, which
+# ship with the game and cost nothing to show.
+
+[defaults]
+safety = true            # the vendor's own checker runs on every picture and clip
+expire_seconds = 86400   # how long the vendor keeps a made file before deleting it
+wait_seconds = 45        # how long a picture may take before the scene goes without
+daily_usd = 5.00         # more than this on media in a day pauses media until tomorrow
+
+[images.picture]         # turn art: fast and cheap
+endpoint = "blackforestlabs/flux-3/klein/text-to-image"
+usd = 0.008
+width = 896
+height = 672
+
+[images.consistent]      # the same character in a new scene, from their portrait
+endpoint = "blackforestlabs/flux-3/klein/edit-image"
+usd = 0.009
+width = 896
+height = 672
+
+[images.portrait]        # the portrait a character's later scenes are drawn from
+endpoint = "blackforestlabs/flux-3/klein/text-to-image"
+usd = 0.008
+width = 768
+height = 768
+
+[images.key_art]         # openings and endings worth keeping
+endpoint = "blackforestlabs/flux-3/text-to-image"
+usd = 0.048
+width = 1024
+height = 768
+
+[clips.cutscene]         # a few seconds of motion with sound, from a still
+endpoint = "minimax/h3-max-turbo/image-to-video"
+usd = 0.20
+seconds = 5
+resolution = "768P"
+wait_seconds = 240
+
+[voices.narration]       # a scene read aloud
+endpoint = "xai/tts/v1"
+usd_per_1000_chars = 0.015
+voice = "ara"
+language = "en"
+wait_seconds = 60

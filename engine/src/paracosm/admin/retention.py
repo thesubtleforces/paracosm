@@ -22,6 +22,7 @@ DAY = 86_400.0
 OPERATIONAL_DAYS = 30
 FUNNEL_DAYS = 396  # thirteen months
 JOB_DAYS = 30
+MEDIA_DAYS = 30
 # Event names that are operational records, by their first word.
 OPERATIONAL = ("turn.", "ops.", "alarm.", "budget.", "media.")
 
@@ -32,9 +33,10 @@ class Swept:
     funnel: int = 0
     jobs: int = 0
     backups: int = 0
+    media: int = 0
 
     def total(self) -> int:
-        return self.operational + self.funnel + self.jobs + self.backups
+        return self.operational + self.funnel + self.jobs + self.backups + self.media
 
 
 def _is_operational_sql() -> str:
@@ -63,6 +65,10 @@ def sweep(db: MainDB, clock: Clock, backup_dir: Path | None = None) -> Swept:
         out.jobs = conn.execute(
             "DELETE FROM jobs WHERE status IN ('done', 'failed') AND updated_at < ?",
             (now - JOB_DAYS * DAY,),
+        ).rowcount
+        # Long after the vendor has deleted the files themselves.
+        out.media = conn.execute(
+            "DELETE FROM media WHERE created_at < ?", (now - MEDIA_DAYS * DAY,)
         ).rowcount
     if backup_dir is not None:
         out.backups = len(prune_backups(backup_dir, clock))

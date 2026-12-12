@@ -26,7 +26,7 @@ lead = "Search the ringer's bench"
 [opening]
 location = "The bell tower of Varnholt"
 situation = "The Thaw Bell's clapper has been cut away and taken. The ringer is nowhere to be seen, and the festival is three days off."
-picture = "Inside a timber bell tower in a snowy mountain town, a great bronze bell hanging with no clapper, meltwater dripping, festival lanterns in the square far below."
+picture = "Looking up from below into the hollow mouth of a great bronze bell in a timber tower: the bell is empty inside, only a bare iron hook where its clapper was cut away. Meltwater drips from the rim, and far below through the tower arches a snowy mountain town hangs festival lanterns."
 narration = """
 Snowmelt drips from the eaves of Varnholt's bell tower, and above you the great Thaw Bell hangs mute. Someone has taken its clapper: the iron hook is bare, and bright where a file bit through. On the ringer's bench a cup of pine tea has gone cold. Down in the square they are already hanging festival lanterns. In three days the whole valley will stand beneath those slopes, waiting for a bell that cannot ring.
 """

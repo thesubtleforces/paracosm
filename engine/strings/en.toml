@@ -140,11 +140,13 @@ by_choice = "the scene before"
 by_referee = "the referee, before the roll"
 
 [ooc]
-help = "Out of character, I can change: the rating (ooc: rating PG, PG-13 or R), the dice (ooc: hide dice, ooc: show dice) and the pictures (ooc: fewer pictures, more pictures, no pictures). For anything else, /support reaches a person."
+help = "Out of character, I can change: the rating (ooc: rating PG, PG-13 or R), the dice (ooc: hide dice, ooc: show dice), the pictures (ooc: fewer pictures, more pictures, no pictures) and whether scenes are read aloud (ooc: voice on, voice off). For anything else, /support reaches a person."
 rating_set = "Rating set to {rating} for this story."
 dice_hidden = "Dice are hidden. They are still rolled, and ROLLS still shows every one."
 dice_shown = "Dice are shown."
 pictures_set = "Pictures: {level}."
+voice_on = "Scenes will be read aloud, for as long as your plan's voice lasts. ooc: voice off stops it."
+voice_off = "Scenes will not be read aloud."
 
 [fourthwall]
 flavor = [

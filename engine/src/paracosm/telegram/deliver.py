@@ -9,16 +9,30 @@ never a missing scene and never a second copy of one.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from paracosm.core.actions import Action, Reply
 from paracosm.events import EventLog
 from paracosm.strings import Catalogue
-from paracosm.telegram.client import TelegramError, TelegramTimeout, TelegramUnreachable
+from paracosm.telegram.client import (
+    TelegramError,
+    TelegramTimeout,
+    TelegramUnreachable,
+    Upload,
+)
 from paracosm.telegram.render import esc, render_reply
 from paracosm.telegram.sender import PacedSender, PacingBusy
 
 _SOFT_ERRORS = (TelegramError, TelegramTimeout, TelegramUnreachable, PacingBusy)
+# How each kind of media is sent: the method, and the name of the field that carries it.
+MEDIA_METHODS = {
+    "photo": ("sendPhoto", "photo"),
+    "video": ("sendVideo", "video"),
+    "voice": ("sendVoice", "voice"),
+}
+MEDIA_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
+               ".mp4": "video/mp4", ".mp3": "audio/mpeg", ".ogg": "audio/ogg"}  # fmt: skip
 REVEAL_WAIT = 2.0  # the dice reveal is a flourish: it never holds the scene back
 LIGHT_WAIT = 1.5  # nor does a line that only says who has moved
 
@@ -264,6 +278,35 @@ class TelegramDeliverer:
         except _SOFT_ERRORS:
             return None
         return int(sent["message_id"]) if isinstance(sent, dict) and "message_id" in sent else None
+
+    def media(self, chat: str, kind: str, source: str | Path, caption: str = "") -> str | None:
+        """Send a picture ("photo"), a clip ("video") or a voice note ("voice") as a
+        message of its own. ``source`` is an address, a file id Telegram gave before, or a
+        file on this machine.
+
+        Returns Telegram's file id for what was sent ("" if it gave none), or None if it
+        was certainly not sent. A send whose fate is unknown raises, and is not retried:
+        a picture twice is worse than a picture missing.
+        """
+        method, name = MEDIA_METHODS[kind]
+        chat_id = int(chat)
+        value: Any = source
+        if isinstance(source, Path):
+            content = MEDIA_TYPES.get(source.suffix.lower(), "application/octet-stream")
+            value = Upload(source.name, source.read_bytes(), content)
+        params: dict[str, Any] = {"chat_id": chat_id, name: value}
+        if caption:
+            params.update(caption=esc(caption), parse_mode="HTML")
+        try:
+            sent = self.sender.call(method, params, chat_id=chat_id, timeout=60.0)
+        except (TelegramError, TelegramUnreachable, PacingBusy):
+            return None
+        if not isinstance(sent, dict):
+            return ""
+        found = sent.get(name) or sent.get("audio") or sent.get("document")
+        if isinstance(found, list) and found:
+            found = found[-1]  # a photo comes back in several sizes: the last is the largest
+        return str(found.get("file_id") or "") if isinstance(found, dict) else ""
 
     # -- internals ---------------------------------------------------------------------------
 

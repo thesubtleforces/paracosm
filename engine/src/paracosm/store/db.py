@@ -332,8 +332,30 @@ CREATE TABLE credits (
 CREATE INDEX credits_player ON credits(player_id, what);
 """
 
+# Pictures, clips and voice: one row for each piece asked for. It is what makes a job that
+# runs twice pay once and send once, and what remembers a character's portrait.
+_V7 = """
+CREATE TABLE media (
+    id TEXT PRIMARY KEY,                            -- the job that makes it
+    table_id TEXT,
+    campaign_id TEXT,
+    seq INTEGER,                                    -- the turn it belongs to
+    -- picture | consistent | key_art | portrait | clip | voice | starter
+    kind TEXT NOT NULL,
+    status TEXT NOT NULL,                           -- made | sent | skipped | failed
+    url TEXT,                                       -- where the vendor keeps it, until it expires
+    handle TEXT,                                    -- what the platform calls it once sent
+    cost_usd REAL NOT NULL DEFAULT 0,
+    detail TEXT,
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL
+);
+CREATE INDEX media_campaign ON media (campaign_id, kind, created_at);
+CREATE INDEX media_created ON media (created_at);
+"""
+
 MIGRATIONS: list[tuple[int, str]] = [
-    (1, _V1), (2, _V2), (3, _V3), (4, _V4), (5, _V5), (6, _V6),
+    (1, _V1), (2, _V2), (3, _V3), (4, _V4), (5, _V5), (6, _V6), (7, _V7),
 ]  # fmt: skip
 
 

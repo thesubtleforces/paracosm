@@ -14,7 +14,9 @@ from __future__ import annotations
 import json
 import urllib.error
 import urllib.request
+import uuid
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any, Protocol
 
 # allowed_updates is sticky on Telegram's side, so it is sent on every poll.
@@ -25,6 +27,32 @@ DEFAULT_ALLOWED_UPDATES: tuple[str, ...] = (
     "my_chat_member",
     "subscription",
 )
+
+
+@dataclass(frozen=True)
+class Upload:
+    """A file to hand to Telegram itself, in place of an address or a file id."""
+
+    filename: str
+    data: bytes
+    content_type: str = "application/octet-stream"
+
+
+def _form(params: Mapping[str, Any]) -> tuple[bytes, str]:
+    """Parameters as multipart/form-data: how the Bot API takes a file."""
+    boundary = "paracosm" + uuid.uuid4().hex
+    parts: list[bytes] = []
+    for name, value in params.items():
+        head = f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"'
+        if isinstance(value, Upload):
+            safe = value.filename.replace('"', "")
+            head += f'; filename="{safe}"\r\nContent-Type: {value.content_type}'
+            parts.append(head.encode() + b"\r\n\r\n" + value.data + b"\r\n")
+        else:
+            text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+            parts.append(head.encode() + b"\r\n\r\n" + text.encode("utf-8") + b"\r\n")
+    parts.append(f"--{boundary}--\r\n".encode())
+    return b"".join(parts), f"multipart/form-data; boundary={boundary}"
 
 
 class TelegramError(Exception):
@@ -98,11 +126,16 @@ class BotAPI:
     def call(
         self, method: str, params: Mapping[str, Any] | None = None, *, timeout: float = 15.0
     ) -> Any:
-        body = json.dumps(dict(params or {}), ensure_ascii=False).encode("utf-8")
+        given = dict(params or {})
+        if any(isinstance(value, Upload) for value in given.values()):
+            body, content_type = _form(given)
+        else:
+            body = json.dumps(given, ensure_ascii=False).encode("utf-8")
+            content_type = "application/json"
         request = urllib.request.Request(
             self._base + method,
             data=body,
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": content_type},
             method="POST",
         )
         try:

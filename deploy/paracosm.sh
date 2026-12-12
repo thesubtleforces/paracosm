@@ -23,6 +23,8 @@ paracosm doctor     check everything that should be true
 paracosm budget     what has been spent
 paracosm desk       what players have told you
 paracosm invite     links that let friends in
+paracosm media on      pictures, clips and voice: asks for a fal.ai key, once
+paracosm media off     pause them (starter pictures still show)
 paracosm paytest on    every price 1 Star, for you alone; then /paytest in Telegram
 paracosm paytest off   the real prices back
 paracosm help       every other command
@@ -65,11 +67,11 @@ case "${1:-}" in
     shift
     exec bash "$APP/start.sh" --update "$@"
     ;;
-  paytest)
-    # Switching the payment test takes effect when the game starts, so it is restarted.
-    "$0" payment-test "${2:-status}" || exit $?
-    case "${2:-}" in
-      on|off)
+  paytest|media)
+    # These take effect when the game starts, so switching them restarts it.
+    "$0" "_$1" "${2:-status}" || exit $?
+    case "$1:${2:-}" in
+      paytest:on|paytest:off|media:on)
         if [ -n "$SERVICE" ]; then
           as_admin systemctl restart "$SERVICE" && echo "The game has been restarted."
         else
@@ -99,10 +101,11 @@ if [ "$1" = help ]; then  # every one of the engine's own commands
   shift
   set -- --help "$@"
 fi
-if [ "$1" = payment-test ]; then
-  shift
-  set -- paytest "$@"
-fi
+case "$1" in
+  _paytest) shift; set -- paytest "$@" ;;
+  _media)   shift; set -- media "$@" ;;
+esac
 export PYTHONPATH="$APP/engine/src" PARACOSM_ROOT="$APP/engine" PARACOSM_CONFIG="$CONFIG"
+export PARACOSM_KEYS_FILE="$KEYS"
 cd "$APP/engine" || exit 1
 exec "$PY" -m paracosm "$@"

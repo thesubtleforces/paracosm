@@ -9,6 +9,7 @@ Telegram fails here first.
 from __future__ import annotations
 
 import copy
+import hashlib
 import re
 import threading
 from collections import deque
@@ -17,7 +18,12 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from paracosm.clock import Clock, SystemClock
-from paracosm.telegram.client import TelegramError, TelegramTimeout, TelegramUnreachable
+from paracosm.telegram.client import (
+    TelegramError,
+    TelegramTimeout,
+    TelegramUnreachable,
+    Upload,
+)
 
 MAX_TEXT = 4096
 STARS_PERIOD = 2_592_000  # the only subscription period Telegram offers: 30 days
@@ -71,6 +77,7 @@ class FakeMessage:
     date: float = 0.0
     deleted: bool = False
     history: list[str] = field(default_factory=list)  # earlier texts, oldest first
+    media: str | None = None  # "photo:<what was sent>", "video:...", "voice:..."
 
     def buttons(self) -> list[dict[str, Any]]:
         rows = (self.reply_markup or {}).get("inline_keyboard", [])
@@ -142,6 +149,7 @@ class FakeTelegram:
         self._next_callback_id = 1
         self._faults: dict[str, deque[str]] = {}
         self.commands: dict[str, list[dict[str, Any]]] = {}  # the command menus, by scope
+        self.files: set[str] = set()  # the file ids this Telegram has given out
         self.webhook_url = ""  # set when another program receives this bot's updates
         # Stars: what is for sale, who is at a checkout, what was charged, what renews.
         self.invoices: dict[str, FakeInvoice] = {}
@@ -571,16 +579,52 @@ class FakeTelegram:
         message.deleted = True
         return True
 
-    def _m_sendPhoto(self, args: dict[str, Any]) -> dict[str, Any]:
-        chat = self._chat_for_send(args, "sendPhoto")
-        photo = str(args.get("photo") or "")
-        if not photo:
-            raise TelegramError("sendPhoto", 400, "Bad Request: there is no photo in the request")
+    def _file(self, method: str, name: str, value: Any) -> tuple[str, str]:
+        """What a file parameter is, as Telegram reads it: an upload, an address it can
+        fetch, or a file id it gave out earlier. Returns (what was sent, its file id)."""
+        if isinstance(value, Upload):
+            if not value.data:
+                raise TelegramError(method, 400, "Bad Request: file must be non-empty")
+            sent = f"upload:{value.filename}"
+        else:
+            sent = str(value or "")
+            if not sent:
+                raise TelegramError(method, 400, f"Bad Request: there is no {name} in the request")
+            if not sent.startswith(("http://", "https://")) and sent not in self.files:
+                raise TelegramError(
+                    method, 400, "Bad Request: wrong file identifier/HTTP URL specified"
+                )
+        if sent in self.files:
+            return sent, sent  # a file id sends the same file again
+        file_id = (
+            "file-" + hashlib.sha256(f"{name}:{sent}:{len(self.files)}".encode()).hexdigest()[:24]
+        )
+        self.files.add(file_id)
+        return sent, file_id
+
+    def _send_file(self, method: str, name: str, args: dict[str, Any]) -> dict[str, Any]:
+        chat = self._chat_for_send(args, method)
+        sent, file_id = self._file(method, name, args.get(name))
         caption = str(args.get("caption") or "")
         if caption and args.get("parse_mode") == "HTML":
             check_html(caption)
-        message = self._store(chat, from_bot=True, user_id=self.me["id"], text=caption, photo=photo)
-        return self._message_json(message)
+        message = self._store(
+            chat, from_bot=True, user_id=self.me["id"], text=caption,
+            photo=sent if name == "photo" else None,
+        )  # fmt: skip
+        message.media = f"{name}:{sent}"
+        body = self._message_json(message)
+        body[name] = [{"file_id": file_id}] if name == "photo" else {"file_id": file_id}
+        return body
+
+    def _m_sendPhoto(self, args: dict[str, Any]) -> dict[str, Any]:
+        return self._send_file("sendPhoto", "photo", args)
+
+    def _m_sendVideo(self, args: dict[str, Any]) -> dict[str, Any]:
+        return self._send_file("sendVideo", "video", args)
+
+    def _m_sendVoice(self, args: dict[str, Any]) -> dict[str, Any]:
+        return self._send_file("sendVoice", "voice", args)
 
     def _m_answerCallbackQuery(self, args: dict[str, Any]) -> bool:
         self.callback_answers[str(args.get("callback_query_id"))] = args

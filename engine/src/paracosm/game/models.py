@@ -203,6 +203,7 @@ class Settings:
     dice_shown: bool = True
     permadeath: bool = False
     pictures: str = "normal"  # off | fewer | normal | more
+    voice: str = "off"  # off | on: scenes read aloud, while the plan's voice lasts
     pace: str = DEFAULT_PACE  # at a table: live | relaxed | post
 
 
