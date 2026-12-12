@@ -9,6 +9,7 @@ the player data. It is never committed, so reading the repository spoils nothing
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -66,24 +67,40 @@ def build_plans(
     tier: str = "top",
     scripted: bool = False,
     say: Callable[[str], None] = print,
+    parallel: int = 1,
 ) -> list[Built]:
-    """Plan every starter world that has no usable plan yet (or all of them, with force)."""
+    """Plan every starter world that has no usable plan yet (or all of them, with force).
+
+    ``parallel`` plans that many worlds at once. Each plan is one slow call to a model, so
+    six side by side take about as long as one.
+    """
     unknown = sorted(set(only) - {w.id for w in library.all()})
     if unknown:
         raise KeyError(f"no such world: {', '.join(unknown)}")
     results: list[Built] = []
+    wanted: list[World] = []
     for world in library.all():
         if only and world.id not in only:
             continue
         if not force and library.spine(world.id) is not None:
             results.append(Built(world.id, "kept", "already planned"))
             continue
+        wanted.append(world)
+
+    def plan(world: World) -> tuple[Spine, str] | Exception:
         try:
-            spine, model = plan_world(router, world, line=line, tier=tier)
+            return plan_world(router, world, line=line, tier=tier)
         except (LLMError, PlanInvalid, BudgetExceeded) as exc:
-            results.append(Built(world.id, "failed", str(exc)[:200]))
-            say(f"{world.id:<20} FAILED  {str(exc)[:120]}")
+            return exc
+
+    with ThreadPoolExecutor(max_workers=max(1, parallel), thread_name_prefix="plan") as pool:
+        outcomes = list(pool.map(plan, wanted))
+    for world, outcome in zip(wanted, outcomes, strict=True):
+        if isinstance(outcome, Exception):
+            results.append(Built(world.id, "failed", str(outcome)[:200]))
+            say(f"{world.id:<20} FAILED  {str(outcome)[:120]}")
             continue
+        spine, model = outcome
         stamp = datetime.fromtimestamp(clock.now(), tz=UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         write_plan(spines_dir, world, spine, model=model, scripted=scripted, planned_at=stamp)
         library.add(world, spine)

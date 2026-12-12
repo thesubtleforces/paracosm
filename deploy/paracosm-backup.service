@@ -11,7 +11,9 @@ User=paracosm
 Group=paracosm
 WorkingDirectory=/opt/paracosm/engine
 Environment=PARACOSM_CONFIG=/etc/paracosm/paracosm.toml
-ExecStart=/opt/paracosm/venv/bin/python -m paracosm backup nightly
+Environment=PARACOSM_ROOT=/opt/paracosm/engine
+Environment=PYTHONPATH=/opt/paracosm/engine/src
+ExecStart=/opt/paracosm/python -m paracosm backup nightly
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=read-only

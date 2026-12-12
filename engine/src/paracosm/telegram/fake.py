@@ -141,6 +141,8 @@ class FakeTelegram:
         self._next_update_id = 1000
         self._next_callback_id = 1
         self._faults: dict[str, deque[str]] = {}
+        self.commands: dict[str, list[dict[str, Any]]] = {}  # the command menus, by scope
+        self.webhook_url = ""  # set when another program receives this bot's updates
         # Stars: what is for sale, who is at a checkout, what was charged, what renews.
         self.invoices: dict[str, FakeInvoice] = {}
         self.checkouts: dict[str, dict[str, Any]] = {}
@@ -172,7 +174,8 @@ class FakeTelegram:
         """Make the next call(s) to ``method`` fail.
 
         Modes: ``timeout_before`` (not applied), ``timeout_after`` (applied, then no
-        answer), ``unreachable``, ``server``, ``flood:<seconds>``.
+        answer), ``unreachable``, ``server``, ``flood:<seconds>``, ``conflict`` (another
+        program is running this bot), ``unauthorized`` (Telegram does not know the token).
         """
         with self._lock:
             self._faults.setdefault(method, deque()).extend([mode] * times)
@@ -481,6 +484,14 @@ class FakeTelegram:
                 raise TelegramUnreachable(method, "test")
             if mode == "server":
                 raise TelegramError(method, 500, "Internal Server Error")
+            if mode == "conflict":
+                raise TelegramError(
+                    method, 409,
+                    "Conflict: terminated by other getUpdates request; make sure that only "
+                    "one bot instance is running",
+                )  # fmt: skip
+            if mode == "unauthorized":
+                raise TelegramError(method, 401, "Unauthorized")
             if mode and mode.startswith("flood:"):
                 seconds = float(mode.split(":", 1)[1])
                 raise TelegramError(
@@ -585,7 +596,16 @@ class FakeTelegram:
         return True
 
     def _m_setMyCommands(self, args: dict[str, Any]) -> bool:
+        scope = str((args.get("scope") or {}).get("type", "default"))
+        self.commands[scope] = list(args.get("commands") or [])
         return True
+
+    def _m_getMyCommands(self, args: dict[str, Any]) -> list[dict[str, Any]]:
+        scope = str((args.get("scope") or {}).get("type", "default"))
+        return list(self.commands.get(scope, []))
+
+    def _m_getWebhookInfo(self, args: dict[str, Any]) -> dict[str, Any]:
+        return {"url": self.webhook_url, "pending_update_count": len(self._updates)}
 
     # -- the Bot API: Stars ----------------------------------------------------------------
 

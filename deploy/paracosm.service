@@ -1,14 +1,11 @@
 # Paracosm, as a systemd service.
 #
-#   sudo useradd --system --home /opt/paracosm --shell /usr/sbin/nologin paracosm
-#   sudo install -d -o paracosm -g paracosm -m 0700 /srv/paracosm /srv/paracosm-backups
-#   sudo install -d -m 0755 /etc/paracosm
-#   sudo install -m 0640 -g paracosm engine/config/paracosm.example.toml /etc/paracosm/paracosm.toml
-#   sudo install -m 0600 -o paracosm engine/config/.env.example /etc/paracosm/env   # then fill it in
-#   sudo cp deploy/paracosm.service deploy/paracosm-backup.* /etc/systemd/system/
-#   sudo systemctl daemon-reload && sudo systemctl enable --now paracosm paracosm-backup.timer
+# Nothing here is installed by hand. `start.sh` at the top of the repository puts the game
+# in /opt/paracosm with a user of its own, its settings and keys in /etc/paracosm, its
+# stories in /srv/paracosm, and this file where systemd looks for it.
 #
-# /srv/paracosm is the data folder. Put it on an encrypted volume: `paracosm doctor` checks.
+# /srv/paracosm is the data folder. Before strangers play, it belongs on an encrypted
+# volume: `paracosm doctor` says whether it is.
 
 [Unit]
 Description=Paracosm game engine
@@ -22,12 +19,18 @@ User=paracosm
 Group=paracosm
 WorkingDirectory=/opt/paracosm/engine
 Environment=PARACOSM_CONFIG=/etc/paracosm/paracosm.toml
+Environment=PARACOSM_ROOT=/opt/paracosm/engine
+Environment=PYTHONPATH=/opt/paracosm/engine/src
+Environment=PYTHONUNBUFFERED=1
 EnvironmentFile=/etc/paracosm/env
 
+# The engine needs nothing but Python itself, so there is no virtual environment:
+# /opt/paracosm/python is a link to the system's Python that setup found.
+#
 # The bot does not start if a safeguard is missing: privacy mode off in BotFather, a
-# webhook left set, a damaged database. Read the failure with `journalctl -u paracosm`.
-ExecStartPre=/opt/paracosm/venv/bin/python -m paracosm doctor --live
-ExecStart=/opt/paracosm/venv/bin/python -m paracosm run
+# webhook left set, a damaged database. Read the failure with `paracosm logs`.
+ExecStartPre=/opt/paracosm/python -m paracosm doctor --live
+ExecStart=/opt/paracosm/python -m paracosm run
 
 # Only one process may poll a bot token. systemd runs exactly one.
 Restart=always

@@ -1037,6 +1037,35 @@ def cmd_statement(args: argparse.Namespace, svc: Services) -> int:
     return 0
 
 
+def setup(args: argparse.Namespace) -> int:
+    """Put the game on this machine and start it: what ``start.sh`` hands over to."""
+    from paracosm.admin.setup import Console, Layout, Setup, System, default_layout
+
+    system = System()
+    layout = default_layout(system, home=args.base, root=args.root)
+    if args.layout == "home" and layout.kind != "home":
+        layout = Layout.home(args.base or (Path.home() / "paracosm"))
+    elif args.layout == "server" and layout.kind != "server":
+        layout = Layout.server(args.root or Path("/"))
+    return Setup(
+        layout, Console(), system, source=args.source, python=args.python or sys.executable,
+        cheap=args.cheap, dry_run=args.dry_run, foreground=args.foreground,
+        fake_llm=args.fake_llm, telegram_api=args.telegram_api or "",
+    ).go()  # fmt: skip
+
+
+def cmd_report(args: argparse.Namespace, svc: Services) -> int:
+    """How the game is doing here, in a form that is safe to paste to whoever builds it."""
+    from paracosm.admin.report import build_report
+
+    bot_call = None
+    if svc.config.bot_token and not args.offline:
+        client = BotAPI(svc.config.bot_token, svc.config.telegram_api_base)
+        bot_call = lambda method, params: client.call(method, params, timeout=10.0)  # noqa: E731
+    print(build_report(svc, load_library(svc), bot_call=bot_call, routes=load_router_config()))
+    return 0
+
+
 def drill(args: argparse.Namespace) -> int:
     """Many chats at once, with things going wrong, and every reply checked. It uses a
     data folder of its own and never the game's."""
@@ -1198,6 +1227,22 @@ def build_parser() -> argparse.ArgumentParser:
     table.add_argument("--yes", action="store_true", help="confirm a deletion")
     table.set_defaults(func=cmd_table)
 
+    setting_up = sub.add_parser("setup", help="put the game on this machine and start it")
+    setting_up.add_argument("--source", type=Path, default=None, help="where the code is now")
+    setting_up.add_argument("--python", default=None, help="the Python to run the game with")
+    setting_up.add_argument("--layout", choices=("auto", "home", "server"), default="auto")
+    setting_up.add_argument("--base", type=Path, default=None, help="folder for a home layout")
+    setting_up.add_argument("--root", type=Path, default=None, help=argparse.SUPPRESS)
+    setting_up.add_argument("--cheap", action="store_true", help="starter stories for a cent")
+    setting_up.add_argument("--dry-run", action="store_true", help="say what would be done")
+    setting_up.add_argument("--foreground", action="store_true", help="run in this terminal")
+    setting_up.add_argument("--fake-llm", action="store_true", help=argparse.SUPPRESS)
+    setting_up.add_argument("--telegram-api", default=None, help=argparse.SUPPRESS)
+
+    report = sub.add_parser("report", help="how the game is doing here, safe to paste")
+    report.add_argument("--offline", action="store_true", help="do not ask Telegram anything")
+    report.set_defaults(func=cmd_report)
+
     econ = sub.add_parser("econ", help="what each plan costs to serve and what it leaves")
     econ.add_argument("--defaults", action="store_true", help="from the stated assumptions")
     econ.add_argument("--measured", action="store_true", help="from the cost log where it can be")
@@ -1269,6 +1314,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     wants_id = getattr(args, "command", None) == "allow" and args.action in ("add", "remove")
     if wants_id and not args.external_id:
         parser.error("allow add/remove needs an id")
+    if args.command == "setup":
+        return setup(args)  # before there is a config to load
     config = load_config(args.config, home=args.home)
     if args.command == "restore":
         return restore(Path(args.archive), Path(config.home), force=args.force)
