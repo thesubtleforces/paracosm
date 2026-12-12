@@ -202,6 +202,51 @@ def build_engine(svc: Services, *, fake: bool, seed: int | None = None) -> Engin
     return Engine(svc, router, library, dice)
 
 
+def cmd_bakeoff(args: argparse.Namespace, svc: Services) -> int:
+    """Give every candidate model the same work, or (--quick) check the model in use."""
+    from paracosm.tools.bakeoff import (
+        Bakeoff,
+        Candidate,
+        dry_run_candidates,
+        load_candidates,
+        regression_failures,
+        render,
+    )
+
+    if args.dry_run:
+        candidates, judges = dry_run_candidates()
+    else:
+        candidates, judges = load_candidates(groups=args.groups)
+        if args.quick:
+            # The nightly check: only the model the game is really using, by its real route.
+            router = build_router(svc.ledger, svc.events)
+            name = router.chain("narrator")[0]
+            candidates, judges = [Candidate(name, router.models[name], "everyday")], judges[:1]
+        elif args.models:
+            unknown = sorted(set(args.models) - {c.name for c in candidates})
+            if unknown:
+                print("no such candidate: " + ", ".join(unknown), file=sys.stderr)
+                return 2
+            candidates = [c for c in candidates if c.name in args.models]
+    stamp = datetime.fromtimestamp(svc.clock.now(), tz=UTC).strftime("%Y%m%dT%H%M%SZ")
+    out_dir = args.out or (svc.config.home / "bakeoff" / stamp)
+    line = args.line or ("nightly" if args.quick else "bakeoff")
+    run = Bakeoff(svc.ledger, candidates, judges, out_dir, line=line, workers=args.workers)
+    summary = run.run(quick=args.quick, judge=not args.no_judge)
+    print()
+    print(render(summary))
+    print(f"full results: {out_dir / 'results.json'}")
+    if summary.get("stopped"):
+        print(f"stopped early: {summary['stopped']}", file=sys.stderr)
+        return 1
+    if args.quick:
+        failures = regression_failures(summary)
+        for failure in failures:
+            print(f"REGRESSION {failure}", file=sys.stderr)
+        return 1 if failures else 0
+    return 0
+
+
 def cmd_worlds(args: argparse.Namespace, svc: Services) -> int:
     from paracosm.tools.worldbuild import build_plans
 
@@ -328,6 +373,17 @@ def build_parser() -> argparse.ArgumentParser:
     models.add_argument("--ping", action="store_true", help="send each model one small call")
     models.add_argument("--timeout", type=float, default=60.0)
     models.set_defaults(func=cmd_models)
+
+    bakeoff = sub.add_parser("bakeoff", help="compare models on the same work, or check one")
+    bakeoff.add_argument("--groups", nargs="*", default=None, help="everyday, premium, top")
+    bakeoff.add_argument("--models", nargs="*", default=None, help="only these candidates")
+    bakeoff.add_argument("--quick", action="store_true", help="nightly check of the model in use")
+    bakeoff.add_argument("--dry-run", action="store_true", help="scripted models, no spending")
+    bakeoff.add_argument("--no-judge", action="store_true", help="skip the judge models")
+    bakeoff.add_argument("--line", default=None, help="budget line to charge")
+    bakeoff.add_argument("--out", type=Path, default=None, help="where to write the results")
+    bakeoff.add_argument("--workers", type=int, default=6)
+    bakeoff.set_defaults(func=cmd_bakeoff)
 
     worlds = sub.add_parser("worlds", help="list the starter worlds or write their hidden plans")
     worlds.add_argument("action", nargs="?", choices=["list", "build"], default="list")

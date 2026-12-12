@@ -258,6 +258,60 @@ def test_no_usable_scene_asks_for_one_tap_and_keeps_the_dice(services: Services)
         assert len(store.roll_log(campaign.id)) == 1, "the dice were rolled again on a retry"
 
 
+def test_a_failed_scene_cannot_be_used_to_roll_again(services: Services) -> None:
+    """The dice were cast and shown. Tapping something else instead of "try again" must
+    not buy a fresh roll: the move already made is the one that gets finished."""
+    attempts = {"n": 0}
+
+    def flaky(request: LLMRequest) -> dict[str, Any]:
+        attempts["n"] += 1
+        if attempts["n"] == 1:
+            raise LLMError("server", "overloaded")
+        return fake_narrator(request)
+
+    dice = FixedDice([3, 20, 20])  # a 3 fails; any second roll would be a natural 20
+    bench = make_bench(services, allow=[ALICE], models={"primary": _models(flaky)}, dice=dice)
+    bench.tg.add_user(ALICE, "Alice")
+    begin_story(bench)
+    bench.tap(ALICE, ALICE, 1)  # "Search the keeper's quarters": wits, and the die shows 3
+    assert "Tap to try again" in bench.last(ALICE).text
+    bench.say(ALICE, ALICE, "1")  # the player tries the climb instead of "try again"
+    scene = bench.scenes(ALICE)[-1]
+    assert "Wits: d20(3) + 2 = 5 vs Routine 11: failure" in scene.text  # the search, as rolled
+    assert "Agility" not in scene.text and "d20(20)" not in scene.text
+    assert dice.rolled == [(20, 3)] and bench.state(ALICE).turn == 1
+    with bench.store(ALICE) as store:
+        campaign = store.campaign()
+        assert campaign is not None and len(store.roll_log(campaign.id)) == 1
+        assert store.meta_get("held_roll") is None  # spent: the next move rolls afresh
+    bench.tap(ALICE, ALICE, 0)
+    assert len(dice.rolled) == 2
+
+
+def test_a_refused_move_is_over_and_is_not_replayed(services: Services) -> None:
+    calls = {"n": 0}
+
+    def narrator(request: LLMRequest) -> Any:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise LLMError("server", "overloaded")
+        if calls["n"] == 2:
+            return LLMResult(text="", data=None, model="primary", usage=Usage(), cost_usd=0.0,
+                             latency_ms=1, stop_reason="refusal")  # fmt: skip
+        return fake_narrator(request)
+
+    bench = make_bench(services, allow=[ALICE], models={"primary": _models(narrator)},
+                       dice=FixedDice([9, 15]))  # fmt: skip
+    bench.tg.add_user(ALICE, "Alice")
+    begin_story(bench)
+    bench.tap(ALICE, ALICE, 1)  # rolled, then the narrator was down
+    bench.tap(ALICE, ALICE, 0)  # "try again": this time the narrator declines
+    assert bench.services.events.count("turn.refused") == 1
+    bench.say(ALICE, ALICE, "1")  # a different move now starts fresh, with its own dice
+    scene = bench.scenes(ALICE)[-1]
+    assert "Agility: d20(15)" in scene.text and bench.state(ALICE).turn == 1
+
+
 def test_a_scene_that_contradicts_the_dice_is_not_shown(services: Services) -> None:
     def liar(request: LLMRequest) -> dict[str, Any]:
         scene = fake_narrator(request)

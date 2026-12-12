@@ -96,6 +96,9 @@ class DeliveryPending(Exception):
     """The reply is saved but could not be delivered yet. It will be delivered later."""
 
 
+HELD_ROLL = "held_roll"  # table note: the turn whose dice are waiting to be narrated
+
+
 @dataclass
 class TurnOutcome:
     reply: Reply
@@ -227,6 +230,9 @@ class Engine:
                 outcome = TurnOutcome(Reply(kind="notice", text=self._t("system.budget_pause")))
             except NarrationFailed as failed:
                 self._event("turn.over_budget", action, why=str(failed)[:200])
+                # Whatever dice this turn cast now stand until they are narrated: the
+                # player's next move, by any button or any words, finishes this one.
+                store.meta_set(HELD_ROLL, str(turn.seq))
                 outcome = self._try_again(turn)
             self.checkpoint("played")
             store.commit_turn(
@@ -707,6 +713,8 @@ class Engine:
                 spine = plain
                 self._event("turn.fallback", action, role="planner", why="held too long")
 
+        if reuse is None and not turn.work.get("resolution"):
+            reuse = self._held_roll(store, state)
         work = reuse if reuse is not None else turn.work
         if work.get("resolution"):
             # The dice for this turn were already rolled and recorded. They stand.
@@ -729,6 +737,7 @@ class Engine:
                 try:
                     ruled = self._referee(state, spine, character, text or "", turn, deadline, meta)
                 except NarrationRefused:
+                    store.meta_set(HELD_ROLL, None)
                     return self._refused(campaign, action)
                 if ruled is None:
                     state.tally.fourth_wall += 1
@@ -759,6 +768,7 @@ class Engine:
         try:
             draft = self._narrate(state, spine, character, res, direction, deadline, meta, action)
         except NarrationRefused:
+            store.meta_set(HELD_ROLL, None)  # a refused move is over; it is not replayed
             return self._refused(campaign, action)
 
         if draft.location:
@@ -772,6 +782,7 @@ class Engine:
         if draft.item_used and draft.item_used in character.inventory:
             character.inventory.remove(draft.item_used)
         update_recap(state, draft.journal)
+        store.meta_set(HELD_ROLL, None)
         ended = direction.mode == "ending"
         state.pending = [] if ended else draft.choices
         state.pending_seq = turn.seq
@@ -835,6 +846,27 @@ class Engine:
             outbox=outbox,
             status="ended" if ended else None,
         )
+
+    def _held_roll(self, store: TableStore, state: CampaignState) -> dict[str, Any] | None:
+        """Dice cast against the scene on show whose scene was never written.
+
+        A turn that rolled and then could not be narrated must not be escaped by tapping
+        something else: its dice are used for whatever the player does next.
+        """
+        held = store.meta_get(HELD_ROLL)
+        if held is None or not held.isdigit():
+            return None
+        old = store.turn_by_seq(int(held))
+        stands = (
+            old is not None
+            and bool(old.work.get("resolution"))
+            and int(old.work.get("pending_seq", -1)) == state.pending_seq
+        )
+        if not stands:
+            store.meta_set(HELD_ROLL, None)  # nothing was rolled, or the story has moved on
+            return None
+        assert old is not None
+        return dict(old.work)
 
     def _hint(
         self,

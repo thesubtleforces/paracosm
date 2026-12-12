@@ -1,0 +1,67 @@
+# The bake-off's candidates, by the job each is tested for. A name with no entry below
+# is taken from models.toml. How each model's hidden reasoning is turned down was
+# recorded from the models themselves on 12 Dec 2026 (tests/fixtures/openrouter).
+
+[groups.everyday]   # referee and everyday narrator: what free play runs on
+models = ["haiku", "deepseek-flash", "glm-flash", "gpt-luna", "qwen", "grok-45"]
+
+[groups.premium]    # the narrator a paid plan would offer
+models = ["kimi", "sonnet", "glm", "gemini-hydrogen", "grok-47", "gpt-sol"]
+
+[groups.top]        # the writer of plans and finales
+models = ["fable", "opus", "gpt-astra"]
+
+[judges]
+models = ["sonnet", "gpt-sol"]   # two vendors, so that neither judges only its own family
+
+[candidates.glm-flash]
+adapter = "openrouter"
+model = "z-ai/glm-5.3-flash"
+reasoning = "low"
+extra_tokens = 300
+
+[candidates.gpt-luna]
+adapter = "openrouter"
+model = "openai/gpt-6-luna"
+reasoning = "none"
+
+[candidates.qwen]
+adapter = "openrouter"
+model = "qwen/qwen4-35b-a3b"
+reasoning = "none"
+
+[candidates.grok-45]
+adapter = "openrouter"
+model = "x-ai/grok-4.5"
+reasoning = "low"
+extra_tokens = 500
+
+[candidates.glm]
+adapter = "openrouter"
+model = "z-ai/glm-5.4"
+reasoning = "low"
+extra_tokens = 300
+
+[candidates.gemini-hydrogen]
+adapter = "openrouter"
+model = "google/gemini-4-hydrogen"
+reasoning = "low"
+extra_tokens = 2500   # this model always reasons, and spent 700 tokens doing only that
+
+[candidates.grok-47]
+adapter = "openrouter"
+model = "x-ai/grok-4.7"
+reasoning = "low"
+extra_tokens = 1000
+
+[candidates.gpt-sol]
+adapter = "openrouter"
+model = "openai/gpt-6.2-sol"
+reasoning = "low"
+extra_tokens = 400
+
+[candidates.gpt-astra]
+adapter = "openrouter"
+model = "openai/gpt-6.3-astra"
+reasoning = "low"
+extra_tokens = 800
