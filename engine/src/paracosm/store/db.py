@@ -184,7 +184,18 @@ CREATE TABLE closed_identities (
 );
 """
 
-MIGRATIONS: list[tuple[int, str]] = [(1, _V1), (2, _V2)]
+# Version 3: the waitlist. When the doors are open but full, newcomers wait in order.
+_V3 = """
+CREATE TABLE waitlist (
+    player_id TEXT PRIMARY KEY,
+    joined_at REAL NOT NULL,
+    admitted_at REAL,
+    notified_at REAL
+);
+CREATE INDEX waitlist_waiting ON waitlist(joined_at) WHERE admitted_at IS NULL;
+"""
+
+MIGRATIONS: list[tuple[int, str]] = [(1, _V1), (2, _V2), (3, _V3)]
 
 
 class MainDB(Database):

@@ -10,6 +10,10 @@ workers = 8              # tables handled at the same time
 mode = "allowlist"       # allowlist | open. Ships closed.
 owner_telegram_id = 0    # your own Telegram user id; the owner is always admitted
 
+[limits]
+actions_per_minute = 20     # per player; more than this in a minute is dropped, not queued
+new_players_per_day = 50    # when the doors are open; the rest wait in line and are told
+
 [switches]               # every switch ships off; change them with `paracosm switch`
 maintenance = false
 offers_enabled = false

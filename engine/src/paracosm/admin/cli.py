@@ -17,11 +17,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from paracosm import __version__
+from paracosm.admin.alarms import Alarms
 from paracosm.admin.flags import SWITCHES
+from paracosm.admin.watchdog import ping_if_alive, sd_notify
 from paracosm.app import Services, build_services
 from paracosm.config import SEED_LINES, load_config
 from paracosm.core.engine import Engine
 from paracosm.core.jobs import JobRunner
+from paracosm.core.scheduler import Scheduler
 from paracosm.game.demo import demo_spine, demo_world
 from paracosm.game.mechanics import Dice
 from paracosm.game.worlds import WorldLibrary, brief_digest, read_plan_meta
@@ -363,14 +366,44 @@ def cmd_run(args: argparse.Namespace, svc: Services) -> int:
     for kind, handler in frontend.job_handlers().items():
         runner.register(kind, handler)
     runner.start(workers=2)
+    chores = build_chores(svc, frontend, poller)
+    threading.Thread(target=chores.run, args=(stop,), name="chores", daemon=True).start()
+    sd_notify("READY=1")
     svc.events.log("ops.started", resumed=resumed, bot=str(frontend.me.get("username")))
     print(f"running as @{frontend.me.get('username')}; resumed {resumed} unfinished turns")
     try:
         poller.run(stop)
     finally:
+        sd_notify("STOPPING=1")
         runner.stop()
         svc.queues.join(timeout=30)
     return 0
+
+
+def build_chores(svc: Services, frontend: TelegramFrontend, poller: Poller) -> Scheduler:
+    """The timed chores of a running bot."""
+    owner = svc.config.owner_telegram_id
+
+    def tell_maker(text: str) -> None:
+        if owner is not None:
+            frontend.deliverer.notice(int(owner), text)
+
+    alarms = Alarms(svc, tell_maker)
+
+    def seat_people() -> None:
+        svc.admissions.admit_waiting(room=not svc.switches.get("free_play_paused"))
+        frontend.notify_seated()
+
+    def sweep() -> None:
+        poller.inbox.prune()
+        svc.desk.purge_old()
+
+    chores = Scheduler(svc.clock, svc.events)
+    chores.every(10, "watchdog", lambda: ping_if_alive(svc.db, svc.clock))
+    chores.every(60, "seat people from the line", seat_people)
+    chores.every(300, "alarms", alarms.check)
+    chores.every(3600, "sweep", sweep)
+    return chores
 
 
 def cmd_version(args: argparse.Namespace, svc: Services) -> int:

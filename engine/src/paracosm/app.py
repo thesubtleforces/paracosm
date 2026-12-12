@@ -13,6 +13,7 @@ from paracosm.core.queues import TableQueues
 from paracosm.events import EventLog
 from paracosm.llm.costs import Ledger
 from paracosm.safety.gate import Gate
+from paracosm.safety.limits import Admissions, RateLimiter
 from paracosm.store.db import MainDB
 from paracosm.store.identities import Identities
 from paracosm.strings import Catalogue
@@ -30,6 +31,8 @@ class Services:
     flags: Flags
     grants: Grants
     gate: Gate
+    admissions: Admissions
+    limiter: RateLimiter
     desk: Desk
     strings: Catalogue
     queues: TableQueues
@@ -46,6 +49,8 @@ def build_services(config: Config, clock: Clock | None = None) -> Services:
     identities = Identities(db, clk)
     events = EventLog(db, clk)
     switches = Switches(db, config, events)
+    limits = config.section("limits")
+    admissions = Admissions(db, clk, per_day=int(limits.get("new_players_per_day", 50)))
     return Services(
         config=config,
         clock=clk,
@@ -56,7 +61,9 @@ def build_services(config: Config, clock: Clock | None = None) -> Services:
         switches=switches,
         flags=Flags(db, {str(k): str(v) for k, v in config.section("flags").items()}),
         grants=Grants(db, clk),
-        gate=Gate(config, identities, switches),
+        gate=Gate(config, identities, switches, admissions),
+        admissions=admissions,
+        limiter=RateLimiter(clk, per_minute=int(limits.get("actions_per_minute", 20))),
         desk=Desk(db, clk),
         strings=Catalogue(),
         queues=TableQueues(workers=config.workers),

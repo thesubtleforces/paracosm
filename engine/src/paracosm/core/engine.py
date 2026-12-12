@@ -125,6 +125,8 @@ class Engine:
         self.may_continue: Callable[[Player | None], bool] = lambda player: True
         self.story_form: Callable[[Player | None], str] = lambda player: "short"
         self.check_world_prompt: Callable[[str], str | None] = lambda prompt: None
+        # Whether a player is on a paid plan. Plans decide this once they exist.
+        self.is_paying: Callable[[Player | None], bool] = lambda player: False
         # Which chain of models a player gets for a role ("referee", "narrator", "planner")
         # at a beat ("scene", "ending", "opening", "plan"): "default", "premium" or "top".
         # Plans decide this once they exist; until then everyone plays on the everyday chain.
@@ -372,6 +374,13 @@ class Engine:
 
     # -- who may play -------------------------------------------------------------------------
 
+    def _resting(self, action: Action) -> bool:
+        """Whether new free stories are paused for this player. A story already begun is
+        never stopped by this: only the next one waits."""
+        if not self.svc.switches.get("free_play_paused"):
+            return False
+        return not self.is_paying(self.svc.identities.get_player(action.player_id))
+
     def _confirmed(self, action: Action) -> bool:
         """Whether this player has confirmed their age under the terms now in force."""
         player = self.svc.identities.get_player(action.player_id)
@@ -428,6 +437,8 @@ class Engine:
         spine = self.worlds.spine(world_id)
         if world is None or spine is None:
             return self._lobby(self._t("lobby.world_missing"))
+        if mine is None and self._resting(action):
+            return TurnOutcome(Reply(kind="notice", text=self._t("access.free_play_paused")))
         form = self.story_form(self.svc.identities.get_player(action.player_id))
         campaign_id, state = self.stories.create(store, turn, action, world, spine, form=form)
         store.meta_set("awaiting", None)
@@ -483,6 +494,8 @@ class Engine:
             if self.check_world_prompt(prompt) is not None:
                 self._event("safety.hardline", action, where="world_prompt")
                 return TurnOutcome(Reply(kind="notice", text=self._t("build.refused")))
+            if self._resting(action):
+                return TurnOutcome(Reply(kind="notice", text=self._t("access.free_play_paused")))
             if not self._confirmed(action):
                 # They described a world without passing the shelf. Keep the idea, and ask
                 # for the one tap that confirms who may play.

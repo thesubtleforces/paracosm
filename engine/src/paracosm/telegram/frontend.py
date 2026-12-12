@@ -199,7 +199,11 @@ class TelegramFrontend:
                                     where="gate")  # fmt: skip
                 self._say(routed, table.id, crisis, update_id)
                 return
-            self._refuse(routed, table.id, verdict.reason, update_id)
+            self._refuse(routed, table.id, verdict.reason, update_id, **verdict.values)
+            return
+        if not self.svc.limiter.allow(player.id):
+            # Dropped, not queued: a flood must never build a backlog behind a table.
+            self._refuse(routed, table.id, "access.slow_down", update_id)
             return
         origin: dict[str, Any] = {"chat_id": routed.chat_id, "user_id": routed.user_id}
         if routed.data.get("callback_id"):
@@ -230,7 +234,24 @@ class TelegramFrontend:
 
         self.svc.queues.submit(table_id, send)
 
-    def _refuse(self, routed: Routed, table_id: str, reason: str, update_id: int) -> None:
+    def notify_seated(self) -> int:
+        """Tell players who were waiting in line that their seat is ready."""
+        told = 0
+        for player_id in self.svc.admissions.to_notify():
+            chat = next(
+                (ext for platform, ext in self.svc.identities.identities_of(player_id)
+                 if platform == PLATFORM),
+                None,
+            )  # fmt: skip
+            if chat is not None:
+                self.deliverer.notice(int(chat), self.svc.strings.t("access.seat_ready"))
+                told += 1
+            self.svc.admissions.mark_notified(player_id)
+        return told
+
+    def _refuse(
+        self, routed: Routed, table_id: str, reason: str, update_id: int, **values: Any
+    ) -> None:
         """Answer a refused player, at most once every few minutes per chat."""
         chat_id = int(routed.chat_id or 0)
         now = self.svc.clock.now()
@@ -238,7 +259,7 @@ class TelegramFrontend:
         recently = (
             now - self._refused_at.get(chat_id, -REFUSAL_REPEAT_SECONDS) < REFUSAL_REPEAT_SECONDS
         )
-        text = self.svc.strings.t(reason)
+        text = self.svc.strings.t(reason, **values)
 
         def answer() -> bool:
             if callback_id:
