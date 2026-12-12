@@ -63,10 +63,6 @@ case "${1:-}" in
     shift
     exec bash "$APP/start.sh" --update "$@"
     ;;
-  help)
-    shift
-    set -- --help "$@"
-    ;;
 esac
 
 # Everything else is one of the engine's own commands. It runs as the service's user, so
@@ -82,6 +78,10 @@ if [ -r "$KEYS" ]; then
   set -a
   . "$KEYS"
   set +a
+fi
+if [ "$1" = help ]; then  # every one of the engine's own commands
+  shift
+  set -- --help "$@"
 fi
 export PYTHONPATH="$APP/engine/src" PARACOSM_ROOT="$APP/engine" PARACOSM_CONFIG="$CONFIG"
 cd "$APP/engine" || exit 1

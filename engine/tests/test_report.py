@@ -1,0 +1,89 @@
+"""``paracosm report``: what happened on a real server, in a form that is safe to paste."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from helpers import make_bench
+from paracosm.admin.report import build_report, scrub
+from paracosm.app import Services
+
+ADA = 424_242_001
+TOKEN = "7000001:AAEa_report_test_token_that_is_long_enough_0123"
+KEY = "sk-or-v1-0123456789abcdef0123456789abcdef"
+WORDS = "I whisper the name Zephyrine Quillfeather to the gull"
+
+
+def played(services: Services) -> Any:
+    bench = make_bench(services, allow=[ADA])
+    bench.tg.add_user(ADA, "Ada Lovelace", username="ada_plays")
+    bench.say(ADA, ADA, "/start")
+    bench.tap(ADA, ADA, 0)
+    bench.tap(ADA, ADA, 0)
+    bench.say(ADA, ADA, WORDS)
+    return bench
+
+
+def test_a_report_says_what_happened_and_how_fast(services: Services) -> None:
+    bench = played(services)
+
+    report = build_report(services, bot_call=lambda method, params: bench.tg.call(method, params))
+
+    assert "Paracosm report" in report
+    assert "story.started" in report and "turn.delivered" in report
+    assert "replies: half within" in report
+    assert "can_read_all_group_messages=False" in report
+    assert "webhook none" in report
+    assert "checks pass" in report
+    assert "Spending" in report and "Models (ever)" in report
+
+
+def test_a_report_holds_no_key_no_id_no_name_and_none_of_anyones_words(
+    services: Services,
+) -> None:
+    bench = played(services)
+    # Things that should never reach a report, put where a careless one would find them.
+    services.events.log(
+        "turn.failed", step="narrate", error="NarratorError", detail=f"player said: {WORDS}"
+    )
+    services.events.log(
+        "turn.failed", step="deliver", error="TelegramError",
+        detail=f"Bad Request: chat {ADA} not found for @ada_plays using {TOKEN}",
+    )  # fmt: skip
+    services.events.log("turn.fallback", role="narrator", why=f"timeout {KEY}", model="some/model")
+
+    report = build_report(services, bot_call=lambda method, params: bench.tg.call(method, params))
+
+    for secret in (TOKEN, KEY, str(ADA), "ada_plays", "Ada", "Lovelace", "Zephyrine", WORDS[:20]):
+        assert secret not in report, secret
+    assert bench.tg.me["username"] not in report  # not even the bot's own name
+    assert "turn failed at narrate: NarratorError" in report  # what failed is still said
+    assert "Telegram said: Bad Request: chat [id] not found for @[name] using [token]" in report
+
+
+def test_a_report_without_a_bot_token_still_reports(services: Services) -> None:
+    report = build_report(services)
+    assert "not asked (no bot token here)" in report
+    assert "none yet" in report  # no replies to time
+
+
+def test_a_report_survives_a_telegram_that_does_not_answer(services: Services) -> None:
+    def down(method: str, params: Any) -> Any:
+        raise OSError("no route to host")
+
+    report = build_report(services, bot_call=down)
+    assert "could not be asked: OSError" in report
+
+
+def test_scrubbing_strikes_out_what_identifies_and_keeps_what_measures() -> None:
+    assert scrub(f"token {TOKEN} end") == "token [token] end"
+    assert scrub(f"key {KEY}.") == "key [key]."
+    assert scrub("ask @BotFather about chat -1001234567890") == "ask @[name] about chat [id]"
+    assert scrub("/home/sean/paracosm/data is not encrypted") == (
+        "/home/[user]/paracosm/data is not encrypted"
+    )
+    kept = "4 replies: half within 4.6s, $0.0049 of $8.00, 8795 ms, deepseek-v4.1-flash-1017"
+    assert scrub(kept) == kept
+    assert scrub("12 Dec 2026 15:31 UTC, python 3.11.18, 59.1 GB") == (
+        "12 Dec 2026 15:31 UTC, python 3.11.18, 59.1 GB"
+    )

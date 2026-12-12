@@ -232,6 +232,7 @@ class Setup:
         self.clock = clock or SystemClock()
         self.me: dict[str, Any] = {}
         self.stopped_to_update = False
+        self.first_time = True
 
     # -- small helpers -------------------------------------------------------------------------
 
@@ -274,8 +275,8 @@ class Setup:
         try:
             if self.dry_run:
                 return self._describe()
-            first = not (self.layout.config.exists() and self.layout.keys.exists())
-            if first:
+            self.first_time = not (self.layout.config.exists() and self.layout.keys.exists())
+            if self.first_time:
                 self._welcome()
             self._step("putting the game in place", self.install)
             keys = self._step("checking the keys", self.keys)
@@ -321,7 +322,8 @@ class Setup:
             "  2. your OpenRouter key.\n\n"
             "Both are hidden as you paste them, checked at once, and kept in a file that only\n"
             f"the game can read. Writing the six starter stories costs {plans} on that key,\n"
-            f"once. {where}\n"
+            "once. After that, playing costs roughly ten cents a story, and the game stops\n"
+            f"spending at a limit you can see with `paracosm budget`.\n\n{where}\n"
         )
 
     def _describe(self) -> int:
@@ -782,18 +784,26 @@ class Setup:
                 f"\nParacosm is running as @{name}. Go to Telegram: your Start has been "
                 "answered.\nYou can close this window. The game keeps running, and comes "
                 "back by itself after a restart.\n"
+                if self.first_time
+                else f"\nParacosm is up to date and running as @{name}.\n"
             )
             self.say(f"  {command} status    is it running?")
             self.say(f"  {command} logs      what it has been doing")
             self.say(f"  {command} stop      stop it ({command} start brings it back)")
         else:
+            answered = " Go to Telegram: your Start is about to be answered."
             self.say(
-                f"\nStarting Paracosm as @{name} in this window. Go to Telegram: your Start "
-                "is about to be answered.\nIt runs until you press Ctrl+C or close the window.\n"
+                f"\nStarting Paracosm as @{name} in this window."
+                + (answered if self.first_time else "")
+                + "\nIt runs until you press Ctrl+C or close the window.\n"
             )
         self.say(f"  {command} report    a short report to paste back to Claude")
         self.say("  /invite            in Telegram, sent to your bot: a link that lets a friend in")
-        self.say("\nTo update the game later, paste the same line you started with.")
+        self.say(
+            "\nTo update the game later, paste the same line you started with."
+            if running
+            else "\nTo start it again later, or to update it, paste the same line you started with."
+        )
 
 
 def default_layout(system: System, *, home: Path | None = None, root: Path | None = None) -> Layout:

@@ -1,36 +1,89 @@
 # Running Paracosm on a server
 
-What is in this folder, and the few things to do by hand. The full launch runbook comes
-later; this is enough to run the bot for pilot players and to know it is being watched.
+One command puts the game on a server and starts it. This page says what that command
+does, what is in this folder, and what is left to do by hand before strangers play.
+
+## Setting it up
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/thesubtleforces/paracosm/claude/practical-euler-fhbdi8/start.sh | bash
+```
+
+Before you paste it, get a token for a **new** bot from @BotFather (`/newbot`): Telegram
+gives a token only to a person, and only one program may run a bot, so the bot your
+friends use today is left alone. Have your OpenRouter key to hand too.
+
+In order, the command:
+
+1. Finds Python 3.11 or newer, and offers to install it if there is none. The engine
+   needs nothing else.
+2. Puts the code in `/opt/paracosm` and makes a user of its own for the service,
+   `paracosm`. Stories go in `/srv/paracosm`, backups in `/srv/paracosm-backups`, settings
+   in `/etc/paracosm/paracosm.toml` and keys in `/etc/paracosm/env`. An update replaces the
+   code and touches none of the rest.
+3. Asks for the bot token and the OpenRouter key, hidden as you paste, and checks each
+   against its own service. A token another program is already running is refused, with
+   the reason. The keys are saved in a file only the service's user can read, and appear
+   in no message and no log.
+4. Waits for you to press Start on the bot, and writes the settings with you as the owner
+   and the doors closed to everyone else.
+5. Writes the six starter stories' hidden plans (about $1 on your key, once).
+6. Runs the doctor and sets the bot's command menu.
+7. Installs and starts the service, which answers the Start you pressed. It restarts if
+   it stops or hangs, comes back after a reboot, and is backed up every night.
+
+Run again, it asks nothing: it stops the game, replaces the code, checks everything and
+starts it again. Without administrator rights or without systemd, it puts everything in
+`~/paracosm` instead and runs in the terminal until you close it.
+
+It needs `sudo` once, to install the service. It never touches another bot, never opens
+the doors, and does not encrypt the disk (see "Before strangers play").
+
+## The short command
+
+Setup leaves a command called `paracosm` that already knows this machine's settings and
+keys. It runs the engine's own commands as the service's user, so nothing needs a flag, a
+path or a key typed by hand.
+
+| To do this | Run |
+| --- | --- |
+| See whether it is running | `paracosm status` |
+| Read what it has been doing | `paracosm logs` (add `-f` to follow) |
+| Stop it, start it | `paracosm stop`, `paracosm start`, `paracosm restart` |
+| Fetch the newest version | `paracosm update` |
+| Check everything that should be true | `paracosm doctor --live` |
+| See what has been spent, and the limits | `paracosm budget` |
+| A report that is safe to paste to whoever builds the game | `paracosm report` |
+| Every other command | `paracosm help` |
+
+## What is in this folder
 
 | File | What it is |
 | --- | --- |
 | `paracosm.service` | The bot as a systemd service: one process, restarted if it dies or hangs |
 | `paracosm-backup.service`, `.timer` | The nightly backup |
+| `paracosm-nightly.service`, `.timer` | A nightly check of the game on real models. Not enabled by setup: it spends a little each night |
+| `paracosm.sh` | The short command, before setup fills in this machine's paths |
 | `monitor.py` | The watchdog. It runs on a **second** machine |
 
-Secrets go in `/etc/paracosm/env` (a copy of `engine/config/.env.example`), readable only by
-the service's user. Settings go in `/etc/paracosm/paracosm.toml` (a copy of
-`engine/config/paracosm.example.toml`). Neither is ever committed.
+Setup copies the service files into place. Nothing here is installed by hand, and neither
+the keys nor the settings are ever committed.
 
-## Before the first start
+## Before strangers play
+
+For you and friends you invite, the command above is all of it. Before the doors open to
+people you do not know:
 
 1. **Put the data folder on an encrypted volume.** Telegram requires player data to be
-   encrypted at rest. `/srv/paracosm` is where the unit expects it.
-2. **Run the doctor.** It says what is missing, one line each:
-
-   ```sh
-   sudo -u paracosm env $(sudo cat /etc/paracosm/env | xargs) \
-       /opt/paracosm/venv/bin/python -m paracosm --config /etc/paracosm/paracosm.toml doctor --live
-   ```
-
-   `--live` reads the bot's own settings from Telegram. Two of them can only be set in
-   BotFather and matter a great deal: **group privacy must be on**, and **topics in private
-   chats must be off** (they add a 15% fee to every Stars purchase). After turning privacy
-   on, remove the bot from each group and add it again, or the old setting stays in force
-   there. `doctor --live --fix-commands` sets the command menu.
-3. **Only one process may poll a bot token.** If another program was running this bot, stop
-   it and issue a new token in BotFather before starting this one.
+   encrypted at rest. `/srv/paracosm` is where the service keeps it, and `paracosm doctor`
+   says whether it can see that it is encrypted.
+2. **Check the bot's settings in BotFather.** Two matter a great deal and cannot be set
+   from here: **group privacy must be on**, and **topics in private chats must be off**
+   (they add a 15% fee to every Stars purchase). After turning privacy on, remove the bot
+   from each group and add it again, or the old setting stays in force there.
+   `paracosm doctor --live` reads both.
+3. **Send the backups somewhere else, encrypted** (next section), and watch the game from a
+   second machine (the section after).
 
 The service runs the doctor before every start, and does not start while it fails.
 
@@ -45,7 +98,10 @@ hidden plans. It is taken while the bot runs.
 2. Set `[backup] dir` (for example `/srv/paracosm-backups`) and, to copy each backup off the
    server, `[backup] ship`, for example
    `["rsync", "-a", "{file}", "backup@otherbox:/srv/paracosm-backups/"]`.
-3. `sudo systemctl enable --now paracosm-backup.timer`.
+
+Setup has already turned the nightly timer on. Until step 1 is done its backups are plain
+files in `/srv/paracosm-backups` on the same disk: enough to undo a mistake, not enough to
+survive the disk.
 
 Each night the backup is made, read back to prove it is whole, encrypted, shipped, and
 backups older than 30 days are deleted (the newest three are always kept).
@@ -63,7 +119,9 @@ age -d -i paracosm-backup.key paracosm-20270101T092000Z.tar.gz.age > paracosm-20
 Copy the result to the server, stop the bot, then:
 
 ```sh
-python -m paracosm --config /etc/paracosm/paracosm.toml restore paracosm-20270101T092000Z.tar.gz
+paracosm stop
+paracosm restore paracosm-20270101T092000Z.tar.gz
+paracosm start
 ```
 
 A data folder that already holds a game is not overwritten unless you add `--force`, and

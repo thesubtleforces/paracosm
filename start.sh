@@ -43,6 +43,10 @@ WORDS
 main() {
   DEMO=0; DRY=0; FOREGROUND=0; UPDATE=0; SOURCE=""; FETCHED=""
   PARACOSM_PYTHON="${PARACOSM_PYTHON:-}"
+  # Whatever way this ends, the copy fetched for it is cleared away.
+  trap tidy EXIT
+  trap 'exit 143' TERM
+  trap 'exit 129' HUP
   PASS=()
   while [ $# -gt 0 ]; do
     case "$1" in

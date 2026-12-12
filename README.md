@@ -2,6 +2,32 @@
 
 *n. — a richly detailed imaginary world.*
 
+## Try the new engine: one command
+
+Paracosm is being rebuilt as an engine of its own for a public launch (`engine/`). To run
+it as a private test bot that only you can play, on a Linux server or a Raspberry Pi:
+
+1. In Telegram, message @BotFather: `/newbot`, a name, a username. It replies with a
+   token. Use a new bot, not one that is in use.
+2. On the server, paste this one line:
+
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/thesubtleforces/paracosm/claude/practical-euler-fhbdi8/start.sh | bash
+   ```
+
+3. Paste the bot token and your OpenRouter key when it asks. Both are hidden as you paste.
+4. When it says so, press Start on your bot in Telegram.
+
+The game then runs as a service: you can close the window, and it comes back by itself
+after a restart. Pasting the same line again later updates it and asks nothing. It costs
+about $1 once, on your OpenRouter key, to write the six starter stories, and roughly ten
+cents a story to play. To see that it runs on your machine first, with no keys and nothing
+installed, add ` -s -- --demo` to the end of the line. More in
+[`engine/README.md`](engine/README.md) and [`deploy/README.md`](deploy/README.md).
+
+Everything below describes the classic edition: the persona and skill pack for Hermes
+Agent, which still works as it always has.
+
 A text-adventure Game Master that lives in your Telegram. Modern AI wearing the skin of
 the classics — Zork's `>` prompt, the basement D&D table, the MUD at 2am — with real dice,
 real consequences, illustrated scenes, and worlds generated the moment you ask for them.

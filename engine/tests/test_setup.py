@@ -431,6 +431,7 @@ def test_a_second_run_asks_nothing_and_leaves_your_settings_alone(machine: Machi
     assert load_config(settings).workers == 8
     assert {plan: plan.stat().st_mtime_ns for plan in plans} == written  # not written again
     assert "Paracosm setup" not in machine.console.text  # no welcome for someone who knows
+    assert "your Start" not in machine.console.text  # nobody pressed Start this time
     assert machine.tg.count_calls("getUpdates") == calls_before  # a running game is not disturbed
     assert len(machine.system.replaced) == 2
 
@@ -493,6 +494,7 @@ def test_an_update_stops_the_game_changes_the_code_and_starts_it_again(server: M
         "systemctl", "restart", "paracosm"
     )
     assert not marker.exists()  # the old code is gone, whole
+    assert "up to date and running as @my_test_bot" in server.console.text
     assert (server.layout.app / "engine" / "src" / "paracosm").is_dir()
     assert system.active
     assert not system.ran("useradd")  # the user is already there

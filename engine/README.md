@@ -9,28 +9,48 @@ This is a work in progress toward the public launch. What works today is listed 
 
 ## Try it
 
-Python 3.11 or newer. From this folder:
+**On Telegram, as a private test bot.** One line, on a Linux server or a Raspberry Pi. Get
+a token for a new bot from @BotFather (`/newbot`) first, and have your OpenRouter key to hand:
 
 ```bash
-pip install -e ".[dev]"
+curl -fsSL https://raw.githubusercontent.com/thesubtleforces/paracosm/claude/practical-euler-fhbdi8/start.sh | bash
+```
+
+It asks for the two keys and nothing else, learns who you are when you press Start on the
+bot, and starts the game as a service that only you can play. The same line again updates
+it. What it does, step by step, is in `deploy/README.md`.
+
+| Add to the line | What happens |
+| --- | --- |
+| ` -s -- --demo` | A story in the terminal on stand-in models: no keys, nothing spent, nothing installed |
+| ` -s -- --dry-run` | Says what it would do, and changes nothing |
+| ` -s -- --cheap` | Writes the starter stories with the everyday model: about a cent, not about $1 |
+| ` -s -- --foreground` | Runs in the terminal instead of as a service |
+
+Afterwards the short command `paracosm` does everything else, with no flags or paths to
+remember: `paracosm status`, `paracosm logs`, `paracosm budget`, `paracosm report` (a
+summary that is safe to paste to whoever is building the game: no keys, ids or anyone's words).
+
+**In a terminal, from this folder.** Python 3.11 or newer; the engine itself needs nothing
+installed.
+
+```bash
+export PYTHONPATH=src
 
 # A whole story on scripted stand-in models: no network, no key, nothing spent.
 python -m paracosm play --fake-llm
 
-# The test suite, the linter and the type checker.
-python -m pytest -q && ruff check . && mypy
-```
-
-To play with real models you need two things: a key, and the hidden plans of the starter
-worlds, which are written once per deployment and are never kept in the repository.
-
-```bash
+# With real models: a key, and the starter worlds' hidden plans, which are written once
+# per deployment and are never kept in the repository.
 export OPENROUTER_API_KEY=...          # every model can be reached this way
 export ANTHROPIC_API_KEY=...           # optional: Claude models are then called directly
-
 python -m paracosm models --ping       # which route each model takes, and whether it answers
-python -m paracosm worlds build        # writes the six hidden plans (about $0.70, once)
+python -m paracosm worlds build        # writes the six hidden plans (about $1, once)
 python -m paracosm play                # pick a world, or build your own from one sentence
+
+# To work on the engine: the test suite, the linter and the type checker.
+pip install -e ".[dev]"
+python -m pytest -q && ruff check . && mypy
 ```
 
 In play, type a number to choose, or type anything you like. `look`, `sheet`, `quests`,
