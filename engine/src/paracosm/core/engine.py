@@ -1,0 +1,731 @@
+"""The turn engine.
+
+One action in, one reply out, in a fixed order:
+
+    route -> gate -> load -> commit the check -> roll -> narrate -> validate -> save -> deliver
+
+Each step is written down before the next begins, so a crash at any point resumes the same
+turn. It never rolls different dice for a turn already started, never leaves the player
+without an answer, and never answers twice.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from concurrent.futures import Future
+from dataclasses import dataclass, field
+from typing import Any
+
+from paracosm import RULES_VERSION
+from paracosm.app import Services
+from paracosm.core.actions import Action, Choice, Deliverer, Reply, parse_callback
+from paracosm.core.deadline import Deadline
+from paracosm.game.mechanics import Check, Dice, Resolution, apply, resolve, roll_record
+from paracosm.game.models import (
+    CampaignState,
+    Character,
+    dump_state,
+    from_json,
+    load_state,
+    to_json,
+)
+from paracosm.game.narrator import (
+    SceneDraft,
+    SceneInvalid,
+    dice_line,
+    narrator_request,
+    validate_scene,
+)
+from paracosm.game.pacing import Direction, advance, quest_text, update_recap
+from paracosm.game.referee import RefereeInvalid, check_from_ruling, referee_request
+from paracosm.game.spine import Spine
+from paracosm.game.verbs import (
+    CODE_VERBS,
+    fourth_wall_reply,
+    help_reply,
+    inventory_reply,
+    is_ooc,
+    look_reply,
+    ooc_reply,
+    quests_reply,
+    recap_reply,
+    rolls_reply,
+    scene_reply,
+    sheet_reply,
+    xyzzy_reply,
+)
+from paracosm.game.worlds import WorldLibrary, new_campaign_state
+from paracosm.ids import CAMPAIGN, TURN, new_id
+from paracosm.llm.base import LLMError
+from paracosm.llm.costs import BudgetExceeded
+from paracosm.llm.roles import ModelRouter
+from paracosm.store.tables import CampaignRow, TableStore, TurnRow, tables_root
+
+REFEREE_SECONDS = 6.0
+NARRATOR_SECONDS = 16.0
+COMMAND_VERBS = {
+    "look", "sheet", "stats", "inventory", "inv", "quests", "quest", "journal", "recap",
+    "story", "rolls", "help",
+}  # fmt: skip
+
+
+class NarrationRefused(Exception):
+    """The narrator declined. The turn ends with a redirect; no other model is asked."""
+
+
+class NarrationFailed(Exception):
+    """No usable scene inside the time budget. The player is asked to tap again."""
+
+
+class DeliveryPending(Exception):
+    """The reply is saved but could not be delivered yet. It will be delivered later."""
+
+
+@dataclass
+class TurnOutcome:
+    reply: Reply
+    campaign_id: str | None = None
+    state: dict[str, Any] | None = None
+    journal: dict[str, Any] | None = None
+    outbox: list[dict[str, Any]] = field(default_factory=list)
+    status: str | None = None
+
+
+class Engine:
+    def __init__(
+        self,
+        services: Services,
+        models: ModelRouter,
+        worlds: WorldLibrary,
+        dice: Dice | None = None,
+    ) -> None:
+        self.svc = services
+        self.models = models
+        self.worlds = worlds
+        self.dice = dice or Dice()
+        self.deliverers: dict[str, Deliverer] = {}
+        self.spend_line = str(services.config.section("spend").get("line", "pilot"))
+        # Test hook: called with a step name at each point a crash could happen.
+        self.checkpoint: Callable[[str], None] = lambda step: None
+
+    def register(self, platform: str, deliverer: Deliverer) -> None:
+        self.deliverers[platform] = deliverer
+
+    # -- entry points --------------------------------------------------------------------
+
+    def submit(self, action: Action, on_done: Callable[[], None] | None = None) -> Future[bool]:
+        """Queue an action behind everything already queued for its table."""
+
+        def job() -> bool:
+            finished = False
+            try:
+                finished = self.handle(action)
+            except Exception as exc:  # the queue must survive any one action
+                self.svc.events.log(
+                    "turn.failed",
+                    player_id=action.player_id,
+                    table_id=action.table_id,
+                    error=type(exc).__name__,
+                    detail=str(exc)[:300],
+                )
+            if finished and on_done is not None:
+                on_done()
+            return finished
+
+        return self.svc.queues.submit(action.table_id, job)
+
+    def handle(self, action: Action) -> bool:
+        """Run one action to its reply. Returns False if delivery has to be retried later."""
+        deliverer = self.deliverers[action.platform]
+        with TableStore(self.svc.config.home, action.table_id, self.svc.clock) as store:
+            turn = store.turn_by_action(action.id)
+            if turn is None:
+                if action.kind == "tap" and self._tap_is_stale(store, action):
+                    deliverer.stale(action)
+                    self._event("turn.stale_button", action)
+                    return True
+                turn, _ = store.accept_turn(
+                    new_id(TURN),
+                    action_id=action.id,
+                    player_id=action.player_id,
+                    action=action.to_json(),
+                    campaign_id=store.active_campaign_id(),
+                )
+                self._event("turn.accepted", action, idem=f"acc:{turn.id}")
+            else:
+                self._event("turn.duplicate", action, phase=turn.phase)
+            self.checkpoint("accepted")
+            try:
+                self._advance(store, turn, action, deliverer)
+            except DeliveryPending:
+                return False
+            return True
+
+    def recover(self) -> int:
+        """Pick up every turn that was started but not finished. Run at start-up."""
+        root = tables_root(self.svc.config.home)
+        if not root.is_dir():
+            return 0
+        resumed = 0
+        for folder in sorted(root.iterdir()):
+            if not (folder / "table.db").exists():
+                continue
+            with TableStore(self.svc.config.home, folder.name, self.svc.clock) as store:
+                pending = store.open_turns()
+            for turn in pending:
+                action = Action.from_json(turn.action)
+                if action.platform in self.deliverers:
+                    self.submit(action)
+                    resumed += 1
+                    self._event("ops.recovered_turn", action, phase=turn.phase)
+        return resumed
+
+    # -- the turn ------------------------------------------------------------------------
+
+    def _advance(
+        self, store: TableStore, turn: TurnRow, action: Action, deliverer: Deliverer
+    ) -> None:
+        if turn.phase == "delivered":
+            return
+        delivery = dict(turn.delivery)
+        if turn.phase in ("accepted", "rolled"):
+            delivery = deliverer.begin(action, delivery)
+            store.set_delivery(turn.id, delivery)
+            self.checkpoint("begun")
+            try:
+                outcome = self._play(store, turn, action, deliverer, delivery)
+            except BudgetExceeded as stop:
+                self._event("budget.exhausted", action, budget=stop.budget)
+                outcome = TurnOutcome(Reply(kind="notice", text=self._t("system.budget_pause")))
+            except NarrationFailed as failed:
+                self._event("turn.over_budget", action, why=str(failed)[:200])
+                outcome = self._try_again(turn)
+            self.checkpoint("played")
+            store.commit_turn(
+                turn.id,
+                reply=outcome.reply.to_json(),
+                outbox=outcome.outbox,
+                campaign_id=outcome.campaign_id,
+                state=outcome.state,
+                journal=outcome.journal,
+                campaign_status=outcome.status,
+            )
+            self._event("turn.committed", action, idem=f"com:{turn.id}")
+            self.checkpoint("committed")
+            refreshed = store.turn(turn.id)
+            assert refreshed is not None
+            turn = refreshed
+        assert turn.reply is not None
+        reply = Reply.from_json(turn.reply)
+        try:
+            delivery = deliverer.finish(action, turn.seq, delivery, reply)
+        except Exception as exc:
+            self._event("turn.failed", action, step="deliver", error=type(exc).__name__)
+            raise DeliveryPending(str(exc)) from exc
+        store.set_delivery(turn.id, delivery)
+        self.checkpoint("shown")
+        if not turn.outbox_done:
+            self._apply_outbox(turn, action)
+            store.mark_outbox_done(turn.id)
+        store.mark_delivered(turn.id)
+        self._event("turn.delivered", action, idem=f"del:{turn.id}")
+        self.checkpoint("delivered")
+
+    def _play(
+        self,
+        store: TableStore,
+        turn: TurnRow,
+        action: Action,
+        deliverer: Deliverer,
+        delivery: dict[str, Any],
+    ) -> TurnOutcome:
+        if action.kind == "start":
+            payload = str(action.data.get("payload") or "")
+            return self._start(store, turn, action, world_id=payload or None)
+        if action.kind == "command":
+            return self._command(store, turn, action)
+        if action.kind == "tap":
+            parsed = parse_callback(str(action.data.get("data", "")))
+            if parsed is None:
+                return self._where_things_stand(store)
+            key = parsed[2]
+            if key.isdigit():
+                return self._story_turn(store, turn, action, deliverer, delivery, choice_key=key)
+            return self._menu(store, turn, action, deliverer, delivery, key)
+        if action.kind == "typed":
+            return self._typed(store, turn, action, deliverer, delivery)
+        return TurnOutcome(Reply(kind="notice", text=self._t("system.unknown_command")))
+
+    # -- lobby, start and commands ---------------------------------------------------------
+
+    def _lobby(self, lead: str = "") -> TurnOutcome:
+        worlds = self.worlds.playable()
+        if not worlds:
+            return TurnOutcome(Reply(kind="notice", text=self._t("lobby.none_ready")))
+        lines = [lead] if lead else [self._t("lobby.welcome")]
+        lines.append("")
+        lines.extend(
+            self._t("lobby.card", emoji=w.emoji, title=w.title, pitch=w.pitch) for w in worlds
+        )
+        lines.extend(["", self._t("lobby.adults"), self._t("lobby.pick")])
+        choices = tuple(Choice(key=f"start:{w.id}", label=w.title, emoji=w.emoji) for w in worlds)
+        return TurnOutcome(Reply(kind="card", text="\n".join(lines), choices=choices))
+
+    def _open_story(self, store: TableStore) -> tuple[CampaignRow, CampaignState] | None:
+        campaign = store.campaign()
+        if campaign is None:
+            return None
+        state = load_state(campaign.state)
+        return None if state.ended else (campaign, state)
+
+    def _where_things_stand(self, store: TableStore, lead: str = "") -> TurnOutcome:
+        open_story = self._open_story(store)
+        if open_story is None:
+            return self._lobby()
+        _, state = open_story
+        return TurnOutcome(look_reply(state, self.svc.strings, lead))
+
+    def _start(
+        self, store: TableStore, turn: TurnRow, action: Action, world_id: str | None
+    ) -> TurnOutcome:
+        open_story = self._open_story(store)
+        if open_story is not None:
+            _, state = open_story
+            lead = self._t("lobby.in_progress", title=state.title)
+            return TurnOutcome(look_reply(state, self.svc.strings, lead))
+        if world_id is None:
+            return self._lobby()
+        world = self.worlds.get(world_id)
+        spine = self.worlds.spine(world_id)
+        if world is None or spine is None:
+            return self._lobby(self._t("lobby.world_missing"))
+        # The campaign id comes from the turn id, so running this step twice makes one
+        # campaign, not two.
+        campaign_id = f"{CAMPAIGN}_{turn.id.split('_', 1)[1]}"
+        existing = store.campaign(campaign_id)
+        if existing is not None:
+            state = load_state(existing.state)
+        else:
+            state = new_campaign_state(
+                world, spine, player_id=action.player_id, now=self.svc.clock.now()
+            )
+            state.pending_seq = turn.seq
+            store.create_campaign(
+                campaign_id,
+                world_id=world.id,
+                form=state.form,
+                rating=state.settings.rating,
+                rules_version=RULES_VERSION,
+                state=dump_state(state),
+                spine=spine.to_json(),
+            )
+        reply = scene_reply(
+            state,
+            self.svc.strings,
+            world.opening.narration,
+            extra={"title": world.title, "picture": world.opening.picture},
+        )
+        reply = _with(reply, pin=quest_text(state))
+        return TurnOutcome(
+            reply,
+            campaign_id=campaign_id,
+            state=dump_state(state),
+            journal={"turn": 0, "summary": f"{world.title} begins."},
+            outbox=[{"kind": "event", "name": "story.started", "props": {"world": world.id}}],
+        )
+
+    def _command(self, store: TableStore, turn: TurnRow, action: Action) -> TurnOutcome:
+        name = str(action.data.get("name", "")).lower()
+        if name == "new":
+            open_story = self._open_story(store)
+            if open_story is not None:
+                store.set_active_campaign(None)  # back on the shelf; nothing is deleted
+            return self._lobby()
+        if name in COMMAND_VERBS:
+            return self._verb(store, action, CODE_VERBS.get(name, name))
+        return TurnOutcome(Reply(kind="notice", text=self._t("system.unknown_command")))
+
+    def _verb(self, store: TableStore, action: Action, verb: str) -> TurnOutcome:
+        strings = self.svc.strings
+        if verb == "help":
+            return TurnOutcome(help_reply(strings))
+        open_story = self._open_story(store)
+        if open_story is None:
+            return TurnOutcome(Reply(kind="notice", text=self._t("system.no_story")))
+        campaign, state = open_story
+        character = state.seat_of(action.player_id)
+        if character is None:
+            return TurnOutcome(Reply(kind="notice", text=self._t("system.no_seat")))
+        if verb == "look":
+            return TurnOutcome(look_reply(state, strings))
+        if verb == "sheet":
+            return TurnOutcome(sheet_reply(character, strings))
+        if verb == "inventory":
+            return TurnOutcome(inventory_reply(character, strings))
+        if verb == "quests":
+            return TurnOutcome(quests_reply(state, strings))
+        if verb == "recap":
+            return TurnOutcome(recap_reply(state, strings))
+        if verb == "rolls":
+            return TurnOutcome(rolls_reply(store.roll_log(campaign.id, limit=12), strings))
+        if verb == "xyzzy":
+            reply = xyzzy_reply(state, strings)
+            return TurnOutcome(reply, campaign_id=campaign.id, state=dump_state(state))
+        return TurnOutcome(help_reply(strings))
+
+    def _menu(
+        self,
+        store: TableStore,
+        turn: TurnRow,
+        action: Action,
+        deliverer: Deliverer,
+        delivery: dict[str, Any],
+        key: str,
+    ) -> TurnOutcome:
+        if key.startswith("start:"):
+            return self._start(store, turn, action, world_id=key.split(":", 1)[1])
+        if key == "new":
+            return self._lobby()
+        if key.startswith("retry:") and key.split(":", 1)[1].isdigit():
+            return self._retry(store, turn, action, deliverer, delivery, int(key.split(":", 1)[1]))
+        return self._where_things_stand(store)
+
+    def _typed(
+        self,
+        store: TableStore,
+        turn: TurnRow,
+        action: Action,
+        deliverer: Deliverer,
+        delivery: dict[str, Any],
+    ) -> TurnOutcome:
+        if action.data.get("unsupported"):
+            return TurnOutcome(Reply(kind="notice", text=self._t("system.unsupported")))
+        open_story = self._open_story(store)
+        if open_story is None:
+            return self._lobby()
+        campaign, state = open_story
+        text = action.text.strip()
+        ooc = is_ooc(text)
+        if ooc is not None:
+            reply, changed = ooc_reply(state, ooc, self.svc.strings)
+            if changed:
+                return TurnOutcome(reply, campaign_id=campaign.id, state=dump_state(state))
+            return TurnOutcome(reply)
+        word = text.lower().strip(" .!")
+        if word in CODE_VERBS:
+            return self._verb(store, action, CODE_VERBS[word])
+        if word.isdigit() and state.pending_choice(word) is not None:
+            return self._story_turn(store, turn, action, deliverer, delivery, choice_key=word)
+        return self._story_turn(store, turn, action, deliverer, delivery, text=text)
+
+    def _retry(
+        self,
+        store: TableStore,
+        turn: TurnRow,
+        action: Action,
+        deliverer: Deliverer,
+        delivery: dict[str, Any],
+        seq: int,
+    ) -> TurnOutcome:
+        """Run a turn that failed to narrate again, with the dice it already rolled."""
+        old = store.turn_by_seq(seq)
+        open_story = self._open_story(store)
+        if old is None or open_story is None or not old.work.get("resolution"):
+            return self._where_things_stand(store)
+        _, state = open_story
+        if int(old.work.get("pending_seq", -1)) != state.pending_seq:
+            return self._where_things_stand(store)  # the story has moved on since
+        return self._story_turn(store, turn, action, deliverer, delivery, reuse=old.work)
+
+    # -- a story turn ----------------------------------------------------------------------
+
+    def _story_turn(
+        self,
+        store: TableStore,
+        turn: TurnRow,
+        action: Action,
+        deliverer: Deliverer,
+        delivery: dict[str, Any],
+        *,
+        choice_key: str | None = None,
+        text: str | None = None,
+        reuse: dict[str, Any] | None = None,
+    ) -> TurnOutcome:
+        open_story = self._open_story(store)
+        if open_story is None:
+            return self._lobby()
+        campaign, state = open_story
+        spine = Spine.from_json(campaign.spine) if campaign.spine else None
+        character = state.seat_of(action.player_id)
+        if character is None or character.dead:
+            return TurnOutcome(Reply(kind="notice", text=self._t("system.no_seat")))
+        strings = self.svc.strings
+        deadline = Deadline(self.svc.clock, self.svc.config.turn_budget_seconds)
+        meta = {"player_id": action.player_id, "table_id": action.table_id, "turn_id": turn.id}
+
+        work = reuse if reuse is not None else turn.work
+        if work.get("resolution"):
+            # The dice for this turn were already rolled and recorded. They stand.
+            res = from_json(Resolution, work["resolution"])
+            if reuse is not None and not turn.work.get("resolution"):
+                # Carry them onto this turn too, so a second "try again" finds them.
+                store.save_work(turn.id, dict(reuse))
+        else:
+            if choice_key is not None:
+                choice = state.pending_choice(choice_key)
+                if choice is None:
+                    return TurnOutcome(look_reply(state, strings))
+                check = Check(
+                    seat=character.seat, intent=choice.label, stat=choice.stat,
+                    difficulty=choice.difficulty, risk=choice.risk, objective=choice.objective,
+                    sets_flag=choice.sets_flag, attack=choice.attack, source="choice",
+                    committed_seq=state.pending_seq,
+                )  # fmt: skip
+            else:
+                try:
+                    ruled = self._referee(state, spine, character, text or "", turn, deadline, meta)
+                except NarrationRefused:
+                    return self._refused(campaign, action)
+                if ruled is None:
+                    state.tally.fourth_wall += 1
+                    reply = fourth_wall_reply(state, strings, state.tally.fourth_wall - 1)
+                    return TurnOutcome(reply, campaign_id=campaign.id, state=dump_state(state))
+                check = ruled
+            res = resolve(state, character, check, self.dice)
+            record = roll_record(res, character.name, turn.seq)
+            store.save_work(
+                turn.id,
+                {"resolution": to_json(res), "pending_seq": state.pending_seq},
+                rolls=[record] if record else None,
+                campaign_id=campaign.id,
+            )
+        self.checkpoint("rolled")
+
+        line = dice_line(res, state.settings.dice_shown)
+        if line:
+            deliverer.progress(action, delivery, line)
+        apply(state, character, res)
+        player = self.svc.identities.get_player(action.player_id)
+        seasoned = bool(player and player.stories_finished > 0)
+        direction = advance(state, spine, res, seasoned=seasoned)
+        try:
+            draft = self._narrate(state, spine, character, res, direction, deadline, meta, action)
+        except NarrationRefused:
+            return self._refused(campaign, action)
+
+        if draft.location:
+            state.scene.location = draft.location
+        state.scene.summary = draft.situation or state.scene.summary
+        state.scene.last_narration = draft.narration
+        if draft.threat is not None:
+            state.scene.threat = draft.threat
+        if draft.item_gained:
+            character.inventory.append(draft.item_gained)
+        if draft.item_used and draft.item_used in character.inventory:
+            character.inventory.remove(draft.item_used)
+        update_recap(state, draft.journal)
+        ended = direction.mode == "ending"
+        state.pending = [] if ended else draft.choices
+        state.pending_seq = turn.seq
+        outbox: list[dict[str, Any]] = []
+        extra: dict[str, Any] = {"picture": draft.picture}
+        if ended:
+            state.ended = True
+            state.ending_id = direction.ending.id if direction.ending else None
+            extra["title"] = direction.ending.title if direction.ending else self._t("ending.title")
+            extra["stats"] = self._ending_stats(state)
+            outbox.append(
+                {
+                    "kind": "story_ended",
+                    "props": {
+                        "world": state.world_id,
+                        "ending": state.ending_id,
+                        "turns": state.turn,
+                    },
+                }
+            )
+        elif direction.chapter_closed:
+            outbox.append(
+                {
+                    "kind": "event",
+                    "name": "story.chapter_closed",
+                    "props": {"chapter": state.chapter},
+                }
+            )
+        if "truncated" in draft.repairs:
+            self._event("turn.truncated", action)
+        reply = scene_reply(
+            state,
+            strings,
+            draft.narration,
+            dice=line,
+            kind="ending" if ended else "scene",
+            extra=extra,
+        )
+        if ended:
+            reply = _with(
+                reply, choices=(Choice(key="new", label=self._t("ending.again"), emoji="📖"),)
+            )
+        if direction.chapter_closed or res.clock_ticks or res.progressed:
+            reply = _with(reply, pin=quest_text(state))
+        journal = {
+            "turn": state.turn,
+            "seq": turn.seq,
+            "who": character.name,
+            "intent": res.check.intent,
+            "outcome": res.outcome,
+            "summary": draft.journal,
+            "repairs": draft.repairs,
+        }
+        return TurnOutcome(
+            reply,
+            campaign_id=campaign.id,
+            state=dump_state(state),
+            journal=journal,
+            outbox=outbox,
+            status="ended" if ended else None,
+        )
+
+    def _referee(
+        self,
+        state: CampaignState,
+        spine: Spine | None,
+        character: Character,
+        text: str,
+        turn: TurnRow,
+        deadline: Deadline,
+        meta: dict[str, Any],
+    ) -> Check | None:
+        """Commit the check for a typed action. Returns None for "not about the game"."""
+        request = referee_request(
+            state, spine, character, text,
+            budget=self.spend_line, timeout_s=deadline.allow(REFEREE_SECONDS), meta=meta,
+        )  # fmt: skip
+        last: Exception | None = None
+        for skip in (0, 1):
+            try:
+                result = self.models.call("referee", request, deadline=deadline, skip=skip)
+            except LLMError as exc:
+                raise NarrationFailed(f"referee: {exc}") from exc
+            if result.refused:
+                raise NarrationRefused()
+            try:
+                return check_from_ruling(result.data, state, character, turn.seq)
+            except RefereeInvalid as bad:
+                last = bad
+                self.svc.events.log("turn.invalid_output", role="referee", why=str(bad)[:200])
+        raise NarrationFailed(f"referee: {last}")
+
+    def _narrate(
+        self,
+        state: CampaignState,
+        spine: Spine | None,
+        character: Character,
+        res: Resolution,
+        direction: Direction,
+        deadline: Deadline,
+        meta: dict[str, Any],
+        action: Action,
+    ) -> SceneDraft:
+        request = narrator_request(
+            state, spine, character, res, direction.directives, mode=direction.mode,
+            budget=self.spend_line, timeout_s=deadline.allow(NARRATOR_SECONDS, reserve=0.5),
+            meta=meta,
+        )  # fmt: skip
+        last = "no answer"
+        for skip in (0, 1):
+            try:
+                result = self.models.call("narrator", request, deadline=deadline, skip=skip)
+            except LLMError as exc:
+                raise NarrationFailed(f"narrator: {exc}") from exc
+            if result.refused:
+                raise NarrationRefused()
+            try:
+                return validate_scene(
+                    result.data, state=state, spine=spine, character=character, res=res,
+                    mode=direction.mode,
+                )  # fmt: skip
+            except SceneInvalid as bad:
+                last = bad.reason
+                self._event("turn.invalid_output", action, role="narrator", why=bad.reason,
+                            model=result.model)  # fmt: skip
+        raise NarrationFailed(f"narrator: {last}")
+
+    def _refused(self, campaign: CampaignRow, action: Action) -> TurnOutcome:
+        """A refusal ends the turn. The story stays exactly where it was."""
+        state = load_state(campaign.state)
+        state.tally.refusals += 1
+        self._event("turn.refused", action)
+        strings = self.svc.strings
+        reply = scene_reply(state, strings, strings.t("system.refused"))
+        reply = _with(reply, kind="notice")
+        return TurnOutcome(reply, campaign_id=campaign.id, state=dump_state(state))
+
+    def _try_again(self, turn: TurnRow) -> TurnOutcome:
+        button = Choice(
+            key=f"retry:{turn.seq}", label=self._t("system.try_again_button"), emoji="🔁"
+        )
+        return TurnOutcome(
+            Reply(kind="notice", text=self._t("system.try_again"), choices=(button,))
+        )
+
+    def _ending_stats(self, state: CampaignState) -> str:
+        tally = state.tally
+        if tally.rolls == 0 or tally.best_total is None or tally.worst_total is None:
+            return self._t("ending.stats_no_rolls", turns=state.turn)
+        return self._t(
+            "ending.stats", turns=state.turn, best=tally.best_total, worst=tally.worst_total
+        )
+
+    # -- after the reply is shown ------------------------------------------------------------
+
+    def _apply_outbox(self, turn: TurnRow, action: Action) -> None:
+        for index, item in enumerate(turn.outbox):
+            idem = f"{turn.id}:{index}"
+            props = dict(item.get("props") or {})
+            if item.get("kind") == "event":
+                self.svc.events.log(
+                    str(item["name"]), player_id=action.player_id, table_id=action.table_id,
+                    idem=idem, **props,
+                )  # fmt: skip
+            elif item.get("kind") == "story_ended":
+                fresh = self.svc.events.log(
+                    "story.ended", player_id=action.player_id, table_id=action.table_id,
+                    idem=idem, **props,
+                )  # fmt: skip
+                if fresh:
+                    with self.svc.db.tx() as conn:
+                        conn.execute(
+                            "UPDATE players SET stories_finished = stories_finished + 1 "
+                            "WHERE id = ?",
+                            (action.player_id,),
+                        )
+
+    # -- helpers ---------------------------------------------------------------------------
+
+    def _tap_is_stale(self, store: TableStore, action: Action) -> bool:
+        parsed = parse_callback(str(action.data.get("data", "")))
+        if parsed is None:
+            return True
+        version, seq, key = parsed
+        if not key.isdigit():
+            return False  # menu buttons are handled idempotently, not by age
+        open_story = self._open_story(store)
+        if open_story is None or version != RULES_VERSION:
+            return True
+        _, state = open_story
+        return state.pending_seq != seq or state.pending_choice(key) is None
+
+    def _t(self, key: str, /, **values: Any) -> str:
+        return self.svc.strings.t(key, **values)
+
+    def _event(self, name: str, action: Action, idem: str | None = None, **props: Any) -> None:
+        self.svc.events.log(
+            name, player_id=action.player_id, table_id=action.table_id, idem=idem, **props
+        )
+
+
+def _with(reply: Reply, **changes: Any) -> Reply:
+    data = reply.to_json()
+    data.update({k: ([vars(c) for c in v] if k == "choices" else v) for k, v in changes.items()})
+    return Reply.from_json(data)

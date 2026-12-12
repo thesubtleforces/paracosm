@@ -59,6 +59,7 @@ class OpenAICompat:
         provider: Mapping[str, Any] | None = None,
         cache_control: bool | None = None,
         send_usage_flag: bool = True,
+        extra_tokens: int = 0,
     ) -> None:
         self.model = model
         self.name = name or f"openrouter:{model}"
@@ -72,6 +73,8 @@ class OpenAICompat:
             model.startswith("anthropic/") if cache_control is None else cache_control
         )
         self.send_usage_flag = send_usage_flag
+        # Room for models that always reason, so thinking does not eat the answer.
+        self.extra_tokens = max(0, extra_tokens)
         self.last_raw: Any = None  # the last raw answer, for fixtures and debugging
 
     def build_body(self, request: LLMRequest) -> dict[str, Any]:
@@ -92,7 +95,7 @@ class OpenAICompat:
         body: dict[str, Any] = {
             "model": self.model,
             "messages": messages,
-            "max_tokens": request.max_tokens,
+            "max_tokens": request.max_tokens + self.extra_tokens,
         }
         if request.schema is not None:
             body["response_format"] = {

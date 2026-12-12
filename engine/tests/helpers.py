@@ -1,0 +1,154 @@
+"""Shared scaffolding for engine tests: an engine on scripted models and a fake Telegram."""
+
+from __future__ import annotations
+
+import random
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from paracosm.app import Services
+from paracosm.core.engine import Engine
+from paracosm.game.demo import demo_library
+from paracosm.game.mechanics import Dice
+from paracosm.game.models import CampaignState, load_state
+from paracosm.game.worlds import WorldLibrary
+from paracosm.llm.base import LLM
+from paracosm.llm.fakes import scripted_models
+from paracosm.llm.roles import ModelRouter
+from paracosm.store.tables import TableStore
+from paracosm.telegram.client import Bot
+from paracosm.telegram.deliver import TelegramDeliverer
+from paracosm.telegram.fake import FakeMessage, FakeTelegram
+from paracosm.telegram.frontend import TelegramFrontend
+from paracosm.telegram.poller import Poller
+from paracosm.telegram.sender import PacedSender
+
+ROLES = ("referee", "narrator", "planner")
+
+
+class FixedDice(Dice):
+    """Dice that return a prepared sequence, then fall back to a seeded generator."""
+
+    def __init__(self, values: Sequence[int] = (), seed: int = 1) -> None:
+        super().__init__(random.Random(seed))
+        self.values = list(values)
+        self.rolled: list[tuple[int, int]] = []
+
+    def d(self, sides: int) -> int:
+        value = self.values.pop(0) if self.values else super().d(sides)
+        value = max(1, min(sides, value))
+        self.rolled.append((sides, value))
+        return value
+
+
+def make_router(
+    services: Services,
+    models: Mapping[str, LLM] | None = None,
+    chain: Sequence[str] | None = None,
+) -> ModelRouter:
+    if models is None:
+        fake = scripted_models()
+        models = {fake.name: fake}
+    names = list(chain or models)
+    routes = {role: {"default": names} for role in ROLES}
+    return ModelRouter(models, routes, services.ledger, services.events)
+
+
+def make_engine(
+    services: Services,
+    *,
+    models: Mapping[str, LLM] | None = None,
+    chain: Sequence[str] | None = None,
+    dice: Dice | None = None,
+    worlds: WorldLibrary | None = None,
+) -> Engine:
+    return Engine(
+        services,
+        make_router(services, models, chain),
+        worlds or demo_library(),
+        dice or FixedDice(seed=3),
+    )
+
+
+@dataclass
+class Bench:
+    """A fake Telegram wired to a real engine, driven one update at a time."""
+
+    services: Services
+    tg: FakeTelegram
+    engine: Engine
+    frontend: TelegramFrontend
+    poller: Poller
+
+    def pump(self) -> None:
+        """Deliver every waiting update and let every table finish its work."""
+        while True:
+            fresh = self.poller.poll_once(timeout=0)
+            assert self.services.queues.join(timeout=20), "a table never finished its turn"
+            if fresh == 0 and self.tg.pending_updates() == 0:
+                break
+
+    def say(self, chat_id: int, user_id: int, text: str, **kw: Any) -> None:
+        self.tg.user_says(chat_id, user_id, text, **kw)
+        self.pump()
+
+    def tap(self, chat_id: int, user_id: int, index: int = 0) -> None:
+        self.tg.tap_button(chat_id, user_id, index)
+        self.pump()
+
+    def scenes(self, chat_id: int) -> list[FakeMessage]:
+        """Bot messages that are scenes (they carry the story in a quote block)."""
+        return [m for m in self.tg.bot_messages(chat_id) if "<blockquote>" in m.text]
+
+    def last(self, chat_id: int) -> FakeMessage:
+        message = self.tg.last_bot_message(chat_id)
+        assert message is not None, "the bot never answered"
+        return message
+
+    def state(self, chat_id: int) -> CampaignState:
+        table = self.services.identities.find_table("telegram", chat_id)
+        assert table is not None
+        with TableStore(self.services.config.home, table.id, self.services.clock) as store:
+            campaign = store.campaign()
+            assert campaign is not None, "no story is open at this table"
+            return load_state(campaign.state)
+
+    def state_or_none(self, chat_id: int) -> CampaignState | None:
+        """The open story at a table, or None when there is none or it has ended."""
+        table = self.services.identities.find_table("telegram", chat_id)
+        if table is None:
+            return None
+        with TableStore(self.services.config.home, table.id, self.services.clock) as store:
+            campaign = store.campaign()
+            if campaign is None:
+                return None
+            state = load_state(campaign.state)
+            return None if state.ended else state
+
+    def store(self, chat_id: int) -> TableStore:
+        table = self.services.identities.find_table("telegram", chat_id)
+        assert table is not None
+        return TableStore(self.services.config.home, table.id, self.services.clock)
+
+    def restart(self, **engine_args: Any) -> Bench:
+        """A new process over the same data: new engine, new front end, same Telegram."""
+        return make_bench(self.services, tg=self.tg, **engine_args)
+
+
+def make_bench(
+    services: Services,
+    *,
+    tg: FakeTelegram | None = None,
+    allow: Sequence[int] = (),
+    **engine_args: Any,
+) -> Bench:
+    tg = tg or FakeTelegram(services.clock)
+    engine = make_engine(services, **engine_args)
+    sender = PacedSender(tg, services.clock)
+    deliverer = TelegramDeliverer(sender, services.strings, services.events)
+    frontend = TelegramFrontend(services, engine, Bot(tg), deliverer)
+    poller = Poller(Bot(tg), services.db, frontend.on_update, clock=services.clock)
+    for external_id in allow:
+        services.identities.allow("telegram", external_id)
+    return Bench(services, tg, engine, frontend, poller)

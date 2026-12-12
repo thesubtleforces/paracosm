@@ -120,16 +120,41 @@ class Deliverer(Protocol):
     crash the engine repeats the last step it cannot prove finished.
     """
 
-    def begin(self, action: Action, turn_id: str, delivery: dict[str, Any]) -> dict[str, Any]:
+    def begin(self, action: Action, delivery: dict[str, Any]) -> dict[str, Any]:
         """Acknowledge the action and open a place for the reply. Returns delivery notes."""
         ...
 
-    def progress(self, action: Action, turn_id: str, delivery: dict[str, Any], text: str) -> None:
+    def progress(self, action: Action, delivery: dict[str, Any], text: str) -> None:
         """Show something while the turn is being written (the dice reveal)."""
         ...
 
     def finish(
-        self, action: Action, turn_id: str, seq: int, delivery: dict[str, Any], reply: Reply
+        self, action: Action, seq: int, delivery: dict[str, Any], reply: Reply
     ) -> dict[str, Any]:
         """Put the finished reply in place. Returns updated delivery notes."""
         ...
+
+    def stale(self, action: Action) -> None:
+        """Tell the player a button they tapped belongs to a moment that has passed."""
+        ...
+
+
+CALLBACK_PREFIX = "c"
+
+
+def make_callback(rules_version: int, seq: int, key: str) -> str:
+    """The data a button carries: the rules version, the turn that issued it, its key."""
+    data = f"{CALLBACK_PREFIX}{rules_version}:{seq}:{key}"
+    if len(data.encode("utf-8")) > 64:
+        raise ValueError("button data is limited to 64 bytes")
+    return data
+
+
+def parse_callback(data: str) -> tuple[int, int, str] | None:
+    """Read button data back. Returns (rules version, issuing turn, key) or None."""
+    if not data.startswith(CALLBACK_PREFIX):
+        return None
+    parts = data[len(CALLBACK_PREFIX) :].split(":", 2)
+    if len(parts) != 3 or not parts[0].isdigit() or not parts[1].isdigit() or not parts[2]:
+        return None
+    return int(parts[0]), int(parts[1]), parts[2]

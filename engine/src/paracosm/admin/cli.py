@@ -8,7 +8,10 @@ from __future__ import annotations
 
 import argparse
 import csv
+import random
+import signal
 import sys
+import threading
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -17,7 +20,19 @@ from paracosm import __version__
 from paracosm.admin.flags import SWITCHES
 from paracosm.app import Services, build_services
 from paracosm.config import SEED_LINES, load_config
+from paracosm.core.engine import Engine
+from paracosm.game.demo import demo_spine, demo_world
+from paracosm.game.mechanics import Dice
+from paracosm.game.worlds import WorldLibrary
 from paracosm.llm.costs import BudgetLine
+from paracosm.llm.registry import build_router
+from paracosm.paths import WORLDS_DIR
+from paracosm.telegram.client import Bot, BotAPI
+from paracosm.telegram.deliver import TelegramDeliverer
+from paracosm.telegram.frontend import TelegramFrontend
+from paracosm.telegram.poller import Poller
+from paracosm.telegram.sender import PacedSender
+from paracosm.terminal import play
 
 Command = Callable[[argparse.Namespace, Services], int]
 
@@ -122,6 +137,52 @@ def cmd_fixtures(args: argparse.Namespace, svc: Services) -> int:
     return 1 if failed else 0
 
 
+def build_engine(svc: Services, *, fake: bool, seed: int | None = None) -> Engine:
+    """The engine with its models and worlds, as the service and the terminal both use it."""
+    router = build_router(svc.ledger, svc.events, fake=fake)
+    library = WorldLibrary()
+    library.load(WORLDS_DIR, svc.config.home / "worlds")
+    if not library.playable() and svc.config.env != "prod":
+        library.add(demo_world(), demo_spine())  # a built-in story for development
+    dice = Dice(random.Random(seed)) if seed is not None else Dice()
+    return Engine(svc, router, library, dice)
+
+
+def cmd_play(args: argparse.Namespace, svc: Services) -> int:
+    engine = build_engine(svc, fake=args.fake_llm, seed=args.seed)
+    if args.line:
+        engine.spend_line = args.line
+    lines = None
+    if args.script is not None:
+        lines = Path(args.script).read_text(encoding="utf-8").splitlines()
+    return play(svc, engine, world_id=args.world, lines=lines, out=sys.stdout)
+
+
+def cmd_run(args: argparse.Namespace, svc: Services) -> int:
+    token = svc.config.bot_token
+    if not token:
+        print("PARACOSM_BOT_TOKEN is not set", file=sys.stderr)
+        return 2
+    client = BotAPI(token, svc.config.telegram_api_base)
+    bot = Bot(client)
+    engine = build_engine(svc, fake=args.fake_llm)
+    deliverer = TelegramDeliverer(PacedSender(client, svc.clock), svc.strings, svc.events)
+    frontend = TelegramFrontend(svc, engine, bot, deliverer)
+    poller = Poller(
+        bot, svc.db, frontend.on_update, clock=svc.clock,
+        long_poll_seconds=svc.config.long_poll_seconds,
+    )  # fmt: skip
+    stop = threading.Event()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, lambda *_: stop.set())
+    resumed = engine.recover()
+    svc.events.log("ops.started", resumed=resumed, bot=str(frontend.me.get("username")))
+    print(f"running as @{frontend.me.get('username')}; resumed {resumed} unfinished turns")
+    poller.run(stop)
+    svc.queues.join(timeout=30)
+    return 0
+
+
 def cmd_version(args: argparse.Namespace, svc: Services) -> int:
     print(f"paracosm {__version__} (schema {svc.db.schema_version()}, env {svc.config.env})")
     return 0
@@ -158,6 +219,18 @@ def build_parser() -> argparse.ArgumentParser:
     fixtures.add_argument("--models", nargs="*", default=None, help="OpenRouter model ids")
     fixtures.add_argument("--timeout", type=float, default=60.0)
     fixtures.set_defaults(func=cmd_fixtures)
+
+    play_cmd = sub.add_parser("play", help="play a story in this terminal")
+    play_cmd.add_argument("--world", default=None, help="start this world directly")
+    play_cmd.add_argument("--script", type=Path, default=None, help="read inputs from a file")
+    play_cmd.add_argument("--fake-llm", action="store_true", help="scripted models, no network")
+    play_cmd.add_argument("--seed", type=int, default=None, help="seed the dice (tests only)")
+    play_cmd.add_argument("--line", default=None, help="budget line to charge model calls to")
+    play_cmd.set_defaults(func=cmd_play)
+
+    run = sub.add_parser("run", help="run the Telegram bot")
+    run.add_argument("--fake-llm", action="store_true", help="scripted models, no network")
+    run.set_defaults(func=cmd_run)
 
     version = sub.add_parser("version", help="print the engine and schema version")
     version.set_defaults(func=cmd_version)

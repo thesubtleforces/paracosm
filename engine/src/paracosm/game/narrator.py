@@ -1,0 +1,483 @@
+"""The narrator: write the scene for an outcome that code has already decided.
+
+The request tells the model what happened. The answer is checked here before anyone sees
+it: it must fit the schema, repeat the outcome it was given, stay inside the length, leak
+nothing hidden and show no machinery. Small faults are repaired in code (a long scene is
+cut at a sentence end; a missing goal-advancing choice is added from the story plan).
+Anything else is refused, and the engine falls back or asks the player to tap again.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
+from paracosm.game.mechanics import Resolution, make_threat
+from paracosm.game.models import (
+    DIFFICULTIES,
+    DIFFICULTY_LABEL,
+    MAX_INVENTORY,
+    MAX_ITEM_NAME,
+    RISKS,
+    STAT_EMOJI,
+    STATS,
+    THREAT_TIERS,
+    CampaignState,
+    Character,
+    PendingChoice,
+    Threat,
+)
+from paracosm.game.referee import describe_character, open_flags
+from paracosm.game.spine import Spine
+from paracosm.game.text import (
+    clean_prose,
+    count_words,
+    leak_in,
+    one_emoji,
+    plumbing_in,
+    shorten,
+    truncate_words,
+)
+from paracosm.llm.base import LLMRequest, SystemBlock
+from paracosm.paths import PROMPTS_DIR
+from paracosm.schema import SchemaError, validate
+
+WORDS_TARGET = (60, 90)
+WORDS_MAX = 110
+WORDS_MIN = 20
+ENDING_WORDS_MAX = 170
+MAX_CHOICES = 4
+MIN_CHOICES = 2
+MAX_LABEL = 60
+DEFAULT_EMOJI = "✨"
+
+
+class SceneInvalid(ValueError):
+    def __init__(self, reason: str, detail: str = "") -> None:
+        super().__init__(f"{reason}: {detail}" if detail else reason)
+        self.reason = reason
+
+
+@dataclass
+class SceneDraft:
+    narration: str
+    location: str
+    situation: str
+    journal: str
+    choices: list[PendingChoice]
+    threat: Threat | None = None
+    item_gained: str | None = None
+    item_used: str | None = None
+    picture: str = ""
+    repairs: list[str] = field(default_factory=list)
+
+
+def narrator_schema(objective_ids: Sequence[str], flag_keys: Sequence[str]) -> dict[str, Any]:
+    choice = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": [
+            "label",
+            "emoji",
+            "stat",
+            "difficulty",
+            "risk",
+            "objective",
+            "sets_flag",
+            "attack",
+        ],  # fmt: skip
+        "properties": {
+            "label": {"type": "string", "maxLength": 120},
+            "emoji": {"type": "string", "maxLength": 16},
+            "stat": {"type": "string", "enum": [*STATS, "none"]},
+            "difficulty": {"type": "string", "enum": [*DIFFICULTIES, "none"]},
+            "risk": {"type": "string", "enum": list(RISKS)},
+            "objective": {"type": "string", "enum": [*objective_ids, "none"]},
+            "sets_flag": {"type": "string", "enum": [*flag_keys, "none"]},
+            "attack": {"type": "boolean"},
+        },
+    }
+    return {
+        "type": "object",
+        "additionalProperties": False,
+        "required": [
+            "outcome_echo",
+            "narration",
+            "location",
+            "situation",
+            "journal",
+            "choices",
+            "threat",
+            "item_gained",
+            "item_used",
+            "picture",
+        ],  # fmt: skip
+        "properties": {
+            "outcome_echo": {"type": "string", "enum": ["success", "failure", "none"]},
+            "narration": {"type": "string", "maxLength": 2400},
+            "location": {"type": "string", "maxLength": 120},
+            "situation": {"type": "string", "maxLength": 400},
+            "journal": {"type": "string", "maxLength": 300},
+            "choices": {"type": "array", "maxItems": 8, "items": choice},
+            "threat": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["name", "tier"],
+                "properties": {
+                    "name": {"type": "string", "maxLength": 80},
+                    "tier": {"type": "string", "enum": ["none", *THREAT_TIERS]},
+                },
+            },
+            "item_gained": {"type": "string", "maxLength": 80},
+            "item_used": {"type": "string", "maxLength": 80},
+            "picture": {"type": "string", "maxLength": 400},
+        },
+    }
+
+
+def narrator_doctrine() -> SystemBlock:
+    return SystemBlock((PROMPTS_DIR / "narrator.md").read_text(encoding="utf-8"), cache=True)
+
+
+def campaign_block(state: CampaignState, spine: Spine | None) -> SystemBlock:
+    """What stays true for the whole campaign: cached after the doctrine."""
+    lines = [
+        "THIS CAMPAIGN",
+        f"Title: {state.title}",
+        f"Tone: {state.tone or 'adventurous'}",
+        f"Rating: {state.settings.rating}",
+        f"Goal: {state.goal}",
+    ]
+    if state.stakes:
+        lines.append(f"Stakes: {state.stakes}")
+    lines.append("")
+    lines.append("CAST")
+    for seat in state.seats:
+        lines.append(f"- {seat.name}" + (f", {seat.concept}" if seat.concept else ""))
+    if spine is not None:
+        lines.extend(["", "HIDDEN NOTES (never reveal; steer by them)"])
+        if spine.truth:
+            lines.append(f"The truth: {spine.truth}")
+        for index, chapter in enumerate(spine.chapters, start=1):
+            lines.append(f"Chapter {index}, {chapter.title}: {chapter.premise}")
+            for objective in chapter.objectives:
+                if objective.hidden:
+                    lines.append(f"  - {objective.id}: {objective.hidden}")
+        if spine.finale:
+            lines.append(f"Finale: {spine.finale}")
+        if spine.flags:
+            lines.append(
+                "Tracked choices: " + "; ".join(f"{f.key} = {f.meaning}" for f in spine.flags)
+            )
+    return SystemBlock("\n".join(lines), cache=True)
+
+
+def describe_outcome(res: Resolution, character: Character, state: CampaignState) -> list[str]:
+    """Plain statements of what the dice decided, for the narrator to dramatise."""
+    check = res.check
+    lines = [f"Action: {check.intent or 'the chosen option'}"]
+    if check.kind == "question":
+        lines.append("This is a question or a look around: answer it in the scene. No time passes.")
+    elif check.kind == "rest":
+        lines.append(
+            f"The character rests and recovers {res.healed} HP." if res.healed
+            else "The character rests, but gains nothing more from resting here."
+        )  # fmt: skip
+    elif check.impossible:
+        lines.append(
+            "This cannot happen in this world. Narrate the attempt coming to nothing, "
+            "harmlessly, and turn the scene back to what is possible."
+        )
+    elif res.roll is None:
+        lines.append("Outcome: it simply works (no test was needed).")
+    else:
+        words = {
+            "critical": "success, with a flourish (one extra touch in their favour)",
+            "strong": "a clean success",
+            "success": "success",
+            "failure": "failure",
+            "hard_failure": "failure, and a complication arises",
+            "fumble": "failure, with a complication (never slapstick unless the tone allows)",
+        }
+        lines.append(f"Outcome: {words[res.outcome]}.")
+    if res.damage_dealt:
+        threat = state.scene.threat
+        name = threat.name if threat else "the threat"
+        lines.append(
+            f"{name} is defeated."
+            if res.threat_defeated
+            else f"{name} is hurt but still dangerous."
+        )
+    if res.damage_taken:
+        if res.died:
+            lines.append(
+                f"{character.name} takes a mortal blow and dies. Give the death its weight."
+            )
+        elif res.downed:
+            lines.append(
+                f"{character.name} is struck down and blacks out. Cut to them coming round: "
+                "alive, marked by it, and having lost time or ground."
+            )
+        else:
+            lines.append(
+                f"{character.name} is hurt ({res.damage_taken} harm; the engine tracks it)."
+            )
+    if res.complication and not res.damage_taken:
+        lines.append("A complication: a new problem enters the scene.")
+    if res.clock_ticks:
+        lines.append("Time is lost: the clock moves on.")
+    if res.progressed:
+        objective = next(
+            (o for c in state.chapters for o in c.objectives if o.id == res.progressed), None
+        )
+        if objective is not None:
+            lines.append(
+                f"Progress: '{objective.label}' is now {objective.done} of {objective.total}. "
+                "Show the step that earned it."
+            )
+    if res.flag_set:
+        lines.append(f"Settled: {res.flag_set}.")
+    return lines
+
+
+def narrator_request(
+    state: CampaignState,
+    spine: Spine | None,
+    character: Character,
+    res: Resolution,
+    directives: Sequence[str],
+    *,
+    mode: str = "scene",
+    budget: str,
+    timeout_s: float,
+    meta: Mapping[str, Any],
+) -> LLMRequest:
+    """Build the narrator call. ``state`` is the state after the dice were applied."""
+    objectives = state.open_objectives()
+    flags = open_flags(state)
+    chapter = state.current_chapter()
+    threat = state.scene.threat
+    parts: list[str] = []
+    if chapter is not None:
+        parts.append(f'CHAPTER {state.chapter + 1} of {len(state.chapters)}: "{chapter.title}"')
+    parts.append("OPEN OBJECTIVES")
+    parts.extend(f"- {o.id}: {o.label} ({o.done} of {o.total})" for o in objectives)
+    if not objectives:
+        parts.append("- none")
+    if state.clock is not None:
+        parts.append(f"CLOCK: {state.clock.left} {state.clock.unit} to {state.clock.until}")
+    if flags and spine is not None:
+        parts.append("OPEN FLAGS: " + "; ".join(f"{k} ({spine.flag_meaning(k)})" for k in flags))
+    parts.extend(["", "STORY SO FAR", state.recap or "The story is just beginning."])
+    parts.extend(
+        [
+            "",
+            "SCENE BEFORE THIS ACTION",
+            f"Location: {state.scene.location or 'unknown'}",
+            f"Situation: {state.scene.summary or 'the opening'}",
+            f"Threat present: {threat.name} ({threat.tier})" if threat else "Threat present: none",
+            "",
+            "CHARACTER",
+            describe_character(character),
+            "",
+            "WHAT JUST HAPPENED (decided by the engine; do not change it)",
+            *describe_outcome(res, character, state),
+        ]
+    )
+    if directives:
+        parts.extend(["", "DIRECTION", *[f"- {d}" for d in directives]])
+    if mode == "ending":
+        parts.extend(
+            [
+                "",
+                "This is the final scene. Write the ending in 90 to 150 words, resolve the "
+                "goal, and return an empty list of choices.",
+            ]
+        )
+    else:
+        parts.extend(["", f'Write the next scene. outcome_echo must be "{res.echo}".'])
+    context = {
+        "mode": mode,
+        "echo": res.echo,
+        "objective_ids": [o.id for o in objectives],
+        "flag_keys": flags,
+        "threat": bool(threat),
+        "title": state.title,
+        "location": state.scene.location,
+        "turn": state.turn,
+        "progressed": res.progressed,
+        "intent": res.check.intent,
+    }
+    return LLMRequest(
+        role="narrator",
+        system=(narrator_doctrine(), campaign_block(state, spine)),
+        user="\n".join(parts),
+        schema=narrator_schema([o.id for o in objectives], flags),
+        schema_name="scene",
+        max_tokens=900 if mode == "ending" else 700,
+        timeout_s=timeout_s,
+        budget=budget,
+        meta={**meta, "context": context},
+    )
+
+
+def _clean_choice(raw: Mapping[str, Any], key: str, objectives: set[str], flags: set[str],
+                  threat_present: bool) -> PendingChoice | None:  # fmt: skip
+    label = shorten(clean_prose(str(raw.get("label", ""))), MAX_LABEL)
+    if not label:
+        return None
+    stat = raw.get("stat") if raw.get("stat") in STATS else None
+    attack = bool(raw.get("attack")) and threat_present
+    if attack and stat not in ("might", "agility"):
+        stat = "might"
+    difficulty: str | None = None
+    risk = "none"
+    if stat is not None:
+        difficulty = str(raw["difficulty"]) if raw.get("difficulty") in DIFFICULTIES else "routine"
+        if difficulty == "legendary":
+            difficulty = "heroic"  # a menu never offers the nearly impossible
+        risk = str(raw["risk"]) if raw.get("risk") in RISKS else "none"
+        if attack and risk == "none":
+            risk = "harm"
+    objective = raw.get("objective") if raw.get("objective") in objectives else None
+    sets_flag = raw.get("sets_flag") if raw.get("sets_flag") in flags else None
+    emoji = one_emoji(str(raw.get("emoji", "")), STAT_EMOJI.get(stat or "", DEFAULT_EMOJI))
+    return PendingChoice(
+        key=key, label=label, emoji=emoji, stat=stat, difficulty=difficulty, risk=risk,
+        objective=objective, sets_flag=sets_flag, attack=attack,
+    )  # fmt: skip
+
+
+def validate_scene(
+    data: Any,
+    *,
+    state: CampaignState,
+    spine: Spine | None,
+    character: Character,
+    res: Resolution,
+    mode: str = "scene",
+    extra_secrets: Sequence[str] = (),
+) -> SceneDraft:
+    """Check and bound a narrator answer. ``state`` is the state after the dice."""
+    objectives = [o.id for o in state.open_objectives()]
+    flags = open_flags(state)
+    try:
+        validate(data, narrator_schema(objectives, flags))
+    except SchemaError as exc:
+        raise SceneInvalid("schema", str(exc)) from exc
+    if data["outcome_echo"] != res.echo:
+        raise SceneInvalid("echo", f"told {res.echo}, wrote {data['outcome_echo']}")
+
+    repairs: list[str] = []
+    narration = clean_prose(data["narration"])
+    limit = ENDING_WORDS_MAX if mode == "ending" else WORDS_MAX
+    narration, cut = truncate_words(narration, limit)
+    if cut:
+        repairs.append("truncated")
+    if count_words(narration) < WORDS_MIN:
+        raise SceneInvalid("too_short", f"{count_words(narration)} words")
+
+    location = shorten(clean_prose(data["location"]), 60)
+    situation = shorten(clean_prose(data["situation"]), 240)
+    journal = shorten(clean_prose(data["journal"]), 200)
+    picture = shorten(clean_prose(data["picture"]), 300)
+
+    secrets = [*(spine.secrets() if spine else []), *extra_secrets]
+    shown = [narration, location, *[str(c.get("label", "")) for c in data["choices"]]]
+    for text in shown:
+        leaked = leak_in(text, secrets)
+        if leaked:
+            raise SceneInvalid("leak", "a hidden note appears in the scene")
+        machinery = plumbing_in(text)
+        if machinery:
+            raise SceneInvalid("plumbing", machinery)
+
+    # Threat: only a new one, only when none is present, only on a real tier.
+    threat: Threat | None = None
+    tier = data["threat"]["tier"]
+    name = shorten(clean_prose(data["threat"]["name"]), 40)
+    if tier in THREAT_TIERS and name and state.scene.threat is None and mode != "ending":
+        threat = make_threat(name, tier)
+    threat_present = threat is not None or state.scene.threat is not None
+
+    choices: list[PendingChoice] = []
+    if mode != "ending":
+        seen: set[str] = set()
+        for raw in data["choices"]:
+            if len(choices) >= MAX_CHOICES:
+                repairs.append("extra_choices_dropped")
+                break
+            choice = _clean_choice(
+                raw, str(len(choices) + 1), set(objectives), set(flags), threat_present
+            )
+            if choice is None or choice.label.lower() in seen:
+                continue
+            seen.add(choice.label.lower())
+            choices.append(choice)
+        if objectives and not any(c.objective for c in choices):
+            # Every scene offers at least one way toward the goal. If the narrator gave
+            # none, one is added from the story plan.
+            target = objectives[0]
+            plan = spine.objective(target) if spine else None
+            label = shorten(plan.lead, MAX_LABEL) if plan and plan.lead else ""
+            lead = PendingChoice(
+                key="", label=label or "Follow the trail", emoji="🧭", stat="wits",
+                difficulty="routine", risk="none", objective=target,
+            )  # fmt: skip
+            if len(choices) >= MAX_CHOICES:
+                choices[-1] = lead
+            else:
+                choices.append(lead)
+            repairs.append("goal_choice_added")
+        for index, choice in enumerate(choices, start=1):
+            choice.key = str(index)
+        if len(choices) < MIN_CHOICES:
+            raise SceneInvalid("too_few_choices", str(len(choices)))
+
+    # Items: at most one gained, and only on a success that was rolled for.
+    item_gained: str | None = None
+    wanted = shorten(clean_prose(data["item_gained"]), MAX_ITEM_NAME)
+    if wanted:
+        owned = {i.lower() for i in character.inventory}
+        earned = res.roll is not None and res.success
+        if earned and wanted.lower() not in owned and len(character.inventory) < MAX_INVENTORY:
+            item_gained = wanted
+        else:
+            repairs.append("item_refused")
+    item_used: str | None = None
+    used = clean_prose(data["item_used"]).lower()
+    if used:
+        item_used = next((i for i in character.inventory if i.lower() == used), None)
+
+    return SceneDraft(
+        narration=narration, location=location, situation=situation, journal=journal,
+        choices=choices, threat=threat, item_gained=item_gained, item_used=item_used,
+        picture=picture, repairs=repairs,
+    )  # fmt: skip
+
+
+def dice_line(res: Resolution, shown: bool) -> str:
+    """The roll, shown honestly: the die, the modifier, the total and what it was against."""
+    if res.roll is None or not shown:
+        return ""
+    roll, check = res.roll, res.check
+    stat = (check.stat or "").capitalize()
+    if len(roll.dice) == 2:
+        die = f"d20({roll.dice[0]}, {roll.dice[1]} → {roll.kept})"
+    else:
+        die = f"d20({roll.kept})"
+    sign = "+" if roll.modifier >= 0 else "−"
+    against = (
+        f"Defense {roll.dc}" if res.fought
+        else f"{DIFFICULTY_LABEL.get(check.difficulty or '', 'DC')} {roll.dc}"
+    )  # fmt: skip
+    words = {
+        "critical": "natural 20, a flourish",
+        "strong": "clean success",
+        "success": "success",
+        "failure": "failure",
+        "hard_failure": "failure, with a cost",
+        "fumble": "natural 1, a complication",
+    }[roll.outcome]
+    return f"🎲 {stat}: {die} {sign} {abs(roll.modifier)} = {roll.total} vs {against}: {words}"

@@ -1,0 +1,55 @@
+# Which model plays which role, and in what order to fall back when one is down.
+#
+# These are starting defaults. The bake-off replaces them with measured choices.
+# What each model accepts was recorded on 12 Dec 2026 (tests/fixtures/openrouter):
+# "none" turns hidden reasoning off; models that cannot turn it off run at "low" and get
+# extra tokens so that reasoning does not eat the scene.
+
+[defaults]
+no_retention = true   # only hosts that neither keep nor train on what players write
+
+[models.haiku]
+adapter = "openrouter"
+model = "anthropic/claude-haiku-5.5"
+reasoning = "none"
+
+[models.deepseek-flash]
+adapter = "openrouter"
+model = "deepseek/deepseek-v4.1-flash-1017"
+reasoning = "none"
+
+[models.kimi]
+adapter = "openrouter"
+model = "moonshotai/kimi-k3.1-pro"
+reasoning = "none"
+
+[models.sonnet]
+adapter = "openrouter"
+model = "anthropic/claude-sonnet-5.5"
+reasoning = "low"
+extra_tokens = 400
+
+[models.fable]
+adapter = "openrouter"
+model = "anthropic/claude-fable-5.2"
+reasoning = "low"
+extra_tokens = 800
+
+[models.opus]
+adapter = "openrouter"
+model = "anthropic/claude-opus-5.5"
+reasoning = "low"
+extra_tokens = 800
+
+[roles.referee]
+default = ["haiku", "deepseek-flash"]
+
+[roles.narrator]
+default = ["haiku", "deepseek-flash"]
+premium = ["kimi", "sonnet"]
+top = ["fable", "opus"]
+
+[roles.planner]
+default = ["haiku", "deepseek-flash"]
+premium = ["sonnet", "kimi"]
+top = ["fable", "opus"]

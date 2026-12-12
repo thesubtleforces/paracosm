@@ -1,0 +1,334 @@
+"""Dice and consequences, in code.
+
+The order is fixed and is the point: a check is committed (who, which stat, which step of
+the difficulty scale, what failure costs), then every die the turn needs is rolled and
+written down, and only then is anything narrated. The narrator is told what happened; it
+never decides it.
+
+Ported from the classic edition's ``dice.md`` and ``combat.md``:
+d20 + stat against 8 / 11 / 14 / 17 / 20; a natural 20 succeeds with a flourish and a
+natural 1 fails with a complication; advantage and disadvantage cancel one for one.
+"""
+
+from __future__ import annotations
+
+import random
+from dataclasses import dataclass, field
+from typing import Any
+
+from paracosm.game.models import (
+    DC,
+    DIFFICULTIES,
+    RISKS,
+    ROLL_MODES,
+    STATS,
+    SUCCESSES,
+    THREAT_TIERS,
+    CampaignState,
+    Character,
+    Threat,
+)
+
+DEATH_SAVE_DC = 14
+
+
+class Dice:
+    """Real dice. Tests pass a seeded generator; play uses the system's."""
+
+    def __init__(self, rng: random.Random | None = None) -> None:
+        self._rng = rng or random.SystemRandom()
+
+    def d(self, sides: int) -> int:
+        return self._rng.randint(1, sides)
+
+
+@dataclass(frozen=True)
+class Check:
+    """What is being attempted and what it can cost, fixed before any die is rolled."""
+
+    seat: str
+    intent: str = ""
+    kind: str = "action"  # action | question | rest
+    stat: str | None = None  # None means no roll
+    difficulty: str | None = None
+    mode: str = "normal"
+    risk: str = "none"
+    objective: str | None = None
+    sets_flag: str | None = None
+    attack: bool = False
+    impossible: bool = False
+    source: str = "choice"  # choice (committed with the last scene) | referee
+    committed_seq: int = 0
+
+    def __post_init__(self) -> None:
+        if self.stat is not None and self.stat not in STATS:
+            raise ValueError(f"unknown stat: {self.stat}")
+        if self.difficulty is not None and self.difficulty not in DIFFICULTIES:
+            raise ValueError(f"unknown difficulty: {self.difficulty}")
+        if self.mode not in ROLL_MODES:
+            raise ValueError(f"unknown roll mode: {self.mode}")
+        if self.risk not in RISKS:
+            raise ValueError(f"unknown risk: {self.risk}")
+
+    @property
+    def rolls(self) -> bool:
+        return self.kind == "action" and not self.impossible and self.stat is not None
+
+
+@dataclass(frozen=True)
+class Roll:
+    dice: tuple[int, ...]
+    kept: int
+    modifier: int
+    total: int
+    dc: int
+    outcome: str
+    mode: str = "normal"
+
+    @property
+    def success(self) -> bool:
+        return self.outcome in SUCCESSES
+
+
+@dataclass
+class Resolution:
+    """Everything the dice decided this turn. Saved before the scene is written."""
+
+    check: Check
+    roll: Roll | None = None
+    outcome: str = "none"  # none | one of OUTCOMES
+    fought: bool = False  # the roll was an attack against the scene's threat
+    damage_taken: int = 0
+    damage_dealt: int = 0
+    threat_defeated: bool = False
+    healed: int = 0
+    clock_ticks: int = 0
+    progressed: str | None = None
+    flag_set: str | None = None
+    complication: bool = False
+    flourish: bool = False
+    downed: bool = False
+    died: bool = False
+    death_save: Roll | None = None
+    extra_dice: dict[str, list[int]] = field(default_factory=dict)
+
+    @property
+    def success(self) -> bool:
+        return self.outcome in SUCCESSES
+
+    @property
+    def echo(self) -> str:
+        """The single word the narrator must repeat back."""
+        if self.outcome == "none":
+            return "none"
+        return "success" if self.success else "failure"
+
+
+def outcome_of(kept: int, total: int, dc: int) -> str:
+    if kept == 20:
+        return "critical"
+    if kept == 1:
+        return "fumble"
+    margin = total - dc
+    if margin >= 5:
+        return "strong"
+    if margin >= 0:
+        return "success"
+    if margin <= -5:
+        return "hard_failure"
+    return "failure"
+
+
+def effective_mode(check_mode: str, character: Character, stat: str) -> str:
+    """Advantage and disadvantage from every source cancel one for one."""
+    score = {"advantage": 1, "disadvantage": -1}.get(check_mode, 0)
+    if "wounded" in character.conditions and stat in ("might", "agility"):
+        score -= 1
+    if "frightened" in character.conditions and stat in ("presence", "spirit"):
+        score -= 1
+    if "dazed" in character.conditions:
+        score -= 1
+    return "advantage" if score > 0 else "disadvantage" if score < 0 else "normal"
+
+
+def roll_d20(dice: Dice, modifier: int, dc: int, mode: str = "normal") -> Roll:
+    if mode == "normal":
+        rolled: tuple[int, ...] = (dice.d(20),)
+        kept = rolled[0]
+    else:
+        rolled = (dice.d(20), dice.d(20))
+        kept = max(rolled) if mode == "advantage" else min(rolled)
+    total = kept + modifier
+    return Roll(rolled, kept, modifier, total, dc, outcome_of(kept, total, dc), mode)
+
+
+def make_threat(name: str, tier: str) -> Threat:
+    numbers = THREAT_TIERS.get(tier) or THREAT_TIERS["mook"]
+    safe_tier = tier if tier in THREAT_TIERS else "mook"
+    return Threat(
+        name=name[:40], tier=safe_tier, defense=numbers["defense"], hp=numbers["hp"],
+        die=numbers["die"],
+    )  # fmt: skip
+
+
+def resolve(state: CampaignState, character: Character, check: Check, dice: Dice) -> Resolution:
+    """Roll every die this turn needs and work out what follows. Changes nothing."""
+    res = Resolution(check=check)
+    threat = state.scene.threat
+    advances = state.objective(check.objective) is not None
+
+    if check.kind == "rest":
+        chapter_key = f"rested_{state.chapter}"
+        if not state.notes.get(chapter_key):
+            healed = dice.d(6)
+            res.extra_dice["rest"] = [healed]
+            res.healed = min(healed, max(0, character.hp_max - character.hp))
+        res.clock_ticks = 1 if state.clock else 0
+        return res
+
+    if not check.rolls:
+        # A certain action can still move the story on; an impossible one cannot.
+        if check.kind == "action" and not check.impossible:
+            res.progressed = check.objective if advances else None
+            res.flag_set = check.sets_flag if check.sets_flag in state.flags else None
+        return res
+
+    assert check.stat is not None
+    fighting = check.attack and threat is not None
+    dc = threat.defense if fighting and threat else DC[check.difficulty or "routine"]
+    mode = effective_mode(check.mode, character, check.stat)
+    roll = roll_d20(dice, character.modifier(check.stat), dc, mode)
+    res.roll = roll
+    res.outcome = roll.outcome
+    res.fought = bool(fighting)
+    res.flourish = roll.outcome == "critical"
+    res.complication = roll.outcome in ("fumble", "hard_failure")
+
+    if roll.success:
+        if fighting and threat:
+            hits = [dice.d(6)] + ([dice.d(6)] if roll.outcome == "critical" else [])
+            res.extra_dice["damage_dealt"] = hits
+            res.damage_dealt = sum(hits) + max(0, character.modifier("might"))
+            res.threat_defeated = res.damage_dealt >= threat.hp
+            if res.threat_defeated and advances:
+                res.progressed = check.objective
+        else:
+            res.progressed = check.objective if advances else None
+        if check.sets_flag in state.flags:
+            res.flag_set = check.sets_flag
+    else:
+        if fighting and threat:
+            hit = dice.d(threat.die)
+            res.extra_dice["damage_taken"] = [hit]
+            res.damage_taken = hit
+        elif check.risk == "harm":
+            hit = dice.d(6)
+            res.extra_dice["damage_taken"] = [hit]
+            res.damage_taken = hit
+        elif check.risk == "heavy_harm":
+            hit = dice.d(10)
+            res.extra_dice["damage_taken"] = [hit]
+            res.damage_taken = hit
+        elif check.risk == "time":
+            res.clock_ticks = 1 if state.clock else 0
+        elif check.risk == "trouble":
+            res.complication = True
+
+    if res.damage_taken and character.hp - res.damage_taken <= 0:
+        res.downed = True
+        if state.settings.permadeath:
+            save = roll_d20(dice, character.modifier("spirit"), DEATH_SAVE_DC)
+            res.death_save = save
+            res.died = not save.success
+        else:
+            res.clock_ticks += 1 if state.clock else 0
+    return res
+
+
+def tick_clock(state: CampaignState, steps: int) -> int:
+    """Spend steps of the visible clock. Returns how many were actually spent."""
+    clock = state.clock
+    if clock is None or steps <= 0:
+        return 0
+    spent = min(steps, clock.left)
+    clock.left -= spent
+    return spent
+
+
+def apply(state: CampaignState, character: Character, res: Resolution) -> None:
+    """Write a resolution into the state. Safe to run again from a saved resolution only
+    on a fresh copy of the pre-turn state: it is not idempotent on its own."""
+    check = res.check
+    if res.roll is not None:
+        tally = state.tally
+        tally.rolls += 1
+        total = res.roll.total
+        tally.best_total = total if tally.best_total is None else max(tally.best_total, total)
+        tally.worst_total = total if tally.worst_total is None else min(tally.worst_total, total)
+        if "dazed" in character.conditions:
+            character.conditions.remove("dazed")  # dazed costs one roll, then passes
+
+    if check.kind == "rest" and res.extra_dice.get("rest"):
+        state.notes[f"rested_{state.chapter}"] = 1
+    if res.healed:
+        character.hp = min(character.hp_max, character.hp + res.healed)
+        if character.hp > character.hp_max // 2 and "wounded" in character.conditions:
+            character.conditions.remove("wounded")
+
+    threat = state.scene.threat
+    if res.damage_dealt and threat is not None:
+        threat.hp = max(0, threat.hp - res.damage_dealt)
+        if res.threat_defeated or threat.hp == 0:
+            state.scene.threat = None
+
+    if res.damage_taken:
+        character.hp = max(0, character.hp - res.damage_taken)
+        if res.died:
+            character.dead = True
+        elif res.downed:
+            character.hp = 1 if state.settings.permadeath else max(1, character.hp_max // 2)
+            if "scarred" not in character.conditions:
+                character.conditions.append("scarred")
+        if (
+            not character.dead
+            and character.hp <= character.hp_max // 2
+            and "wounded" not in character.conditions
+        ):
+            character.conditions.append("wounded")
+
+    progressed = False
+    if res.progressed:
+        objective = state.objective(res.progressed)
+        if objective is not None:
+            objective.done = min(objective.total, objective.done + 1)
+            progressed = True
+    if res.flag_set and res.flag_set in state.flags:
+        state.flags[res.flag_set] = True
+    state.turns_since_progress = 0 if progressed else state.turns_since_progress + 1
+    tick_clock(state, res.clock_ticks)
+
+
+def roll_record(res: Resolution, who: str, seq: int) -> dict[str, Any] | None:
+    """One line of the fairness log: the commitment first, then the die."""
+    if res.roll is None:
+        return None
+    roll, check = res.roll, res.check
+    return {
+        "turn": seq,
+        "who": who,
+        "intent": check.intent,
+        "stat": check.stat,
+        "difficulty": "attack" if res.fought else check.difficulty,
+        "dc": roll.dc,
+        "risk": check.risk,
+        "committed_by": check.source,
+        "committed_at_turn": check.committed_seq,
+        "mode": roll.mode,
+        "dice": list(roll.dice),
+        "kept": roll.kept,
+        "modifier": roll.modifier,
+        "total": roll.total,
+        "outcome": roll.outcome,
+        "other_dice": {k: list(v) for k, v in res.extra_dice.items()},
+        "death_save": None if res.death_save is None else res.death_save.total,
+    }

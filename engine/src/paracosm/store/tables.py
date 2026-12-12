@@ -322,6 +322,10 @@ class TableStore:
         row = self.db.query_one("SELECT * FROM turns WHERE id = ?", (turn_id,))
         return _turn(row) if row else None
 
+    def turn_by_seq(self, seq: int) -> TurnRow | None:
+        row = self.db.query_one("SELECT * FROM turns WHERE seq = ?", (seq,))
+        return _turn(row) if row else None
+
     def turn_by_action(self, action_id: str) -> TurnRow | None:
         row = self.db.query_one("SELECT * FROM turns WHERE action_id = ?", (action_id,))
         return _turn(row) if row else None
