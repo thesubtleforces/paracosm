@@ -52,7 +52,13 @@ def render_markup(reply: Reply) -> dict[str, Any] | None:
         return None
     seq = int(reply.extra.get("choice_seq") or 0)
     rows = []
+    rating: list[dict[str, Any]] = []
     for choice in reply.choices:
+        if choice.key.startswith("rate:"):
+            # The three ratings share one row of small buttons under the ending.
+            data = make_callback(RULES_VERSION, 0, choice.key)
+            rating.append(button(choice.emoji or choice.label, data))
+            continue
         scene_choice = choice.key.isdigit()
         label = f"{choice.emoji} {choice.label}".strip()
         text = f"{choice.key}  {label}" if scene_choice else label
@@ -60,6 +66,8 @@ def render_markup(reply: Reply) -> dict[str, Any] | None:
             text = text[: MAX_BUTTON_TEXT - 1].rstrip() + "…"
         data = make_callback(RULES_VERSION, seq if scene_choice else 0, choice.key)
         rows.append([button(text, data)])
+    if rating:
+        rows.append(rating)
     return inline_keyboard(rows)
 
 

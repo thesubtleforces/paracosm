@@ -6,11 +6,16 @@ acting, asks the gate, and queues the work behind the table's other turns.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any
 
 from paracosm.app import Services
-from paracosm.core.actions import Action
+from paracosm.community.desk import DeskItem
+from paracosm.core.actions import Action, parse_callback
+from paracosm.core.counter import DESK_NOTIFY_JOB
 from paracosm.core.engine import Engine
+from paracosm.core.jobs import Job
 from paracosm.telegram.client import Bot, TelegramError, TelegramTimeout, TelegramUnreachable
 from paracosm.telegram.deliver import TelegramDeliverer
 from paracosm.telegram.poller import Inbox
@@ -18,6 +23,31 @@ from paracosm.telegram.router import Routed, route
 
 PLATFORM = "telegram"
 REFUSAL_REPEAT_SECONDS = 300.0  # how often a closed-door notice may repeat in one chat
+DESK_DELIVER_JOB = "desk_deliver"
+# What a paused account may still do: ask for help, read the rules, and delete its data.
+OPEN_TO_RESTRICTED = ("support", "paysupport", "terms", "privacy", "deletemydata", "help")
+
+
+def desk_card(item: DeskItem, pending: int = 0) -> str:
+    """One desk item as the maker reads it. The player is shown only by their internal id."""
+    context = dict(item.context)
+    scene, move = context.pop("scene", None), context.pop("action", None)
+    lines = [f"🗂 {item.kind} · {item.id}"]
+    if item.due_at is not None:
+        due = datetime.fromtimestamp(item.due_at, tz=UTC).strftime("%d %b %H:%M UTC")
+        lines.append(f"⏰ answer by {due}")
+    where = " · ".join(
+        f"{key} {value}" for key, value in context.items() if value not in (None, "")
+    )
+    lines.append(f"Player {item.player_id or 'unknown'}" + (f" · {where}" if where else ""))
+    if item.text:
+        lines.extend(["", item.text])
+    if move:
+        lines.extend(["", f"Their move: {move}"])
+    if scene:
+        lines.extend(["", f"The scene they reported:\n{scene}"])
+    lines.extend(["", "Reply to this message to answer the player."])
+    return "\n".join(lines)
 
 
 class TelegramFrontend:
@@ -38,6 +68,79 @@ class TelegramFrontend:
         self._refused_at: dict[int, float] = {}
         engine.register(PLATFORM, deliverer)
 
+    # -- the desk ----------------------------------------------------------------------------
+
+    def job_handlers(self) -> dict[str, Callable[[Job], None]]:
+        """Background work that needs Telegram, to add to the engine's own."""
+        return {DESK_NOTIFY_JOB: self.notify_desk, DESK_DELIVER_JOB: self._deliver_job}
+
+    def _deliver_job(self, job: Job) -> None:
+        self.deliver_answers()
+
+    def notify_desk(self, job: Job) -> None:
+        """Show a new desk item to the maker, in their own chat with the bot."""
+        owner = self.svc.config.owner_telegram_id
+        item = self.svc.desk.get(str(job.payload.get("item_id", "")))
+        if owner is None or item is None or item.desk_ref:
+            return
+        message_id = self.deliverer.notice(int(owner), desk_card(item))
+        if message_id is None:
+            raise RuntimeError("the desk item could not be shown to the maker")  # retried
+        self.svc.desk.set_ref(item.id, f"{PLATFORM}:{message_id}")
+
+    def deliver_answers(self) -> int:
+        """Send every answer the maker has written to the player it is for."""
+        sent = 0
+        for reply in self.svc.desk.undelivered():
+            table = self.svc.identities.get_table(reply.item.table_id or "")
+            if table is None or table.platform != PLATFORM:
+                continue  # another front end's player, or a table that is gone
+
+            def send(reply_id: int = reply.id, chat: int = int(table.external_id),
+                     text: str = reply.text) -> bool:  # fmt: skip
+                note = self.svc.strings.t("support.from_maker", text=text)
+                if self.deliverer.notice(chat, note) is not None:
+                    self.svc.desk.mark_delivered(reply_id)
+                return True
+
+            # Behind whatever that table is doing, so a note never lands inside a scene.
+            self.svc.queues.submit(table.id, send)
+            sent += 1
+        return sent
+
+    def _owner_desk(self, routed: Routed, update_id: int) -> bool:
+        """The maker answering the desk from their own chat. True if this update was that."""
+        if routed.is_group or not self.svc.gate.is_owner(PLATFORM, routed.user_id):
+            return False
+        chat_id = int(routed.chat_id or 0)
+        strings, desk = self.svc.strings, self.svc.desk
+        name = str(routed.data.get("name", "")).lower() if routed.action_kind == "command" else ""
+        if name == "desk":
+            items = desk.items()
+            lines = [f"{i.kind} · {i.id} · {i.text[:60] or '(no words)'}" for i in items]
+            overdue = {i.id for i in desk.overdue()}
+            lines = [("⏰ " if i.id in overdue else "") + line
+                     for i, line in zip(items, lines, strict=True)]  # fmt: skip
+            self.deliverer.notice(chat_id, "\n".join(lines) or strings.t("desk.empty"))
+        elif name == "close":
+            item = desk.find(routed.text.strip())
+            if item is not None:
+                desk.close(item.id)
+            self.deliverer.notice(
+                chat_id, f"Closed {item.id}." if item else strings.t("desk.unknown")
+            )
+        elif routed.action_kind == "typed" and routed.data.get("reply_to_message_id"):
+            item = desk.by_ref(f"{PLATFORM}:{routed.data['reply_to_message_id']}")
+            if item is None:
+                return False  # a reply to something else: the maker is playing, not answering
+            desk.reply(item.id, routed.text)
+            delivered = self.deliver_answers()
+            self.deliverer.notice(chat_id, strings.t("desk.sent" if delivered else "desk.gone"))
+        else:
+            return False
+        self.inbox.done(update_id)
+        return True
+
     def on_update(self, update: dict[str, Any]) -> None:
         update_id = int(update["update_id"])
         routed = route(update, bot_id=int(self.me["id"]), bot_username=str(self.me["username"]))
@@ -54,8 +157,21 @@ class TelegramFrontend:
 
     # -- actions -----------------------------------------------------------------------------
 
+    def _open_to_restricted(self, routed: Routed) -> bool:
+        """A paused account can still ask for help, read the rules and delete its data."""
+        if routed.is_group:
+            return False
+        if routed.action_kind == "command":
+            return str(routed.data.get("name", "")).lower() in OPEN_TO_RESTRICTED
+        if routed.action_kind == "tap":
+            parsed = parse_callback(str(routed.data.get("data", "")))
+            return parsed is not None and parsed[2].startswith("delete:")
+        return False
+
     def _action(self, routed: Routed, update_id: int) -> None:
         assert routed.chat_id is not None and routed.user_id is not None
+        if self._owner_desk(routed, update_id):
+            return
         ids = self.svc.identities
         player = ids.player_for(PLATFORM, routed.user_id, display_name=routed.user_name)
         kind = "group" if routed.is_group else "private"
@@ -68,6 +184,8 @@ class TelegramFrontend:
             user_external_id=routed.user_id,
             chat_external_id=routed.chat_id,
         )
+        if verdict.reason == "access.restricted" and self._open_to_restricted(routed):
+            verdict = type(verdict).ok()
         if not verdict.allowed:
             self.svc.events.log(
                 verdict.event or "access.denied", player_id=player.id, table_id=table.id,

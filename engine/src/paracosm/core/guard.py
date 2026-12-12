@@ -24,13 +24,17 @@ class Guard:
     def __init__(self, services: Services) -> None:
         self.svc = services
 
-    def screen(self, action: Action, *, in_story: bool) -> Finding | None:
-        """Read whatever words an action carries, before a model can."""
+    def screen(self, action: Action, *, in_story: bool, as_self: bool = False) -> Finding | None:
+        """Read whatever words an action carries, before a model can.
+
+        ``as_self`` says the player has been asked to speak for themselves (a note to the
+        maker), so their words are not their character's.
+        """
         text = action.text.strip()
         if not text or action.data.get("unsupported"):
             return None
         if action.kind == "typed":
-            if is_ooc(text) is not None:
+            if as_self or is_ooc(text) is not None:
                 context = "ooc"
             else:
                 # With no story open, a typed line is the player describing a world.

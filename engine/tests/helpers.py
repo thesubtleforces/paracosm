@@ -10,7 +10,6 @@ from typing import Any
 from paracosm.app import Services
 from paracosm.core.engine import Engine
 from paracosm.core.jobs import JobRunner
-from paracosm.core.stories import PLAN_JOB
 from paracosm.game.demo import demo_library
 from paracosm.game.mechanics import Dice
 from paracosm.game.models import CampaignState, load_state
@@ -103,7 +102,7 @@ class Bench:
     def jobs(self) -> JobRunner:
         return JobRunner(
             self.engine.jobs,
-            {PLAN_JOB: self.engine.stories.plan_job},
+            {**self.engine.job_handlers(), **self.frontend.job_handlers()},
             on_failure=self.engine.stories.plan_failed,
         )
 

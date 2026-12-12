@@ -13,15 +13,16 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from concurrent.futures import Future
-from dataclasses import dataclass, field
 from typing import Any
 
 from paracosm import RULES_VERSION
 from paracosm.app import Services
 from paracosm.core.actions import Action, Choice, Deliverer, Reply, parse_callback
+from paracosm.core.counter import DESK_NOTIFY_JOB, FORGET_JOB, Counter
 from paracosm.core.deadline import Deadline
 from paracosm.core.guard import Guard
-from paracosm.core.jobs import Jobs
+from paracosm.core.jobs import Job, Jobs
+from paracosm.core.outcome import TurnOutcome
 from paracosm.core.stories import (
     HOLD_TURNS,
     MIN_PROMPT_WORDS,
@@ -101,16 +102,6 @@ HELD_ROLL = "held_roll"  # table note: the turn whose dice are waiting to be nar
 PENDING_PROMPT = "pending_prompt"  # table note: a world idea waiting for its player to confirm
 
 
-@dataclass
-class TurnOutcome:
-    reply: Reply
-    campaign_id: str | None = None
-    state: dict[str, Any] | None = None
-    journal: dict[str, Any] | None = None
-    outbox: list[dict[str, Any]] = field(default_factory=list)
-    status: str | None = None
-
-
 class Engine:
     def __init__(
         self,
@@ -125,6 +116,7 @@ class Engine:
         self.dice = dice or Dice()
         self.stories = StoryMaker(services, models)
         self.guard = Guard(services)
+        self.counter = Counter(services)
         self.jobs = Jobs(services.db, services.clock)
         self.deliverers: dict[str, Deliverer] = {}
         self.spend_line = str(services.config.section("spend").get("line", "pilot"))
@@ -144,6 +136,15 @@ class Engine:
 
     def register(self, platform: str, deliverer: Deliverer) -> None:
         self.deliverers[platform] = deliverer
+
+    def job_handlers(self) -> dict[str, Callable[[Job], None]]:
+        """The background work this engine knows how to do. A front end adds its own
+        (telling the maker about a new item on the desk needs a way to reach them)."""
+        return {
+            PLAN_JOB: self.stories.plan_job,
+            FORGET_JOB: self.counter.forget_job,
+            DESK_NOTIFY_JOB: lambda job: None,
+        }
 
     # -- entry points --------------------------------------------------------------------
 
@@ -278,9 +279,15 @@ class Engine:
     ) -> TurnOutcome:
         # The hard lines come first: a message that is one of them is answered in fixed
         # words and never reaches a model.
-        finding = self.guard.screen(action, in_story=self._open_story(store) is not None)
+        finding = self.guard.screen(
+            action,
+            in_story=self._open_story(store) is not None,
+            as_self=self.counter.waiting_for_a_note(store),
+        )
         if finding is not None:
             return TurnOutcome(self.guard.answer(action, finding))
+        if action.kind == "tap":
+            self.counter.tapped(store)
         if action.kind == "start":
             payload = str(action.data.get("payload") or "")
             world = self.worlds.get(payload) if payload else None
@@ -608,6 +615,9 @@ class Engine:
 
     def _command(self, store: TableStore, turn: TurnRow, action: Action) -> TurnOutcome:
         name = str(action.data.get("name", "")).lower()
+        asked = self.counter.command(store, action, name)
+        if asked is not None:
+            return asked
         if name == "new":
             if self._open_story(store) is not None:
                 store.set_active_campaign(None)  # back on the shelf; nothing is deleted
@@ -658,6 +668,9 @@ class Engine:
         delivery: dict[str, Any],
         key: str,
     ) -> TurnOutcome:
+        asked = self.counter.menu(store, action, key)
+        if asked is not None:
+            return asked
         if key.startswith("start:") or key in ("build", "surprise", "begin"):
             # These buttons sit under the line that says who may play: tapping one is the
             # player's confirmation that they are 18 or over and accept the terms.
@@ -696,6 +709,9 @@ class Engine:
         if action.data.get("unsupported"):
             return TurnOutcome(Reply(kind="notice", text=self._t("system.unsupported")))
         text = action.text.strip()
+        note = self.counter.typed(store, action, text)
+        if note is not None:
+            return note  # words for the maker, not a move in the story
         open_story = self._open_story(store)
         if open_story is None:
             if store.meta_get("awaiting") == "world_prompt" and is_ooc(text) is None:
@@ -883,6 +899,7 @@ class Engine:
                 choices=(
                     Choice(key="continue", label=self._t("ending.continue"), emoji="➡️"),
                     Choice(key="new", label=self._t("ending.again"), emoji="📖"),
+                    *self.counter.rating_choices(),
                 ),
             )
         if direction.chapter_closed or clock_moved or res.progressed:

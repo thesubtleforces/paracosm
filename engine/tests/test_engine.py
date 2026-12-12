@@ -202,8 +202,10 @@ def test_a_whole_story_reaches_its_ending(bench: Bench) -> None:
     ending = bench.scenes(ALICE)[-1]
     assert "<b>" in ending.text and "turns" in ending.text
     assert [b["text"] for b in ending.buttons()] == [
-        "➡️ Continue this story", "📖 Tell another story",
+        "➡️ Continue this story", "📖 Tell another story", "👍", "👌", "👎",
     ]  # fmt: skip
+    rows = ending.reply_markup["inline_keyboard"]
+    assert [len(row) for row in rows] == [1, 1, 3]  # the three ratings share one row
     player = bench.services.identities.find_player("telegram", ALICE)
     assert player is not None and player.stories_finished == 1
     assert bench.services.events.count("story.ended") == 1

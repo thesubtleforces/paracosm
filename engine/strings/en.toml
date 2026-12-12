@@ -32,6 +32,56 @@ hardline = "That is a line this game does not cross at any rating: nothing sexua
 restricted = "This table does not go there, and it has been asked several times now. Play is paused on this account until the person who makes the game has looked at it. /support reaches them."
 howto = "Stories here can be about dangerous things, but I can't give real-world instructions for them. In the story your character is free to try: tell me what they do, and the dice will say how it goes."
 
+[feedback]
+ask = "Tell me one thing: what worked, what did not, or what you wish it did. It goes straight to the person who makes the game."
+thanks = "Thank you. That goes straight to the person who makes the game, who reads every one."
+rated = "Thank you. If you can spare a sentence on why, type it now. Or carry on:"
+
+[report]
+ask = "Report the last scene? I can attach the scene and the move that led to it, so the maker can see what went wrong. Nothing else from your story is sent."
+with_scene = "Attach the scene and send"
+without = "Send without the scene"
+nothing = "There is no scene to report yet."
+thanks = "Reported. Thank you: this is how the game gets better."
+
+[support]
+ask = "What do you need help with? Type it, and a person will read it."
+ask_payment = "What went wrong with a payment? Type it, and a person will read it."
+received = "Got it. A person reads these and will answer you here, usually within three days."
+received_payment = "Got it. Payment questions are answered here within two days."
+from_maker = "A note from the maker of the game:\n\n{text}"
+
+[legal]
+terms = """The terms, in short:
+• An AI writes the story. It is fiction, it can be wrong, and it is not advice.
+• You must be 18 or older.
+• What you write is yours, and so are your stories. They are stored to run the game for you, and never published without asking you.
+• No sexual content involving anyone under 18, and no real-world instructions for harm. Trying to push the game there can close an account.
+• Paid plans renew every 30 days until you cancel. /paysupport reaches a person about any payment.
+• You can delete everything with /deletemydata."""
+privacy = """Your privacy, in short:
+• The game keeps your stories, your account id and what you send it, so that it can run the story and answer you.
+• What you type is sent to AI companies to write the next scene, without your name or account id, and only to services that say they will not train on it.
+• Nothing is sold. There is no advertising and no third-party analytics.
+• In a group, the game reads only what is addressed to it.
+• /deletemydata deletes your stories and your account."""
+full_text = "The full text: {link}"
+
+[delete]
+ask = "This deletes your stories and your account for good. It cannot be undone."
+yes = "Delete everything"
+no = "Keep my stories"
+kept = "Nothing was deleted."
+done = "Your stories and your account are being deleted now. Thank you for playing."
+
+[desk]
+item = "{kind} · {id}"
+due = "Answer by {when}"
+sent = "Sent to the player."
+gone = "That player's table is gone; the answer could not be delivered."
+unknown = "I could not match that to an item on the desk."
+empty = "The desk is clear."
+
 [scene]
 no_such_choice = "There is no choice {n} here just now."
 free_text = "…or do anything. Just type it."

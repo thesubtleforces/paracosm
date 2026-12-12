@@ -22,7 +22,6 @@ from paracosm.app import Services, build_services
 from paracosm.config import SEED_LINES, load_config
 from paracosm.core.engine import Engine
 from paracosm.core.jobs import JobRunner
-from paracosm.core.stories import PLAN_JOB
 from paracosm.game.demo import demo_spine, demo_world
 from paracosm.game.mechanics import Dice
 from paracosm.game.worlds import WorldLibrary, brief_digest, read_plan_meta
@@ -202,6 +201,44 @@ def build_engine(svc: Services, *, fake: bool, seed: int | None = None) -> Engin
     return Engine(svc, router, library, dice)
 
 
+def cmd_desk(args: argparse.Namespace, svc: Services) -> int:
+    """Read and answer what players have told the maker."""
+    from paracosm.core.jobs import Jobs
+    from paracosm.telegram.frontend import DESK_DELIVER_JOB, desk_card
+
+    desk = svc.desk
+    if args.action == "list":
+        overdue = {item.id for item in desk.overdue()}
+        items = desk.items(status=None if args.all else "open")
+        for entry in items:
+            mark = "LATE" if entry.id in overdue else "    "
+            print(f"{mark} {entry.id}  {entry.kind:<8} {entry.status:<8} {entry.text[:70]}")
+        if not items:
+            print(svc.strings.t("desk.empty"))
+        return 0
+    item = desk.find(args.item or "")
+    if item is None:
+        print(svc.strings.t("desk.unknown"), file=sys.stderr)
+        return 2
+    if args.action == "show":
+        print(desk_card(item))
+        for author, text in desk.thread(item.id):
+            print(f"\n[{author}] {text}")
+    elif args.action == "close":
+        desk.close(item.id)
+        print(f"closed {item.id}")
+    elif args.action == "reply":
+        text = " ".join(args.text).strip()
+        if not text:
+            print("usage: paracosm desk reply <id> <your answer>", file=sys.stderr)
+            return 2
+        desk.reply(item.id, text)
+        # The running bot delivers it: this process may not be the one talking to players.
+        Jobs(svc.db, svc.clock).add(DESK_DELIVER_JOB)
+        print(f"answered {item.id}; it will be delivered by the running game")
+    return 0
+
+
 def cmd_bakeoff(args: argparse.Namespace, svc: Services) -> int:
     """Give every candidate model the same work, or (--quick) check the model in use."""
     from paracosm.tools.bakeoff import (
@@ -288,9 +325,7 @@ def cmd_worlds(args: argparse.Namespace, svc: Services) -> int:
 
 def job_runner(engine: Engine) -> JobRunner:
     """The background jobs the engine needs: for now, writing the rest of a story's plan."""
-    return JobRunner(
-        engine.jobs, {PLAN_JOB: engine.stories.plan_job}, on_failure=engine.stories.plan_failed
-    )
+    return JobRunner(engine.jobs, engine.job_handlers(), on_failure=engine.stories.plan_failed)
 
 
 def cmd_play(args: argparse.Namespace, svc: Services) -> int:
@@ -325,6 +360,8 @@ def cmd_run(args: argparse.Namespace, svc: Services) -> int:
         signal.signal(sig, lambda *_: stop.set())
     resumed = engine.recover()
     runner = job_runner(engine)
+    for kind, handler in frontend.job_handlers().items():
+        runner.register(kind, handler)
     runner.start(workers=2)
     svc.events.log("ops.started", resumed=resumed, bot=str(frontend.me.get("username")))
     print(f"running as @{frontend.me.get('username')}; resumed {resumed} unfinished turns")
@@ -377,6 +414,15 @@ def build_parser() -> argparse.ArgumentParser:
     models.add_argument("--ping", action="store_true", help="send each model one small call")
     models.add_argument("--timeout", type=float, default=60.0)
     models.set_defaults(func=cmd_models)
+
+    desk = sub.add_parser("desk", help="read and answer what players have told you")
+    desk.add_argument(
+        "action", nargs="?", choices=["list", "show", "reply", "close"], default="list"
+    )
+    desk.add_argument("item", nargs="?", help="an item id, or the first few characters of one")
+    desk.add_argument("text", nargs="*", help="your answer, for reply")
+    desk.add_argument("--all", action="store_true", help="include answered and closed items")
+    desk.set_defaults(func=cmd_desk)
 
     bakeoff = sub.add_parser("bakeoff", help="compare models on the same work, or check one")
     bakeoff.add_argument("--groups", nargs="*", default=None, help="everyday, premium, top")

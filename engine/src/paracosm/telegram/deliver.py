@@ -158,16 +158,20 @@ class TelegramDeliverer:
 
     # -- messages outside a turn -------------------------------------------------------------
 
-    def notice(self, chat_id: int, text: str) -> None:
-        """A plain message that is not part of any turn (for example a closed-door reply)."""
+    def notice(self, chat_id: int, text: str) -> int | None:
+        """A plain message that is not part of any turn (for example a closed-door reply).
+
+        Returns the id of the message sent, or None if it could not be sent.
+        """
         try:
-            self.sender.call(
+            sent = self.sender.call(
                 "sendMessage",
                 {"chat_id": chat_id, "text": esc(text), "parse_mode": "HTML"},
                 chat_id=chat_id,
             )
         except _SOFT_ERRORS:
-            pass
+            return None
+        return int(sent["message_id"]) if isinstance(sent, dict) and "message_id" in sent else None
 
     # -- internals ---------------------------------------------------------------------------
 
