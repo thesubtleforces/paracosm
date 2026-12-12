@@ -12,7 +12,12 @@ models = ["kimi", "sonnet", "glm", "gemini-hydrogen", "grok-47", "gpt-sol"]
 models = ["fable", "opus", "gpt-astra"]
 
 [judges]
-models = ["sonnet", "gpt-sol"]   # two vendors, so that neither judges only its own family
+models = ["sonnet", "gpt-sol"]   # two vendors; neither rules on a pair that includes itself
+
+[compare]
+# Every premium narrator is compared blind against these everyday ones: the question that
+# decides whether premium narration is worth selling.
+everyday_vs_premium = ["haiku", "deepseek-flash"]
 
 [candidates.glm-flash]
 adapter = "openrouter"

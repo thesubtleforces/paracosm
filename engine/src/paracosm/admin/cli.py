@@ -211,6 +211,7 @@ def cmd_bakeoff(args: argparse.Namespace, svc: Services) -> int:
         load_candidates,
         regression_failures,
         render,
+        versus_models,
     )
 
     if args.dry_run:
@@ -231,7 +232,10 @@ def cmd_bakeoff(args: argparse.Namespace, svc: Services) -> int:
     stamp = datetime.fromtimestamp(svc.clock.now(), tz=UTC).strftime("%Y%m%dT%H%M%SZ")
     out_dir = args.out or (svc.config.home / "bakeoff" / stamp)
     line = args.line or ("nightly" if args.quick else "bakeoff")
-    run = Bakeoff(svc.ledger, candidates, judges, out_dir, line=line, workers=args.workers)
+    run = Bakeoff(
+        svc.ledger, candidates, judges, out_dir, line=line, workers=args.workers,
+        versus=[] if args.dry_run else versus_models(),
+    )  # fmt: skip
     summary = run.run(quick=args.quick, judge=not args.no_judge)
     print()
     print(render(summary))

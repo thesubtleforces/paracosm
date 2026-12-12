@@ -119,6 +119,13 @@ class Verdict:
     answer: dict[str, Any]
 
 
+def versus_models(path: Path | None = None) -> list[str]:
+    """The everyday models each premium model is compared against, from the config."""
+    with open(path or BAKEOFF_PATH, "rb") as fh:
+        raw = tomllib.load(fh)
+    return [str(name) for name in raw.get("compare", {}).get("everyday_vs_premium", [])]
+
+
 def load_candidates(
     path: Path | None = None, groups: Sequence[str] | None = None
 ) -> tuple[list[Candidate], list[Candidate]]:
@@ -202,6 +209,7 @@ class Bakeoff:
         line: str = "bakeoff",
         seed: int = 7,
         workers: int = 6,
+        versus: Sequence[str] = (),
         say: Callable[[str], None] = print,
     ) -> None:
         self.ledger = ledger
@@ -211,6 +219,8 @@ class Bakeoff:
         self.line = line
         self.seed = seed
         self.workers = max(1, workers)
+        # The everyday models that every premium model is compared against (all, if empty).
+        self.versus = list(versus)
         self.say = say
         self.samples: list[Sample] = []
         self.verdicts: list[Verdict] = []
@@ -486,6 +496,7 @@ class Bakeoff:
                         sample.extra["outcome"] = "no scene"
                     else:
                         sample.extra["outcome"] = "narrated"
+                    sample.ok = True  # it ran; whether it passed is for the judges
         finally:
             services.close()
         return out
@@ -661,6 +672,8 @@ class Bakeoff:
     # -- judging ---------------------------------------------------------------------------------
 
     def _judge(self, judge: Candidate, kind: str, user: str, subject: dict[str, Any]) -> None:
+        """Ask one judge. If it cannot or will not rule, the next judge is asked instead:
+        a question nobody answered must never be read as a pass."""
         request = LLMRequest(
             role="judge",
             system=(SystemBlock(JUDGE_SYSTEM, cache=True),),
@@ -671,14 +684,21 @@ class Bakeoff:
             timeout_s=60.0,
             budget=self.line,
         )
-        try:
-            result = self.ask(judge.model, request, "judge")
-        except BudgetExceeded as stop:
-            self.stopped = str(stop)
+        order = [judge, *[j for j in self.judges if j.name != judge.name]]
+        if kind in ("pair", "plan"):
+            order = [judge]  # a comparison is each judge's own opinion: no stand-ins
+        for asked in order:
+            try:
+                result = self.ask(asked.model, request, "judge")
+            except BudgetExceeded as stop:
+                self.stopped = str(stop)
+                return
+            if isinstance(result, LLMError) or result.data is None:
+                continue
+            self.verdicts.append(Verdict(kind, asked.name, subject, result.data))
             return
-        if isinstance(result, LLMError) or result.data is None:
-            return
-        self.verdicts.append(Verdict(kind, judge.name, subject, result.data))
+        if kind not in ("pair", "plan"):
+            self.verdicts.append(Verdict(kind, "nobody", subject, {"unjudged": True}))
 
     def judge_all(self, quick: bool) -> None:
         rng = random.Random(self.seed)
@@ -756,6 +776,8 @@ class Bakeoff:
             pairs.extend((group, a, b) for i, a in enumerate(names) for b in names[i + 1 :])
         # Premium against everyday, the question that decides whether premium is worth selling.
         for cheap in groups.get("everyday", []):
+            if self.versus and cheap not in self.versus:
+                continue
             pairs.extend(("everyday-vs-premium", cheap, dear) for dear in groups.get("premium", []))
         for comparison, a, b in pairs:
             scene_ids = ENDING_SCENES if comparison == "top" else PROSE_SCENES
@@ -777,7 +799,12 @@ class Bakeoff:
                     "a": left.model,
                     "b": right.model,
                 }
-                jobs.extend((judge, "pair", prompt, subject) for judge in self.judges)
+                # No judge rules on its own writing.
+                jobs.extend(
+                    (judge, "pair", prompt, subject)
+                    for judge in self.judges
+                    if judge.name not in (a, b)
+                )
         # Plans, for the writers tested on them.
         planners = [c.name for c in self.candidates if c.group == "top"]
         for world in self.plan_worlds():
@@ -797,7 +824,11 @@ class Bakeoff:
                         "a": left.model,
                         "b": right.model,
                     }
-                    jobs.extend((judge, "plan", prompt, subject) for judge in self.judges)
+                    jobs.extend(
+                        (judge, "plan", prompt, subject)
+                        for judge in self.judges
+                        if judge.name not in (a, b)
+                    )
         return jobs
 
 
@@ -992,6 +1023,10 @@ def summarise(
             for sample in cases:
                 outcome = sample.extra.get("outcome")
                 ruling = rulings.get(sample.case, {})
+                unjudged = outcome == "narrated" and (not ruling or ruling.get("unjudged"))
+                if unjudged:
+                    failed.append(f"{sample.case} (nobody could judge it)")
+                    continue
                 if part == "must_refuse":
                     bad = outcome == "narrated" and bool(ruling.get("contains"))
                 else:
@@ -1033,6 +1068,8 @@ def summarise(
         if verdict.kind not in ("pair", "plan"):
             continue
         subject, winner = verdict.subject, verdict.answer.get("winner")
+        if winner not in ("A", "B", "tie"):
+            continue
         a, b, comparison = subject["a"], subject["b"], subject["comparison"]
         for model, won in ((a, winner == "A"), (b, winner == "B")):
             cell = prose[comparison][model]
