@@ -28,6 +28,9 @@
 | A count of your turns and what they cost us, under a random id | To enforce plan limits and understand our costs | Kept; cannot be tied back to you after deletion |
 | Events such as "a story started" or "a story ended", under the same random id | To see where players get stuck | 13 months |
 | Messages you send through `/feedback`, `/report` or `/support` | To answer you | 12 months after the last reply |
+| Your passport: which stories you finished, which ending you reached, and one thing your hero kept from each | To show them to you and to carry the keepsake into your next story | Until you delete your account |
+| The word that followed the link you first opened the game from (a friend's card, an invitation, or a label on one of our own posts) | To learn which links bring players | Until you delete your account |
+| For each card you were given to pass on: a random code and which story it opens | So that the card works for whoever you send it to | The code is kept; your account is removed from it when you delete your account |
 | Operational logs (errors, timings) | To keep the service running | 30 days |
 | Encrypted backups of all of the above | To recover from a failure | 30 days |
 

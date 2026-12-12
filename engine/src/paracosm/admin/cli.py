@@ -51,7 +51,7 @@ from paracosm.media.studio import Studio
 from paracosm.paths import WORLDS_DIR
 from paracosm.telegram.client import DEFAULT_ALLOWED_UPDATES, Bot, BotAPI
 from paracosm.telegram.deliver import TelegramDeliverer
-from paracosm.telegram.frontend import TelegramFrontend
+from paracosm.telegram.frontend import BOT_NAME_KEY, TelegramFrontend
 from paracosm.telegram.poller import Poller
 from paracosm.telegram.sender import PacedSender
 from paracosm.telegram.stars import Stars
@@ -167,8 +167,7 @@ def cmd_invite(args: argparse.Namespace, svc: Services) -> int:
     """Invitations: links that let their holders in while the doors are closed."""
     if args.action == "new":
         invite = svc.invites.new(args.uses, args.note)
-        print(f"?start={invite.payload}")
-        print("Put that after your bot's address: https://t.me/<your bot>?start=" + invite.payload)
+        print(start_link(svc, invite.payload))
         return 0
     if args.action == "revoke" and not (args.code and svc.invites.revoke(args.code)):
         print("no such invitation, or it is already revoked", file=sys.stderr)
@@ -563,6 +562,16 @@ def build_chores(svc: Services, frontend: TelegramFrontend, poller: Poller) -> S
     chores.every(3600, "sweep", sweep)
     chores.every(3600, "plans: reminders and endings", svc.sales.sweep)
     chores.every(86_400, "check the books against Telegram", check_the_books)
+
+    def morning() -> None:
+        """Yesterday in a few lines, once a day, if there is anything to say."""
+        from paracosm.admin.stats import digest_due
+
+        words = digest_due(svc, int(svc.config.section("maker").get("digest_hour_utc", 7)))
+        if words:
+            tell_maker(words)
+
+    chores.every(900, "the morning digest", morning)
     return chores
 
 
@@ -1372,6 +1381,45 @@ def cmd_media(args: argparse.Namespace, svc: Services) -> int:
     return 0
 
 
+def start_link(svc: Services, code: str) -> str:
+    """The whole link that opens the bot with a start code. The bot's name is written
+    down each time the game starts; before its first start only the ending is known."""
+    name = svc.db.kv_get(BOT_NAME_KEY)
+    if name:
+        return f"https://t.me/{name}?start={code}"
+    return f"?start={code}   (put that after your bot's address: https://t.me/<your bot>)"
+
+
+def cmd_stats(args: argparse.Namespace, svc: Services) -> int:
+    """The numbers the launch is steered by. Counts only: no names, no ids, no words."""
+    from paracosm.admin import stats
+
+    found = stats.gather(svc, args.days, {world.id for world in load_library(svc).playable()})
+    print(json.dumps(found, indent=2, sort_keys=True) if args.json else stats.render(found))
+    return 0
+
+
+def cmd_link(args: argparse.Namespace, svc: Services) -> int:
+    """Start links with a label, one for each place the game is posted, so that the
+    numbers can say which place brought players who stayed."""
+    from paracosm.admin import stats
+
+    if args.label:
+        if not stats.add_label(svc, args.label):
+            print("a label is up to 32 letters, digits, - or _ (and not s_… or inv-…)",
+                  file=sys.stderr)  # fmt: skip
+            return 2
+        print(start_link(svc, args.label.strip()))
+        return 0
+    known = stats.labels(svc)
+    if not known:
+        print("no labels yet: paracosm link <label> makes a start link for one place")
+    for label in known:
+        came = svc.db.scalar("SELECT COUNT(*) FROM players WHERE source = ?", (label,)) or 0
+        print(f"{label:<32} {int(came):>5} players   {start_link(svc, label)}")
+    return 0
+
+
 def cmd_report(args: argparse.Namespace, svc: Services) -> int:
     """How the game is doing here, in a form that is safe to paste to whoever builds it."""
     from paracosm.admin.report import build_report
@@ -1575,6 +1623,15 @@ def build_parser() -> argparse.ArgumentParser:
     board.add_argument("--note", default=None, help="what to say of an item that shipped")
     board.add_argument("--yes", action="store_true")
     board.set_defaults(func=cmd_board)
+
+    stats = sub.add_parser("stats", help="players, stories, speed, money: counts only")
+    stats.add_argument("--days", type=float, default=7.0)
+    stats.add_argument("--json", action="store_true", help="the same numbers for a program")
+    stats.set_defaults(func=cmd_stats)
+
+    link = sub.add_parser("link", help="a start link with a label, to see which post works")
+    link.add_argument("label", nargs="?", default="")
+    link.set_defaults(func=cmd_link)
 
     news = sub.add_parser("news", help="the dev log inside the game")
     news.add_argument("action", nargs="?", default="list",

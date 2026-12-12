@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import quote
 
 from paracosm.admin.health import check_health
 from paracosm.app import Services
@@ -35,6 +36,7 @@ from paracosm.telegram.router import Routed, route
 from paracosm.telegram.stars import Stars
 
 PLATFORM = "telegram"
+BOT_NAME_KEY = "bot:username"  # the bot's own name, written down at each start
 REFUSAL_REPEAT_SECONDS = 300.0  # how often a closed-door notice may repeat in one chat
 DESK_DELIVER_JOB = "desk_deliver"
 OWNER_COMMANDS = ("status", "pause", "resume", "maintenance", "invite", "allow")
@@ -96,6 +98,15 @@ class TelegramFrontend:
         )
         engine.register(PLATFORM, deliverer)
         engine.shop.sellers[PLATFORM] = self.stars
+        username = str(self.me.get("username") or "")
+        if username:
+            services.db.kv_set(BOT_NAME_KEY, username)  # so that the CLI can write whole links
+            # A link that opens this bot with a start code, and Telegram's own "share"
+            # page, where a player picks the chat to send that link to.
+            engine.start_links[PLATFORM] = lambda code: f"https://t.me/{username}?start={code}"
+            engine.share_links[PLATFORM] = lambda link, words: (
+                f"https://t.me/share/url?url={quote(link, safe='')}&text={quote(words, safe='')}"
+            )
         if engine.studio is not None:
             engine.studio.shows[PLATFORM] = deliverer.media
 

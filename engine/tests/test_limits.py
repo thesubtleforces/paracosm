@@ -255,6 +255,7 @@ def test_the_running_bot_s_chores_are_assembled_from_real_parts(services: Servic
     names = [
         "watchdog", "health", "seat people from the line", "alarms", "sweep",
         "plans: reminders and endings", "check the books against Telegram",
+        "the morning digest",
     ]  # fmt: skip
     assert [c.name for c in chores.chores] == names
     assert set(chores.tick()) == set(names)

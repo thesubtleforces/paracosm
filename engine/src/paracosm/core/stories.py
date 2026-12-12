@@ -123,6 +123,21 @@ class StoryMaker:
         self.svc.flags.set(player_id, TASTE_PICTURES, state.settings.pictures)
         self.svc.flags.set(player_id, TASTE_VOICE, state.settings.voice)
 
+    def carry_keepsake(
+        self, store: TableStore, campaign_id: str, player_id: str, state: CampaignState
+    ) -> None:
+        """The keepsake of the last story a player finished goes into this one with them."""
+        kept = self.svc.passport.keepsakes(player_id, 1)
+        if not kept or not state.seats or state.party:
+            return
+        item = kept[0][0]
+        hero = state.seats[0]
+        if item not in hero.inventory:
+            hero.inventory.append(item)
+        state.notes["keepsake"] = 1
+        # So that this story's own keepsake is not simply the one that came in with it.
+        store.meta_set(f"carried:{campaign_id}:{hero.seat}", item)
+
     def _apply_tastes(self, player_id: str, state: CampaignState) -> None:
         pictures = self.svc.flags.get(player_id, TASTE_PICTURES)
         if pictures in PICTURE_LEVELS:
@@ -163,6 +178,9 @@ class StoryMaker:
         if hero is not None:
             hero.seat, hero.player_id = "a", action.player_id
             state.seats = [hero]
+        else:
+            # A hero who comes over from the last story already has what they carry.
+            self.carry_keepsake(store, campaign_id, action.player_id, state)
         self._apply_tastes(action.player_id, state)
         state.pending_seq = turn.seq
         if brief is not None:

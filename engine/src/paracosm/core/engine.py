@@ -20,7 +20,7 @@ from paracosm import RULES_VERSION
 from paracosm.app import Services
 from paracosm.billing.entitlements import Refusal
 from paracosm.core.actions import Action, Choice, Deliverer, Reply, amend, parse_callback
-from paracosm.core.commons import Commons
+from paracosm.core.commons import SHARE, Commons
 from paracosm.core.counter import DESK_NOTIFY_JOB, FORGET_JOB, Counter
 from paracosm.core.deadline import Deadline
 from paracosm.core.guard import Guard
@@ -30,6 +30,7 @@ from paracosm.core.outcome import (
     NARRATOR_SECONDS,
     PENDING_PROMPT,
     REFEREE_SECONDS,
+    TURN_3,
     DeliveryPending,
     NarrationFailed,
     NarrationRefused,
@@ -171,6 +172,11 @@ class Engine:
         self.extra_jobs: dict[str, Callable[[Job], None]] = {}
         # The studio itself, once installed: a front end tells it how to show a piece.
         self.studio: Any = None
+        # How each platform spells a link that opens the game with a start code. Without
+        # one (a terminal) there is nothing to pass on, and no share card is made.
+        self.start_links: dict[str, Callable[[str], str]] = {}
+        # How each platform hands a link and a few words to its own "send to a friend".
+        self.share_links: dict[str, Callable[[str, str], str]] = {}
         # Test hook: called with a step name at each point a crash could happen.
         self.checkpoint: Callable[[str], None] = lambda step: None
         self._acting = threading.local()
@@ -372,7 +378,15 @@ class Engine:
             if shown_at and action.received_at
             else {}
         )
+        if action.kind == "system":
+            timing = {}  # the game's own moves answer nobody: they are not reply times
         self._event("turn.delivered", action, idem=f"del:{turn.id}", **timing)
+        if reply.kind == "scene" and any(
+            item.get("kind") == "event" and item.get("name") == "story.started"
+            for item in turn.outbox
+        ):
+            # How long a new story's first scene took to appear, from the tap that asked.
+            self._event("story.scene1_shown", action, idem=f"s1:{turn.id}", **timing)
         self.checkpoint("delivered")
 
     def _play(
@@ -393,6 +407,8 @@ class Engine:
         if finding is not None:
             return TurnOutcome(self.guard.answer(action, finding))
         if action.kind == "system":
+            if action.data.get("name") == SHARE:
+                return self.commons.share_card(action)
             return self.party.system(store, turn, action, deliverer, delivery)
         table = self.table_of(action)
         if table is not None and table.kind == "group":
@@ -400,12 +416,15 @@ class Engine:
         if action.kind == "tap":
             self.counter.tapped(store)
         if action.kind == "start":
+            # What came with /start is a world's id, the code on a friend's share card, or
+            # only a word that says where someone came from (an invitation, a channel).
             payload = str(action.data.get("payload") or "")
-            world = self.worlds.get(payload) if payload else None
+            world_id, lead = self.commons.opened_with(action, payload)
+            world = self.worlds.get(world_id) if world_id else None
             if world is not None and not self._confirmed(action):
                 # A link straight into a world still takes the one tap that confirms age.
-                return self._confirm_card(f"start:{world.id}", world.title)
-            return self._start(store, turn, action, world_id=payload or None)
+                return self._confirm_card(f"start:{world.id}", world.title, lead)
+            return self._start(store, turn, action, world.id if world else None, lead)
         if action.kind == "command":
             return self._command(store, turn, action)
         if action.kind == "tap":
@@ -466,6 +485,10 @@ class Engine:
         if not hint and self._first_story(action) and not state.notes.get("hints"):
             hint = strings.t("hint.tap")
             state.notes["hints"] = 1
+        if not hint and state.notes.get("keepsake") and state.turn == 0:
+            kept = self.svc.passport.keepsakes(action.player_id, 1)
+            if kept:
+                hint = strings.t("passport.brought", item=kept[0][0], title=kept[0][1])
         reply = scene_reply(
             state,
             strings,
@@ -535,10 +558,12 @@ class Engine:
         self.svc.identities.confirm_age(action.player_id, version)
         self._event("player.age_confirmed", action, terms=version)
 
-    def _confirm_card(self, key: str, title: str = "") -> TurnOutcome:
+    def _confirm_card(self, key: str, title: str = "", lead: str = "") -> TurnOutcome:
         """One button that both confirms age and begins the story."""
         label = self._t("lobby.begin_world", title=title) if title else self._t("lobby.begin")
         lines = [self._t("lobby.welcome"), "", self._t("lobby.ready"), self._t("lobby.adults")]
+        if lead:
+            lines = [lead, "", *lines]
         return TurnOutcome(
             Reply(
                 kind="card",
@@ -559,7 +584,12 @@ class Engine:
     # -- starting a story ------------------------------------------------------------------------
 
     def _start(
-        self, store: TableStore, turn: TurnRow, action: Action, world_id: str | None
+        self,
+        store: TableStore,
+        turn: TurnRow,
+        action: Action,
+        world_id: str | None,
+        lead: str = "",
     ) -> TurnOutcome:
         open_story = self._open_story(store)
         # A story this very turn began before a restart is not "already in progress":
@@ -570,7 +600,7 @@ class Engine:
             lead = self._t("lobby.in_progress", title=state.title)
             return TurnOutcome(look_reply(state, self.svc.strings, lead))
         if world_id is None:
-            return self._lobby()
+            return self._lobby(f"{lead}\n\n{self._t('lobby.welcome')}" if lead else "")
         world = self.worlds.get(world_id)
         spine = self.worlds.spine(world_id)
         if world is None or spine is None:
@@ -819,6 +849,7 @@ class Engine:
                 hp_max=template.hp_max, inventory=list(template.inventory), look=template.look,
             )
         ]  # fmt: skip
+        self.stories.carry_keepsake(store, campaign.id, action.player_id, state)
         reply = self._opening_reply(state, world, action)
         return TurnOutcome(reply, campaign_id=campaign.id, state=dump_state(state))
 
@@ -1081,6 +1112,7 @@ class Engine:
             state.scene.threat = draft.threat
         if draft.item_gained:
             character.inventory.append(draft.item_gained)
+            self.commons.kept(store, campaign.id, character.seat, draft.item_gained)
         if draft.item_used and draft.item_used in character.inventory:
             character.inventory.remove(draft.item_used)
         update_recap(state, draft.journal)
@@ -1089,6 +1121,9 @@ class Engine:
         state.pending = [] if ended else draft.choices
         state.pending_seq = turn.seq
         outbox: list[dict[str, Any]] = self._use(action, "turn", tier)
+        if state.turn == TURN_3:
+            # The point by which a player should be able to say what they are after.
+            outbox.append({"kind": "event", "name": "story.turn3_reached", "props": {}})
         extra: dict[str, Any] = {"picture": draft.picture}
         if ended:
             state.ended = True
@@ -1104,6 +1139,9 @@ class Engine:
                         "turns": state.turn,
                         "form": state.form,
                     },
+                    "stamp": self.commons.stamp_for(
+                        store, campaign.id, state, spine, direction.ending
+                    ),
                 }
             )
         elif direction.chapter_closed:
@@ -1410,6 +1448,9 @@ class Engine:
                             "WHERE id = ?",
                             [(player_id,) for player_id in finished],
                         )
+                self.commons.story_ended(
+                    action, turn.id, finished, dict(item.get("stamp") or {}), fresh=fresh
+                )
 
     # -- helpers ---------------------------------------------------------------------------
 

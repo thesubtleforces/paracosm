@@ -16,6 +16,7 @@ from paracosm.clock import Clock, SystemClock
 from paracosm.community.board import Board
 from paracosm.community.desk import Desk
 from paracosm.community.news import News
+from paracosm.community.passport import Passport
 from paracosm.config import Config
 from paracosm.core.queues import TableQueues
 from paracosm.events import EventLog
@@ -69,6 +70,7 @@ class Services:
     desk: Desk
     board: Board
     news: News
+    passport: Passport
     blocklist: Blocklist
     invites: Invites
     strings: Catalogue
@@ -127,6 +129,7 @@ def build_services(config: Config, clock: Clock | None = None) -> Services:
         desk=desk,
         board=Board(db, clk, events),
         news=News(db, clk),
+        passport=Passport(db, clk),
         blocklist=Blocklist(db, clk),
         invites=Invites(db, clk),
         strings=Catalogue(),

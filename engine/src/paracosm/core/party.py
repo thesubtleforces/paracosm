@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any
 
 from paracosm.core.actions import Action, Choice, Deliverer, Reply, amend, parse_callback
 from paracosm.core.commons import COMMANDS as COMMONS_COMMANDS
+from paracosm.core.commons import SHARE
 from paracosm.core.counter import RATINGS
 from paracosm.core.deadline import Deadline
 from paracosm.core.jobs import Job
@@ -31,6 +32,7 @@ from paracosm.core.outcome import (
     HELD_ROLL,
     NARRATOR_SECONDS,
     PENDING_PROMPT,
+    TURN_3,
     NarrationFailed,
     NarrationRefused,
     TurnOutcome,
@@ -164,6 +166,8 @@ class Party:
         """Whether this action is answered without a new message. Decided before anything
         is sent, so there is never a placeholder to take back."""
         if action.kind == "system":
+            if action.data.get("name") == SHARE:
+                return not self.e.commons.can_share(action)
             return not self._due(store, action)
         if action.kind != "tap":
             return False
@@ -1236,6 +1240,7 @@ class Party:
         if owner is not None:
             if draft.item_gained:
                 owner.inventory.append(draft.item_gained)
+                e.commons.kept(store, campaign.id, owner.seat, draft.item_gained)
             if draft.item_used and draft.item_used in owner.inventory:
                 owner.inventory.remove(draft.item_used)
         update_recap(state, draft.journal)
@@ -1247,6 +1252,11 @@ class Party:
         state.round = None if ended else Round(number=rnd.number + 1)
         # A table plays on its host's plan: the round is one turn of the host's.
         outbox: list[dict[str, Any]] = e._use(action, "turn", tier, player_id=host_id)
+        if state.turn == TURN_3:
+            outbox.append(
+                {"kind": "event", "name": "story.turn3_reached",
+                 "props": {"seats": len(state.players())}}
+            )  # fmt: skip
         extra: dict[str, Any] = {"picture": draft.picture}
         if ended:
             state.ended = True
@@ -1264,6 +1274,9 @@ class Party:
                         "form": state.form,
                         "seats": len(state.players()),
                     },
+                    "stamp": e.commons.stamp_for(
+                        store, campaign.id, state, spine, direction.ending
+                    ),
                 }
             )
         elif direction.chapter_closed:

@@ -25,6 +25,7 @@ EVENTS: frozenset[str] = frozenset(
         # play
         "story.started",
         "story.scene1_shown",
+        "story.turn3_reached",
         "story.goal_stated",
         "story.chapter_closed",
         "story.ended",

@@ -14,14 +14,18 @@ from paracosm.community.jam import Jam, JamError
 from paracosm.community.loop import maker_name, month_start
 from paracosm.core.actions import Action, Choice, Reply
 from paracosm.core.outcome import TurnOutcome
+from paracosm.game.models import CampaignState
+from paracosm.game.spine import Ending, Spine
 from paracosm.safety.classifier import classify
 from paracosm.store.identities import Player
+from paracosm.store.tables import TableStore
 
 if TYPE_CHECKING:
     from paracosm.core.engine import Engine
 
-COMMANDS = ("about", "board", "news", "me", "founders", "notes", "pick", "jam")
-PRIVATE_ONLY = ("board", "me", "founders", "notes", "pick", "jam")
+COMMANDS = ("about", "board", "news", "me", "founders", "notes", "pick", "jam", "passport")
+PRIVATE_ONLY = ("board", "me", "founders", "notes", "pick", "jam", "passport")
+SHARE = "share"  # the game's own move after an ending: the card to pass on
 WALL_FLAG = "wall_name"  # "1" when a Founder has said their name may be shown
 MAX_VOTE_BUTTONS = 6
 DAY = 86_400.0
@@ -78,6 +82,8 @@ class Commons:
             return self.notes(action)
         if name == "pick":
             return self.pick(action)
+        if name == "passport":
+            return self.passport(action)
         return self.world_jam(action, action.text.strip())
 
     def menu(self, action: Action, key: str) -> TurnOutcome | None:
@@ -98,7 +104,193 @@ class Commons:
             return self._jam_vote(action, rest)
         if key == "board":
             return self.board(action)
+        if key == "passport":
+            return self.passport(action)
         return None
+
+    # -- what an ending leaves behind ----------------------------------------------------------
+
+    def kept(self, store: TableStore, campaign_id: str, seat: str, item: str) -> None:
+        """Remember the last thing a hero picked up: it is what they keep when it ends."""
+        store.meta_set(f"kept:{campaign_id}:{seat}", item[:80])
+
+    def stamp_for(
+        self,
+        store: TableStore,
+        campaign_id: str,
+        state: CampaignState,
+        spine: Spine | None,
+        ending: Ending | None,
+    ) -> dict[str, Any]:
+        """What this ending leaves with each player, read off the story as it stands.
+        Nothing here is written by a model."""
+        keepsakes: dict[str, str] = {}
+        for seat in state.seats:
+            if not seat.player_id:
+                continue
+            carried_in = store.meta_get(f"carried:{campaign_id}:{seat.seat}") or ""
+            gained = store.meta_get(f"kept:{campaign_id}:{seat.seat}") or ""
+            if gained and gained in seat.inventory:
+                keepsakes[seat.player_id] = gained
+                continue
+            # Nothing picked up along the way: what they carried through it all, and
+            # not the keepsake an earlier story sent in with them.
+            own = [item for item in seat.inventory if item != carried_in]
+            if own:
+                keepsakes[seat.player_id] = own[-1]
+        starter = self.e.worlds.get(state.world_id) is not None
+        return {
+            "world": state.world_id,
+            "starter": starter,
+            # A story built on someone else's property is never named in anything made
+            # to be passed around.
+            "named": starter or not state.notes.get("inspired"),
+            "title": state.title,
+            "ending": state.ending_id or "",
+            "ending_title": ending.title if ending else "",
+            "endings_total": len(spine.endings) if spine else 0,
+            "turns": state.turn,
+            "keepsakes": keepsakes,
+        }
+
+    def story_ended(
+        self,
+        action: Action,
+        turn_id: str,
+        finished: list[str],
+        stamp: dict[str, Any],
+        *,
+        fresh: bool,
+    ) -> None:
+        """Stamp each finisher's passport, once, and queue the card to pass on. Asking
+        again for the same ending stamps nothing and makes the same card."""
+        if not stamp:
+            return
+        svc = self.svc
+        world = str(stamp.get("world") or "")
+        if fresh:
+            keepsakes = dict(stamp.get("keepsakes") or {})
+            for player_id in finished:
+                svc.passport.stamp(
+                    player_id,
+                    world_id=world,
+                    title=str(stamp.get("title") or ""),
+                    ending_id=str(stamp.get("ending") or ""),
+                    ending_title=str(stamp.get("ending_title") or ""),
+                    endings_total=int(stamp.get("endings_total") or 0),
+                    keepsake=str(keepsakes.get(player_id) or ""),
+                    turns=int(stamp.get("turns") or 0),
+                )
+        if action.platform not in self.e.start_links:
+            return  # nowhere a start code could be opened from (a terminal)
+        table = self.e.table_of(action)
+        sharer = (table.host_player_id if table is not None else None) or action.player_id
+        starter = bool(stamp.get("starter"))
+        code = svc.passport.share(sharer, world if starter else "")
+        svc.events.log(
+            "share.card_made", player_id=sharer, table_id=action.table_id,
+            idem=f"card:{turn_id}", world=world if starter else "custom",
+        )  # fmt: skip
+        self.e.system_action(
+            action.table_id,
+            SHARE,
+            key=f"share:{turn_id}",
+            data={
+                "code": code,
+                "starter": starter,
+                "title": str(stamp.get("title") or "") if stamp.get("named") else "",
+                "turns": int(stamp.get("turns") or 0),
+                "endings": int(stamp.get("endings_total") or 0),
+            },
+        )
+
+    def can_share(self, action: Action) -> bool:
+        return action.platform in self.e.start_links and bool(action.data.get("code"))
+
+    def share_card(self, action: Action) -> TurnOutcome:
+        """The card that follows an ending: it says nothing of how the story went, and
+        one tap sends it to a friend."""
+        if not self.can_share(action):
+            return TurnOutcome(Reply(kind="none", text=""))
+        data = action.data
+        link = self.e.start_links[action.platform](str(data["code"]))
+        title, turns = str(data.get("title") or ""), int(data.get("turns") or 0)
+        endings = int(data.get("endings") or 0)
+        if data.get("starter"):
+            many = endings > 1
+            line = self._t("share.story" if many else "share.story_one",
+                           title=title, turns=turns, endings=endings)  # fmt: skip
+            words = self._t("share.words" if many else "share.words_one",
+                            title=title, turns=turns, endings=endings)  # fmt: skip
+            how = self._t("share.how")
+        else:
+            line = (self._t("share.own", title=title, turns=turns) if title
+                    else self._t("share.own_unnamed", turns=turns))  # fmt: skip
+            words = self._t("share.words_own")
+            how = self._t("share.how_own")
+        lines = [self._t("share.card_title"), line, "", how, link]
+        send = self.e.share_links.get(action.platform)
+        choices = (
+            [Choice(key="share", label=self._t("share.send"), emoji="📣", url=send(link, words))]
+            if send is not None
+            else []
+        )
+        return self._card(lines, choices)
+
+    def opened_with(self, action: Action, payload: str) -> tuple[str | None, str]:
+        """What came with a start link: the story to open, and a line to open it with.
+
+        A world's own id opens that world. The code on a friend's card opens the story the
+        card was for. Anything else (an invitation, a word that says which post someone
+        came from) is only where they came from, and opens the shelf."""
+        if not payload:
+            return None, ""
+        if self.e.worlds.get(payload) is not None:
+            return payload, ""
+        shared = self.svc.passport.shared(payload)
+        if shared is None:
+            return None, ""
+        sharer, world_id = shared
+        world = self.e.worlds.get(world_id) if world_id else None
+        self.svc.events.log(
+            "share.start_code_used", player_id=action.player_id, table_id=action.table_id,
+            idem=f"opened:{action.id}", kind="card", world=world.id if world else "custom",
+            own=bool(sharer) and sharer == action.player_id,
+        )  # fmt: skip
+        if world is None:
+            return None, self._t("share.opened_own")
+        return world.id, self._t("share.opened", title=world.title)
+
+    # -- /passport -----------------------------------------------------------------------------
+
+    def passport(self, action: Action) -> TurnOutcome:
+        book = self.svc.passport
+        shelves = book.gallery(action.player_id)
+        if not shelves:
+            return self._notice("passport.empty")
+        lines = [self._t("passport.title"), "", self._t("passport.endings")]
+        for shelf in shelves[:12]:
+            if self.e.worlds.get(shelf.world_id) is not None and shelf.total > 1:
+                lines.append(self._t("passport.shelf", title=shelf.title, found=shelf.found,
+                                     total=shelf.total))  # fmt: skip
+            else:
+                lines.append(self._t("passport.shelf_one", title=shelf.title))
+        if len(shelves) > 12:
+            lines.append(self._t("passport.more", n=len(shelves) - 12))
+        kept = book.keepsakes(action.player_id)
+        if kept:
+            lines.extend(["", self._t("passport.keepsakes")])
+            lines.extend(self._t("passport.keepsake", item=item, title=title)
+                         for item, title in kept)  # fmt: skip
+            lines.append(self._t("passport.carried"))
+        unfound = [s for s in shelves if self.e.worlds.get(s.world_id) and s.found < s.total]
+        choices = [
+            Choice(key=f"start:{shelf.world_id}", label=shelf.title[:44], emoji="🔁")
+            for shelf in unfound[:3]
+        ]
+        if unfound:
+            lines.extend(["", self._t("passport.again")])
+        return self._card(lines, choices)
 
     # -- /about --------------------------------------------------------------------------------
 
@@ -246,6 +438,8 @@ class Commons:
         lines = [self._t("me.title")]
         lines.extend(self.e.shop._standing_lines(player, standing))
         lines.extend(["", self._t("me.stories", n=player.stories_finished)])
+        if player.stories_finished:
+            lines.append(self._t("me.passport"))
         marks = self.marks(player)
         if marks:
             lines.append(self._t("me.marks", marks=" · ".join(marks)))

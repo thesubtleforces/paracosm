@@ -524,7 +524,8 @@ def test_plans_are_personal_and_not_sold_in_a_group(svc: Services) -> None:
 
 
 def ending_buttons(bench: Bench) -> list[str]:
-    return [b["text"] for b in bench.last(ALICE).buttons()]
+    """The buttons under the ending itself (a card to pass on follows it)."""
+    return [b["text"] for b in bench.scenes(ALICE)[-1].buttons()]
 
 
 def test_continue_is_offered_at_an_ending_only_when_it_leads_somewhere(bench: Bench) -> None:

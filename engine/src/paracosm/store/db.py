@@ -403,8 +403,33 @@ CREATE TABLE jam_votes (
 );
 """
 
+# What a finished story leaves behind: a stamp in the player's passport, a keepsake for
+# the next story, and the start code on the card they can pass to a friend.
+_V9 = """
+CREATE TABLE stamps (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    player_id TEXT NOT NULL,
+    world_id TEXT NOT NULL,                         -- a starter world's id, or custom-...
+    title TEXT NOT NULL,
+    ending_id TEXT NOT NULL DEFAULT '',
+    ending_title TEXT NOT NULL DEFAULT '',
+    endings_total INTEGER NOT NULL DEFAULT 0,       -- how many ways that story could end
+    keepsake TEXT NOT NULL DEFAULT '',
+    turns INTEGER NOT NULL DEFAULT 0,
+    created_at REAL NOT NULL
+);
+CREATE INDEX stamps_player ON stamps (player_id, created_at);
+CREATE TABLE shares (
+    code TEXT PRIMARY KEY,                          -- the start code on a share card
+    player_id TEXT,                                 -- whose card it is
+    world_id TEXT NOT NULL,                         -- the story it invites to
+    created_at REAL NOT NULL
+);
+CREATE INDEX shares_player ON shares (player_id, world_id);
+"""
+
 MIGRATIONS: list[tuple[int, str]] = [
-    (1, _V1), (2, _V2), (3, _V3), (4, _V4), (5, _V5), (6, _V6), (7, _V7), (8, _V8),
+    (1, _V1), (2, _V2), (3, _V3), (4, _V4), (5, _V5), (6, _V6), (7, _V7), (8, _V8), (9, _V9),
 ]  # fmt: skip
 
 

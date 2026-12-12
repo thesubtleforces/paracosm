@@ -132,6 +132,7 @@ text = """How to play:
 • LOOK, SHEET, INVENTORY, QUESTS, RECAP and ROLLS work at any time and cost no time.
 • Start a line with ooc: to talk about the game itself (rating, dice, pictures, voice).
 • /new starts a different story. /help shows this again.
+• /passport shows the endings you have found and what you kept.
 • /feedback reaches the person who makes this. /board shows what they are working on, and takes your vote. /me is where you stand."""
 
 [rolls]
@@ -411,6 +412,7 @@ and_others = " and {n} more"
 [me]
 title = "🪪 You, here"
 stories = "Stories finished: {n}."
+passport = "The endings you have found and what you kept: /passport"
 marks = "{marks}"
 
 [marks]
@@ -474,3 +476,31 @@ one_each = "You have already put a world forward this month."
 over = "That entry is from a month that has closed."
 own = "You cannot vote for your own world."
 already = "You have already voted for that one."
+
+[share]
+card_title = "🎴 A card to pass on"
+story = "“{title}” · finished in {turns} turns · one of its {endings} endings found"
+story_one = "“{title}” · finished in {turns} turns"
+own = "“{title}” · built from a player's own idea · finished in {turns} turns"
+own_unnamed = "A story built from a player's own idea · finished in {turns} turns"
+how = "It says nothing of how the story went. Send it to a friend and it opens this story for them, free:"
+how_own = "Send it to a friend, and they can build a world of their own, free:"
+send = "Send to a friend"
+words = "I just finished “{title}” in Paracosm, a text adventure run by an AI Game Master with real dice. It has {endings} endings and I found one in {turns} turns. Your turn:"
+words_one = "I just finished “{title}” in Paracosm, a text adventure run by an AI Game Master with real dice, in {turns} turns. Your turn:"
+words_own = "I just finished a story I made up myself in Paracosm, where an AI Game Master runs any world you can describe. Build yours:"
+opened = "A friend sent you this story: {title}."
+opened_own = "A friend finished a story they built themselves here. You can build your own, or take one from the shelf."
+
+[passport]
+title = "🛂 Your passport"
+empty = "Your passport is empty. Finish a story and its ending is stamped here, with something to keep."
+endings = "Endings found:"
+shelf = "  • {title}: {found} of {total}"
+shelf_one = "  • {title}"
+more = "  … and {n} more"
+keepsakes = "What you kept:"
+keepsake = "  • {item}, from {title}"
+carried = "The newest one goes with your hero into the next story."
+again = "There are endings here you have not found:"
+brought = "You still carry {item}, kept from {title}."

@@ -11,6 +11,7 @@ REFEREE_SECONDS = 6.0
 NARRATOR_SECONDS = 16.0
 
 HELD_ROLL = "held_roll"  # table note: the turn whose dice are waiting to be narrated
+TURN_3 = 3  # by this turn a player should be able to say what they are after
 PENDING_PROMPT = "pending_prompt"  # table note: a world idea waiting for its player to confirm
 
 

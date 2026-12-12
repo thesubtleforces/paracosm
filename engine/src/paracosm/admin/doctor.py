@@ -42,6 +42,7 @@ PRIVATE_COMMANDS: tuple[tuple[str, str], ...] = (
     ("rolls", "Every roll, and what was set before it"),
     ("plans", "Your plan, and what a plan gives"),
     ("me", "Where you stand: your plan, your stories, your marks"),
+    ("passport", "The endings you have found and what you kept"),
     ("board", "What is being worked on, and your vote"),
     ("news", "What changed"),
     ("about", "Who makes this"),
