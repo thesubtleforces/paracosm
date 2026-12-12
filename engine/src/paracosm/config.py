@@ -1,0 +1,128 @@
+"""Configuration.
+
+Everything that can be tuned without a code change lives in TOML. Secrets never do: the
+bot token and API keys come from the environment only.
+"""
+
+from __future__ import annotations
+
+import os
+import tomllib
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from typing import Any
+
+# The pre-launch seed, line by line (USD), plus the standing free-play line.
+DEFAULT_BUDGETS: dict[str, float] = {
+    "bakeoff": 8.0,
+    "prompt_tuning": 15.0,
+    "media_tests": 12.0,
+    "starter_content": 8.0,
+    "pilot": 25.0,
+    "payment_tests": 10.0,
+    "nightly": 6.0,
+    "reserve": 16.0,
+    "free_play": 50.0,
+}
+
+# Lines that make up the one-time $100 seed. free_play is a standing monthly line.
+SEED_LINES: tuple[str, ...] = (
+    "bakeoff",
+    "prompt_tuning",
+    "media_tests",
+    "starter_content",
+    "pilot",
+    "payment_tests",
+    "nightly",
+    "reserve",
+)
+
+ACCESS_MODES = ("allowlist", "open")
+
+
+@dataclass(frozen=True)
+class Config:
+    env: str = "dev"
+    home: Path = Path("data")
+    access_mode: str = "allowlist"
+    owner_telegram_id: int | None = None
+    maintenance: bool = False
+    offers_enabled: bool = False
+    payments_enabled: bool = False
+    telegram_api_base: str = "https://api.telegram.org"
+    long_poll_seconds: int = 25
+    turn_budget_seconds: float = 20.0
+    workers: int = 8
+    budgets: Mapping[str, float] = field(default_factory=lambda: dict(DEFAULT_BUDGETS))
+    raw: Mapping[str, Any] = field(default_factory=dict)
+
+    @property
+    def bot_token(self) -> str | None:
+        return os.environ.get("PARACOSM_BOT_TOKEN") or None
+
+    def section(self, name: str) -> Mapping[str, Any]:
+        value = self.raw.get(name, {})
+        return value if isinstance(value, Mapping) else {}
+
+    def with_home(self, home: Path) -> Config:
+        return replace(self, home=home)
+
+
+class ConfigError(ValueError):
+    pass
+
+
+def _as_bool(value: Any, name: str) -> bool:
+    if isinstance(value, bool):
+        return value
+    raise ConfigError(f"{name} must be true or false")
+
+
+def load_config(path: Path | None = None, *, home: Path | None = None) -> Config:
+    """Load configuration from a TOML file. With no file, safe defaults apply."""
+    raw: dict[str, Any] = {}
+    if path is None:
+        env_path = os.environ.get("PARACOSM_CONFIG")
+        path = Path(env_path) if env_path else None
+    if path is not None:
+        with open(path, "rb") as fh:
+            raw = tomllib.load(fh)
+
+    access = raw.get("access", {})
+    switches = raw.get("switches", {})
+    telegram = raw.get("telegram", {})
+    turn = raw.get("turn", {})
+
+    access_mode = str(access.get("mode", "allowlist"))
+    if access_mode not in ACCESS_MODES:
+        raise ConfigError(f"access.mode must be one of {ACCESS_MODES}")
+
+    owner = access.get("owner_telegram_id")
+    owner_id = int(owner) if owner not in (None, 0, "") else None
+
+    budgets = dict(DEFAULT_BUDGETS)
+    for name, amount in (raw.get("budgets") or {}).items():
+        if not isinstance(amount, int | float) or amount < 0:
+            raise ConfigError(f"budgets.{name} must be a non-negative number")
+        budgets[str(name)] = float(amount)
+
+    cfg_home = home or Path(os.environ.get("PARACOSM_HOME") or raw.get("home", "data"))
+
+    return Config(
+        env=str(raw.get("env", "dev")),
+        home=Path(cfg_home),
+        access_mode=access_mode,
+        owner_telegram_id=owner_id,
+        maintenance=_as_bool(switches.get("maintenance", False), "switches.maintenance"),
+        offers_enabled=_as_bool(switches.get("offers_enabled", False), "switches.offers_enabled"),
+        payments_enabled=_as_bool(
+            switches.get("payments_enabled", False), "switches.payments_enabled"
+        ),
+        telegram_api_base=str(telegram.get("api_base", "https://api.telegram.org")).rstrip("/"),
+        long_poll_seconds=int(telegram.get("long_poll_seconds", 25)),
+        turn_budget_seconds=float(turn.get("budget_seconds", 20.0)),
+        workers=int(raw.get("workers", 8)),
+        budgets=budgets,
+        raw=raw,
+    )

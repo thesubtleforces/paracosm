@@ -1,0 +1,169 @@
+"""The shared database: accounts, grants, ledgers, events, the inbox and jobs.
+
+Nothing about a story lives here. Play lives in each table's own folder
+(see ``store/tables.py``), so one table's data cannot be reached from another's.
+
+Ledgers hold a pseudonymous player id and are append-only. Deleting a player removes the
+rows that tie that id to a person, never the ledger.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from paracosm.store.sqlite_util import Database, append_only
+
+_V1 = f"""
+CREATE TABLE players (
+    id TEXT PRIMARY KEY,
+    created_at REAL NOT NULL,
+    status TEXT NOT NULL DEFAULT 'active',          -- active | restricted | blocked
+    age_confirmed_at REAL,
+    terms_version TEXT,
+    rating_pref TEXT NOT NULL DEFAULT 'PG-13',
+    display_name TEXT,
+    source TEXT,                                    -- start code that brought them in
+    notes_opt_in INTEGER NOT NULL DEFAULT 0,
+    stories_finished INTEGER NOT NULL DEFAULT 0,
+    deleted_at REAL
+);
+
+CREATE TABLE identities (
+    platform TEXT NOT NULL,                         -- telegram | apple | device
+    external_id TEXT NOT NULL,
+    player_id TEXT NOT NULL REFERENCES players(id),
+    linked_at REAL NOT NULL,
+    PRIMARY KEY (platform, external_id)
+);
+CREATE INDEX identities_player ON identities(player_id);
+
+CREATE TABLE game_tables (
+    id TEXT PRIMARY KEY,
+    platform TEXT NOT NULL,                         -- telegram | app
+    external_id TEXT NOT NULL,                      -- the platform's own id for the chat
+    kind TEXT NOT NULL,                             -- private | group | app
+    host_player_id TEXT,
+    created_at REAL NOT NULL,
+    UNIQUE (platform, external_id)
+);
+
+CREATE TABLE allowlist (
+    platform TEXT NOT NULL,
+    external_id TEXT NOT NULL,                      -- a user id or a chat id
+    note TEXT,
+    added_at REAL NOT NULL,
+    PRIMARY KEY (platform, external_id)
+);
+
+CREATE TABLE grants (
+    id TEXT PRIMARY KEY,
+    player_id TEXT NOT NULL,
+    kind TEXT NOT NULL,                             -- plan:resident, founder, daypass, comp...
+    source TEXT NOT NULL,                           -- stars | apple | founder | gift | comp
+    starts_at REAL NOT NULL,
+    expires_at REAL,
+    meta TEXT NOT NULL DEFAULT '{{}}',
+    created_at REAL NOT NULL,
+    revoked_at REAL
+);
+CREATE INDEX grants_player ON grants(player_id);
+
+CREATE TABLE usage_ledger (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts REAL NOT NULL,
+    budget TEXT NOT NULL,                           -- named spending line
+    kind TEXT NOT NULL,                             -- llm | image | video | voice | walk | manual
+    player_id TEXT,
+    table_id TEXT,
+    turn_id TEXT,
+    role TEXT,
+    model TEXT,
+    tokens_in INTEGER NOT NULL DEFAULT 0,
+    tokens_out INTEGER NOT NULL DEFAULT 0,
+    tokens_cached INTEGER NOT NULL DEFAULT 0,
+    tokens_reasoning INTEGER NOT NULL DEFAULT 0,
+    units REAL NOT NULL DEFAULT 0,
+    cost_usd REAL NOT NULL,
+    bundled INTEGER NOT NULL DEFAULT 0,             -- 1 when drawn from bundled credit, not cash
+    latency_ms INTEGER,
+    ok INTEGER NOT NULL DEFAULT 1,
+    note TEXT,
+    idem TEXT UNIQUE                                -- replay-safe key; NULL for one-off rows
+);
+CREATE INDEX usage_budget ON usage_ledger(budget, ts);
+CREATE INDEX usage_player ON usage_ledger(player_id, ts);
+{append_only("usage_ledger")}
+
+CREATE TABLE events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts REAL NOT NULL,
+    name TEXT NOT NULL,
+    player_id TEXT,
+    table_id TEXT,
+    props TEXT NOT NULL DEFAULT '{{}}',
+    idem TEXT UNIQUE
+);
+CREATE INDEX events_name ON events(name, ts);
+{append_only("events")}
+
+-- Every update is written here before it is acknowledged to the platform, so a crash
+-- between "received" and "answered" loses nothing and repeats nothing.
+CREATE TABLE inbox (
+    platform TEXT NOT NULL,
+    update_id TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    received_at REAL NOT NULL,
+    done_at REAL,
+    PRIMARY KEY (platform, update_id)
+);
+CREATE INDEX inbox_pending ON inbox(done_at) WHERE done_at IS NULL;
+
+CREATE TABLE jobs (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    table_id TEXT,
+    payload TEXT NOT NULL DEFAULT '{{}}',
+    status TEXT NOT NULL DEFAULT 'pending',         -- pending | running | done | failed
+    priority INTEGER NOT NULL DEFAULT 5,
+    run_at REAL NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL
+);
+CREATE INDEX jobs_due ON jobs(status, priority, run_at);
+
+CREATE TABLE player_flags (
+    player_id TEXT NOT NULL,
+    flag TEXT NOT NULL,
+    value TEXT NOT NULL,
+    PRIMARY KEY (player_id, flag)
+);
+
+CREATE TABLE kv (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+"""
+
+MIGRATIONS: list[tuple[int, str]] = [(1, _V1)]
+
+
+class MainDB(Database):
+    def __init__(self, path: Path) -> None:
+        super().__init__(path, MIGRATIONS)
+
+    @classmethod
+    def at_home(cls, home: Path) -> MainDB:
+        return cls(Path(home) / "main.db")
+
+    def kv_get(self, key: str, default: str | None = None) -> str | None:
+        value = self.scalar("SELECT value FROM kv WHERE key = ?", (key,))
+        return default if value is None else str(value)
+
+    def kv_set(self, key: str, value: str) -> None:
+        with self.tx() as conn:
+            conn.execute(
+                "INSERT INTO kv (key, value) VALUES (?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (key, value),
+            )

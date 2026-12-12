@@ -1,0 +1,135 @@
+"""Actions and replies: the only two things that cross between a platform and the game.
+
+A platform adapter (Telegram, the API, the terminal) turns whatever arrived into an
+``Action`` and turns the game's ``Reply`` back into messages or JSON. The game never sees
+a chat id, a message id or a display name it did not ask for.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import asdict, dataclass, field
+from typing import Any, Protocol
+
+ACTION_KINDS = ("start", "tap", "typed", "command", "system")
+
+
+@dataclass(frozen=True)
+class Action:
+    id: str  # unique per incoming update or client request; the de-duplication key
+    platform: str  # telegram | app | terminal | system
+    player_id: str
+    table_id: str
+    kind: str
+    text: str = ""
+    data: Mapping[str, Any] = field(default_factory=dict)
+    received_at: float = 0.0
+    # Where the reply should go on the platform. Never shown to a model.
+    origin: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if self.kind not in ACTION_KINDS:
+            raise ValueError(f"unknown action kind: {self.kind}")
+
+    def to_json(self) -> dict[str, Any]:
+        out = asdict(self)
+        out["data"] = dict(self.data)
+        out["origin"] = dict(self.origin)
+        return out
+
+    @classmethod
+    def from_json(cls, raw: Mapping[str, Any]) -> Action:
+        return cls(
+            id=str(raw["id"]),
+            platform=str(raw["platform"]),
+            player_id=str(raw["player_id"]),
+            table_id=str(raw["table_id"]),
+            kind=str(raw["kind"]),
+            text=str(raw.get("text", "")),
+            data=dict(raw.get("data") or {}),
+            received_at=float(raw.get("received_at", 0.0)),
+            origin=dict(raw.get("origin") or {}),
+        )
+
+
+@dataclass(frozen=True)
+class Choice:
+    """One option under a scene. ``key`` is what a tap sends back."""
+
+    key: str
+    label: str
+    emoji: str = ""
+
+
+@dataclass(frozen=True)
+class Reply:
+    """What the player is shown for one turn, before any platform formatting.
+
+    ``kind`` tells the adapter how much ceremony to use: a scene gets the dice line, the
+    status line and choices; a notice is a plain message.
+    """
+
+    kind: str  # scene | notice | card | ending
+    text: str
+    dice_line: str = ""
+    status_line: str = ""
+    choices: tuple[Choice, ...] = ()
+    free_text_hint: str = ""
+    hint: str = ""
+    pin: str = ""  # text to pin as the quest message, when it changed
+    media: tuple[Mapping[str, Any], ...] = ()
+    extra: Mapping[str, Any] = field(default_factory=dict)
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "kind": self.kind,
+            "text": self.text,
+            "dice_line": self.dice_line,
+            "status_line": self.status_line,
+            "choices": [asdict(c) for c in self.choices],
+            "free_text_hint": self.free_text_hint,
+            "hint": self.hint,
+            "pin": self.pin,
+            "media": [dict(m) for m in self.media],
+            "extra": dict(self.extra),
+        }
+
+    @classmethod
+    def from_json(cls, raw: Mapping[str, Any]) -> Reply:
+        return cls(
+            kind=str(raw.get("kind", "notice")),
+            text=str(raw.get("text", "")),
+            dice_line=str(raw.get("dice_line", "")),
+            status_line=str(raw.get("status_line", "")),
+            choices=tuple(
+                Choice(key=str(c["key"]), label=str(c["label"]), emoji=str(c.get("emoji", "")))
+                for c in raw.get("choices", [])
+            ),
+            free_text_hint=str(raw.get("free_text_hint", "")),
+            hint=str(raw.get("hint", "")),
+            pin=str(raw.get("pin", "")),
+            media=tuple(dict(m) for m in raw.get("media", [])),
+            extra=dict(raw.get("extra") or {}),
+        )
+
+
+class Deliverer(Protocol):
+    """A platform's way of putting a turn in front of the player.
+
+    Every method must be safe to call again with the same arguments: after a timeout or a
+    crash the engine repeats the last step it cannot prove finished.
+    """
+
+    def begin(self, action: Action, turn_id: str, delivery: dict[str, Any]) -> dict[str, Any]:
+        """Acknowledge the action and open a place for the reply. Returns delivery notes."""
+        ...
+
+    def progress(self, action: Action, turn_id: str, delivery: dict[str, Any], text: str) -> None:
+        """Show something while the turn is being written (the dice reveal)."""
+        ...
+
+    def finish(
+        self, action: Action, turn_id: str, seq: int, delivery: dict[str, Any], reply: Reply
+    ) -> dict[str, Any]:
+        """Put the finished reply in place. Returns updated delivery notes."""
+        ...

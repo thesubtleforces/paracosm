@@ -1,0 +1,60 @@
+"""Wiring: build the engine's services from a config, once, in one place."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from paracosm.admin.flags import Flags, Switches
+from paracosm.billing.grants import Grants
+from paracosm.clock import Clock, SystemClock
+from paracosm.config import Config
+from paracosm.core.queues import TableQueues
+from paracosm.events import EventLog
+from paracosm.llm.costs import Ledger
+from paracosm.safety.gate import Gate
+from paracosm.store.db import MainDB
+from paracosm.store.identities import Identities
+from paracosm.strings import Catalogue
+
+
+@dataclass
+class Services:
+    config: Config
+    clock: Clock
+    db: MainDB
+    identities: Identities
+    events: EventLog
+    ledger: Ledger
+    switches: Switches
+    flags: Flags
+    grants: Grants
+    gate: Gate
+    strings: Catalogue
+    queues: TableQueues
+
+    def close(self) -> None:
+        self.queues.shutdown(wait=True)
+        self.db.close()
+
+
+def build_services(config: Config, clock: Clock | None = None) -> Services:
+    clk = clock or SystemClock()
+    config.home.mkdir(parents=True, exist_ok=True)
+    db = MainDB.at_home(config.home)
+    identities = Identities(db, clk)
+    events = EventLog(db, clk)
+    switches = Switches(db, config, events)
+    return Services(
+        config=config,
+        clock=clk,
+        db=db,
+        identities=identities,
+        events=events,
+        ledger=Ledger(db, config.budgets, clk),
+        switches=switches,
+        flags=Flags(db, {str(k): str(v) for k, v in config.section("flags").items()}),
+        grants=Grants(db, clk),
+        gate=Gate(config, identities, switches),
+        strings=Catalogue(),
+        queues=TableQueues(workers=config.workers),
+    )

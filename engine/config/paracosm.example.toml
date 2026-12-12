@@ -1,0 +1,36 @@
+# Copy to a path outside the repository (for example /etc/paracosm/paracosm.toml) and
+# point the engine at it with --config or PARACOSM_CONFIG. Secrets do not go here: the
+# bot token and API keys come from the environment (see .env.example).
+
+env = "dev"              # dev | staging | prod
+home = "./data"          # the data folder; in production, an encrypted volume
+workers = 8              # tables handled at the same time
+
+[access]
+mode = "allowlist"       # allowlist | open. Ships closed.
+owner_telegram_id = 0    # your own Telegram user id; the owner is always admitted
+
+[switches]               # every switch ships off; change them with `paracosm switch`
+maintenance = false
+offers_enabled = false
+payments_enabled = false
+
+[telegram]
+api_base = "https://api.telegram.org"
+long_poll_seconds = 25
+
+[turn]
+budget_seconds = 20      # one budget per turn, covering retry and fallback together
+
+[budgets]                # named spending lines in US dollars
+bakeoff = 8
+prompt_tuning = 15
+media_tests = 12
+starter_content = 8
+pilot = 25
+payment_tests = 10
+nightly = 6
+reserve = 16
+free_play = 50           # a rolling 30 days; the eight lines above are the one-time seed
+
+[flags]                  # default feature flags; per-player values live in the database

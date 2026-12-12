@@ -1,0 +1,114 @@
+"""A small, thread-safe wrapper over sqlite3 shared by both stores."""
+
+from __future__ import annotations
+
+import contextlib
+import sqlite3
+import threading
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+
+Params = Sequence[Any] | dict[str, Any]
+
+
+class Database:
+    """One SQLite file, one connection per thread, explicit write transactions.
+
+    Durability is set to FULL: a committed turn must survive a power cut, or a replayed
+    update could roll different dice for a turn the player already saw.
+    """
+
+    def __init__(self, path: Path, migrations: Sequence[tuple[int, str]]) -> None:
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._local = threading.local()
+        self._all: list[sqlite3.Connection] = []
+        self._all_lock = threading.Lock()
+        self._closed = False
+        self._migrate(migrations)
+
+    def conn(self) -> sqlite3.Connection:
+        if self._closed:
+            raise RuntimeError("database is closed")
+        conn = getattr(self._local, "conn", None)
+        if conn is None:
+            conn = sqlite3.connect(self.path, timeout=10.0, isolation_level=None)
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA synchronous=FULL")
+            conn.execute("PRAGMA foreign_keys=ON")
+            conn.execute("PRAGMA busy_timeout=10000")
+            self._local.conn = conn
+            with self._all_lock:
+                self._all.append(conn)
+        return conn
+
+    def close(self) -> None:
+        self._closed = True
+        with self._all_lock:
+            conns, self._all = self._all, []
+        for conn in conns:
+            # A connection owned by another thread cannot be closed from here;
+            # it is released when that thread ends.
+            with contextlib.suppress(sqlite3.ProgrammingError):
+                conn.close()
+        self._local = threading.local()
+
+    @contextmanager
+    def tx(self) -> Iterator[sqlite3.Connection]:
+        """A write transaction. Nested use joins the outer transaction."""
+        conn = self.conn()
+        if conn.in_transaction:
+            yield conn
+            return
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            yield conn
+        except BaseException:
+            conn.execute("ROLLBACK")
+            raise
+        else:
+            conn.execute("COMMIT")
+
+    def execute(self, sql: str, params: Params = ()) -> sqlite3.Cursor:
+        return self.conn().execute(sql, params)
+
+    def query(self, sql: str, params: Params = ()) -> list[sqlite3.Row]:
+        return list(self.conn().execute(sql, params).fetchall())
+
+    def query_one(self, sql: str, params: Params = ()) -> sqlite3.Row | None:
+        row = self.conn().execute(sql, params).fetchone()
+        return row if row is not None else None
+
+    def scalar(self, sql: str, params: Params = ()) -> Any:
+        row = self.conn().execute(sql, params).fetchone()
+        return None if row is None else row[0]
+
+    def _migrate(self, migrations: Sequence[tuple[int, str]]) -> None:
+        conn = self.conn()
+        conn.execute("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)")
+        current = conn.execute("SELECT MAX(version) FROM schema_version").fetchone()[0] or 0
+        for version, script in sorted(migrations):
+            if version <= current:
+                continue
+            # executescript commits any open transaction first, so each migration is
+            # wrapped in its own explicit transaction inside the script.
+            conn.executescript(
+                f"BEGIN IMMEDIATE;\n{script}\n"
+                f"INSERT INTO schema_version (version) VALUES ({int(version)});\nCOMMIT;"
+            )
+
+    def schema_version(self) -> int:
+        return int(self.scalar("SELECT MAX(version) FROM schema_version") or 0)
+
+
+def append_only(table: str) -> str:
+    """SQL for triggers that make a table append-only."""
+    return (
+        f"CREATE TRIGGER {table}_no_update BEFORE UPDATE ON {table} "
+        f"BEGIN SELECT RAISE(ABORT, '{table} is append-only'); END;\n"
+        f"CREATE TRIGGER {table}_no_delete BEFORE DELETE ON {table} "
+        f"BEGIN SELECT RAISE(ABORT, '{table} is append-only'); END;\n"
+    )

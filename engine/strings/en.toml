@@ -1,0 +1,16 @@
+# Every line a player reads. Plain text only: each platform's renderer styles it.
+# Placeholders are written {like_this}. Lists are alternative phrasings of one line.
+
+[access]
+closed = "The doors are not open yet. This table is invite-only for now, and your name is not on the list."
+blocked = "This table is closed to you."
+restricted = "Play is paused on your account while a report is looked at. Use /support if you think this is a mistake."
+
+[system]
+maintenance = "The Game Master has stepped away from the table for a moment. Your story is safe. Try again shortly."
+try_again = "The story caught on something. Nothing was lost. Tap to try again."
+try_again_button = "Try again"
+stale_button = "That moment has passed."
+not_your_turn = "That choice belongs to another seat."
+unknown_command = "I do not know that command. /help lists the ones I do."
+working = "…"
