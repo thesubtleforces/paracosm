@@ -698,6 +698,9 @@ def cmd_backup(args: argparse.Namespace, svc: Services) -> int:
             print(f"  PROBLEM: the game has {now} {name} and the backup has {then}")
         ok = report.ok and not behind
         print("restore drill passed" if ok else "restore drill FAILED")
+        from paracosm.admin import gates
+
+        gates.record_drill(svc, ok)  # the launch's gates ask when this last passed
         return 0 if ok else 1
     except backups.BackupError as exc:
         print(f"backup: {exc}", file=sys.stderr)
@@ -1876,9 +1879,89 @@ def build_parser() -> argparse.ArgumentParser:
     drilling.add_argument("--line", default="nightly", help="budget line for --real")
     drilling.add_argument("--keep", action="store_true", help="keep the drill's data folder")
 
+    gating = sub.add_parser("gates", help="the launch, step by step, and which gates hold")
+    gating.add_argument("step", nargs="?", help="one step in full, or: say")
+    gating.add_argument("words", nargs="*")
+    gating.set_defaults(func=cmd_gates)
+
+    setting = sub.add_parser("set", help="change one setting, or list them all")
+    setting.add_argument("name", nargs="?", help="for example legal.terms_version")
+    setting.add_argument("value", nargs="*")
+    setting.add_argument("--new", action="store_true", help="a setting the example lacks")
+    setting.add_argument("--undo", action="store_true", help="put back the last change")
+
     version = sub.add_parser("version", help="print the engine and schema version")
     version.set_defaults(func=cmd_version)
     return parser
+
+
+def cmd_gates(args: argparse.Namespace, svc: Services) -> int:
+    """The launch, step by step: what must be true before each switch is turned.
+    `paracosm gates` is the whole list, `paracosm gates <step>` one step in full (and it
+    exits 0 only if every gate of it holds), `paracosm gates say <gate> yes|no [why]`
+    is how the maker answers a gate only they can judge."""
+    from paracosm.admin import gates
+
+    try:
+        steps = gates.steps_for(svc)
+    except (gates.LaunchFileError, OSError) as exc:
+        print(f"the launch file cannot be read: {exc}", file=sys.stderr)
+        return 2
+
+    def missing_plans() -> list[str]:
+        library = load_library(svc)
+        return [world.id for world in library.all() if library.spine(world.id) is None]
+
+    sight = gates.Sight(
+        doctor=lambda: doctoring.Doctor(svc, load_library(svc), routes=load_router_config()).run(),
+        plans_missing=missing_plans,
+    )
+    words = list(args.words)
+    if args.step == "say":
+        mine = gates.word_gates(steps)
+        if len(words) < 2 or words[0] not in mine or words[1] not in ("yes", "no"):
+            print("usage: paracosm gates say <gate> yes|no [a few words on why]", file=sys.stderr)
+            print("The gates that are yours to say:", file=sys.stderr)
+            for gate in mine.values():
+                print(f"  {gate.id:<16} {gate.say}", file=sys.stderr)
+            return 2
+        gates.say(svc, words[0], words[1] == "yes", " ".join(words[2:]))
+        print(f"Written down: {mine[words[0]].say}: {words[1]}.")
+        return 0
+    if args.step is None:
+        print(gates.overview(svc, steps, sight))
+        return 0
+    step = next((s for s in steps if s.id == args.step), None)
+    if step is None:
+        print(f"there is no step called {args.step!r}. The steps: "
+              + ", ".join(s.id for s in steps), file=sys.stderr)  # fmt: skip
+        return 2
+    results = gates.judge(svc, step, sight)
+    print(gates.render(step, results))
+    return 0 if all(r.holds for r in results) else 1
+
+
+def change_setting(args: argparse.Namespace) -> int:
+    """`paracosm set <name> <value>`: one setting, changed in the settings file. With no
+    name it lists every setting. The short command on a server does the rest: it checks
+    the game still starts with the change, restarts it, and puts the old settings back
+    if it would not."""
+    from paracosm.admin import settings
+
+    path = args.config or os.environ.get("PARACOSM_CONFIG")
+    if not path:
+        print("There is no settings file here: name one with --config.", file=sys.stderr)
+        return 2
+    words = [str(path)]
+    if args.undo:
+        words.append("undo")
+    elif not args.name:
+        words.append("list")
+    elif not args.value:
+        words.extend(["get", args.name])
+    else:
+        words.extend(["set", args.name, *args.value])
+    return settings.main(words + (["--new"] if args.new else []))
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -1889,6 +1972,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("allow add/remove needs an id")
     if args.command == "setup":
         return setup(args)  # before there is a config to load
+    if args.command == "set":
+        return change_setting(args)  # the settings file only: no database is opened
     config = load_config(args.config, home=args.home)
     if args.command == "restore":
         return restore(Path(args.archive), Path(config.home), force=args.force)

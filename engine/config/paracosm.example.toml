@@ -87,4 +87,14 @@ ship = []                # the command that copies a backup off this machine, fo
 [ops]
 heartbeat_url = ""       # a dead man's switch: called once a minute while all is well
 
+[gates]                  # your own numbers for the launch's gates (`paracosm gates`)
+# ending_rate = 0.60     # the share of stories begun that must reach an ending
+# reply_seconds = 15     # half of all moves answered within this many seconds
+# free_cost = 0.10       # dollars a player may cost over the window
+# returned_rate = 0.15   # the share of new players back on three separate days
+# turns_failed = 0.01    # the share of moves that may fail
+# payers = 5             # plans running at the 28-day review
+# chronicle_rate = 0.10  # chronicles for each finished story, at the review
+# refund_rate = 0.05     # payments refunded, at the review
+
 [flags]                  # default feature flags; per-player values live in the database

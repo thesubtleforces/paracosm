@@ -94,7 +94,12 @@ def load_config(path: Path | None = None, *, home: Path | None = None) -> Config
     if path is not None:
         with open(path, "rb") as fh:
             raw = tomllib.load(fh)
+    return build_config(raw, home=home)
 
+
+def build_config(raw: Mapping[str, Any], *, home: Path | None = None) -> Config:
+    """The configuration that settings already read from a file amount to. It raises
+    ``ConfigError`` for settings the game could not run with, and touches nothing."""
     access = raw.get("access", {})
     switches = raw.get("switches", {})
     telegram = raw.get("telegram", {})
@@ -102,7 +107,7 @@ def load_config(path: Path | None = None, *, home: Path | None = None) -> Config
 
     access_mode = str(access.get("mode", "allowlist"))
     if access_mode not in ACCESS_MODES:
-        raise ConfigError(f"access.mode must be one of {ACCESS_MODES}")
+        raise ConfigError("access.mode must be " + " or ".join(ACCESS_MODES))
 
     owner = access.get("owner_telegram_id")
     owner_id = int(owner) if owner not in (None, 0, "") else None

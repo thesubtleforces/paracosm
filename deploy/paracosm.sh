@@ -23,6 +23,10 @@ paracosm doctor     check everything that should be true
 paracosm budget     what has been spent
 paracosm desk       what players have told you
 paracosm invite     links that let friends in
+paracosm gates      the launch, step by step: what must be true before each switch
+paracosm set        every setting, and what it is here
+paracosm set <name> <value>    change one setting (the game restarts with it)
+paracosm doors open     let anyone play; paracosm doors closed takes it back
 paracosm media on      pictures, clips and voice: asks for a fal.ai key, once
 paracosm media off     pause them (starter pictures still show)
 paracosm paytest on    every price 1 Star, for you alone; then /paytest in Telegram
@@ -33,6 +37,16 @@ WORDS
 
 as_admin() {
   if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi
+}
+
+# The settings file, and nothing else. It may be the administrator's file, so this may ask
+# for your password. It never touches the game's data.
+settings() {
+  if [ -w "$CONFIG" ] && [ -w "$(dirname "$CONFIG")" ]; then
+    PYTHONPATH="$APP/engine/src" "$PY" -B -m paracosm.admin.settings "$CONFIG" "$@"
+  else
+    as_admin env PYTHONPATH="$APP/engine/src" "$PY" -B -m paracosm.admin.settings "$CONFIG" "$@"
+  fi
 }
 
 need_service() {
@@ -66,6 +80,60 @@ case "${1:-}" in
   update)
     shift
     exec bash "$APP/start.sh" --update "$@"
+    ;;
+  set)
+    shift
+    case "${1:-}" in
+      "") settings list; exit $? ;;
+      --undo) settings undo || exit $? ;;
+      *)
+        if [ $# -lt 2 ]; then settings get "$1"; exit $?; fi
+        changed="$(settings set "$@")" || exit $?
+        ;;
+    esac
+    # The game starts only with settings its own checker accepts. If it does not accept
+    # these, the old ones go back and the game is left running as it was.
+    if checked="$("$0" doctor 2>&1)"; then
+      [ -n "${changed:-}" ] && echo "$changed"
+      if [ -n "$SERVICE" ]; then
+        as_admin systemctl restart "$SERVICE" && echo "The game has been restarted with it."
+      else
+        echo "Stop the game (Ctrl+C in its window) and start it again to use it."
+      fi
+      exit 0
+    fi
+    echo "The game's own checker will not start with that:" >&2
+    printf '%s\n' "$checked" | grep '^FAIL' >&2
+    settings undo >&2
+    echo "Nothing was changed, and the game is running as it was." >&2
+    exit 1
+    ;;
+  doors)
+    case "${2:-}" in
+      open)
+        if [ "${3:-}" != "--anyway" ]; then
+          if ! "$0" gates opening; then
+            echo
+            echo "Not opened. When every line above holds, run this again."
+            echo "To open regardless:  paracosm doors open --anyway"
+            exit 1
+          fi
+        fi
+        exec "$0" set access.mode open
+        ;;
+      closed|close|shut)
+        exec "$0" set access.mode allowlist
+        ;;
+      *)
+        mode="$(settings get access.mode 2>/dev/null | tr -d '"')"
+        if [ "$mode" = open ]; then
+          echo "The doors are open: anyone on Telegram can play.  (paracosm doors closed)"
+        else
+          echo "The doors are closed: you, and whoever you invite.  (paracosm doors open)"
+        fi
+        exit 0
+        ;;
+    esac
     ;;
   paytest|media)
     # These take effect when the game starts, so switching them restarts it.
