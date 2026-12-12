@@ -43,6 +43,9 @@ FORM_LIMITS: dict[str, tuple[int, ...]] = {
     "full": (7, 9, 8),
     "table": (4, 4, 4),  # a group's story, counted in rounds: about twelve
     "daily": (5,),  # the Daily: one chapter, about five minutes
+    "feature": (6, 7, 7, 7, 8, 7),  # one long arc: about an hour
+    "epic": (5, 6, 5),  # each arc of a saga; the saga is five of them
+    "infinite": (5, 6, 5),  # each season of a world without end
 }
 MAX_COMPANIONS = 5
 STANDARD_ARRAY = (2, 1, 1, 0, -1)
@@ -62,6 +65,15 @@ def chapter_limits(form: str) -> tuple[int, ...]:
 
 def turn_budget(form: str) -> int:
     return sum(chapter_limits(form))
+
+
+_NUMBERED_RE = re.compile(r"^\s*(chapter|act|part)\s+[\w-]+\s*[:.\-–—]\s*", re.I)
+
+
+def plain_title(text: str) -> str:
+    """A chapter's title without a number in front of it: the game numbers chapters itself,
+    and "Chapter 2 of 3 · Chapter Two: The Shoal" says it twice."""
+    return _NUMBERED_RE.sub("", clean_prose(str(text)), count=1).strip()
 
 
 def snake(text: str, fallback: str, limit: int = 24) -> str:
@@ -182,12 +194,16 @@ def quote_prompt(prompt: str) -> str:
 
 def opening_request(
     prompt: str, *, rating: str, budget: str, timeout_s: float, meta: Mapping[str, Any],
-    companions: int = 0,
+    companions: int = 0, frame: str = "",
 ) -> LLMRequest:  # fmt: skip
-    """``companions`` is how many more heroes a table of several players needs."""
+    """``companions`` is how many more heroes a table of several players needs. ``frame``
+    is the game's own word on where this story sits (an arc of a saga), kept apart from
+    the player's description."""
     companions = max(0, min(MAX_COMPANIONS, companions))
     system = (PROMPTS_DIR / "opening.md").read_text(encoding="utf-8")
     user = f"Rating: {rating}\n"
+    if frame:
+        user += f"\nWHERE THIS STORY SITS\n{frame}\n"
     if companions:
         user += (
             f"A TABLE OF SEVERAL PLAYERS will play this story together. Give exactly "
@@ -478,7 +494,8 @@ def plan_request(
         user="\n".join(parts),
         schema=plan_schema(),
         schema_name="plan",
-        max_tokens=3200,
+        # A plan of three chapters runs to about 2,400 tokens; each chapter more adds 500.
+        max_tokens=3200 + 500 * max(0, len(limits) - 3),
         timeout_s=timeout_s,
         budget=budget,
         meta={**meta, "context": context},
@@ -617,7 +634,7 @@ def spine_from_plan(data: Any, world: World, form: str, shape: str = "") -> Spin
             if not objectives:
                 raise PlanInvalid(f"plan: chapter {index + 1} has no usable objective")
             chapter = SpineChapter(
-                title=shorten(clean_prose(raw["title"]), 48) or f"Chapter {index + 1}",
+                title=shorten(plain_title(raw["title"]), 48) or f"Chapter {index + 1}",
                 objectives=objectives,
             )
         chapter.premise = shorten(clean_prose(raw["premise"]), 500)

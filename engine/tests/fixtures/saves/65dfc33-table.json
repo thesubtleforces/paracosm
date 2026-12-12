@@ -1,0 +1,389 @@
+{
+ "form": "table",
+ "journal": [
+  {
+   "summary": "The Drowned Light begins.",
+   "turn": 0
+  },
+  {
+   "intent": "Mira Voss: Climb to the lamp room; Tobias Kell: Climb to the lamp room",
+   "outcome": "failure, strong",
+   "repairs": [],
+   "round": 1,
+   "seq": 7,
+   "summary": "Turn 1: Mira Voss: Climb to the lamp room; Tobias Kell: Climb to the lamp room (none).",
+   "turn": 1,
+   "who": "Mira Voss, Tobias Kell"
+  }
+ ],
+ "kind": "table",
+ "rating": "PG-13",
+ "rolls": [
+  {
+   "committed_at_turn": 4,
+   "committed_by": "choice",
+   "dc": 11,
+   "death_save": null,
+   "dice": [
+    8
+   ],
+   "difficulty": "routine",
+   "intent": "Climb to the lamp room",
+   "kept": 8,
+   "mode": "normal",
+   "modifier": 1,
+   "other_dice": {
+    "damage_taken": [
+     5
+    ]
+   },
+   "outcome": "failure",
+   "risk": "harm",
+   "stat": "agility",
+   "story_turn": 1,
+   "total": 9,
+   "turn": 7,
+   "who": "Mira Voss"
+  },
+  {
+   "committed_at_turn": 4,
+   "committed_by": "choice",
+   "dc": 11,
+   "death_save": null,
+   "dice": [
+    18
+   ],
+   "difficulty": "routine",
+   "intent": "Climb to the lamp room",
+   "kept": 18,
+   "mode": "normal",
+   "modifier": 1,
+   "other_dice": {},
+   "outcome": "strong",
+   "risk": "harm",
+   "stat": "agility",
+   "story_turn": 1,
+   "total": 19,
+   "turn": 7,
+   "who": "Tobias Kell"
+  }
+ ],
+ "rules_version": 1,
+ "schema": 1,
+ "spine": {
+  "chapters": [
+   {
+    "exit": "A wreckers' signal fire flares on the cove below: someone wants the ship lost.",
+    "objectives": [
+     {
+      "counted": true,
+      "hidden": "The wick was trimmed to nothing on purpose; the lens crank is missing.",
+      "id": "lamp_faults",
+      "label": "lamp faults found",
+      "lead": "Examine the lamp mechanism",
+      "total": 2
+     }
+    ],
+    "premise": "The lamp did not fail. It was put out, and the signs are there to read.",
+    "push": "A gust slams the tower door and the missing crank's empty bracket rattles loose.",
+    "title": "The Dark Tower",
+    "turn_limit": 4
+   },
+   {
+    "exit": "The crank is in hand and the ship's bell is close enough to hear.",
+    "objectives": [
+     {
+      "counted": false,
+      "hidden": "Brine gives the crank up if shamed or outwitted; he fights if cornered.",
+      "id": "crank",
+      "label": "recover the lens crank",
+      "lead": "Go down to the oil store",
+      "total": 1
+     }
+    ],
+    "premise": "Brine is hiding in the oil store with the crank, half ashamed already.",
+    "push": "Brine bolts from the oil store with the crank, making for the cliff path.",
+    "title": "The Keeper's Bargain",
+    "turn_limit": 4
+   },
+   {
+    "exit": "The beam swings out over the water.",
+    "objectives": [
+     {
+      "counted": false,
+      "hidden": "The oil is fouled with seawater; the rum or dry tinder will catch it.",
+      "id": "lamp_lit",
+      "label": "relight the lamp",
+      "lead": "Fit the crank and light the lamp",
+      "total": 1
+     }
+    ],
+    "premise": "Fit the crank, turn the lens, and light the lamp while the wreckers come.",
+    "push": "The wreckers reach the stair. There is one chance left to light it.",
+    "title": "The Light",
+    "turn_limit": 4
+   }
+  ],
+  "clock": {
+   "every_turns": 4,
+   "steps": 3,
+   "unit": "hours",
+   "until": "the ship reaches the reef"
+  },
+  "endings": [
+   {
+    "id": "mercy",
+    "sketch": "The ship is saved and Brine stands his watch again, a changed man.",
+    "title": "A Light and a Second Chance",
+    "when": {
+     "spared_brine": true
+    }
+   },
+   {
+    "id": "saved",
+    "sketch": "The ship is saved; Brine is taken down to the harbour in irons at dawn.",
+    "title": "The Light Returns",
+    "when": {}
+   }
+  ],
+  "finale": "The beam finds the Marguerite a cable's length from the reef, and she turns.",
+  "flags": [
+   {
+    "key": "spared_brine",
+    "lead": "Give Brine a second chance",
+    "meaning": "the keeper was shown mercy, not handed over"
+   }
+  ],
+  "goal": "Relight the lamp before the supply ship reaches the reef.",
+  "shape": "mystery",
+  "stakes": "Forty souls aboard the Marguerite.",
+  "truth": "The keeper, Aldous Brine, put the lamp out himself. Wreckers from the cove promised him a share of the Marguerite's cargo, and he has hidden the lens crank in the oil store to make sure the light stays dark.",
+  "version": 1
+ },
+ "state": {
+  "chapter": 0,
+  "chapters": [
+   {
+    "closed": false,
+    "objectives": [
+     {
+      "counted": true,
+      "done": 1,
+      "id": "lamp_faults",
+      "label": "lamp faults found",
+      "total": 2
+     }
+    ],
+    "title": "The Dark Tower",
+    "turn_limit": 4,
+    "turns_used": 1
+   },
+   {
+    "closed": false,
+    "objectives": [
+     {
+      "counted": false,
+      "done": 0,
+      "id": "crank",
+      "label": "recover the lens crank",
+      "total": 1
+     }
+    ],
+    "title": "The Keeper's Bargain",
+    "turn_limit": 4,
+    "turns_used": 0
+   },
+   {
+    "closed": false,
+    "objectives": [
+     {
+      "counted": false,
+      "done": 0,
+      "id": "lamp_lit",
+      "label": "relight the lamp",
+      "total": 1
+     }
+    ],
+    "title": "The Light",
+    "turn_limit": 4,
+    "turns_used": 0
+   }
+  ],
+  "clock": {
+   "every_turns": 4,
+   "left": 3,
+   "turns_into_step": 1,
+   "unit": "hours",
+   "until": "the ship reaches the reef"
+  },
+  "ended": false,
+  "ending_id": null,
+  "flags": {
+   "spared_brine": false
+  },
+  "form": "table",
+  "goal": "Relight the lamp before the supply ship reaches the reef.",
+  "notes": {},
+  "party": true,
+  "pending": [
+   {
+    "attack": false,
+    "difficulty": "routine",
+    "emoji": "🧭",
+    "key": "1",
+    "label": "Follow the strongest lead",
+    "objective": "lamp_faults",
+    "risk": "none",
+    "sets_flag": null,
+    "stat": "wits"
+   },
+   {
+    "attack": false,
+    "difficulty": "hard",
+    "emoji": "💥",
+    "key": "2",
+    "label": "Force the issue, whatever it costs",
+    "objective": "lamp_faults",
+    "risk": "harm",
+    "sets_flag": null,
+    "stat": "might"
+   },
+   {
+    "attack": false,
+    "difficulty": null,
+    "emoji": "👀",
+    "key": "3",
+    "label": "Wait and watch a moment",
+    "objective": null,
+    "risk": "none",
+    "sets_flag": null,
+    "stat": null
+   },
+   {
+    "attack": false,
+    "difficulty": "routine",
+    "emoji": "⚖️",
+    "key": "4",
+    "label": "Settle the matter of spared brine",
+    "objective": null,
+    "risk": "trouble",
+    "sets_flag": "spared_brine",
+    "stat": "presence"
+   }
+  ],
+  "pending_seq": 7,
+  "recap": "Turn 1: Mira Voss: Climb to the lamp room; Tobias Kell: Climb to the lamp room (none).",
+  "retry": null,
+  "round": {
+   "arrived": [],
+   "closes_at": 1800000917.0,
+   "declared": [
+    {
+     "at": 1800000017.0,
+     "check": {
+      "attack": false,
+      "committed_seq": 7,
+      "difficulty": "routine",
+      "impossible": false,
+      "intent": "Follow the strongest lead",
+      "kind": "action",
+      "mode": "normal",
+      "objective": "lamp_faults",
+      "risk": "none",
+      "seat": "a",
+      "sets_flag": null,
+      "source": "choice",
+      "stat": "wits"
+     },
+     "label": "Follow the strongest lead",
+     "seat": "a"
+    }
+   ],
+   "number": 2,
+   "opened_at": 1800000017.0,
+   "take": 0
+  },
+  "scene": {
+   "last_narration": "Mira Voss comes off worse. Tobias Kell makes it work. In The Drowned Light, the scene turns. It goes the way these things go: not cleanly, not all at once. Dust lifts and hangs in the light. A sound from below says you are not the only one awake. You steady your breath and take the measure of the room again, because the room has changed its mind about you, and the next move will decide which of you blinks.",
+   "location": "The foot of the lighthouse stair",
+   "softened": false,
+   "summary": "Turn 1: the situation has moved on after the last action.",
+   "threat": null
+  },
+  "seats": [
+   {
+    "concept": "the keeper's apprentice",
+    "conditions": [
+     "wounded"
+    ],
+    "dead": false,
+    "held": 0,
+    "hp": 5,
+    "hp_max": 10,
+    "inventory": [
+     "oilskin coat",
+     "tinderbox"
+    ],
+    "look": "a wiry young woman in a patched oilskin, dark hair plastered by rain",
+    "name": "Mira Voss",
+    "player_id": "pl_aeddea62dca549d9",
+    "seat": "a",
+    "stats": {
+     "agility": 1,
+     "might": 0,
+     "presence": 0,
+     "spirit": 1,
+     "wits": 2
+    }
+   },
+   {
+    "concept": "a pilot off the harbour boats",
+    "conditions": [],
+    "dead": false,
+    "held": 0,
+    "hp": 12,
+    "hp_max": 12,
+    "inventory": [
+     "boat hook",
+     "flask of rum"
+    ],
+    "look": "a broad man with a salt-grey beard and a pilot's brass whistle",
+    "name": "Tobias Kell",
+    "player_id": "pl_691fd20fb54996d4",
+    "seat": "b",
+    "stats": {
+     "agility": 1,
+     "might": 2,
+     "presence": 1,
+     "spirit": 0,
+     "wits": 0
+    }
+   }
+  ],
+  "settings": {
+   "dice_shown": true,
+   "pace": "relaxed",
+   "permadeath": false,
+   "pictures": "normal",
+   "rating": "PG-13",
+   "voice": "off"
+  },
+  "stakes": "Forty souls aboard the Marguerite.",
+  "style": "moody ink and watercolour, storm blues, lamplight gold",
+  "tally": {
+   "best_total": 19,
+   "fourth_wall": 0,
+   "refusals": 0,
+   "rolls": 2,
+   "started_at": 1800000002.0,
+   "worst_total": 9
+  },
+  "title": "The Drowned Light",
+  "tone": "tense maritime mystery",
+  "turn": 1,
+  "turns_since_progress": 0,
+  "version": 1,
+  "world_id": "drowned-light"
+ },
+ "world_id": "drowned-light"
+}

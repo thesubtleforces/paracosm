@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 
 from paracosm.game.mechanics import Resolution, pass_time
 from paracosm.game.models import CampaignState, Objective
+from paracosm.game.saga import place
 from paracosm.game.spine import Ending, Spine
 
 MAX_RECAP_SENTENCES = 8
@@ -40,6 +41,8 @@ def status_line(state: CampaignState) -> str:
     """The line under every scene, rendered by code:
     ``Chapter 2 of 3 · 1 of 3 bell clues · 2 days until the festival``."""
     parts: list[str] = []
+    if state.saga is not None:
+        parts.append(place(state.saga))
     chapter = state.current_chapter()
     if chapter is not None and state.chapters:
         parts.append(f"Chapter {state.chapter + 1} of {chapter_count(state)}")
@@ -75,6 +78,8 @@ def quest_text(state: CampaignState) -> str:
     lines = [f"🎯 {state.goal}"]
     if state.stakes:
         lines.append(f"At stake: {state.stakes}")
+    if state.saga is not None:
+        lines.append(f"The saga: {state.saga.aim}")
     line = status_line(state)
     if line:
         lines.append(line)

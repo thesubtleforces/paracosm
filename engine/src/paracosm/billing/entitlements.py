@@ -208,6 +208,13 @@ class Entitlements:
         plan = self.standing(player).plan
         return plan.form if plan is not None else self.free.form
 
+    def forms(self, player: Player | None) -> tuple[str, ...]:
+        """The lengths of story this player may choose between when they build a world."""
+        plan = self.standing(player).plan
+        if plan is None:
+            return (self.free.form,)
+        return plan.forms or (plan.form,)
+
     def saves(self, player: Player | None) -> int:
         """How many unfinished stories this player may move between."""
         plan = self.standing(player).plan
@@ -365,5 +372,6 @@ class Entitlements:
         engine.uses = self.uses
         engine.record_use = self.record
         engine.heads_up = self.heads_up
+        engine.forms_for = self.forms
         engine.shelf.keep = self.saves
         engine.shelf.may_branch = self.is_paying

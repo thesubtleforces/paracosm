@@ -208,6 +208,34 @@ class Settings:
 
 
 @dataclass
+class Faction:
+    """Someone in a world without end who wants something, and gets closer to it."""
+
+    name: str
+    wants: str
+    clock: int = 0  # how far along they are
+    of: int = 4  # and how far is far enough
+
+
+@dataclass
+class Saga:
+    """A story made of stories: an Epic's arcs, or the seasons of a world without end.
+
+    Each arc is a story of its own, with its own plan and its own ending. What carries
+    from one to the next is kept here, and kept short, so that the hundredth turn costs
+    what the tenth did.
+    """
+
+    kind: str  # epic | infinite
+    title: str  # the saga's name: the title of its first arc
+    aim: str  # what the whole of it is about
+    arc: int = 1  # which arc or season this story is
+    arcs: int = 0  # how many there are in all; 0 for a saga with no end
+    summaries: list[str] = field(default_factory=list)  # the arcs before this one, oldest first
+    factions: list[Faction] = field(default_factory=list)
+
+
+@dataclass
 class CampaignState:
     title: str
     goal: str
@@ -236,6 +264,7 @@ class CampaignState:
     ending_id: str | None = None
     party: bool = False  # a table of several players, played in rounds
     round: Round | None = None
+    saga: Saga | None = None  # set when this story is one arc of a longer one
 
     # -- lookups -------------------------------------------------------------------
 

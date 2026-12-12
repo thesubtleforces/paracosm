@@ -598,3 +598,25 @@ early = "You are among the first today. Ask again later (/daily) to see how ever
 tomorrow = "Tomorrow's chapter opens at midnight UTC, from wherever most of you ended today."
 words = "I played today's chapter of {serial} in Paracosm, a text adventure run by an AI Game Master. One go each, and then you see how everyone chose. Yours:"
 
+[saga]
+arc_ends = "{place} ends: {title}"
+ends = "{place}, and the saga ends: {title}"
+next = "On to {place}"
+say_goal = "Tap to let the world decide what comes next. Or tell me, in a sentence, what you are after now."
+waits = "This saga waits where it stands, on your shelf. Its next part opens with a plan that has long stories: /plans."
+
+[length]
+ask = "How long a story?"
+short = "🕯 Short: about ten turns, and a real ending."
+full = "📖 Full: about twenty-five turns."
+feature = "🎬 Feature: one long story in six chapters, about an hour."
+epic = "⚔️ Epic: a saga in five arcs. Each arc ends; the next grows from what you did."
+infinite = "♾ Without end: season after season in one world. You say what you are after, or the world does."
+
+[length.label]
+short = "Short"
+full = "Full"
+feature = "Feature"
+epic = "Epic"
+infinite = "Without end"
+

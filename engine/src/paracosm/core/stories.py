@@ -21,6 +21,7 @@ from paracosm.core.jobs import Job, RetryLater
 from paracosm.game.models import (
     CampaignState,
     Character,
+    Saga,
     dump_state,
     from_json,
     load_state,
@@ -29,12 +30,19 @@ from paracosm.game.models import (
 from paracosm.game.planner import (
     PlanInvalid,
     chapter_limits,
+    describe_world,
     fallback_spine,
     fit_to_form,
     opening_request,
     plan_request,
     spine_from_plan,
     world_from_opening,
+)
+from paracosm.game.saga import (
+    FactionsInvalid,
+    arc_word,
+    factions_from,
+    factions_request,
 )
 from paracosm.game.spine import Spine
 from paracosm.game.worlds import World, new_campaign_state
@@ -46,6 +54,7 @@ from paracosm.store.tables import TableStore, TurnRow
 MIN_PROMPT_WORDS = 3
 HOLD_TURNS = 3  # how long chapter one waits for the full plan before a plain one is used
 PLAN_JOB = "plan"
+FACTIONS_JOB = "factions"  # who else is at work in a world without end, asked once
 
 
 class BuildRefused(Exception):
@@ -70,6 +79,7 @@ class Brief:
     continues: str = ""  # the campaign this story carries on from, if any
     tier: str = "default"  # which chain of planner models this player's plan gets
     party: bool = False  # a table of several players plays this story together
+    saga: Saga | None = None  # the longer story this one is an arc of, as this arc begins
 
     def dump(self) -> str:
         return json.dumps(to_json(self), ensure_ascii=False)
@@ -205,7 +215,7 @@ class StoryMaker:
 
     def open_from_prompt(
         self, prompt: str, *, rating: str, spend_line: str, world_id: str, meta: dict[str, Any],
-        tier: str = "default", companions: int = 0,
+        tier: str = "default", companions: int = 0, frame: str = "",
     ) -> tuple[World, str]:  # fmt: skip
         """One quick call that turns a description into a playable opening.
 
@@ -215,7 +225,7 @@ class StoryMaker:
         request = opening_request(
             prompt, rating=rating, budget=spend_line,
             timeout_s=deadline.allow(self.opening_seconds, reserve=1.0), meta=meta,
-            companions=companions,
+            companions=companions, frame=frame,
         )  # fmt: skip
         last = "no answer"
         for skip in (0, 1):
@@ -259,10 +269,12 @@ class StoryMaker:
         brief = self._read_brief(job.table_id, campaign_id)
         if brief is None:
             return  # nothing left to plan: the story ended, or a plan is already in place
-        deadline = Deadline(self.svc.clock, self.plan_seconds)
+        # A plan of six chapters takes the planner longer to write than one of three.
+        seconds = self.plan_seconds * max(1.0, len(chapter_limits(brief.form)) / 3.0)
+        deadline = Deadline(self.svc.clock, seconds)
         request = plan_request(
             brief.world, form=brief.form, rating=brief.rating, budget=brief.spend_line,
-            timeout_s=deadline.allow(self.plan_seconds), inspired_by=brief.inspired_by,
+            timeout_s=deadline.allow(seconds), inspired_by=brief.inspired_by,
             previously=brief.previously, party=brief.party,
             meta={"table_id": job.table_id, "player_id": brief.player_id,
                   "turn_id": f"{job.id}:{job.attempts}"},
@@ -278,6 +290,55 @@ class StoryMaker:
         except PlanInvalid as bad:
             raise RetryLater(1.0, str(bad)) from bad
         self.apply_plan(job.table_id, campaign_id, spine)
+
+    def factions_job(self, job: Job) -> None:
+        """Ask, once, who else is at work in a world without end, and write them into its
+        first season. A world that never gets an answer plays on without them."""
+        assert job.table_id is not None
+        campaign_id = str(job.payload["campaign_id"])
+        text = None
+        with TableStore(self.svc.config.home, job.table_id, self.svc.clock) as store:
+            campaign = store.campaign(campaign_id)
+            if campaign is None or not campaign.state:
+                return
+            state = load_state(campaign.state)
+            text = store.meta_get(f"brief:{campaign_id}")
+        if state.saga is None or state.saga.factions or text is None:
+            return
+        brief = Brief.load(text)
+        deadline = Deadline(self.svc.clock, self.opening_seconds)
+        request = factions_request(
+            describe_world(brief.world), rating=brief.rating, budget=brief.spend_line,
+            timeout_s=deadline.allow(self.opening_seconds, reserve=1.0),
+            meta={"table_id": job.table_id, "player_id": brief.player_id,
+                  "turn_id": f"{job.id}:{job.attempts}"},
+        )  # fmt: skip
+        try:
+            result = self.models.call("planner", request, tier="default", deadline=deadline)
+        except LLMError as exc:
+            raise RetryLater(10.0 * job.attempts, str(exc)) from exc
+        if result.refused:
+            return
+        try:
+            factions = factions_from(result.data)
+        except FactionsInvalid as bad:
+            self.svc.events.log("turn.invalid_output", role="factions", why=str(bad)[:200])
+            return
+        table_id = job.table_id
+
+        def write() -> bool:
+            with TableStore(self.svc.config.home, table_id, self.svc.clock) as store:
+                campaign = store.campaign(campaign_id)
+                if campaign is None or not campaign.state:
+                    return False
+                state = load_state(campaign.state)
+                if state.saga is None or state.saga.factions:
+                    return False
+                state.saga.factions = factions
+                store.save_state(campaign_id, dump_state(state))
+                return True
+
+        self.svc.queues.submit(table_id, write).result(timeout=60)
 
     def plan_now(
         self, world: World, *, form: str, rating: str, spend_line: str, tier: str = "default",
@@ -363,6 +424,18 @@ class StoryMaker:
             f"ended ({ending_title}) and raise the stakes."
         )
         return prompt, previously
+
+    def arc_prompt(self, state: CampaignState, saga: Saga, goal: str = "") -> str:
+        """A description for the next arc of a saga, for the same hero."""
+        hero = state.seats[0] if state.seats else None
+        who = f"{hero.name}, {hero.concept}" if hero else "the same hero"
+        what = f"{arc_word(saga).lower()} {saga.arc}"
+        after = f" What the hero is after now: {goal}." if goal else ""
+        return (
+            f'The next part ({what}) of "{saga.title}", for the same hero ({who}). '
+            f"Tone: {state.tone or 'as before'}. It grows out of how the last part ended."
+            f"{after}"
+        )
 
     def carried_hero(self, state: CampaignState) -> Character | None:
         """The hero as they finished the last story: rested, and keeping what they carry."""

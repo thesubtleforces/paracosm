@@ -30,6 +30,7 @@ from paracosm.game.models import (
 )
 from paracosm.game.pacing import chapter_count
 from paracosm.game.referee import describe_character, open_flags
+from paracosm.game.saga import notes as saga_notes
 from paracosm.game.spine import Spine
 from paracosm.game.text import (
     clean_prose,
@@ -180,6 +181,8 @@ def campaign_block(state: CampaignState, spine: Spine | None) -> SystemBlock:
     ]
     if state.stakes:
         lines.append(f"Stakes: {state.stakes}")
+    if state.saga is not None:
+        lines.extend(["", *saga_notes(state.saga)])
     lines.append("")
     lines.append("CAST")
     for seat in state.seats:

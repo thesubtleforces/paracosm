@@ -14,6 +14,7 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable
 from concurrent.futures import Future
+from dataclasses import replace
 from typing import Any
 
 from paracosm import RULES_VERSION
@@ -42,6 +43,7 @@ from paracosm.core.party import DROP_TABLE_JOB, ROUND_JOB, Party
 from paracosm.core.shelf import EXPORT_JOB, Shelf
 from paracosm.core.shop import Shop
 from paracosm.core.stories import (
+    FACTIONS_JOB,
     HOLD_TURNS,
     MIN_PROMPT_WORDS,
     PLAN_JOB,
@@ -57,6 +59,7 @@ from paracosm.game.models import (
     TABLE_MAX_RATING,
     CampaignState,
     Character,
+    Saga,
     cap_rating,
     dump_state,
     from_json,
@@ -73,6 +76,9 @@ from paracosm.game.narrator import (
 from paracosm.game.pacing import Direction, advance, quest_text, update_recap
 from paracosm.game.planner import MAX_PROMPT, partial_spine
 from paracosm.game.referee import RefereeInvalid, check_from_ruling, referee_request
+from paracosm.game.saga import INFINITE, SAGAS, first_frame, goes_on, is_last, next_arc, place
+from paracosm.game.saga import begin as begin_saga
+from paracosm.game.saga import frame as saga_frame
 from paracosm.game.spine import Spine
 from paracosm.game.verbs import (
     CODE_VERBS,
@@ -94,6 +100,7 @@ from paracosm.ids import TURN, new_id
 from paracosm.llm.base import LLMError
 from paracosm.llm.costs import BudgetExceeded
 from paracosm.llm.roles import ModelRouter
+from paracosm.safety.classifier import classify
 from paracosm.store.identities import Player, TableRef
 from paracosm.store.tables import CampaignRow, TableStore, TurnRow, tables_root
 
@@ -104,6 +111,9 @@ COMMAND_VERBS = {
 BUILD_COMMANDS = {"build", "emulate"}  # /emulate is kept from the classic edition
 # Commands that carry words for the maker: answered however late they are handled.
 KEPT_WHEN_LATE = ("feedback", "support", "paysupport")
+NEXT_ARC = "season_goal"  # what a table is waiting for after a season of a world without end
+# The lengths a player may choose between, and the mark on each one's button.
+LENGTHS = {"short": "🕯", "full": "📖", "feature": "🎬", "epic": "⚔️", "infinite": "♾"}
 
 
 __all__ = ["DeliveryPending", "Engine", "NarrationFailed", "NarrationRefused"]
@@ -141,6 +151,11 @@ class Engine:
         # The questions below are answered by the plans (``Entitlements.install``). Until
         # they are installed, everyone plays short stories with nothing counted.
         self.may_continue: Callable[[Player | None], bool] = lambda player: True
+        # The lengths a player may choose between when they build a world. With one,
+        # nothing is asked.
+        self.forms_for: Callable[[Player | None], tuple[str, ...]] = lambda player: (
+            self.story_form(player),
+        )
         self.story_form: Callable[[Player | None], str] = lambda player: "short"
         # Which budget line a player's play is booked to.
         self.line_for: Callable[[Player | None], str] = lambda player: self.spend_line
@@ -199,6 +214,7 @@ class Engine:
         (telling the maker about a new item on the desk needs a way to reach them)."""
         return {
             PLAN_JOB: self.stories.plan_job,
+            FACTIONS_JOB: self.stories.factions_job,
             FORGET_JOB: self._forget_job,
             DESK_NOTIFY_JOB: lambda job: None,
             ROUND_JOB: self.party.round_job,
@@ -689,8 +705,11 @@ class Engine:
         hero: Character | None = None,
         previously: str = "",
         continues: str = "",
+        saga: Saga | None = None,
+        frame: str = "",
     ) -> TurnOutcome:
-        """Start a story from a player's own description."""
+        """Start a story from a player's own description. ``saga`` is the longer story
+        this one is the next arc of, and ``frame`` what the planner is told about that."""
         campaign_id = campaign_id_for(turn)
         existing = store.campaign(campaign_id)
         stored = store.meta_get(f"brief:{campaign_id}")
@@ -701,9 +720,11 @@ class Engine:
             # not paid for twice, and the turn still shows Scene 1 and queues the plan.
             brief = Brief.load(stored)
             state, world = load_state(existing.state), brief.world
+            state.saga = state.saga or brief.saga
         else:
             if self._open_story(store) is not None:
                 return self._where_things_stand(store)
+            chosen = form is not None
             if form is None:
                 player = self.svc.identities.get_player(action.player_id)
                 form = "table" if group else self.story_form(player)
@@ -726,11 +747,19 @@ class Engine:
                 store.meta_set(PENDING_PROMPT, prompt[:MAX_PROMPT])
                 store.meta_set("awaiting", None)
                 return self._confirm_card("begin")
-            store.meta_set(PENDING_PROMPT, None)
             player = self.svc.identities.get_player(action.player_id)
+            lengths = () if group or chosen else self.forms_for(player)
+            if len(lengths) > 1:
+                # Their plan has more than one length of story: ask which, once.
+                store.meta_set(PENDING_PROMPT, prompt[:MAX_PROMPT])
+                store.meta_set("awaiting", None)
+                return self._length_card(lengths)
+            store.meta_set(PENDING_PROMPT, None)
             rating = player.rating_pref if player else "PG-13"
             if group:
                 rating = cap_rating(rating, TABLE_MAX_RATING)
+            if form in SAGAS and saga is None and not group:
+                frame = first_frame(form)
             meta = {"player_id": action.player_id, "table_id": action.table_id, "turn_id": turn.id}
             line = self.line_for(player)
             try:
@@ -739,6 +768,7 @@ class Engine:
                     world_id=f"custom-{turn.id.split('_', 1)[1][:8]}", meta=meta,
                     tier=self.tier_for(player, "planner", "opening"),
                     companions=self.party.table_size(player) - 1 if group else 0,
+                    frame=frame,
                 )  # fmt: skip
             except BuildRefused:
                 self._event("turn.refused", action, where="world_prompt")
@@ -751,15 +781,23 @@ class Engine:
             if inspired_by and self.check_world_prompt(inspired_by) is not None:
                 # Described without naming it, and the planner recognised it all the same.
                 return self._blocked(store, action)
+            if form in SAGAS and saga is None and not group:
+                # The first arc: the saga takes its name and its aim from it.
+                saga = begin_saga(form, world.title, world.stakes or world.goal)
+            if saga is not None:
+                # The frame already says how the earlier arcs ended.
+                previously = "\n".join(part for part in (frame, previously) if part)
             brief = Brief(
                 world=world, form=form, rating=rating, inspired_by=inspired_by,
                 previously=previously, spend_line=line, player_id=action.player_id,
                 continues=continues, tier=self.tier_for(player, "planner", "plan"), party=group,
+                saga=saga,
             )  # fmt: skip
             campaign_id, state = self.stories.create(
                 store, turn, action, world, partial_spine(world, form),
                 form=form, rating=rating, brief=brief, hero=hero,
             )  # fmt: skip
+            state.saga = saga
         store.meta_set("awaiting", None)
         if table is not None and group:
             # At a table the story waits for its players to take their seats.
@@ -780,6 +818,12 @@ class Engine:
         ]
         if group:
             outbox.append({"kind": "event", "name": "table.hosted", "props": {"world": "custom"}})
+        if state.saga is not None and state.saga.kind == INFINITE and not state.saga.factions:
+            # Who else is at work in this world: asked once, behind the first scene.
+            outbox.append(
+                {"kind": "job", "job": FACTIONS_JOB, "payload": {"campaign_id": campaign_id},
+                 "priority": 6}
+            )  # fmt: skip
         if brief.continues:
             outbox.append(
                 {"kind": "event", "name": "story.continued", "props": {"from": brief.continues}}
@@ -842,6 +886,51 @@ class Engine:
         return self._build(
             store, turn, action, prompt, form="full", hero=self.stories.carried_hero(state),
             previously=previously, continues=campaign.id,
+        )  # fmt: skip
+
+    def _length_card(self, lengths: tuple[str, ...]) -> TurnOutcome:
+        lines = [self._t("length.ask")]
+        choices = []
+        for form in lengths:
+            if form not in LENGTHS:
+                continue
+            lines.append(self._t(f"length.{form}"))
+            choices.append(Choice(key=f"len:{form}", label=self._t(f"length.label.{form}"),
+                                  emoji=LENGTHS[form]))  # fmt: skip
+        return TurnOutcome(Reply(kind="card", text="\n".join(lines), choices=tuple(choices)))
+
+    def _next_arc(
+        self, store: TableStore, turn: TurnRow, action: Action, goal: str = ""
+    ) -> TurnOutcome:
+        """The next arc of a saga: the same hero, a new plan grown from how the last arc
+        ended and from what the world did meanwhile."""
+        if store.campaign(campaign_id_for(turn)) is not None:
+            return self._build(store, turn, action, "")  # this turn already began it
+        campaign = store.campaign()
+        if campaign is None:
+            return self._lobby()
+        state = load_state(campaign.state)
+        if not state.ended:
+            return TurnOutcome(look_reply(state, self.svc.strings))
+        if not goes_on(state):
+            return self._continue(store, turn, action)
+        player = self.svc.identities.get_player(action.player_id)
+        if not self.may_continue(player) or state.form not in self.forms_for(player):
+            # The plan that began this saga has gone. The saga waits where it stands: it is
+            # on the shelf, and the next arc opens when a plan does.
+            if self.shop.offering(player, action.platform):
+                return self.shop.offer(action, where="continue", lead=self._t("saga.waits"))
+            return TurnOutcome(Reply(kind="notice", text=self._t("saga.waits")))
+        if goal and (classify(goal, "world_prompt") is not None or self.check_world_prompt(goal)):
+            return TurnOutcome(Reply(kind="notice", text=self._t("build.refused")))
+        spine = Spine.from_json(campaign.spine) if campaign.spine else None
+        ending = next((e for e in (spine.endings if spine else []) if e.id == state.ending_id),
+                      None)  # fmt: skip
+        saga, news = next_arc(state, ending, goal)
+        return self._build(
+            store, turn, action, self.stories.arc_prompt(state, saga, goal[:200]),
+            form=state.form, hero=self.stories.carried_hero(state), continues=campaign.id,
+            saga=saga, frame=saga_frame(saga, goal, tuple(news)),
         )  # fmt: skip
 
     def _cast_card(self, store: TableStore) -> TurnOutcome:
@@ -979,6 +1068,14 @@ class Engine:
             return self._build(store, turn, action, idea)
         if key == "continue":
             return self._continue(store, turn, action)
+        if key == "arc":
+            return self._next_arc(store, turn, action)
+        if key.startswith("len:") and key.split(":", 1)[1] in LENGTHS:
+            idea = store.meta_get(PENDING_PROMPT)
+            if not idea:
+                return self._where_things_stand(store)
+            self._confirm(action)
+            return self._build(store, turn, action, idea, form=key.split(":", 1)[1])
         if key == "cast":
             return self._cast_card(store)
         if key.startswith("cast:") and key.split(":", 1)[1].isdigit():
@@ -1005,6 +1102,9 @@ class Engine:
         if open_story is None:
             if store.meta_get("awaiting") == "world_prompt" and is_ooc(text) is None:
                 return self._build(store, turn, action, text)
+            if store.meta_get("awaiting") == NEXT_ARC and is_ooc(text) is None:
+                # What the hero is after in the next season, in the player's own words.
+                return self._next_arc(store, turn, action, goal=text)
             return self._lobby()
         campaign, state = open_story
         ooc = is_ooc(text)
@@ -1168,6 +1268,9 @@ class Engine:
             state.ended = True
             state.ending_id = direction.ending.id if direction.ending else None
             extra["title"] = direction.ending.title if direction.ending else self._t("ending.title")
+            if state.saga is not None:
+                key = "saga.ends" if is_last(state.saga) else "saga.arc_ends"
+                extra["title"] = self._t(key, place=place(state.saga), title=extra["title"])
             extra["stats"] = self._ending_stats(state)
             outbox.append(
                 {
@@ -1215,6 +1318,16 @@ class Engine:
                 if self.shop.can_continue(player, action.platform) and state.form != "daily"
                 else ()  # a button that leads nowhere is not shown
             )
+            if goes_on(state):
+                saga = state.saga
+                assert saga is not None
+                following = replace(saga, arc=saga.arc + 1)
+                onward = (Choice(key="arc", label=self._t("saga.next", place=place(following)),
+                                 emoji="➡️"),)  # fmt: skip
+                if saga.kind == INFINITE:
+                    # The player may say what they are after next, or let the world decide.
+                    store.meta_set("awaiting", NEXT_ARC)
+                    reply = _with(reply, hint=self._t("saga.say_goal"))
             reply = _with(
                 reply,
                 choices=(

@@ -323,10 +323,25 @@ def fake_retelling(request: LLMRequest) -> dict[str, Any]:
     }
 
 
+def fake_factions(request: LLMRequest) -> dict[str, Any]:
+    return {
+        "factions": [
+            {"name": "The Tide Wardens", "wants": "to seal the harbour against every outside ship"},
+            {
+                "name": "The Ash Court",
+                "wants": "to dig up the old crown and set it on a living head",
+            },
+            {"name": "The Quiet Ledger", "wants": "to hold every debt on the coast themselves"},
+        ]
+    }
+
+
 def fake_planner(request: LLMRequest) -> dict[str, Any]:
     kind = request.meta.get("context", {}).get("kind")
     if kind == "chronicle":
         return fake_retelling(request)
+    if kind == "factions":
+        return fake_factions(request)
     return fake_opening(request) if kind == "opening" else fake_plan(request)
 
 

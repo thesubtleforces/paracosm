@@ -13,7 +13,7 @@ the owner turns them on.
 | --- | --- | --- | --- | --- |
 | Price | Free | 250 Stars ($4.99) | 750 Stars ($14.99) | 1,500 Stars ($29.99) |
 | On sale | | Yes | Yes | Built, switched off |
-| Stories | Short, 2 new a week | Full-length, and "continue this story" | Same | Same |
+| Stories | Short, 2 new a week | Short, full-length or a Feature, and "continue this story" | Adds an Epic and a world without end | Same |
 | Turns every 30 days | | 800 | 800 | 800 |
 | Worlds of your own | 1 a week, short | 6 | 5, premium planner | 6, top planner |
 | Premium Game Master | | | 250 turns | 350 turns |

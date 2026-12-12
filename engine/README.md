@@ -185,6 +185,12 @@ data/        created on first run; never committed
 - The illustrated chronicle (`docs/design/MEDIA.md`): a finished story retold by the top
   writer in three chapters, each with a picture, paid for by a plan's allowance or a
   credit, and only once the first chapter has arrived.
+- Long stories (`docs/design/STORY-STRUCTURE.md`): a Feature of six chapters; an Epic of
+  five arcs; a world without end, in seasons, where the player says what they are after
+  or the world does. Each arc is a story of its own with a real ending, and what carries
+  between arcs is a handful of lines written by code, so the three-hundredth turn costs
+  what the tenth did. Stories saved by three earlier versions are kept as tests and are
+  played to their endings by this one.
 - The Daily (`docs/launch/COMMUNITY.md`): a chapter a day that everyone plays alone, one go
   each, with how everyone's go ended and the majority's ending as where tomorrow opens.
   Chapters are drafted with `paracosm daily draft` and reach nobody until approved.

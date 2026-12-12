@@ -240,6 +240,11 @@ def test_a_plan_allows_so_many_worlds_a_period(bench: Bench) -> None:
     shrink(bench, "resident", builds=1)
     give(bench, ALICE, "resident")
     bench.say(ALICE, ALICE, "/build " + IDEA)
+    # A plan has more than one length of story, so it asks which. Asking uses nothing up.
+    card = bench.last(ALICE)
+    assert card.text.startswith("How long a story?")
+    assert [b["text"] for b in card.buttons()] == ["🕯 Short", "📖 Full", "🎬 Feature"]
+    bench.tap_label(ALICE, ALICE, "Full")
     assert bench.state(ALICE).form == "full"
     bench.say(ALICE, ALICE, "/new")
     bench.say(ALICE, ALICE, "/build " + IDEA)

@@ -54,6 +54,7 @@ class Plan:
     table_size: int = 4
     backstop_usd_per_day: float = 0.0  # 0 means no backstop
     saves: int = 10  # unfinished stories to move between, and to branch
+    forms: tuple[str, ...] = ()  # the lengths to choose between; empty means only ``form``
     allowances: dict[str, int] = field(default_factory=dict)
 
     @property
@@ -181,6 +182,7 @@ def load_catalogue(path: Path | None = None) -> Catalogue:
             table_size=_whole(body, "table_size", where, 4),
             backstop_usd_per_day=float(body.get("backstop_usd_per_day", 0.0)),
             saves=max(1, _whole(body, "saves", where, 10)),
+            forms=tuple(str(form) for form in body.get("forms") or ()),
             allowances={name: _whole(body, name, where) for name in ALLOWANCES},
         )
     ranks = [plan.rank for plan in plans.values()]

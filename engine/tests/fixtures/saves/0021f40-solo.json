@@ -1,0 +1,378 @@
+{
+ "form": "short",
+ "journal": [
+  {
+   "summary": "The Drowned Light begins.",
+   "turn": 0
+  },
+  {
+   "intent": "Climb to the lamp room",
+   "outcome": "failure",
+   "repairs": [],
+   "seq": 3,
+   "summary": "Turn 1: Climb to the lamp room (failure).",
+   "turn": 1,
+   "who": "Mira Voss"
+  },
+  {
+   "intent": "Follow the strongest lead",
+   "outcome": "strong",
+   "repairs": [],
+   "seq": 4,
+   "summary": "Turn 2: Follow the strongest lead (success).",
+   "turn": 2,
+   "who": "Mira Voss"
+  },
+  {
+   "intent": "Follow the strongest lead",
+   "outcome": "failure",
+   "repairs": [],
+   "seq": 5,
+   "summary": "Turn 3: Follow the strongest lead (failure).",
+   "turn": 3,
+   "who": "Mira Voss"
+  }
+ ],
+ "kind": "solo",
+ "rating": "PG-13",
+ "rolls": [
+  {
+   "committed_at_turn": 2,
+   "committed_by": "choice",
+   "dc": 11,
+   "death_save": null,
+   "dice": [
+    8
+   ],
+   "difficulty": "routine",
+   "intent": "Climb to the lamp room",
+   "kept": 8,
+   "mode": "normal",
+   "modifier": 1,
+   "other_dice": {
+    "damage_taken": [
+     5
+    ]
+   },
+   "outcome": "failure",
+   "risk": "harm",
+   "stat": "agility",
+   "story_turn": 1,
+   "total": 9,
+   "turn": 3,
+   "who": "Mira Voss"
+  },
+  {
+   "committed_at_turn": 3,
+   "committed_by": "choice",
+   "dc": 11,
+   "death_save": null,
+   "dice": [
+    18
+   ],
+   "difficulty": "routine",
+   "intent": "Follow the strongest lead",
+   "kept": 18,
+   "mode": "normal",
+   "modifier": 2,
+   "other_dice": {},
+   "outcome": "strong",
+   "risk": "none",
+   "stat": "wits",
+   "story_turn": 2,
+   "total": 20,
+   "turn": 4,
+   "who": "Mira Voss"
+  },
+  {
+   "committed_at_turn": 4,
+   "committed_by": "choice",
+   "dc": 11,
+   "death_save": null,
+   "dice": [
+    5
+   ],
+   "difficulty": "routine",
+   "intent": "Follow the strongest lead",
+   "kept": 5,
+   "mode": "normal",
+   "modifier": 2,
+   "other_dice": {},
+   "outcome": "failure",
+   "risk": "none",
+   "stat": "wits",
+   "story_turn": 3,
+   "total": 7,
+   "turn": 5,
+   "who": "Mira Voss"
+  }
+ ],
+ "rules_version": 1,
+ "schema": 1,
+ "spine": {
+  "chapters": [
+   {
+    "exit": "A wreckers' signal fire flares on the cove below: someone wants the ship lost.",
+    "objectives": [
+     {
+      "counted": true,
+      "hidden": "The wick was trimmed to nothing on purpose; the lens crank is missing.",
+      "id": "lamp_faults",
+      "label": "lamp faults found",
+      "lead": "Examine the lamp mechanism",
+      "total": 2
+     }
+    ],
+    "premise": "The lamp did not fail. It was put out, and the signs are there to read.",
+    "push": "A gust slams the tower door and the missing crank's empty bracket rattles loose.",
+    "title": "The Dark Tower",
+    "turn_limit": 3
+   },
+   {
+    "exit": "The crank is in hand and the ship's bell is close enough to hear.",
+    "objectives": [
+     {
+      "counted": false,
+      "hidden": "Brine gives the crank up if shamed or outwitted; he fights if cornered.",
+      "id": "crank",
+      "label": "recover the lens crank",
+      "lead": "Go down to the oil store",
+      "total": 1
+     }
+    ],
+    "premise": "Brine is hiding in the oil store with the crank, half ashamed already.",
+    "push": "Brine bolts from the oil store with the crank, making for the cliff path.",
+    "title": "The Keeper's Bargain",
+    "turn_limit": 4
+   },
+   {
+    "exit": "The beam swings out over the water.",
+    "objectives": [
+     {
+      "counted": false,
+      "hidden": "The oil is fouled with seawater; the rum or dry tinder will catch it.",
+      "id": "lamp_lit",
+      "label": "relight the lamp",
+      "lead": "Fit the crank and light the lamp",
+      "total": 1
+     }
+    ],
+    "premise": "Fit the crank, turn the lens, and light the lamp while the wreckers come.",
+    "push": "The wreckers reach the stair. There is one chance left to light it.",
+    "title": "The Light",
+    "turn_limit": 3
+   }
+  ],
+  "clock": {
+   "every_turns": 4,
+   "steps": 3,
+   "unit": "hours",
+   "until": "the ship reaches the reef"
+  },
+  "endings": [
+   {
+    "id": "mercy",
+    "sketch": "The ship is saved and Brine stands his watch again, a changed man.",
+    "title": "A Light and a Second Chance",
+    "when": {
+     "spared_brine": true
+    }
+   },
+   {
+    "id": "saved",
+    "sketch": "The ship is saved; Brine is taken down to the harbour in irons at dawn.",
+    "title": "The Light Returns",
+    "when": {}
+   }
+  ],
+  "finale": "The beam finds the Marguerite a cable's length from the reef, and she turns.",
+  "flags": [
+   {
+    "key": "spared_brine",
+    "lead": "Give Brine a second chance",
+    "meaning": "the keeper was shown mercy, not handed over"
+   }
+  ],
+  "goal": "Relight the lamp before the supply ship reaches the reef.",
+  "shape": "mystery",
+  "stakes": "Forty souls aboard the Marguerite.",
+  "truth": "The keeper, Aldous Brine, put the lamp out himself. Wreckers from the cove promised him a share of the Marguerite's cargo, and he has hidden the lens crank in the oil store to make sure the light stays dark.",
+  "version": 1
+ },
+ "state": {
+  "chapter": 1,
+  "chapters": [
+   {
+    "closed": true,
+    "objectives": [
+     {
+      "counted": true,
+      "done": 2,
+      "id": "lamp_faults",
+      "label": "lamp faults found",
+      "total": 2
+     }
+    ],
+    "title": "The Dark Tower",
+    "turn_limit": 3,
+    "turns_used": 3
+   },
+   {
+    "closed": false,
+    "objectives": [
+     {
+      "counted": false,
+      "done": 0,
+      "id": "crank",
+      "label": "recover the lens crank",
+      "total": 1
+     }
+    ],
+    "title": "The Keeper's Bargain",
+    "turn_limit": 4,
+    "turns_used": 0
+   },
+   {
+    "closed": false,
+    "objectives": [
+     {
+      "counted": false,
+      "done": 0,
+      "id": "lamp_lit",
+      "label": "relight the lamp",
+      "total": 1
+     }
+    ],
+    "title": "The Light",
+    "turn_limit": 3,
+    "turns_used": 0
+   }
+  ],
+  "clock": {
+   "every_turns": 4,
+   "left": 3,
+   "turns_into_step": 3,
+   "unit": "hours",
+   "until": "the ship reaches the reef"
+  },
+  "ended": false,
+  "ending_id": null,
+  "flags": {
+   "spared_brine": false
+  },
+  "form": "short",
+  "goal": "Relight the lamp before the supply ship reaches the reef.",
+  "notes": {
+   "hints": 3
+  },
+  "party": false,
+  "pending": [
+   {
+    "attack": false,
+    "difficulty": "routine",
+    "emoji": "🧭",
+    "key": "1",
+    "label": "Follow the strongest lead",
+    "objective": "crank",
+    "risk": "none",
+    "sets_flag": null,
+    "stat": "wits"
+   },
+   {
+    "attack": false,
+    "difficulty": "hard",
+    "emoji": "💥",
+    "key": "2",
+    "label": "Force the issue, whatever it costs",
+    "objective": "crank",
+    "risk": "harm",
+    "sets_flag": null,
+    "stat": "might"
+   },
+   {
+    "attack": false,
+    "difficulty": null,
+    "emoji": "👀",
+    "key": "3",
+    "label": "Wait and watch a moment",
+    "objective": null,
+    "risk": "none",
+    "sets_flag": null,
+    "stat": null
+   },
+   {
+    "attack": false,
+    "difficulty": "routine",
+    "emoji": "⚖️",
+    "key": "4",
+    "label": "Settle the matter of spared brine",
+    "objective": null,
+    "risk": "trouble",
+    "sets_flag": "spared_brine",
+    "stat": "presence"
+   }
+  ],
+  "pending_seq": 5,
+  "recap": "Turn 1: Climb to the lamp room (failure).\nTurn 2: Follow the strongest lead (success).\nTurn 3: Follow the strongest lead (failure).",
+  "retry": null,
+  "round": null,
+  "scene": {
+   "last_narration": "It does not work, and the cost is yours to carry. In The Drowned Light, the scene turns. The air shifts as you act, and the place answers in its own time. A door somewhere settles on its hinges. What you came for is closer than it was a breath ago, though nothing here gives itself up without being asked twice. You hold still and listen. The quiet has a shape now, and the shape has an edge you could follow if you chose to.",
+   "location": "The foot of the lighthouse stair",
+   "softened": false,
+   "summary": "Turn 3: the situation has moved on after the last action.",
+   "threat": null
+  },
+  "seats": [
+   {
+    "concept": "the keeper's apprentice",
+    "conditions": [
+     "wounded"
+    ],
+    "dead": false,
+    "held": 0,
+    "hp": 5,
+    "hp_max": 10,
+    "inventory": [
+     "oilskin coat",
+     "tinderbox"
+    ],
+    "look": "a wiry young woman in a patched oilskin, dark hair plastered by rain",
+    "name": "Mira Voss",
+    "player_id": "pl_0bbaa62532fb9757",
+    "seat": "a",
+    "stats": {
+     "agility": 1,
+     "might": 0,
+     "presence": 0,
+     "spirit": 1,
+     "wits": 2
+    }
+   }
+  ],
+  "settings": {
+   "dice_shown": true,
+   "pace": "relaxed",
+   "permadeath": false,
+   "pictures": "normal",
+   "rating": "PG-13"
+  },
+  "stakes": "Forty souls aboard the Marguerite.",
+  "style": "moody ink and watercolour, storm blues, lamplight gold",
+  "tally": {
+   "best_total": 20,
+   "fourth_wall": 0,
+   "refusals": 0,
+   "rolls": 3,
+   "started_at": 1800000002.0,
+   "worst_total": 7
+  },
+  "title": "The Drowned Light",
+  "tone": "tense maritime mystery",
+  "turn": 3,
+  "turns_since_progress": 0,
+  "version": 1,
+  "world_id": "drowned-light"
+ },
+ "world_id": "drowned-light"
+}
