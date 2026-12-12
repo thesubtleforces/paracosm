@@ -298,7 +298,8 @@ class Doctor:
         if not folder:
             self.add(
                 self._serious(), "backups",
-                "no [backup] dir is set, so nothing is backed up. Set it and enable the backup timer.",
+                "no [backup] dir is set, so nothing is backed up. Set it, and enable the "
+                "backup timer.",
             )  # fmt: skip
             return
         archives = list_backups(Path(folder))
