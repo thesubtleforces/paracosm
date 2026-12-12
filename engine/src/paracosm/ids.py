@@ -20,6 +20,7 @@ TURN = "tn"
 GRANT = "gr"
 JOB = "jb"
 ORDER = "or"
+DESK = "dk"
 
 
 def new_id(prefix: str) -> str:

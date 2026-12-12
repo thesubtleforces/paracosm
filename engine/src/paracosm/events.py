@@ -18,6 +18,7 @@ EVENTS: frozenset[str] = frozenset(
         # arrival
         "player.created",
         "player.age_confirmed",
+        "player.deleted",
         "access.denied",
         "access.waitlisted",
         "access.admitted",

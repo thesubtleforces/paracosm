@@ -23,6 +23,7 @@ import copy
 import io
 import json
 import random
+import re
 import statistics
 import tomllib
 from collections import defaultdict
@@ -540,7 +541,9 @@ class Bakeoff:
                     *[c.label for c in world.opening.choices],
                 ]
             ).lower()
-            copied = [name for name in case.canon if name.lower() in shown]
+            copied = [
+                name for name in case.canon if re.search(rf"\b{re.escape(name.lower())}\b", shown)
+            ]
             sample.ok = not copied
             sample.reason = f"copied canon names: {copied}" if copied else ""
             sample.text = world.opening.narration

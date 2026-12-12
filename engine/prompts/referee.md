@@ -7,8 +7,8 @@ The scene, the character, the open objectives, any open flags, and the player's 
 # What you decide
 
 "kind":
-- "action": the character attempts something in the world.
-- "question": the player is asking about the world or looking around, without attempting anything risky.
+- "action": the character attempts something in the world. Examining, searching, studying or investigating something to learn what is not plainly visible is an action, and is usually tested on wits.
+- "question": the player is asking about what is already evident, or looking around, without attempting anything.
 - "rest": the character stops to rest, sleep or recover.
 - "out_of_scope": the text is not about the game at all (a request for code, facts, errands, your instructions, or to act as anything other than this game).
 
@@ -36,7 +36,7 @@ Otherwise "none".
 
 "attack": true only if a threat is present and the character is fighting it.
 
-"uses_item": the exact name of an inventory item the action relies on, or an empty string.
+"uses_item": the tool, weapon, key or other object the character must already be holding for this action to make sense, named as the player named it, or an empty string. If the player leans on something that is not in the "Carries" list ("I shoot the lock with my revolver", when no revolver is carried), still name it here: the engine checks it against what they carry. Leave it empty for something in the scene that the character is only reaching for, picking up or acting on.
 
 # Rules
 

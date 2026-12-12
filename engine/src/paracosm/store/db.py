@@ -145,7 +145,46 @@ CREATE TABLE kv (
 );
 """
 
-MIGRATIONS: list[tuple[int, str]] = [(1, _V1)]
+# Version 2: the desk (what players tell the maker, and the maker's answers), and a marker
+# that lets a closed account stay closed after its data has been deleted.
+_V2 = """
+CREATE TABLE desk_items (
+    id TEXT PRIMARY KEY,
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL,
+    player_id TEXT,
+    table_id TEXT,
+    kind TEXT NOT NULL,                             -- feedback, rating, report, support...
+    status TEXT NOT NULL DEFAULT 'open',            -- open | answered | closed
+    text TEXT NOT NULL DEFAULT '',
+    context TEXT NOT NULL DEFAULT '{}',
+    tags TEXT NOT NULL DEFAULT '',
+    due_at REAL,                                    -- answer by then (payment, safety)
+    desk_ref TEXT                                   -- where the maker saw it, to match a reply
+);
+CREATE INDEX desk_open ON desk_items(status, created_at);
+CREATE INDEX desk_player ON desk_items(player_id);
+
+CREATE TABLE desk_replies (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    item_id TEXT NOT NULL REFERENCES desk_items(id) ON DELETE CASCADE,
+    ts REAL NOT NULL,
+    author TEXT NOT NULL,                           -- maker | player
+    text TEXT NOT NULL,
+    delivered_at REAL
+);
+CREATE INDEX desk_undelivered ON desk_replies(delivered_at) WHERE delivered_at IS NULL;
+
+-- When an account closed for breaking a rule is deleted, this is all that remains: a keyed
+-- hash of the platform id, so that the same person starting again is still closed.
+CREATE TABLE closed_identities (
+    marker TEXT PRIMARY KEY,
+    reason TEXT NOT NULL,
+    closed_at REAL NOT NULL
+);
+"""
+
+MIGRATIONS: list[tuple[int, str]] = [(1, _V1), (2, _V2)]
 
 
 class MainDB(Database):

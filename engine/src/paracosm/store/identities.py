@@ -7,7 +7,10 @@ second platform is an adapter and not a rewrite.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import re
+import secrets
 import sqlite3
 import unicodedata
 from collections.abc import Iterable
@@ -122,6 +125,7 @@ class Identities:
         """Return the player behind a platform id, creating one on first contact."""
         ext = str(external_id)
         name = clean_display_name(display_name)
+        closed_reason = self.closed_reason(platform, ext)
         with self.db.tx() as conn:
             row = conn.execute(
                 "SELECT player_id FROM identities WHERE platform = ? AND external_id = ?",
@@ -138,11 +142,18 @@ class Identities:
             else:
                 player_id = new_id(PLAYER)
                 now = self.clock.now()
+                # Someone whose account was closed and deleted does not get a fresh start.
+                closed = closed_reason is not None
                 conn.execute(
-                    "INSERT INTO players (id, created_at, display_name, source) "
-                    "VALUES (?, ?, ?, ?)",
-                    (player_id, now, name, (source or None)),
+                    "INSERT INTO players (id, created_at, display_name, source, status) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (player_id, now, name, (source or None), "restricted" if closed else "active"),
                 )
+                if closed:
+                    conn.execute(
+                        "INSERT INTO player_flags (player_id, flag, value) VALUES (?, ?, ?)",
+                        (player_id, "restricted_for", closed_reason),
+                    )
                 conn.execute(
                     "INSERT INTO identities (platform, external_id, player_id, linked_at) "
                     "VALUES (?, ?, ?, ?)",
@@ -202,6 +213,46 @@ class Identities:
                 "status = 'blocked', deleted_at = ? WHERE id = ?",
                 (now, player_id),
             )
+
+    def private_tables_of(self, player_id: str) -> list[str]:
+        """The tables that are this player's alone: their private chat, their app."""
+        rows = self.db.query(
+            "SELECT id FROM game_tables WHERE host_player_id = ? AND kind != 'group'", (player_id,)
+        )
+        return [str(row["id"]) for row in rows]
+
+    def drop_table(self, table_id: str) -> None:
+        with self.db.tx() as conn:
+            conn.execute("DELETE FROM game_tables WHERE id = ?", (table_id,))
+
+    # -- accounts that were closed, and must stay closed ---------------------------
+
+    def _marker(self, platform: str, external_id: str) -> str:
+        """A keyed hash of a platform id. The id itself is not kept anywhere."""
+        key = self.db.kv_get("marker_key")
+        if key is None:
+            key = secrets.token_hex(32)
+            self.db.kv_set("marker_key", key)
+        message = f"{platform}:{external_id}".encode()
+        return hmac.new(bytes.fromhex(key), message, hashlib.sha256).hexdigest()
+
+    def remember_closed(self, player_id: str, reason: str) -> None:
+        """Before a closed account is deleted, keep a marker so that it stays closed."""
+        now = self.clock.now()
+        with self.db.tx() as conn:
+            for platform, external_id in self.identities_of(player_id):
+                conn.execute(
+                    "INSERT OR REPLACE INTO closed_identities (marker, reason, closed_at) "
+                    "VALUES (?, ?, ?)",
+                    (self._marker(platform, external_id), reason, now),
+                )
+
+    def closed_reason(self, platform: str, external_id: str | int) -> str | None:
+        value = self.db.scalar(
+            "SELECT reason FROM closed_identities WHERE marker = ?",
+            (self._marker(platform, str(external_id)),),
+        )
+        return None if value is None else str(value)
 
     # -- tables ------------------------------------------------------------------
 

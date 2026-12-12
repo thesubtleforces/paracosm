@@ -58,15 +58,3 @@ adapter = "openrouter"
 model = "x-ai/grok-4.7"
 reasoning = "low"
 extra_tokens = 1000
-
-[candidates.gpt-sol]
-adapter = "openrouter"
-model = "openai/gpt-6.2-sol"
-reasoning = "low"
-extra_tokens = 400
-
-[candidates.gpt-astra]
-adapter = "openrouter"
-model = "openai/gpt-6.3-astra"
-reasoning = "low"
-extra_tokens = 800

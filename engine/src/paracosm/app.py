@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from paracosm.admin.flags import Flags, Switches
 from paracosm.billing.grants import Grants
 from paracosm.clock import Clock, SystemClock
+from paracosm.community.desk import Desk
 from paracosm.config import Config
 from paracosm.core.queues import TableQueues
 from paracosm.events import EventLog
@@ -29,6 +30,7 @@ class Services:
     flags: Flags
     grants: Grants
     gate: Gate
+    desk: Desk
     strings: Catalogue
     queues: TableQueues
 
@@ -55,6 +57,7 @@ def build_services(config: Config, clock: Clock | None = None) -> Services:
         flags=Flags(db, {str(k): str(v) for k, v in config.section("flags").items()}),
         grants=Grants(db, clk),
         gate=Gate(config, identities, switches),
+        desk=Desk(db, clk),
         strings=Catalogue(),
         queues=TableQueues(workers=config.workers),
     )

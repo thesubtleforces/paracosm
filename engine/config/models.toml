@@ -1,7 +1,5 @@
 # Which model plays which role, and in what order to fall back when one is down.
 #
-# These are starting defaults. The bake-off replaces them with measured choices.
-#
 # Claude models are called directly through Anthropic's SDK when this process has an
 # Anthropic credential (ANTHROPIC_API_KEY), and through OpenRouter under the id in
 # "openrouter" when it has not. `paracosm models` shows which route each one is using.
@@ -67,15 +65,38 @@ adapter = "openrouter"
 model = "moonshotai/kimi-k3.1-pro"
 reasoning = "none"
 
+[models.gpt-sol]
+adapter = "openrouter"
+model = "openai/gpt-6.2-sol"
+reasoning = "low"
+extra_tokens = 400
+
+[models.gpt-astra]
+adapter = "openrouter"
+model = "openai/gpt-6.3-astra"
+reasoning = "low"
+extra_tokens = 800
+
+# The chains below are the bake-off's measured choices (12 Dec 2026, docs/design/BAKEOFF.md):
+#
+# - Everyday (referee, narrator, openings): DeepSeek Flash wrote scenes judged as good as
+#   Haiku's at half the cost and twice the speed, and answered every referee question
+#   correctly. Haiku is the fallback, from a different vendor.
+# - Premium narrator: Kimi, with GPT-6.2 Sol behind it. Premium prose beat everyday prose
+#   in 60% of blind comparisons.
+# - Top writer (endings, and the plans of starter worlds): Fable, with GPT-6.3 Astra behind it.
+#
+# The premium planner chain was not measured and is unchanged.
+
 [roles.referee]
-default = ["haiku", "deepseek-flash"]
+default = ["deepseek-flash", "haiku"]
 
 [roles.narrator]
-default = ["haiku", "deepseek-flash"]
-premium = ["kimi", "sonnet"]
-top = ["fable", "opus"]
+default = ["deepseek-flash", "haiku"]
+premium = ["kimi", "gpt-sol"]
+top = ["fable", "gpt-astra"]
 
 [roles.planner]
-default = ["haiku", "deepseek-flash"]
+default = ["deepseek-flash", "haiku"]
 premium = ["sonnet", "kimi"]
-top = ["fable", "opus"]
+top = ["fable", "gpt-astra"]
