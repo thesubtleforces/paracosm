@@ -53,10 +53,12 @@ def _budget_row(line: BudgetLine) -> str:
 
 def _export_spend(svc: Services, path: Path) -> int:
     """Write every pre-launch ledger row to a CSV the treasury can book."""
+    marks = ", ".join("?" for _ in SEED_LINES)
     rows = svc.db.query(
         "SELECT ts, budget, kind, role, model, tokens_in, tokens_out, tokens_cached, "
         "tokens_reasoning, cost_usd, bundled, note FROM usage_ledger "
-        "WHERE player_id IS NULL ORDER BY id"
+        f"WHERE budget IN ({marks}) ORDER BY id",
+        tuple(SEED_LINES),
     )
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", newline="", encoding="utf-8") as fh:
