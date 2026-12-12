@@ -73,6 +73,14 @@ class TelegramFrontend:
                 verdict.event or "access.denied", player_id=player.id, table_id=table.id,
                 reason=verdict.reason,
             )  # fmt: skip
+            # Someone the doors are closed to is still a person: a message that sounds like
+            # a crisis gets the crisis answer, whoever sent it.
+            crisis = self.engine.guard.crisis_text(routed.text or "")
+            if crisis is not None and not routed.is_group:
+                self.svc.events.log("safety.crisis", player_id=player.id, table_id=table.id,
+                                    where="gate")  # fmt: skip
+                self._say(routed, table.id, crisis, update_id)
+                return
             self._refuse(routed, table.id, verdict.reason, update_id)
             return
         origin: dict[str, Any] = {"chat_id": routed.chat_id, "user_id": routed.user_id}
@@ -92,6 +100,17 @@ class TelegramFrontend:
             origin=origin,
         )
         self.engine.submit(action, on_done=lambda: self.inbox.done(update_id))
+
+    def _say(self, routed: Routed, table_id: str, text: str, update_id: int) -> None:
+        """Send one plain message to a chat, behind anything already queued for it."""
+        chat_id = int(routed.chat_id or 0)
+
+        def send() -> bool:
+            self.deliverer.notice(chat_id, text)
+            self.inbox.done(update_id)
+            return True
+
+        self.svc.queues.submit(table_id, send)
 
     def _refuse(self, routed: Routed, table_id: str, reason: str, update_id: int) -> None:
         """Answer a refused player, at most once every few minutes per chat."""

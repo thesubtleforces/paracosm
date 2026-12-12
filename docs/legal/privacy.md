@@ -1,0 +1,78 @@
+# Paracosm privacy notice
+
+> **Draft for the owner's approval.** Not legal advice. Items marked **[VERIFY]** must be
+> checked against the vendor's current terms before this is published, and the seller's name and
+> address must be filled in. The table below is the engine's data map: it has to stay true as
+> the engine changes.
+
+## The short version
+
+- Paracosm keeps what it needs to run your stories and to answer you, and nothing else.
+- What you write is sent to AI companies so they can write the next scene. It is sent without
+  your name or account id, and only to services that say they will not train on it.
+- Nothing is sold. There is no advertising profile and no third-party analytics.
+- `/deletemydata` deletes your stories and your account.
+
+## Who is responsible
+
+[SELLER NAME], [SELLER ADDRESS]. Contact: [PRIVACY ADDRESS].
+
+## What is kept, and why
+
+| What | Why | Kept for |
+| --- | --- | --- |
+| Your Telegram user id, or an app device id, and the display name you use | To know which stories are yours | Until you delete your account |
+| What you type or tap to the game, and the scenes it writes back | To run the story and let you come back to it | Until you delete the story or your account |
+| Your confirmation that you are 18 or over, and which version of the terms you accepted | We are required to ask | Until you delete your account |
+| Purchases: what was bought, when, and the payment platform's reference | To give you what you paid for, to refund you, and for tax records | Seven years **[VERIFY with an accountant]** |
+| A count of your turns and what they cost us, under a random id | To enforce plan limits and understand our costs | Kept; cannot be tied back to you after deletion |
+| Events such as "a story started" or "a story ended", under the same random id | To see where players get stuck | 13 months |
+| Messages you send through `/feedback`, `/report` or `/support` | To answer you | 12 months after the last reply |
+| Operational logs (errors, timings) | To keep the service running | 30 days |
+| Encrypted backups of all of the above | To recover from a failure | 30 days |
+
+In a group chat the game reads only messages addressed to it: commands, button taps and replies
+to its own messages. It does not read, store or process the rest of the conversation.
+
+## Who else sees it
+
+| Company | What it receives | Why |
+| --- | --- | --- |
+| Telegram | Everything you send the bot, as with any Telegram bot | It is the chat platform |
+| Anthropic (Claude models) | The text of the current scene and your action, with no name or account id | To write the next scene. Not used to train models; deleted within 30 days **[VERIFY]** |
+| OpenRouter, and the model hosts it routes to | The same text, for stories that use other models | To write the next scene. Requests are sent only to hosts that state they do not retain or train on them **[VERIFY the host list in use]** |
+| fal (pictures and sound), when those features are on | A description of the scene, never your name or account id | To make a picture or a voice clip |
+| Apple, and RevenueCat (iPhone app only) | That a purchase was made, under an app-specific id | To process purchases and restore them |
+| Our hosting provider | Encrypted data at rest | To run the service |
+
+We do not send your Telegram id, your display name or your payment details to any AI company.
+Character names you invent are part of the story text and are sent.
+
+## Your choices
+
+- **See your data:** `/me` shows what the game holds about you; ask through `/support` for a
+  full copy.
+- **Delete it:** `/deletemydata` deletes your account and stories. Purchase records are kept
+  as long as the law requires, and cost counts remain under an id that can no longer be tied
+  to you. Backups age out within 30 days.
+- **Object or ask a question:** [PRIVACY ADDRESS].
+
+If you live in the EU, the UK or California you have rights of access, correction, deletion
+and portability, and the right to complain to your regulator. We rely on the contract with you
+to run the game, and on legitimate interests for security and for understanding costs.
+
+## Children
+
+Paracosm is for adults. We do not knowingly keep data about anyone under 18. If we learn that
+an account belongs to someone under 18, it is closed and its stories are deleted.
+
+## Security
+
+Player data is encrypted at rest, with the key held apart from the data. Access is limited to
+the maker. No system is perfectly safe; if something goes wrong that affects you, you will be
+told.
+
+## Changes
+
+If this notice changes in a way that matters, the game will tell you before the change takes
+effect.

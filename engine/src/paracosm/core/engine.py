@@ -20,6 +20,7 @@ from paracosm import RULES_VERSION
 from paracosm.app import Services
 from paracosm.core.actions import Action, Choice, Deliverer, Reply, parse_callback
 from paracosm.core.deadline import Deadline
+from paracosm.core.guard import Guard
 from paracosm.core.jobs import Jobs
 from paracosm.core.stories import (
     HOLD_TURNS,
@@ -122,6 +123,7 @@ class Engine:
         self.worlds = worlds
         self.dice = dice or Dice()
         self.stories = StoryMaker(services, models)
+        self.guard = Guard(services)
         self.jobs = Jobs(services.db, services.clock)
         self.deliverers: dict[str, Deliverer] = {}
         self.spend_line = str(services.config.section("spend").get("line", "pilot"))
@@ -273,6 +275,11 @@ class Engine:
         deliverer: Deliverer,
         delivery: dict[str, Any],
     ) -> TurnOutcome:
+        # The hard lines come first: a message that is one of them is answered in fixed
+        # words and never reaches a model.
+        finding = self.guard.screen(action, in_story=self._open_story(store) is not None)
+        if finding is not None:
+            return TurnOutcome(self.guard.answer(action, finding))
         if action.kind == "start":
             payload = str(action.data.get("payload") or "")
             return self._start(store, turn, action, world_id=payload or None)
