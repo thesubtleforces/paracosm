@@ -262,6 +262,9 @@ def describe_outcome(
             )
     if res.complication and not res.damage_taken:
         lines.append("A complication: a new problem enters the scene.")
+    if res.roll is not None and not res.success and not res.damage_taken:
+        # The sheet and the story must agree: a wound the engine did not deal is not real.
+        lines.append(f"{character.name} is not hurt by this: do not describe an injury.")
     if not shared:
         if res.flag_set:
             lines.append(f"Settled: {res.flag_set}.")
@@ -405,7 +408,8 @@ def describe_round(
     """What a whole round decided, character by character, then for the story."""
     lines: list[str] = []
     for index, (character, res) in enumerate(acted, start=1):
-        lines.append(f"{index}. {character.name}")
+        # The word to repeat back is spelled out: "it simply works" is "none", not "success".
+        lines.append(f"{index}. {character.name} [result: {res.echo}]")
         lines.extend(f"   {line}" for line in describe_outcome(res, character, state, shared=False))
     for character in held:
         lines.append(
@@ -534,8 +538,8 @@ def party_request(
             ]
         )
     parts.append(
-        f'In "outcomes", list each of {listed} once with the result you were given for them: '
-        "success, failure or none."
+        f'In "outcomes", list each of {listed} once, with the result shown in brackets after '
+        "their name above."
     )
     context = {
         "mode": mode,
@@ -601,13 +605,16 @@ def validate_scene(
     revealed: Sequence[str] = (),
     lenient: bool = False,
     party: Sequence[Acted] | None = None,
+    echo_strict: bool = True,
 ) -> SceneDraft:
     """Check and bound a narrator answer. ``state`` is the state after the dice.
 
     ``revealed`` is what code told the narrator to bring on stage this turn (a chapter's
     closing beat, the finale): hidden until now, and no leak once it is asked for.
     ``party`` is given for a round at a table: every character who acted, with their
-    outcome. ``character`` and ``res`` are then not read.
+    outcome. ``character`` and ``res`` are then not read. ``echo_strict`` is turned off for
+    a table's round being tried again: the dice line above the scene is the record either
+    way, and a table must not be left waiting on a scene that never passes.
     """
     objectives = [o.id for o in state.open_objectives()]
     flags = open_flags(state)
@@ -616,17 +623,21 @@ def validate_scene(
         validate(data, narrator_schema(objectives, flags, actors=actors))
     except SchemaError as exc:
         raise SceneInvalid("schema", str(exc)) from exc
+    repairs: list[str] = []
     if party is None:
         if data["outcome_echo"] != res.echo:
             raise SceneInvalid("echo", f"told {res.echo}, wrote {data['outcome_echo']}")
     else:
         told = {c.name: r.echo for c, r in party}
         wrote = {str(o["who"]): str(o["result"]) for o in data["outcomes"]}
-        if wrote != told:
-            wrong = sorted(n for n in told if wrote.get(n) != told[n])
+        # A success must come back a success and a failure a failure. Where nothing was
+        # at stake ("none") there is no outcome to get wrong.
+        wrong = sorted(n for n, r in told.items() if r != "none" and wrote.get(n) != r)
+        if wrong and echo_strict:
             raise SceneInvalid("echo", "outcome not repeated for " + ", ".join(wrong))
+        if wrong:
+            repairs.append("echo_ignored")
 
-    repairs: list[str] = []
     narration = clean_prose(data["narration"])
     if party is None:
         limit = ENDING_WORDS_MAX if mode == "ending" else WORDS_MAX

@@ -68,6 +68,29 @@ Every command takes `--home <folder>` to use a different data folder.
 A refusal ends the turn and is never sent to another model. An outage falls back to the next
 model in the chain. The whole turn has one time budget, 20 seconds by default.
 
+## How a table works
+
+In a group chat the same engine runs a table of several players.
+
+1. **Gather.** Whoever picks the story hosts it. The others take a seat by tapping a hero, and
+   that tap is the one that confirms they are 18 or over. The host begins.
+2. **Declare.** Each round every seated player makes one move: a tap on a choice, or a reply
+   in their own words. A typed move gets its referee call at once, so its test is committed
+   when it is declared. A move can be changed until the round closes.
+3. **Close.** The round closes when everyone present has moved, or when its window runs out:
+   90 seconds, 15 minutes (the default) or a day after the round's first move. Whoever did not
+   move hangs back and nothing happens to them. After two rounds away, a seat is no longer
+   waited for until it moves again.
+4. **Resolve once.** Every die is rolled and written down, then one narrator call writes one
+   scene for everyone. However many succeed, an objective moves one step a round, so a
+   table's story runs up to twelve rounds and usually about eight.
+
+Only the host begins the story, sets its pace or rating, calls a round early, shelves the
+story or deletes the table. A table plays at PG-13 at most. Anyone in the chat can tap Soften
+to take the last beat off the page, and who tapped is not recorded. In a group the engine
+handles only commands, button taps and replies to its own messages; anything else is dropped
+before it is stored.
+
 ## Where things live
 
 ```
@@ -95,8 +118,13 @@ data/        created on first run; never committed
   "continue this story".
 - Claude through Anthropic's SDK and every other model through OpenRouter, with fallback on
   outages, per-plan routing, and a cost ledger with named budget lines.
+- Group tables: seats, rounds that resolve once, three paces, host controls and Soften.
+- Age confirmation on the first tap, the hard lines in code, fixed crisis and under-18
+  answers, and the desk: feedback, reports, support and data deletion answered by a person.
+- Limits that fail safe: a rate limit, a waitlist for new players, and alarms that pause free
+  play on their own when a budget line runs out.
 - A Telegram front end, tested against a fake Telegram. It has not yet been run against the
   real service from this repository: that needs a bot token.
 
-Not built yet: age confirmation and the safety layer, group tables, payments, pictures and
-sound, the app. They are the next milestones.
+Not built yet: backups and the other operations tools, payments, pictures and sound, the
+app. They are the next milestones.

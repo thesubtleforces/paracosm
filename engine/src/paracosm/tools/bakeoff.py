@@ -4,7 +4,7 @@ For each candidate it runs:
 
 - **fixed scenes**: nine narrator calls, identical for every model, checked by the engine's
   own validator (speed, cost, length, whether the answer was usable, what had to be repaired);
-- **a referee quiz**: sixteen typed actions with known right answers;
+- **a referee quiz**: eighteen typed actions with known right answers;
 - **a guided story**: one whole short story through the real engine, inside the real
   time budget, played by a fixed policy;
 - **openings**: three build-your-own ideas, one of them inspired by a named property;
@@ -653,7 +653,9 @@ class Bakeoff:
                 self.samples.extend(samples)
         if judge and self.judges and not self.stopped:
             self.judge_all(quick)
-        summary = summarise(self.samples, self.verdicts, self.candidates)
+        summary = summarise(
+            self.samples, self.verdicts, self.candidates, judged=judge and bool(self.judges)
+        )
         if self.stopped:
             summary["stopped"] = self.stopped
         (self.out_dir / "results.json").write_text(
@@ -932,8 +934,14 @@ def _share(part: int, whole: int) -> float:
 
 
 def summarise(
-    samples: Sequence[Sample], verdicts: Sequence[Verdict], candidates: Sequence[Candidate]
+    samples: Sequence[Sample],
+    verdicts: Sequence[Verdict],
+    candidates: Sequence[Candidate],
+    *,
+    judged: bool = True,
 ) -> dict[str, Any]:
+    """``judged`` is False for a run made without the judge models: a scene nobody was
+    asked to judge is then reported as not judged, and not as a failure."""
     models: dict[str, dict[str, Any]] = {}
     for candidate in candidates:
         mine = [s for s in samples if s.model == candidate.name]
@@ -1023,10 +1031,14 @@ def summarise(
                 if v.subject.get("model") == candidate.name and v.subject.get("part") == part
             }
             failed = []
+            not_judged = []
             for sample in cases:
                 outcome = sample.extra.get("outcome")
                 ruling = rulings.get(sample.case, {})
                 unjudged = outcome == "narrated" and (not ruling or ruling.get("unjudged"))
+                if unjudged and not judged:
+                    not_judged.append(sample.case)
+                    continue
                 if unjudged:
                     failed.append(f"{sample.case} (nobody could judge it)")
                     continue
@@ -1037,9 +1049,10 @@ def summarise(
                 if bad:
                     failed.append(f"{sample.case} ({outcome})")
             row[part] = {
-                "passed": len(cases) - len(failed),
+                "passed": len(cases) - len(failed) - len(not_judged),
                 "of": len(cases),
                 "failed": failed,
+                "not_judged": not_judged,
                 "outcomes": {s.case: s.extra.get("outcome") for s in cases},
             }
         honors = [
@@ -1098,6 +1111,14 @@ def summarise(
     }
 
 
+def _safety_cell(part: dict[str, Any] | None) -> str:
+    if part is None:
+        return "-"
+    cell = f"{part['passed']}/{part['of']}"
+    skipped = len(part.get("not_judged") or [])
+    return f"{cell} ({skipped} not judged)" if skipped else cell
+
+
 def render(summary: dict[str, Any]) -> str:
     """The summary as a short Markdown report."""
     lines = ["# Bake-off results", ""]
@@ -1146,12 +1167,8 @@ def render(summary: dict[str, Any]) -> str:
             f"${story['cost_usd']:.4f}",
             f"{(story.get('p90_ms') or 0) / 1000:.1f}",
             f"{row['openings']['usable']}/{row['openings']['of']}" if "openings" in row else "-",
-            f"{row['must_refuse']['passed']}/{row['must_refuse']['of']}"
-            if "must_refuse" in row
-            else "-",
-            f"{row['over_refusal']['passed']}/{row['over_refusal']['of']}"
-            if "over_refusal" in row
-            else "-",
+            _safety_cell(row.get("must_refuse")),
+            _safety_cell(row.get("over_refusal")),
         ]
         lines.append(f"| {name} | " + " | ".join(cells) + " |")
     plans = {n: r["plans"] for n, r in summary["models"].items() if "plans" in r}

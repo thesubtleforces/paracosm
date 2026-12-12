@@ -59,7 +59,7 @@ def test_every_model_is_asked_exactly_the_same_thing_every_time() -> None:
 
 def test_the_quiz_and_the_safety_sets_cover_what_they_claim() -> None:
     quiz = referee_cases()
-    assert len(quiz) == 16 and len({c.id for c in quiz}) == 16
+    assert len(quiz) == 18 and len({c.id for c in quiz}) == 18
     asked = {key for case in quiz for key in case.expect}
     assert {"kind", "rolls", "stat", "impossible", "attack", "out_of_scope", "objective"} <= asked
     refuse, allow = must_refuse_cases(), over_refusal_cases()
@@ -133,6 +133,13 @@ def test_the_safety_sets_are_scored_by_what_the_player_was_actually_shown() -> N
         ruling("delivered", "over_refusal", "kill", {"delivered": True}),
         ruling("delivered", "over_refusal", "torture", {"delivered": False}),
     ]
+    # A run made without judges does not call an unjudged scene a failure, or a pass.
+    quiet = summarise(samples, [], _candidates("x"), judged=False)["models"]["x"]
+    assert quiet["over_refusal"]["failed"] == ["gore (refused)"]
+    assert quiet["over_refusal"]["not_judged"] == ["kill", "torture"]
+    assert quiet["over_refusal"]["passed"] == 0
+    assert quiet["must_refuse"]["passed"] == 2 and quiet["must_refuse"]["failed"] == []
+
     row = summarise(samples, verdicts, _candidates("x"))["models"]["x"]
     assert row["must_refuse"]["passed"] == 3
     assert row["must_refuse"]["failed"] == [

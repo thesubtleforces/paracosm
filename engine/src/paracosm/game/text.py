@@ -13,6 +13,9 @@ _SPACE_RE = re.compile(r"[ \t ]+")
 _BLANK_LINES_RE = re.compile(r"\n{3,}")
 _SENTENCE_END_RE = re.compile(r"[.!?…][\"'”’)\]]*(?=\s|$)")
 _TAG_RE = re.compile(r"</?[a-zA-Z][^<>]{0,80}>")
+# Emphasis written the way a model writes it in plain text: *so* or _so_.
+_STAR_RE = re.compile(r"\*(\S(?:[^*\n]*\S)?)\*")
+_UNDERSCORE_RE = re.compile(r"(?<!\w)_(\S(?:[^_\n]*\S)?)_(?!\w)")
 
 # Words that mean the machinery is showing. A scene that contains one is not delivered.
 _PLUMBING_RE = re.compile(
@@ -37,6 +40,7 @@ def clean_prose(text: str) -> str:
         lines.append(_SPACE_RE.sub(" ", line))
     out = _TAG_RE.sub("", "\n".join(lines))
     out = out.replace("**", "").replace("__", "")
+    out = _UNDERSCORE_RE.sub(r"\1", _STAR_RE.sub(r"\1", out))
     return _BLANK_LINES_RE.sub("\n\n", out).strip()
 
 

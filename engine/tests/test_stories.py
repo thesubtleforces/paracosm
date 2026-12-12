@@ -629,3 +629,15 @@ def test_the_demo_world_matches_its_plan() -> None:
     world, spine = demo_world(), demo_spine()
     assert {o["id"] for o in world.first_objectives} == {o.id for o in spine.chapters[0].objectives}
     assert fake_planner(idea_request())["title"]  # the scripted planner answers openings too
+
+
+def test_a_heros_concept_reads_after_their_name() -> None:
+    from paracosm.game.planner import _after_a_name
+
+    assert _after_a_name("Market strongman and lantern-poler") == (
+        "market strongman and lantern-poler"
+    )
+    assert _after_a_name("the keeper's apprentice") == "the keeper's apprentice"
+    assert _after_a_name("Varnholt's only constable") == "Varnholt's only constable"
+    assert _after_a_name("Sister Agnes's runaway novice") == "Sister Agnes's runaway novice"
+    assert _after_a_name("") == ""

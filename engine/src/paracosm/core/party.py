@@ -1193,8 +1193,9 @@ class Party:
         clock_moved = state.clock is not None and state.clock.left != clock_before
         try:
             draft = self._narrate(
-                state, spine, acted, idle, arrived, direction, deadline, meta, action, host
-            )
+                state, spine, acted, idle, arrived, direction, deadline, meta, action, host,
+                retrying=reuse is not None,
+            )  # fmt: skip
         except NarrationRefused:
             return self._void(store, campaign, action)
         finally:
@@ -1247,6 +1248,8 @@ class Party:
             )  # fmt: skip
         if "truncated" in draft.repairs:
             e._event("turn.truncated", action)
+        if "echo_ignored" in draft.repairs:
+            e._event("turn.invalid_output", action, role="narrator", why="echo, let through")
         reply = self._scene(
             state, draft.narration, dice="\n".join(lines),
             kind="ending" if ended else "scene", extra=extra,
@@ -1292,6 +1295,8 @@ class Party:
         meta: dict[str, Any],
         action: Action,
         host: Player | None,
+        *,
+        retrying: bool = False,
     ) -> SceneDraft:
         e = self.e
         tier = e.tier_for(host, "narrator", direction.mode)
@@ -1312,7 +1317,7 @@ class Party:
                 return validate_scene(
                     result.data, state=state, spine=spine, character=acted[0][0],
                     res=acted[0][1], mode=direction.mode, revealed=direction.directives,
-                    lenient=skip > 0, party=acted,
+                    lenient=skip > 0, party=acted, echo_strict=not retrying,
                 )  # fmt: skip
             except SceneInvalid as bad:
                 last = bad.reason

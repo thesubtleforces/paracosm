@@ -908,3 +908,87 @@ def test_an_answer_from_the_maker_goes_to_the_player_not_to_their_table(
         assert len(bench.tg.bot_messages(GROUP)) == in_group
     finally:
         svc.close()
+
+
+# -- the narrator's answer for a round ----------------------------------------------------
+
+
+def _round_answer(bench: Bench, results: dict[str, str]) -> tuple[Any, Any, dict[str, Any]]:
+    """A table's state after one round, who acted, and a narrator's answer to check."""
+    from paracosm.game.mechanics import Check, Resolution, Roll
+
+    state = bench.state(GROUP)
+    acted = []
+    for seat, echo in zip(state.seats, results.values(), strict=False):
+        roll = None
+        if echo != "none":
+            outcome = "success" if echo == "success" else "failure"
+            roll = Roll((12,), 12, 0, 12, 11, outcome)
+        check = Check(seat=seat.seat, intent="acts", stat="wits" if roll else None,
+                      difficulty="routine" if roll else None)  # fmt: skip
+        acted.append(
+            (seat, Resolution(check=check, roll=roll, outcome=roll.outcome if roll else "none"))
+        )
+    request_like = {"meta": {"context": {
+        "actors": [{"name": s.name, "echo": r.echo} for s, r in acted],
+        "objective_ids": [o.id for o in state.open_objectives()],
+        "flag_keys": [], "turn": 1, "title": state.title,
+    }}}  # fmt: skip
+    answer = fake_narrator(LLMRequest(role="narrator", system=(), user="", **request_like))
+    answer["outcomes"] = [{"who": name, "result": result} for name, result in results.items()]
+    return state, acted, answer
+
+
+def test_every_characters_outcome_must_come_back_as_it_was_given(bench: Bench) -> None:
+    from paracosm.game.narrator import SceneInvalid, validate_scene
+
+    begin(bench, BOB)
+    told = {"Mira Voss": "success", "Tobias Kell": "failure"}
+    state, acted, answer = _round_answer(bench, told)
+    first = acted[0]
+    kwargs: dict[str, Any] = {"state": state, "spine": None, "character": first[0], "res": first[1]}
+    assert validate_scene(answer, party=acted, **kwargs).repairs == []
+
+    flipped = {**answer, "outcomes": [{"who": "Mira Voss", "result": "success"},
+                                      {"who": "Tobias Kell", "result": "success"}]}  # fmt: skip
+    with pytest.raises(SceneInvalid, match="outcome not repeated for Tobias Kell"):
+        validate_scene(flipped, party=acted, **kwargs)
+    missing = {**answer, "outcomes": [{"who": "Mira Voss", "result": "success"}]}
+    with pytest.raises(SceneInvalid, match="Tobias Kell"):
+        validate_scene(missing, party=acted, **kwargs)
+    # A round being tried again is let through, marked: the dice line is the record.
+    assert (
+        "echo_ignored" in validate_scene(flipped, party=acted, echo_strict=False, **kwargs).repairs
+    )
+
+
+def test_a_move_that_needed_no_roll_has_no_outcome_to_get_wrong(bench: Bench) -> None:
+    from paracosm.game.narrator import describe_round, validate_scene
+
+    begin(bench, BOB)
+    state, acted, answer = _round_answer(bench, {"Mira Voss": "none", "Tobias Kell": "failure"})
+    lines = describe_round(acted, state)
+    assert lines[0] == "1. Mira Voss [result: none]"  # the word to repeat is spelled out
+    assert "2. Tobias Kell [result: failure]" in lines
+    outcomes = [
+        {"who": "Mira Voss", "result": "success"},
+        {"who": "Tobias Kell", "result": "failure"},
+    ]
+    said_success = {**answer, "outcomes": outcomes}
+    first = acted[0]
+    draft = validate_scene(
+        said_success, state=state, spine=None, character=first[0], res=first[1], party=acted
+    )
+    assert draft.repairs == []
+
+
+def test_emphasis_marks_do_not_reach_the_player() -> None:
+    from paracosm.game.text import clean_prose
+
+    assert clean_prose("He reads it aloud: *ring her to the empty valley.*") == (
+        "He reads it aloud: ring her to the empty valley."
+    )
+    assert clean_prose("It was _never_ hers. 3 * 4 is not 12 * 1.") == (
+        "It was never hers. 3 * 4 is not 12 * 1."
+    )
+    assert clean_prose("a snake_case_word stays") == "a snake_case_word stays"

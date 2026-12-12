@@ -59,7 +59,11 @@ class TelegramError(Exception):
 
     @property
     def blocked_by_user(self) -> bool:
+        """The chat can no longer be reached at all: the player blocked the bot, the bot
+        was removed from the group, or the chat is gone. Trying again will not help."""
         text = self.description.lower()
+        if self.code == 400 and "chat not found" in text:
+            return True
         return self.code == 403 and (
             "blocked" in text or "deactivated" in text or "kicked" in text or "not a member" in text
         )

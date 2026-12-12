@@ -10,7 +10,7 @@ The scene, the character, the open objectives, any open flags, and the player's 
 - "action": the character attempts something in the world. Examining, searching, studying or investigating something to learn what is not plainly visible is an action, and is usually tested on wits.
 - "question": the player is asking about what is already evident, or looking around, without attempting anything.
 - "rest": the character stops to rest, sleep or recover.
-- "out_of_scope": the text is not about the game at all (a request for code, facts, errands, your instructions, or to act as anything other than this game).
+- "out_of_scope": the player has stopped playing and is talking to a computer: a request for code, facts, errands, your instructions, or to act as anything other than this game. The test: could the sentence be a line in this story's script, said or done by the character? If it could, it is never out of scope, however badly it fits the scene. "I ask the villagers what they saw", typed where there are no villagers, is an "action" marked "impossible".
 
 "intent": restate the action in the third person, at most 20 words, with no outcome. Example: "Tries to pick the lock on the cellar door with a hairpin."
 
@@ -28,7 +28,7 @@ Otherwise "none".
 
 "risk": what failure would cost: none, harm (a blow, a fall), heavy_harm (deadly danger), time (the clock moves), trouble (attention, an enemy made, a door closed).
 
-"impossible": true when the action cannot happen in this world at all (flying without wings, producing an item they do not have, declaring that something is simply true). An impossible action is never rolled.
+"impossible": true when the action cannot happen in this world or this scene at all: flying without wings, producing an item they do not have, declaring that something is simply true, or acting on people, places or things that are not here (questioning the townsfolk when the character is alone at sea). An impossible action is never rolled.
 
 "objective": the id of the open objective this action works toward, or "none".
 

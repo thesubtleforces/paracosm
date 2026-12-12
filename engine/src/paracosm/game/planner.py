@@ -220,11 +220,23 @@ def _stats(raw: Mapping[str, Any]) -> dict[str, int]:
     return {stat: STANDARD_ARRAY[i] for i, stat in enumerate(ranked)}
 
 
+def _after_a_name(concept: str) -> str:
+    """A concept is read after the hero's name ("Mira Voss, the keeper's apprentice"), so
+    it does not start with a capital unless it starts with a name of its own."""
+    words = concept.split()
+    if not words or not words[0][:1].isupper() or not words[0][1:].islower():
+        return concept
+    names_someone = "'" in words[0] or "’" in words[0]
+    if names_someone or (len(words) > 1 and words[1][:1].isupper()):
+        return concept
+    return concept[:1].lower() + concept[1:]
+
+
 def _hero(raw: Mapping[str, Any], fallback: str) -> Character:
     return Character(
         seat="a",
         name=shorten(clean_prose(raw["name"]), 40) or fallback,
-        concept=shorten(clean_prose(raw["concept"]), 60),
+        concept=_after_a_name(shorten(clean_prose(raw["concept"]), 60)),
         stats=_stats(raw["stats"]),
         inventory=[shorten(clean_prose(i), 40) for i in raw["items"][:3] if str(i).strip()],
         look=shorten(clean_prose(raw["look"]), 200),
