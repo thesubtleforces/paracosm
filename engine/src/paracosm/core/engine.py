@@ -127,6 +127,12 @@ class Engine:
         self.may_continue: Callable[[Player | None], bool] = lambda player: True
         self.story_form: Callable[[Player | None], str] = lambda player: "short"
         self.check_world_prompt: Callable[[str], str | None] = lambda prompt: None
+        # Which chain of models a player gets for a role ("referee", "narrator", "planner")
+        # at a beat ("scene", "ending", "opening", "plan"): "default", "premium" or "top".
+        # Plans decide this once they exist; until then everyone plays on the everyday chain.
+        self.tier_for: Callable[[Player | None, str, str], str] = lambda player, role, beat: (
+            "default"
+        )
         # Test hook: called with a step name at each point a crash could happen.
         self.checkpoint: Callable[[str], None] = lambda step: None
 
@@ -429,6 +435,7 @@ class Engine:
                 world, inspired_by = self.stories.open_from_prompt(
                     prompt, rating=rating, spend_line=self.spend_line,
                     world_id=f"custom-{turn.id.split('_', 1)[1][:8]}", meta=meta,
+                    tier=self.tier_for(player, "planner", "opening"),
                 )  # fmt: skip
             except BuildRefused:
                 self._event("turn.refused", action, where="world_prompt")
@@ -441,7 +448,7 @@ class Engine:
             brief = Brief(
                 world=world, form=form, rating=rating, inspired_by=inspired_by,
                 previously=previously, spend_line=self.spend_line, player_id=action.player_id,
-                continues=continues,
+                continues=continues, tier=self.tier_for(player, "planner", "plan"),
             )  # fmt: skip
             campaign_id, state = self.stories.create(
                 store, turn, action, world, partial_spine(world, form),
@@ -868,6 +875,8 @@ class Engine:
         meta: dict[str, Any],
     ) -> Check | None:
         """Commit the check for a typed action. Returns None for "not about the game"."""
+        player = self.svc.identities.get_player(str(meta.get("player_id") or ""))
+        tier = self.tier_for(player, "referee", "scene")
         request = referee_request(
             state, spine, character, text,
             budget=self.spend_line, timeout_s=deadline.allow(REFEREE_SECONDS), meta=meta,
@@ -875,7 +884,9 @@ class Engine:
         last: Exception | None = None
         for skip in (0, 1):
             try:
-                result = self.models.call("referee", request, deadline=deadline, skip=skip)
+                result = self.models.call(
+                    "referee", request, tier=tier, deadline=deadline, skip=skip
+                )
             except LLMError as exc:
                 raise NarrationFailed(f"referee: {exc}") from exc
             if result.refused:
@@ -898,6 +909,8 @@ class Engine:
         meta: dict[str, Any],
         action: Action,
     ) -> SceneDraft:
+        player = self.svc.identities.get_player(action.player_id)
+        tier = self.tier_for(player, "narrator", direction.mode)  # "scene" or "ending"
         request = narrator_request(
             state, spine, character, res, direction.directives, mode=direction.mode,
             budget=self.spend_line, timeout_s=deadline.allow(NARRATOR_SECONDS, reserve=0.5),
@@ -906,7 +919,9 @@ class Engine:
         last = "no answer"
         for skip in (0, 1):
             try:
-                result = self.models.call("narrator", request, deadline=deadline, skip=skip)
+                result = self.models.call(
+                    "narrator", request, tier=tier, deadline=deadline, skip=skip
+                )
             except LLMError as exc:
                 raise NarrationFailed(f"narrator: {exc}") from exc
             if result.refused:

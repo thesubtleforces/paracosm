@@ -230,3 +230,85 @@ def record_models(
         else:
             print(f"{status} {model:<40} {probe.error}")
     return results
+
+
+def ping_models(
+    router_models: dict[str, Any], ledger: Ledger, *, timeout_s: float = 60.0
+) -> list[tuple[str, bool, str]]:
+    """Send the probe to every configured model by the route it would really use.
+
+    Returns (name, usable, what happened) for each. Charged to the ``bakeoff`` line.
+    """
+    request = probe_request(timeout_s)
+    out: list[tuple[str, bool, str]] = []
+    for name, model in router_models.items():
+        try:
+            ledger.check("bakeoff", about_to_spend=0.10)
+            result = model.complete(request)
+        except BudgetExceeded as stop:
+            out.append((name, False, str(stop)))
+            break
+        except LLMError as exc:
+            out.append((name, False, f"{exc.kind}: {exc}"[:160]))
+            continue
+        ledger.record(
+            budget="bakeoff", kind="llm", cost_usd=result.cost_usd, role="ping",
+            model=result.model, usage=result.usage, latency_ms=result.latency_ms,
+            bundled=result.own_key, note="route check",
+        )  # fmt: skip
+        usable = result.stop_reason == "end" and is_valid(result.data, PROBE_SCHEMA)
+        words = len(str((result.data or {}).get("narration", "")).split())
+        out.append(
+            (
+                name,
+                usable,
+                f"{result.latency_ms} ms, ${result.cost_usd:.5f}, {words} words, "
+                f"{result.usage.tokens_reasoning} reasoning tokens, "
+                f"{result.usage.tokens_cached} cached"
+                + ("" if usable else f", stopped on {result.stop_reason}"),
+            )
+        )
+    return out
+
+
+def record_anthropic(
+    models: dict[str, Any], ledger: Ledger, out_dir: Path | None = None, *, timeout_s: float = 60.0
+) -> list[tuple[str, bool, str]]:
+    """Record one real answer from each directly called Claude model.
+
+    Needs an Anthropic credential in the environment. The saved files replace the
+    hand-built shapes the adapter's tests use until then.
+    """
+    from paracosm.llm.anthropic_adapter import AnthropicModel
+
+    out = (out_dir or FIXTURES_DIR) / "anthropic"
+    request = probe_request(timeout_s)
+    results: list[tuple[str, bool, str]] = []
+    for name, model in models.items():
+        if not isinstance(model, AnthropicModel):
+            continue
+        try:
+            ledger.check("bakeoff", about_to_spend=0.10)
+            result = model.complete(request)
+        except (LLMError, BudgetExceeded) as exc:
+            results.append((name, False, str(exc)[:200]))
+            continue
+        ledger.record(
+            budget="bakeoff", kind="llm", cost_usd=result.cost_usd, role="fixture",
+            model=result.model, usage=result.usage, latency_ms=result.latency_ms,
+            note="fixture probe (direct)",
+        )  # fmt: skip
+        out.mkdir(parents=True, exist_ok=True)
+        record = {
+            "model": model.model,
+            "thinking": model.thinking,
+            "effort": model.effort,
+            "response": model.last_raw.to_dict(),
+            "measured": {"latency_ms": result.latency_ms, "cost_usd": result.cost_usd},
+        }
+        (out / f"{slug(model.model)}.json").write_text(
+            json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
+        usable = result.stop_reason == "end" and is_valid(result.data, PROBE_SCHEMA)
+        results.append((name, usable, f"{result.latency_ms} ms, ${result.cost_usd:.5f}"))
+    return results

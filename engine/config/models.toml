@@ -1,17 +1,61 @@
 # Which model plays which role, and in what order to fall back when one is down.
 #
 # These are starting defaults. The bake-off replaces them with measured choices.
-# What each model accepts was recorded on 12 Dec 2026 (tests/fixtures/openrouter):
-# "none" turns hidden reasoning off; models that cannot turn it off run at "low" and get
-# extra tokens so that reasoning does not eat the scene.
+#
+# Claude models are called directly through Anthropic's SDK when this process has an
+# Anthropic credential (ANTHROPIC_API_KEY), and through OpenRouter under the id in
+# "openrouter" when it has not. `paracosm models` shows which route each one is using.
+# Set claude_route to "direct" or "openrouter" to stop it choosing.
+#
+# How each model's hidden reasoning is turned down was recorded on 12 Dec 2026
+# (tests/fixtures/openrouter) and, for Claude, follows Anthropic's model notes:
+#   thinking = "disabled"       the model accepts thinking off (effort high or below)
+#   thinking = "between_tools"  this model's off switch; "disabled" is rejected
+#   thinking = "adaptive"       the model always thinks: effort is the only control,
+#                               and extra_tokens leaves room so thinking does not eat the scene
+# For other vendors, reasoning = "none" turns it off; models that cannot run at "low".
+#
+# Prices are USD per million tokens, for the direct route. Through OpenRouter the cost
+# of each call comes back with the answer.
 
 [defaults]
-no_retention = true   # only hosts that neither keep nor train on what players write
+no_retention = true      # only hosts that neither keep nor train on what players write
+claude_route = "auto"    # auto | direct | openrouter
 
 [models.haiku]
-adapter = "openrouter"
-model = "anthropic/claude-haiku-5.5"
-reasoning = "none"
+adapter = "anthropic"
+model = "claude-haiku-5-5"
+openrouter = "anthropic/claude-haiku-5.5"
+thinking = "disabled"
+effort = "low"
+price = { input = 0.10, output = 0.50, cached_input = 0.01, cache_write = 0.125 }
+
+[models.sonnet]
+adapter = "anthropic"
+model = "claude-sonnet-5-5"
+openrouter = "anthropic/claude-sonnet-5.5"
+thinking = "between_tools"
+effort = "low"
+extra_tokens = 400
+price = { input = 2.00, output = 10.00, cached_input = 0.10, cache_write = 2.50 }
+
+[models.opus]
+adapter = "anthropic"
+model = "claude-opus-5-5"
+openrouter = "anthropic/claude-opus-5.5"
+thinking = "adaptive"
+effort = "low"
+extra_tokens = 800
+price = { input = 4.00, output = 20.00, cached_input = 0.20, cache_write = 5.00 }
+
+[models.fable]
+adapter = "anthropic"
+model = "claude-fable-5-2"
+openrouter = "anthropic/claude-fable-5.2"
+thinking = "adaptive"
+effort = "low"
+extra_tokens = 800
+price = { input = 8.00, output = 40.00, cached_input = 0.20, cache_write = 10.00 }
 
 [models.deepseek-flash]
 adapter = "openrouter"
@@ -22,24 +66,6 @@ reasoning = "none"
 adapter = "openrouter"
 model = "moonshotai/kimi-k3.1-pro"
 reasoning = "none"
-
-[models.sonnet]
-adapter = "openrouter"
-model = "anthropic/claude-sonnet-5.5"
-reasoning = "low"
-extra_tokens = 400
-
-[models.fable]
-adapter = "openrouter"
-model = "anthropic/claude-fable-5.2"
-reasoning = "low"
-extra_tokens = 800
-
-[models.opus]
-adapter = "openrouter"
-model = "anthropic/claude-opus-5.5"
-reasoning = "low"
-extra_tokens = 800
 
 [roles.referee]
 default = ["haiku", "deepseek-flash"]

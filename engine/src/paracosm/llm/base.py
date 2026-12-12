@@ -67,6 +67,7 @@ class LLMResult:
     # True when the call was billed to the owner's own vendor account, not to the
     # aggregator's balance. The ledger shows such spend in its own column.
     own_key: bool = False
+    detail: str = ""  # for a refusal, the vendor's category where it gives one
 
     @property
     def refused(self) -> bool:

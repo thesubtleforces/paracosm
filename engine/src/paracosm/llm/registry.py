@@ -8,8 +8,15 @@ from pathlib import Path
 from typing import Any
 
 from paracosm.events import EventLog
+from paracosm.llm.anthropic_adapter import (
+    EFFORTS,
+    THINKING_MODES,
+    AnthropicModel,
+    credentials_present,
+    sdk_installed,
+)
 from paracosm.llm.base import LLM
-from paracosm.llm.costs import Ledger
+from paracosm.llm.costs import Ledger, Price
 from paracosm.llm.fakes import scripted_models
 from paracosm.llm.openai_compat import OpenAICompat
 from paracosm.llm.roles import ModelRouter
@@ -31,25 +38,79 @@ class ModelConfigError(ValueError):
     pass
 
 
+def claude_route(defaults: Mapping[str, Any]) -> str:
+    """How Claude models are reached from this process: "direct" or "openrouter"."""
+    wanted = str(defaults.get("claude_route", "auto"))
+    if wanted not in ("auto", "direct", "openrouter"):
+        raise ModelConfigError(f"claude_route must be auto, direct or openrouter, not {wanted!r}")
+    if wanted != "auto":
+        return wanted
+    return "direct" if credentials_present() and sdk_installed() else "openrouter"
+
+
+def _price(name: str, spec: Mapping[str, Any]) -> Price | None:
+    raw = spec.get("price")
+    if raw is None:
+        return None
+    try:
+        return Price(
+            input=float(raw["input"]),
+            output=float(raw["output"]),
+            cached_input=float(raw["cached_input"]) if "cached_input" in raw else None,
+            cache_write=float(raw["cache_write"]) if "cache_write" in raw else None,
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ModelConfigError(f"model {name}: price needs input and output numbers") from exc
+
+
+def _openrouter(
+    name: str, model: str, reasoning: dict[str, Any] | None, spec: Mapping[str, Any],
+    defaults: Mapping[str, Any],
+) -> LLM:  # fmt: skip
+    provider: dict[str, Any] = {"require_parameters": True}
+    if bool(spec.get("no_retention", defaults.get("no_retention", True))):
+        provider["data_collection"] = "deny"
+    return OpenAICompat(
+        model,
+        name=name,
+        reasoning=reasoning,
+        provider=provider,
+        extra_tokens=int(spec.get("extra_tokens", 0)),
+    )
+
+
 def build_model(name: str, spec: Mapping[str, Any], defaults: Mapping[str, Any]) -> LLM:
     adapter = str(spec.get("adapter", "openrouter"))
     model = str(spec.get("model", ""))
     if not model:
         raise ModelConfigError(f"model {name} needs a model id")
+    if adapter == "anthropic":
+        thinking = str(spec.get("thinking", "disabled"))
+        effort = str(spec.get("effort", "low"))
+        if thinking not in THINKING_MODES or effort not in EFFORTS:
+            raise ModelConfigError(f"model {name}: unknown thinking or effort setting")
+        price = _price(name, spec)
+        if price is None:
+            raise ModelConfigError(f"model {name}: a directly called model needs a price")
+        if claude_route(defaults) == "direct":
+            return AnthropicModel(
+                model, name=name, price=price, thinking=thinking, effort=effort,
+                extra_tokens=int(spec.get("extra_tokens", 0)),
+            )  # fmt: skip
+        twin = str(spec.get("openrouter", ""))
+        if not twin:
+            raise ModelConfigError(f"model {name}: no Anthropic credential and no openrouter id")
+        # The same intent through OpenRouter: off where the model can be turned off,
+        # otherwise as little hidden reasoning as it accepts, kept out of the answer.
+        reasoning: dict[str, Any] = (
+            {"effort": "none"} if thinking == "disabled" else {"effort": effort, "exclude": True}
+        )
+        return _openrouter(name, twin, reasoning, spec, defaults)
     reasoning_name = str(spec.get("reasoning", "default"))
     if reasoning_name not in _REASONING:
         raise ModelConfigError(f"model {name}: unknown reasoning setting {reasoning_name!r}")
     if adapter == "openrouter":
-        provider: dict[str, Any] = {"require_parameters": True}
-        if bool(spec.get("no_retention", defaults.get("no_retention", True))):
-            provider["data_collection"] = "deny"
-        return OpenAICompat(
-            model,
-            name=name,
-            reasoning=_REASONING[reasoning_name],
-            provider=provider,
-            extra_tokens=int(spec.get("extra_tokens", 0)),
-        )
+        return _openrouter(name, model, _REASONING[reasoning_name], spec, defaults)
     if adapter == "local":
         return OpenAICompat(
             model,

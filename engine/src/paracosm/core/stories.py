@@ -68,6 +68,7 @@ class Brief:
     spend_line: str = "pilot"
     player_id: str = ""
     continues: str = ""  # the campaign this story carries on from, if any
+    tier: str = "default"  # which chain of planner models this player's plan gets
 
     def dump(self) -> str:
         return json.dumps(to_json(self), ensure_ascii=False)
@@ -164,8 +165,9 @@ class StoryMaker:
     # -- build your own ---------------------------------------------------------------------
 
     def open_from_prompt(
-        self, prompt: str, *, rating: str, spend_line: str, world_id: str, meta: dict[str, Any]
-    ) -> tuple[World, str]:
+        self, prompt: str, *, rating: str, spend_line: str, world_id: str, meta: dict[str, Any],
+        tier: str = "default",
+    ) -> tuple[World, str]:  # fmt: skip
         """One quick call that turns a description into a playable opening."""
         deadline = Deadline(self.svc.clock, self.opening_seconds)
         request = opening_request(
@@ -175,7 +177,9 @@ class StoryMaker:
         last = "no answer"
         for skip in (0, 1):
             try:
-                result = self.models.call("planner", request, deadline=deadline, skip=skip)
+                result = self.models.call(
+                    "planner", request, tier=tier, deadline=deadline, skip=skip
+                )
             except LLMError as exc:
                 raise BuildFailed(str(exc)) from exc
             if result.refused:
@@ -219,7 +223,7 @@ class StoryMaker:
                   "turn_id": f"{job.id}:{job.attempts}"},
         )  # fmt: skip
         try:
-            result = self.models.call("planner", request, deadline=deadline)
+            result = self.models.call("planner", request, tier=brief.tier, deadline=deadline)
         except LLMError as exc:
             raise RetryLater(5.0 * job.attempts, str(exc)) from exc
         if result.refused:

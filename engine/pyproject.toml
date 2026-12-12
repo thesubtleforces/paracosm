@@ -12,7 +12,7 @@ dependencies = []
 [project.optional-dependencies]
 claude = ["anthropic"]
 api = ["starlette", "uvicorn", "pyjwt[crypto]"]
-dev = ["pytest", "ruff", "mypy"]
+dev = ["pytest", "ruff", "mypy", "anthropic"]
 
 [project.scripts]
 paracosm = "paracosm.admin.cli:main"

@@ -132,12 +132,55 @@ def cmd_switch(args: argparse.Namespace, svc: Services) -> int:
 
 
 def cmd_fixtures(args: argparse.Namespace, svc: Services) -> int:
-    from paracosm.tools.fixtures import CANDIDATE_MODELS, record_models
+    from paracosm.tools.fixtures import CANDIDATE_MODELS, record_anthropic, record_models
 
+    if args.what == "anthropic":
+        router = build_router(svc.ledger, svc.events)
+        direct = record_anthropic(router.models, svc.ledger, timeout_s=args.timeout)
+        if not direct:
+            print(
+                "no Claude model is on the direct route: set ANTHROPIC_API_KEY for this "
+                "process and try again",
+                file=sys.stderr,
+            )
+            return 2
+        for name, usable, what in direct:
+            print(f"{'ok  ' if usable else 'FAIL'} {name:<16} {what}")
+        return 0 if all(usable for _, usable, _ in direct) else 1
     results = record_models(svc.ledger, args.models or CANDIDATE_MODELS, timeout_s=args.timeout)
     failed = [r.model for r in results if not r.ok]
     if failed:
         print("no usable answer from: " + ", ".join(failed), file=sys.stderr)
+    return 1 if failed else 0
+
+
+def cmd_models(args: argparse.Namespace, svc: Services) -> int:
+    """Show which model plays which role, and by which route each one is reached."""
+    from paracosm.llm.anthropic_adapter import AnthropicModel
+    from paracosm.tools.fixtures import ping_models
+
+    router = build_router(svc.ledger, svc.events)
+    print(f"{'model':<16} {'route':<11} id")
+    for name, model in router.models.items():
+        if isinstance(model, AnthropicModel):
+            route, detail = "direct", f"{model.model} (thinking {model.thinking}, {model.effort})"
+        else:
+            route = "local" if "127.0.0.1" in getattr(model, "url", "") else "openrouter"
+            detail = (
+                f"{getattr(model, 'model', '?')} (reasoning {getattr(model, 'reasoning', None)})"
+            )
+        print(f"{name:<16} {route:<11} {detail}")
+    print()
+    for role, tiers in router.routes.items():
+        for tier, chain in tiers.items():
+            print(f"{role:<9} {tier:<8} {' -> '.join(chain)}")
+    if not args.ping:
+        return 0
+    print()
+    failed = False
+    for name, usable, what in ping_models(router.models, svc.ledger, timeout_s=args.timeout):
+        failed = failed or not usable
+        print(f"{'ok  ' if usable else 'FAIL'} {name:<16} {what}")
     return 1 if failed else 0
 
 
@@ -276,10 +319,15 @@ def build_parser() -> argparse.ArgumentParser:
     switch.set_defaults(func=cmd_switch)
 
     fixtures = sub.add_parser("fixtures", help="record real answers from real services")
-    fixtures.add_argument("what", choices=["models"])
+    fixtures.add_argument("what", choices=["models", "anthropic"])
     fixtures.add_argument("--models", nargs="*", default=None, help="OpenRouter model ids")
     fixtures.add_argument("--timeout", type=float, default=60.0)
     fixtures.set_defaults(func=cmd_fixtures)
+
+    models = sub.add_parser("models", help="show each model's route and each role's chain")
+    models.add_argument("--ping", action="store_true", help="send each model one small call")
+    models.add_argument("--timeout", type=float, default=60.0)
+    models.set_defaults(func=cmd_models)
 
     worlds = sub.add_parser("worlds", help="list the starter worlds or write their hidden plans")
     worlds.add_argument("action", nargs="?", choices=["list", "build"], default="list")
