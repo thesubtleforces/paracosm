@@ -166,15 +166,19 @@ data/        created on first run; never committed
   only limits; Telegram Stars subscriptions with renewals, failed renewals, cancellations,
   upgrades, downgrades and refunds; a daily check of the books against Telegram's own; and
   `econ`, which rebuilds the pricing tables. Offers and payments ship switched off.
-- A Telegram front end, tested against a fake Telegram. It has not yet been run against the
-  real service from this repository: that needs a bot token.
-
+- Pictures, clips and voice (`docs/design/MEDIA.md`): every starter world opens with its
+  own picture, at no cost; plans get turn art that keeps the hero recognisable, a clip at
+  an ending and scenes read aloud. Always behind the scene, never in its way.
+- A Telegram front end, tested against a stand-in Telegram, in process and over HTTP
+  against the installed service. It has not yet been run against the real Telegram: that
+  is the maker's first run of the one command above.
 - Operations: backups that have been restored, `doctor`, a watchdog that runs on a second
   machine, retention, the takedown list, and the service files in `deploy/`.
 - The drill. At 200 chats at once, a fifth of them group tables, with crashes in the
   middle of turns, model outages and Telegram timeouts injected, nothing was shown in the
   wrong chat, lost, doubled or left blank.
 
-Not built yet: pictures and sound, the app. They are the next milestones. Payments have been
-tested against a fake Telegram only: one real purchase and refund on a staging bot comes
-before the switch is turned on.
+Not built yet: the app, and what follows it in `docs/`. Payments have been tested against a
+stand-in Telegram only: the payment test (`paracosm paytest on`) puts every kind of
+purchase and refund to the real one for 1 Star each, and comes before the switch is turned
+on.

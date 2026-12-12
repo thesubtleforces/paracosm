@@ -54,6 +54,8 @@ path or a key typed by hand.
 | Check everything that should be true | `paracosm doctor --live` |
 | See what has been spent, and the limits | `paracosm budget` |
 | A report that is safe to paste to whoever builds the game | `paracosm report` |
+| Switch on pictures, clips and voice (asks for a fal.ai key, once) | `paracosm media on` |
+| Pause them, or see what was made and spent | `paracosm media off`, `paracosm media` |
 | Every other command | `paracosm help` |
 
 ## What is in this folder

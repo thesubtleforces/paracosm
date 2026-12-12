@@ -1,0 +1,117 @@
+# Pictures, clips and voice
+
+How the game shows and speaks, what each piece costs, and what was found when it was tried
+for real on 12 Dec 2026. The code is `engine/src/paracosm/media/`; the prices are in
+`engine/config/media.toml`.
+
+## The rule
+
+**Media is a chaser.** The scene and its choices are on screen first. Whatever is made for
+that scene arrives a moment later as a message of its own, and a scene the story has
+already left gets nothing. No way of going wrong can slow a turn or fail one: every
+failure ends with the game as it was, in words.
+
+## What is made, by what, for how much
+
+Everything is made by fal.ai, through its queue, with one key (`FAL_KEY`). Each endpoint
+was called for real once and its exchange kept as a test fixture
+(`engine/tests/fixtures/fal`).
+
+| Piece | Made by | Cost | Seen on 12 Dec |
+| --- | --- | --- | --- |
+| Turn art | FLUX 3 Klein, 896×672 | $0.008 | 1 to 2 seconds |
+| The same hero in a new scene | Klein Edit, from the hero's portrait | $0.009 | 2 to 4 seconds |
+| A hero's portrait (never shown) | FLUX 3 Klein, 768×768 | $0.008, once a day per story | 2 seconds |
+| Key art | FLUX 3 | $0.048 | 5 to 10 seconds. It chooses its own size |
+| An ending clip, 5 seconds with sound | H3 Max Turbo, from the ending's picture | $0.20 | 7 seconds |
+| A scene read aloud | xAI TTS, an MP3 | $0.015 per 1,000 characters, about a cent a scene | 2 seconds |
+
+The vendor is told to delete each file after a day. Nothing is kept on the server: a
+picture goes from the vendor's address straight to Telegram.
+
+## Who gets what
+
+| | Visitor | Resident | Worldbuilder | Architect |
+| --- | --- | --- | --- | --- |
+| A starter world's own opening picture | Yes | Yes | Yes | Yes |
+| A title picture for a world they describe | Yes | Yes | Yes | Yes |
+| Turn art | | 120 a month | 120, hero kept recognisable | 140, hero kept recognisable |
+| Key art at openings and endings | | | | 10 |
+| An ending clip | | | 3 | 10 |
+| Scenes read aloud, when asked for | | | 30 | 70 |
+
+At a table of several the pictures count against the host's plan. The player sets the
+pace: `ooc: more pictures`, `fewer pictures`, `no pictures`, and `ooc: voice on` or
+`voice off`. What they ask for holds for their next story too.
+
+At the normal pace a picture is due at an opening, when a chapter closes, at an ending, and
+otherwise every third scene. A full-length story is about ten pictures, so 120 a month is
+about a dozen stories.
+
+## The starter worlds' own pictures
+
+A stranger's first scene should have a picture, and showing it should cost nothing however
+many strangers there are. So each starter world's opening picture was made once
+(`paracosm worlds art`, key-art quality, $0.29 for the six) and ships with the world
+(`engine/worlds/<id>/opening.jpg`, 1.2 MB in all). The game hands the file to Telegram the
+first time it is needed and uses Telegram's own file id ever after. A game with no key at
+all still opens every starter story with its picture.
+
+## How a prompt is built
+
+The same way every time, in this order: the story's style, word for word; one sentence of
+what a camera would see (the narrator writes it with every scene); the fixed look of anyone
+in frame; and what must never be drawn (text, logos, and at PG-13 anything gory or
+explicit). **A name never reaches the picture model.** Where the scene names someone, their
+look is put in the name's place: a name means nothing to a picture model, or worse, means
+somebody real. The prompt also passes the game's own hard-line check, and the vendor's
+safety checker runs on what is made.
+
+## Once, and only once
+
+A job that runs twice (a crash, a retry) pays once, counts against the plan once and sends
+once. The row in the `media` table is what makes that true: it remembers what was made and
+whether it was sent. A send whose fate is unknown is never tried again: a picture twice is
+worse than a picture missing.
+
+Spending is held three ways: the plan's allowance, the budget line the player's play is
+booked to, and a ceiling for the day across everyone (`daily_usd`, $5 to begin with). The
+maker is told once when the ceiling is reached, and `paracosm media off` pauses everything
+but the starter pictures.
+
+## What trying it for real showed
+
+Rehearsed on a real service (its own user, real threads, a stand-in Telegram over HTTP)
+with real pictures, voice and a clip:
+
+- **It works as a chaser.** Scene, then picture two to four seconds later. A voice note
+  arrived before its picture, because speech is quicker to make than a portrait.
+- **The hero stays recognisable.** Three scenes drawn from one portrait kept the same
+  face, hair and coat, and the style held. This is worth the extra tenth of a cent.
+- **Negation does not work in a picture prompt.** "A bell with no clapper" drew a clapper.
+  "A bare iron hook where its clapper was cut away" drew the hook. Opening lines are now
+  written as what is there, not what is missing.
+- **Lettering still creeps in.** A neon street scene grew signs with nonsense writing on
+  them in spite of the instruction. It is rare and harmless, and not solved.
+- **The queue hides a refusal.** A request with a wrong setting is accepted, reported as
+  COMPLETED, and refused only when its result is fetched. The adapter treats that as the
+  refusal it is. While work is in progress the status address answers 202, not 200.
+- **A player who races the game wastes pictures.** Tapping the moment a scene appears, a
+  script outran two pictures: they were made, paid for (under two cents) and not shown,
+  because the story had moved on. A person reads first. The loss is bounded by the plan's
+  allowance.
+- **A real bug was found and fixed:** the game's own user could not save a new key beside
+  its keys file, because the folder belongs to the administrator.
+
+## Not done here
+
+- **Helios cutscenes.** The plan named a second way to make a clip: thirty seconds,
+  steered mid-clip, on Reactor's Helios. The research is in
+  `docs/research/2026-09-01-reactor-integration.md`. It needs the vendor's own SDK and a
+  live session billed by the connected second, which does not belong in an engine that
+  installs nothing. It is taken up with the step-inside scene, which needs Reactor anyway.
+  Until then a clip is five seconds, from fal.
+- **A side-by-side test of picture models.** The plan listed alternatives to try against
+  the defaults. The defaults were tried and are good; the alternatives were not.
+- **Keeping art for the app.** On Telegram nothing needs keeping. The app will need the
+  pictures worth keeping stored somewhere of our own; that comes with the app's API.

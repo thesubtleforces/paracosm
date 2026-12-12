@@ -41,7 +41,7 @@ to its own messages. It does not read, store or process the rest of the conversa
 | Telegram | Everything you send the bot, as with any Telegram bot | It is the chat platform |
 | Anthropic (Claude models) | The text of the current scene and your action, with no name or account id | To write the next scene. Not used to train models; deleted within 30 days **[VERIFY]** |
 | OpenRouter, and the model hosts it routes to | The same text, for stories that use other models | To write the next scene. Requests are sent only to hosts that state they do not retain or train on them **[VERIFY the host list in use]** |
-| fal (pictures and sound), when those features are on | A description of the scene, never your name or account id | To make a picture or a voice clip |
+| fal (pictures, clips and voice), when those features are on | One sentence describing the scene, the written look of the characters in it, and, if you asked for scenes to be read aloud, the scene's words. Never your name, your account id or the name of a character | To make a picture, a short clip or a voice note. fal is told to delete what it makes after one day **[VERIFY against fal's current terms]** |
 | Apple, and RevenueCat (iPhone app only) | That a purchase was made, under an app-specific id | To process purchases and restore them |
 | Our hosting provider | Encrypted data at rest | To run the service |
 

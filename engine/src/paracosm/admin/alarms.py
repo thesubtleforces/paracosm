@@ -122,6 +122,27 @@ class Alarms:
                         budget=name, threshold=threshold,
                     ))  # fmt: skip
 
+        # Media has a ceiling for the day, held where it is made. The maker hears of it once.
+        from paracosm.media.config import load_media
+
+        ceiling = load_media().daily_usd
+        spent = float(
+            svc.db.scalar(
+                "SELECT COALESCE(SUM(cost_usd), 0) FROM usage_ledger "
+                "WHERE kind IN ('image', 'video', 'voice') AND ts >= ?",
+                (svc.clock.now() - 86_400.0,),
+            )
+            or 0.0
+        )
+        day = int(svc.clock.now() // 86_400)
+        if spent >= ceiling * 0.98 and self._once(f"media:{day}"):
+            raised.append(self._raise(
+                "media_ceiling",
+                f"🖼 Pictures, clips and voice have reached today's ceiling (${spent:.2f} of "
+                f"${ceiling:.2f}). The game carries on in words until tomorrow. The ceiling "
+                "is daily_usd in config/media.toml.",
+            ))  # fmt: skip
+
         nightly = self._nightly()
         if nightly is not None and self._once(f"nightly:{nightly['at']}"):
             what = "; ".join(str(f) for f in nightly.get("failures") or []) or "see its report"

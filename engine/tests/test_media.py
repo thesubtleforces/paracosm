@@ -711,3 +711,15 @@ def test_the_media_command_pauses_and_says_what_was_made(
     assert table.svc.switches.get("media_paused")
     assert main([*home, "media"]) == 0
     assert "Media: paused." in capsys.readouterr().out
+
+
+def test_the_maker_hears_once_when_media_reaches_its_ceiling_for_the_day(table: Table) -> None:
+    from paracosm.admin.alarms import Alarms
+
+    told: list[str] = []
+    alarms = Alarms(table.svc, told.append)
+    assert alarms.check() == [] and not told
+    table.svc.ledger.record(budget="pilot", kind="video", cost_usd=table.studio.config.daily_usd)
+    assert "media_ceiling" in alarms.check()
+    assert "carries on in words until tomorrow" in told[0]
+    assert alarms.check() == [] and len(told) == 1  # once a day, not once a check
