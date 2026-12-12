@@ -45,7 +45,7 @@ IDEA = "A lighthouse at the edge of a desert of glass, where travellers trade me
 
 @pytest.fixture
 def bench(services: Services) -> Bench:
-    bench = make_bench(services, allow=[ALICE])
+    bench = make_bench(services, allow=[ALICE], confirmed=[ALICE])
     bench.tg.add_user(ALICE, "Alice")
     return bench
 
@@ -274,7 +274,7 @@ def test_surprise_me_starts_a_story_in_one_tap(bench: Bench) -> None:
 
 def _planner_bench(services: Services, planner: Any) -> Bench:
     model = FakeLLM({"referee": fake_referee, "narrator": fake_narrator, "planner": planner})
-    bench = make_bench(services, allow=[ALICE], models={"fake": model})
+    bench = make_bench(services, allow=[ALICE], confirmed=[ALICE], models={"fake": model})
     bench.tg.add_user(ALICE, "Alice")
     return bench
 
@@ -388,7 +388,7 @@ def crash_at(bench: Bench, step: str) -> None:
 
 def test_a_crash_while_building_does_not_build_twice(services: Services) -> None:
     shared = scripted_models()
-    bench = make_bench(services, allow=[ALICE], models={"fake": shared})
+    bench = make_bench(services, allow=[ALICE], confirmed=[ALICE], models={"fake": shared})
     bench.tg.add_user(ALICE, "Alice")
 
     crash_at(bench, "played")
@@ -432,7 +432,7 @@ def test_a_crash_while_opening_a_starter_world_still_shows_scene_one(bench: Benc
 
 def test_a_crash_while_continuing_a_story_makes_one_sequel(services: Services) -> None:
     shared = scripted_models()
-    bench = make_bench(services, allow=[ALICE], models={"fake": shared})
+    bench = make_bench(services, allow=[ALICE], confirmed=[ALICE], models={"fake": shared})
     bench.tg.add_user(ALICE, "Alice")
     bench.say(ALICE, ALICE, "/start")
     bench.tap(ALICE, ALICE, 0)
@@ -492,7 +492,7 @@ def test_the_hero_can_be_swapped_before_the_first_move_only(bench: Bench) -> Non
 def test_a_first_story_teaches_one_thing_at_a_time_and_a_second_does_not(
     services: Services,
 ) -> None:
-    bench = make_bench(services, allow=[ALICE], dice=FixedDice([15, 15, 15, 15]))
+    bench = make_bench(services, allow=[ALICE], confirmed=[ALICE], dice=FixedDice([15, 15, 15, 15]))
     bench.tg.add_user(ALICE, "Alice")
     bench.say(ALICE, ALICE, "/start")
     bench.tap(ALICE, ALICE, 0)

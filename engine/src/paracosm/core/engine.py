@@ -50,7 +50,7 @@ from paracosm.game.narrator import (
     validate_scene,
 )
 from paracosm.game.pacing import Direction, advance, quest_text, update_recap
-from paracosm.game.planner import partial_spine
+from paracosm.game.planner import MAX_PROMPT, partial_spine
 from paracosm.game.referee import RefereeInvalid, check_from_ruling, referee_request
 from paracosm.game.spine import Spine
 from paracosm.game.verbs import (
@@ -98,6 +98,7 @@ class DeliveryPending(Exception):
 
 
 HELD_ROLL = "held_roll"  # table note: the turn whose dice are waiting to be narrated
+PENDING_PROMPT = "pending_prompt"  # table note: a world idea waiting for its player to confirm
 
 
 @dataclass
@@ -282,6 +283,10 @@ class Engine:
             return TurnOutcome(self.guard.answer(action, finding))
         if action.kind == "start":
             payload = str(action.data.get("payload") or "")
+            world = self.worlds.get(payload) if payload else None
+            if world is not None and not self._confirmed(action):
+                # A link straight into a world still takes the one tap that confirms age.
+                return self._confirm_card(f"start:{world.id}", world.title)
             return self._start(store, turn, action, world_id=payload or None)
         if action.kind == "command":
             return self._command(store, turn, action)
@@ -357,6 +362,36 @@ class Engine:
         if library_world is not None and len(library_world.cast) > 1 and state.turn == 0:
             choices.append(Choice(key="cast", label=strings.t("cast.button"), emoji="🎭"))
         return _with(reply, choices=tuple(choices), pin=quest_text(state))
+
+    # -- who may play -------------------------------------------------------------------------
+
+    def _confirmed(self, action: Action) -> bool:
+        """Whether this player has confirmed their age under the terms now in force."""
+        player = self.svc.identities.get_player(action.player_id)
+        return (
+            player is not None
+            and player.age_confirmed
+            and player.terms_version == self.svc.config.terms_version
+        )
+
+    def _confirm(self, action: Action) -> None:
+        if self._confirmed(action):
+            return
+        version = self.svc.config.terms_version
+        self.svc.identities.confirm_age(action.player_id, version)
+        self._event("player.age_confirmed", action, terms=version)
+
+    def _confirm_card(self, key: str, title: str = "") -> TurnOutcome:
+        """One button that both confirms age and begins the story."""
+        label = self._t("lobby.begin_world", title=title) if title else self._t("lobby.begin")
+        lines = [self._t("lobby.welcome"), "", self._t("lobby.ready"), self._t("lobby.adults")]
+        return TurnOutcome(
+            Reply(
+                kind="card",
+                text="\n".join(lines),
+                choices=(Choice(key=key, label=label, emoji="▶️"),),
+            )
+        )
 
     def _hero_line(self, state: CampaignState) -> str:
         """Scene 1 says who the player is."""
@@ -441,6 +476,13 @@ class Engine:
             if self.check_world_prompt(prompt) is not None:
                 self._event("safety.hardline", action, where="world_prompt")
                 return TurnOutcome(Reply(kind="notice", text=self._t("build.refused")))
+            if not self._confirmed(action):
+                # They described a world without passing the shelf. Keep the idea, and ask
+                # for the one tap that confirms who may play.
+                store.meta_set(PENDING_PROMPT, prompt[:MAX_PROMPT])
+                store.meta_set("awaiting", None)
+                return self._confirm_card("begin")
+            store.meta_set(PENDING_PROMPT, None)
             player = self.svc.identities.get_player(action.player_id)
             rating = player.rating_pref if player else "PG-13"
             meta = {"player_id": action.player_id, "table_id": action.table_id, "turn_id": turn.id}
@@ -616,6 +658,10 @@ class Engine:
         delivery: dict[str, Any],
         key: str,
     ) -> TurnOutcome:
+        if key.startswith("start:") or key in ("build", "surprise", "begin"):
+            # These buttons sit under the line that says who may play: tapping one is the
+            # player's confirmation that they are 18 or over and accept the terms.
+            self._confirm(action)
         if key.startswith("start:"):
             return self._start(store, turn, action, world_id=key.split(":", 1)[1])
         if key == "new":
@@ -624,6 +670,11 @@ class Engine:
             return self._ask_for_idea(store)
         if key == "surprise":
             return self._surprise(store, turn, action)
+        if key == "begin":
+            idea = store.meta_get(PENDING_PROMPT)
+            if not idea:
+                return self._lobby()
+            return self._build(store, turn, action, idea)
         if key == "continue":
             return self._continue(store, turn, action)
         if key == "cast":

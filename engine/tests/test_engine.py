@@ -65,6 +65,79 @@ def test_one_tap_from_the_card_to_scene_one_with_the_goal_in_view(bench: Bench) 
     assert chat.pinned is not None and "Relight the lamp" in chat.messages[chat.pinned].text
 
 
+# -- who may play: one tap confirms it, whichever way a story is started -------------------------
+
+
+def _player(bench: Bench, user: int = ALICE) -> Any:
+    player = bench.services.identities.find_player("telegram", user)
+    assert player is not None
+    return player
+
+
+def test_the_tap_that_begins_a_first_story_is_the_age_confirmation(bench: Bench) -> None:
+    bench.say(ALICE, ALICE, "/start")
+    card = bench.last(ALICE).text
+    assert "An AI Game Master" in card  # it says an AI writes the story
+    assert "you confirm you are 18 or older and accept the terms (/terms)" in card
+    assert not _player(bench).age_confirmed  # looking at the shelf confirms nothing
+    bench.tap(ALICE, ALICE, 0)
+    player = _player(bench)
+    assert player.age_confirmed and player.terms_version == "draft-1"
+    assert bench.services.events.count("player.age_confirmed") == 1
+    assert "the lighthouse stands over you" in bench.scenes(ALICE)[-1].text  # and it began
+    bench.say(ALICE, ALICE, "/new")
+    bench.tap(ALICE, ALICE, 0)
+    assert bench.services.events.count("player.age_confirmed") == 1  # asked once, not every time
+
+
+def test_a_newcomer_who_types_an_idea_first_is_one_tap_from_their_story(bench: Bench) -> None:
+    idea = "A night market on a frozen lake where you can buy back one thing you lost"
+    bench.say(ALICE, ALICE, "/build " + idea)
+    card = bench.last(ALICE)
+    assert "Your story is ready." in card.text and "18 or older" in card.text
+    assert [b["text"] for b in card.buttons()] == ["▶️ Begin (I am 18 or over)"]
+    fake = bench.engine.models.models["fake"]
+    assert fake.calls == []  # type: ignore[attr-defined]  # nothing is built before they confirm
+    assert not _player(bench).age_confirmed and bench.state_or_none(ALICE) is None
+
+    bench.tap(ALICE, ALICE, 0)
+    assert _player(bench).age_confirmed
+    scene = bench.scenes(ALICE)[-1]
+    assert "You arrive at dusk" in scene.text and "🎯 Goal:" in scene.text
+    (opening,) = [c for c in fake.calls if c.role == "planner"  # type: ignore[attr-defined]
+                  and c.meta["context"]["kind"] == "opening"]  # fmt: skip
+    assert opening.meta["context"]["prompt"] == idea  # the idea they typed, kept for them
+
+
+def test_a_link_straight_into_a_world_still_takes_the_confirming_tap(bench: Bench) -> None:
+    bench.say(ALICE, ALICE, "/start drowned-light")
+    card = bench.last(ALICE)
+    assert [b["text"] for b in card.buttons()] == ["▶️ Begin The Drowned Light (I am 18 or over)"]
+    assert bench.state_or_none(ALICE) is None
+    bench.tap(ALICE, ALICE, 0)
+    assert "the lighthouse stands over you" in bench.scenes(ALICE)[-1].text
+    assert _player(bench).age_confirmed
+    # Next time the same link goes straight in.
+    bench.say(ALICE, ALICE, "/new")
+    bench.say(ALICE, ALICE, "/start drowned-light")
+    assert len(bench.scenes(ALICE)) == 2
+
+
+def test_new_terms_are_put_to_every_player_again(services: Services) -> None:
+    from dataclasses import replace
+
+    bench = make_bench(services, allow=[ALICE], confirmed=[ALICE])
+    bench.tg.add_user(ALICE, "Alice")
+    changed = replace(services, config=replace(services.config, terms_version="2027-01"))
+    later = make_bench(changed, tg=bench.tg)
+    later.say(ALICE, ALICE, "/build a lighthouse at the edge of a desert of glass")
+    assert "18 or older" in later.last(ALICE).text  # asked again under the new terms
+    later.tap(ALICE, ALICE, 0)
+    player = services.identities.find_player("telegram", ALICE)
+    assert player is not None and player.terms_version == "2027-01"
+    assert "You arrive at dusk" in later.scenes(ALICE)[-1].text
+
+
 def test_a_tapped_turn_rolls_shows_and_saves(services: Services) -> None:
     bench = make_bench(services, allow=[ALICE], dice=FixedDice([15]))
     bench.tg.add_user(ALICE, "Alice")

@@ -54,6 +54,9 @@ class Config:
     long_poll_seconds: int = 25
     turn_budget_seconds: float = 20.0
     workers: int = 8
+    # Which version of the terms a player accepts when they begin a story. Change it when
+    # the terms change, and every player is asked again the next time they start one.
+    terms_version: str = "draft-1"
     budgets: Mapping[str, float] = field(default_factory=lambda: dict(DEFAULT_BUDGETS))
     raw: Mapping[str, Any] = field(default_factory=dict)
 
@@ -123,6 +126,7 @@ def load_config(path: Path | None = None, *, home: Path | None = None) -> Config
         long_poll_seconds=int(telegram.get("long_poll_seconds", 25)),
         turn_budget_seconds=float(turn.get("budget_seconds", 20.0)),
         workers=int(raw.get("workers", 8)),
+        terms_version=str((raw.get("legal") or {}).get("terms_version", "draft-1")),
         budgets=budgets,
         raw=raw,
     )

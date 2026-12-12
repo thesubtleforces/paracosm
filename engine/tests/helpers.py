@@ -159,9 +159,15 @@ def make_bench(
     *,
     tg: FakeTelegram | None = None,
     allow: Sequence[int] = (),
+    confirmed: Sequence[int] = (),
     **engine_args: Any,
 ) -> Bench:
+    """``confirmed`` are users who have already begun a story once, and so have confirmed
+    their age: tests about anything else start from there."""
     tg = tg or FakeTelegram(services.clock)
+    for external_id in confirmed:
+        player = services.identities.player_for("telegram", external_id)
+        services.identities.confirm_age(player.id, services.config.terms_version)
     engine = make_engine(services, **engine_args)
     sender = PacedSender(tg, services.clock)
     deliverer = TelegramDeliverer(sender, services.strings, services.events)

@@ -87,6 +87,9 @@ class TerminalSession:
         self.deliverer = TerminalDeliverer(out)
         engine.register(PLATFORM, self.deliverer)
         self.player = services.identities.player_for(PLATFORM, who, display_name="You")
+        # The terminal is the operator's own tool, not a way strangers arrive: whoever sits
+        # at it has already agreed to the terms, so stories start without the first-tap card.
+        services.identities.confirm_age(self.player.id, services.config.terms_version)
         self.table = services.identities.table_for(
             PLATFORM, who, "private", host_player_id=self.player.id
         )
