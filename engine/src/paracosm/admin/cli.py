@@ -7,8 +7,10 @@ reaches them.
 from __future__ import annotations
 
 import argparse
+import csv
 import sys
 from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 
 from paracosm import __version__
@@ -32,7 +34,37 @@ def _budget_row(line: BudgetLine) -> str:
     )
 
 
+def _export_spend(svc: Services, path: Path) -> int:
+    """Write every pre-launch ledger row to a CSV the treasury can book."""
+    rows = svc.db.query(
+        "SELECT ts, budget, kind, role, model, tokens_in, tokens_out, tokens_cached, "
+        "tokens_reasoning, cost_usd, bundled, note FROM usage_ledger "
+        "WHERE player_id IS NULL ORDER BY id"
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(
+            ["utc", "line", "kind", "role", "model", "tokens_in", "tokens_out", "tokens_cached",
+             "tokens_reasoning", "cost_usd", "own_vendor_key", "note"]
+        )  # fmt: skip
+        for r in rows:
+            stamp = datetime.fromtimestamp(r["ts"], tz=UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+            writer.writerow(
+                [stamp, r["budget"], r["kind"], r["role"] or "", r["model"] or "", r["tokens_in"],
+                 r["tokens_out"], r["tokens_cached"], r["tokens_reasoning"],
+                 f"{r['cost_usd']:.6f}", r["bundled"], r["note"] or ""]
+            )  # fmt: skip
+    print(f"wrote {len(rows)} rows to {path}")
+    return 0
+
+
 def cmd_budget(args: argparse.Namespace, svc: Services) -> int:
+    if args.action == "export":
+        if args.line is None:
+            print("usage: paracosm budget export <file.csv>", file=sys.stderr)
+            return 2
+        return _export_spend(svc, Path(args.line))
     if args.action == "add":
         if args.line is None or args.usd is None:
             print("usage: paracosm budget add <line> <usd> [--note TEXT]", file=sys.stderr)
@@ -80,6 +112,16 @@ def cmd_switch(args: argparse.Namespace, svc: Services) -> int:
     return 0
 
 
+def cmd_fixtures(args: argparse.Namespace, svc: Services) -> int:
+    from paracosm.tools.fixtures import CANDIDATE_MODELS, record_models
+
+    results = record_models(svc.ledger, args.models or CANDIDATE_MODELS, timeout_s=args.timeout)
+    failed = [r.model for r in results if not r.ok]
+    if failed:
+        print("no usable answer from: " + ", ".join(failed), file=sys.stderr)
+    return 1 if failed else 0
+
+
 def cmd_version(args: argparse.Namespace, svc: Services) -> int:
     print(f"paracosm {__version__} (schema {svc.db.schema_version()}, env {svc.config.env})")
     return 0
@@ -92,7 +134,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     budget = sub.add_parser("budget", help="show spending against each budget line")
-    budget.add_argument("action", nargs="?", choices=["show", "add"], default="show")
+    budget.add_argument("action", nargs="?", choices=["show", "add", "export"], default="show")
     budget.add_argument("line", nargs="?")
     budget.add_argument("usd", nargs="?", type=float)
     budget.add_argument("--note", default="")
@@ -110,6 +152,12 @@ def build_parser() -> argparse.ArgumentParser:
     switch.add_argument("value", nargs="?", choices=["on", "off"])
     switch.add_argument("--reason", default="")
     switch.set_defaults(func=cmd_switch)
+
+    fixtures = sub.add_parser("fixtures", help="record real answers from real services")
+    fixtures.add_argument("what", choices=["models"])
+    fixtures.add_argument("--models", nargs="*", default=None, help="OpenRouter model ids")
+    fixtures.add_argument("--timeout", type=float, default=60.0)
+    fixtures.set_defaults(func=cmd_fixtures)
 
     version = sub.add_parser("version", help="print the engine and schema version")
     version.set_defaults(func=cmd_version)

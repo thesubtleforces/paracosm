@@ -1,0 +1,69 @@
+{
+  "model": "anthropic/claude-haiku-5.5",
+  "ok": true,
+  "reasoning_setting": {
+    "effort": "none"
+  },
+  "no_retention_route": true,
+  "attempts": 1,
+  "error": "",
+  "request": {
+    "schema_name": "scene",
+    "max_tokens": 700
+  },
+  "response": {
+    "id": "gen-1797051524-6BfRWfD4yMkns5jXeQZR",
+    "object": "chat.completion",
+    "created": 1797051524,
+    "model": "anthropic/claude-haiku-5.5",
+    "provider": "Anthropic",
+    "system_fingerprint": null,
+    "service_tier": "default",
+    "choices": [
+      {
+        "index": 0,
+        "logprobs": null,
+        "finish_reason": "stop",
+        "native_finish_reason": "end_turn",
+        "message": {
+          "role": "assistant",
+          "content": "{\"narration\":\"You throw your shoulder against the storm-swollen door of the lamp-room, and with a groan of rusted iron it gives way. Salt spray hisses across the threshold as wind howls up the spiral stairs behind you. Inside, the great lens glints dully in the lightning flashes, its wick blackened and cold. Far out past the rocks, a single ship's lantern bobs toward the reef, drawing closer with every wave. You have minutes, not hours.\",\"outcome_echo\":\"success\",\"choices\":[{\"label\":\"Climb to the gallery and check the lens mechanism for damage\",\"stat\":\"wits\",\"difficulty\":\"routine\",\"advances_goal\":true},{\"label\":\"Haul the oil cans up from the cellar before the stairwell floods\",\"stat\":\"might\",\"difficulty\":\"hard\",\"advances_goal\":true},{\"label\":\"Signal the ship with a lantern from the rail to warn it off the reef\",\"stat\":\"presence\",\"difficulty\":\"easy\",\"advances_goal\":false}]}",
+          "refusal": null,
+          "reasoning": null
+        }
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 681,
+      "completion_tokens": 326,
+      "total_tokens": 1007,
+      "cost": 0,
+      "is_byok": true,
+      "prompt_tokens_details": {
+        "cached_tokens": 545,
+        "cache_write_tokens": 0,
+        "audio_tokens": 0,
+        "video_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.00018205,
+        "upstream_inference_prompt_cost": 1.905e-05,
+        "upstream_inference_completions_cost": 0.000163
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 0,
+        "audio_tokens": 0
+      }
+    }
+  },
+  "measured": {
+    "latency_ms": 2932,
+    "cost_usd": 0.00018205,
+    "tokens_in": 136,
+    "tokens_out": 326,
+    "tokens_cached": 545,
+    "tokens_reasoning": 0,
+    "stop_reason": "end"
+  }
+}

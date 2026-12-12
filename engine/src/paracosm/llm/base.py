@@ -47,6 +47,9 @@ class LLMResult:
     latency_ms: int
     stop_reason: str = "end"
     request_id: str | None = None
+    # True when the call was billed to the owner's own vendor account, not to the
+    # aggregator's balance. The ledger shows such spend in its own column.
+    own_key: bool = False
 
     @property
     def refused(self) -> bool:

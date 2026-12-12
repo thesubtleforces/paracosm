@@ -1,0 +1,22 @@
+utc,line,kind,role,model,tokens_in,tokens_out,tokens_cached,tokens_reasoning,cost_usd,own_vendor_key,note
+2026-12-12T04:58:18Z,bakeoff,llm,fixture,anthropic/claude-haiku-5.5,136,320,545,0,0.000000,0,fixture probe
+2026-12-12T04:58:20Z,bakeoff,llm,fixture,deepseek/deepseek-v4.1-flash-1017,351,222,0,0,0.000118,0,fixture probe
+2026-12-12T04:58:47Z,bakeoff,llm,fixture,anthropic/claude-haiku-5.5,136,326,545,0,0.000182,1,fixture probe
+2026-12-12T04:58:49Z,bakeoff,llm,fixture,deepseek/deepseek-v4.1-flash-1017,351,233,0,0,0.000124,0,fixture probe
+2026-12-12T04:58:54Z,bakeoff,llm,fixture,z-ai/glm-5.3-flash,122,221,0,16,0.000022,0,fixture probe
+2026-12-12T04:58:56Z,bakeoff,llm,fixture,openai/gpt-6-luna,230,215,0,0,0.000131,1,fixture probe
+2026-12-12T04:58:59Z,bakeoff,llm,fixture,qwen/qwen4-35b-a3b,329,225,0,0,0.000040,0,fixture probe
+2026-12-12T04:59:03Z,bakeoff,llm,fixture,x-ai/grok-4.5,362,384,1152,171,0.003374,0,fixture probe
+2026-12-12T04:59:11Z,bakeoff,llm,fixture,moonshotai/kimi-k3.1-pro,332,265,0,0,0.002230,0,fixture probe
+2026-12-12T04:59:14Z,bakeoff,llm,fixture,anthropic/claude-sonnet-5.5,136,335,546,0,0.004987,1,fixture probe
+2026-12-12T04:59:20Z,bakeoff,llm,fixture,z-ai/glm-5.4,122,284,0,17,0.001420,0,fixture probe
+2026-12-12T04:59:25Z,bakeoff,llm,fixture,google/gemini-4-hydrogen,547,700,0,520,0.006071,0,fixture probe
+2026-12-12T04:59:34Z,bakeoff,llm,fixture,x-ai/grok-4.7,362,794,1152,588,0.006064,0,fixture probe
+2026-12-12T04:59:38Z,bakeoff,llm,fixture,openai/gpt-6.2-sol,266,238,0,0,0.002912,1,fixture probe
+2026-12-12T04:59:42Z,bakeoff,llm,fixture,anthropic/claude-fable-5.2,136,344,546,0,0.020308,1,fixture probe
+2026-12-12T04:59:46Z,bakeoff,llm,fixture,anthropic/claude-opus-5.5,136,324,546,0,0.009754,1,fixture probe
+2026-12-12T04:59:52Z,bakeoff,llm,fixture,openai/gpt-6.3-astra,230,193,0,0,0.009560,1,fixture probe
+2026-12-12T05:00:43Z,bakeoff,llm,fixture,google/gemini-4-hydrogen,547,700,0,700,0.006071,0,fixture probe
+2026-12-12T05:00:48Z,bakeoff,llm,fixture,google/gemini-4-hydrogen,547,700,0,700,0.006071,0,fixture probe
+2026-12-12T05:00:53Z,bakeoff,llm,fixture,google/gemini-4-hydrogen,547,700,0,700,0.006071,0,fixture probe
+2026-12-12T05:00:58Z,bakeoff,llm,fixture,google/gemini-4-hydrogen,547,700,0,700,0.006071,0,fixture probe

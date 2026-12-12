@@ -1,0 +1,69 @@
+{
+  "model": "anthropic/claude-opus-5.5",
+  "ok": true,
+  "reasoning_setting": {
+    "effort": "low",
+    "exclude": true
+  },
+  "no_retention_route": true,
+  "attempts": 2,
+  "error": "",
+  "request": {
+    "schema_name": "scene",
+    "max_tokens": 700
+  },
+  "response": {
+    "id": "gen-1797051582-1g78JppLW2z9PSRvfYUE",
+    "object": "chat.completion",
+    "created": 1797051582,
+    "model": "anthropic/claude-opus-5.5",
+    "provider": "Anthropic",
+    "system_fingerprint": null,
+    "service_tier": "default",
+    "choices": [
+      {
+        "index": 0,
+        "logprobs": null,
+        "finish_reason": "stop",
+        "native_finish_reason": "end_turn",
+        "message": {
+          "role": "assistant",
+          "content": "{\"narration\":\"You set your shoulder to the door and heave. Salt-swollen timber groans, then the latch shrieks free and the door slams inward on a howl of wind. You stagger into the lamp room. Rain needles through a cracked pane, and the great lens sits dark and dripping above a cold wick. Far out past the reef, a faint green running light dips and rises. The supply ship is closer than you hoped. Matches, oil, glass: everything you need is here, if you're quick.\",\"outcome_echo\":\"success\",\"choices\":[{\"label\":\"Strike a match and try to light the soaked wick at once\",\"stat\":\"agility\",\"difficulty\":\"hard\",\"advances_goal\":true},{\"label\":\"Stuff your oilskin into the cracked pane to stop the rain\",\"stat\":\"might\",\"difficulty\":\"routine\",\"advances_goal\":true},{\"label\":\"Signal the ship with your hand lantern from the gallery\",\"stat\":\"spirit\",\"difficulty\":\"heroic\",\"advances_goal\":false}]}",
+          "refusal": null
+        }
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 682,
+      "completion_tokens": 324,
+      "total_tokens": 1006,
+      "cost": 0,
+      "is_byok": true,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 546,
+        "audio_tokens": 0,
+        "video_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.009754,
+        "upstream_inference_prompt_cost": 0.003274,
+        "upstream_inference_completions_cost": 0.00648
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 0,
+        "audio_tokens": 0
+      }
+    }
+  },
+  "measured": {
+    "latency_ms": 3964,
+    "cost_usd": 0.009754,
+    "tokens_in": 136,
+    "tokens_out": 324,
+    "tokens_cached": 0,
+    "tokens_reasoning": 0,
+    "stop_reason": "end"
+  }
+}

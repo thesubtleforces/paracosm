@@ -1,0 +1,69 @@
+{
+  "model": "anthropic/claude-fable-5.2",
+  "ok": true,
+  "reasoning_setting": {
+    "effort": "low",
+    "exclude": true
+  },
+  "no_retention_route": true,
+  "attempts": 2,
+  "error": "",
+  "request": {
+    "schema_name": "scene",
+    "max_tokens": 700
+  },
+  "response": {
+    "id": "gen-1797051578-a7wufrPVgYs0nNENE65h",
+    "object": "chat.completion",
+    "created": 1797051578,
+    "model": "anthropic/claude-fable-5.2",
+    "provider": "Anthropic",
+    "system_fingerprint": null,
+    "service_tier": "default",
+    "choices": [
+      {
+        "index": 0,
+        "logprobs": null,
+        "finish_reason": "stop",
+        "native_finish_reason": "end_turn",
+        "message": {
+          "role": "assistant",
+          "content": "{\"narration\":\"You set your shoulder against the swollen oak and heave. The salt-crusted hinges shriek, then give, and the door bursts inward on a howl of wind. Rain lashes through a cracked pane, pooling around the great lamp. Its wick is drowned and black, the oil reservoir rattling half-empty. Beyond the glass, far out in the heaving dark, a single lantern bobs: the supply ship, bearing steadily toward the reef. Your hands are numb, your matches damp, and time is running thin.\",\"outcome_echo\":\"success\",\"choices\":[{\"label\":\"Trim the soaked wick and coax a flame from your damp matches\",\"stat\":\"wits\",\"difficulty\":\"hard\",\"advances_goal\":true},{\"label\":\"Brace a storm shutter over the cracked pane to block the wind\",\"stat\":\"might\",\"difficulty\":\"routine\",\"advances_goal\":true},{\"label\":\"Lean out onto the gallery and shout a warning into the gale\",\"stat\":\"presence\",\"difficulty\":\"heroic\",\"advances_goal\":false}]}",
+          "refusal": null
+        }
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 682,
+      "completion_tokens": 344,
+      "total_tokens": 1026,
+      "cost": 0,
+      "is_byok": true,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 546,
+        "audio_tokens": 0,
+        "video_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.020308,
+        "upstream_inference_prompt_cost": 0.006548,
+        "upstream_inference_completions_cost": 0.01376
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 0,
+        "audio_tokens": 0
+      }
+    }
+  },
+  "measured": {
+    "latency_ms": 4388,
+    "cost_usd": 0.020308,
+    "tokens_in": 136,
+    "tokens_out": 344,
+    "tokens_cached": 0,
+    "tokens_reasoning": 0,
+    "stop_reason": "end"
+  }
+}

@@ -1,0 +1,82 @@
+{
+  "model": "google/gemini-4-hydrogen",
+  "ok": false,
+  "reasoning_setting": null,
+  "no_retention_route": false,
+  "attempts": 6,
+  "error": "unusable answer: stopped on max_tokens",
+  "request": {
+    "schema_name": "scene",
+    "max_tokens": 700
+  },
+  "response": {
+    "id": "gen-1797051653-ZI6xbams2i7mpe2xE3ji",
+    "object": "chat.completion",
+    "created": 1797051653,
+    "model": "google/gemini-4-hydrogen",
+    "provider": "Google",
+    "system_fingerprint": null,
+    "service_tier": "default",
+    "choices": [
+      {
+        "index": 0,
+        "logprobs": null,
+        "finish_reason": "length",
+        "native_finish_reason": "MAX_TOKENS",
+        "message": {
+          "role": "assistant",
+          "content": null,
+          "refusal": null,
+          "reasoning": "**Considering Output Constraints**\n\nI'm currently prioritizing the strict adherence to the JSON schema provided. My focus is on ensuring the output is precisely formatted, without any extraneous characters or comments, as requested by the user who is an expert in this domain.\n\n**Opening Jammed Door**\n\nI've successfully bypassed the storm-jammed door, letting the tempestuous wind rip through the lamp room. My focus is now on the mechanics of relighting the lamp, with the supply ship's approach a pressing concern.\n\n**Drafting Narration**\n\nI'm working on crafting the narration, ensuring it fits the second-person, present-tense, and word count requirements. The immediate danger and the objective of relighting the lamp are central to this narrative.\n\n**Refining Choices**\n\nMy current task involves generating exactly three distinct choices for the user. Each choice will have a specific stat, difficulty, and a clear indicator of whether it advances the main goal.\n\n**Investigating Failures**\n\nI'm analyzing the three potential points of failure for the lamp mechanism. My current focus is on the matches, the oil, and the drive chain.\n\n",
+          "reasoning_details": [
+            {
+              "type": "reasoning.text",
+              "text": "**Considering Output Constraints**\n\nI'm currently prioritizing the strict adherence to the JSON schema provided. My focus is on ensuring the output is precisely formatted, without any extraneous characters or comments, as requested by the user who is an expert in this domain.\n\n**Opening Jammed Door**\n\nI've successfully bypassed the storm-jammed door, letting the tempestuous wind rip through the lamp room. My focus is now on the mechanics of relighting the lamp, with the supply ship's approach a pressing concern.\n\n**Drafting Narration**\n\nI'm working on crafting the narration, ensuring it fits the second-person, present-tense, and word count requirements. The immediate danger and the objective of relighting the lamp are central to this narrative.\n\n**Refining Choices**\n\nMy current task involves generating exactly three distinct choices for the user. Each choice will have a specific stat, difficulty, and a clear indicator of whether it advances the main goal.\n\n**Investigating Failures**\n\nI'm analyzing the three potential points of failure for the lamp mechanism. My current focus is on the matches, the oil, and the drive chain.\n\n",
+              "format": "google-gemini-v1",
+              "index": 0
+            },
+            {
+              "type": "reasoning.encrypted",
+              "data": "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.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS00LWh5ZHJvZ2VuLTIwMjYxMTEyfGdvb2dsZS12ZXJ0ZXgvZ2xvYmFsIiwiY29udGludWF0aW9uIjp0cnVlfQ",
+              "format": "google-gemini-v1",
+              "id": "gemini-continuation",
+              "index": 1
+            }
+          ]
+        }
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 547,
+      "completion_tokens": 700,
+      "total_tokens": 1247,
+      "cost": 0.0060705,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 0,
+        "audio_tokens": 0,
+        "video_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.0060705,
+        "upstream_inference_prompt_cost": 0.0008205,
+        "upstream_inference_completions_cost": 0.00525
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 700,
+        "image_tokens": 0,
+        "audio_tokens": 0
+      }
+    }
+  },
+  "measured": {
+    "latency_ms": 5701,
+    "cost_usd": 0.0060705,
+    "tokens_in": 547,
+    "tokens_out": 700,
+    "tokens_cached": 0,
+    "tokens_reasoning": 700,
+    "stop_reason": "max_tokens"
+  }
+}

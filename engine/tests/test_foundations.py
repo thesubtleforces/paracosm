@@ -167,6 +167,11 @@ def test_budget_command_shows_the_seed(home: Path, capsys: pytest.CaptureFixture
     )
     out = capsys.readouterr().out
     assert "$4.99" in out and "$95.01" in out
+    export = home / "spend.csv"
+    assert main(["--home", str(home), "budget", "export", str(export)]) == 0
+    lines = export.read_text().splitlines()
+    assert lines[0].startswith("utc,line,kind") and "payment_tests,manual" in lines[1]
+    assert lines[1].endswith(",4.990000,0,Stars")
 
 
 def test_allow_and_switch_commands(home: Path, capsys: pytest.CaptureFixture[str]) -> None:

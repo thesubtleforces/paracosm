@@ -1,0 +1,84 @@
+{
+  "model": "x-ai/grok-4.5",
+  "ok": true,
+  "reasoning_setting": {
+    "effort": "low",
+    "exclude": true
+  },
+  "no_retention_route": true,
+  "attempts": 2,
+  "error": "",
+  "request": {
+    "schema_name": "scene",
+    "max_tokens": 700
+  },
+  "response": {
+    "id": "gen-1797051539-fsV9YWCGvweHvAMieNY9",
+    "object": "chat.completion",
+    "created": 1797051539,
+    "model": "x-ai/grok-4.5",
+    "provider": "xAI",
+    "system_fingerprint": null,
+    "service_tier": "default",
+    "choices": [
+      {
+        "index": 0,
+        "logprobs": null,
+        "finish_reason": "stop",
+        "native_finish_reason": "completed",
+        "message": {
+          "role": "assistant",
+          "content": "{\"narration\":\"You brace your shoulder and drive hard against the storm-jammed lamp-room door. Wood groans, hinges shriek, then the door bursts inward in a spray of rain and salt. Wind howls through the opening as you stumble inside. The great Fresnel lens stands dark and cold at the center, its wick unlit, fuel reservoir half-empty. Lightning flashes beyond the cracked panes, revealing the black reef far below where the supply ship will soon founder if the lamp stays dark.\",\"outcome_echo\":\"success\",\"choices\":[{\"label\":\"Climb the ladder and prime the lamp wick with fresh oil\",\"stat\":\"agility\",\"difficulty\":\"routine\",\"advances_goal\":true},{\"label\":\"Search the cluttered shelves for spare mantles and matches\",\"stat\":\"wits\",\"difficulty\":\"easy\",\"advances_goal\":true},{\"label\":\"Brace the broken shutters against the gale first\",\"stat\":\"might\",\"difficulty\":\"hard\",\"advances_goal\":false}]}",
+          "refusal": null,
+          "reasoning_details": [
+            {
+              "type": "reasoning.summary",
+              "summary": "I will narrate the lighthouse scene and present three choices in JSON format.",
+              "format": "unknown",
+              "index": 0
+            },
+            {
+              "type": "reasoning.encrypted",
+              "data": "qEEl5x/pyGXH8XcFFVPIFIu/9y9lt8SfzB37bwlN3GSb+U3XMjVciTBM9rgywl2X/3bgfvVskmZukrnNacbcC9gnPq5YODfw6UU6QjQVUmYpPb8h2H1MkEZrykr56/lqD/VSNO1gcd7+x68Jy+FsW3Cg4MA8giYV2bwbWdKoCgobFGBghe4aCQj6W+epn67lJnn+KJqImfL3W45fg5+lRbVlG5Xbd+6J94l7Ybm2Cnq37UjAWZSzAxm7bkk8qGTmsCowvwiQuPU0jrY4XuwLtMwyH26GLMsAZeQaGXatr+35M+Rjbrl83WCy2okzDZuyt9d/llfSEhbTW4GiHEecm4rzgYlYbhdjrXbpFGyrwQ7gj66tSglP+l3pDGklYDxJG3mqwpUBrIlC5GqWkL+LzoA9NpWFULL2wHbEIFkz3SPsjUjUBlT8bLFzWgLzSukkvWkkURanlZqxCQV2pRxOZBj0LpLapBSTHtPgPdkUBIzfx9txZitCVWfV5u3cze2pWnnVPRPApEhn1IleU3thP8lFh7QpnkqXOR5niIkMJ7CLCVoNbYh8jeFUiPIRcUNemoJj98T3TNZplG6ClyiWNQqPBRhf9kOZ3wxHp3XMD5TD9i1Ji+b5LDiI2z7EuRmSLF9G9DAHQ3vzPfJ2iv6ShvdSrg.eyJlbmRwb2ludF9zbHVnIjoieC1haS9ncm9rLTQuNS0yMDI2MDcwOHx4YWkifQ",
+              "format": "xai-responses-v1",
+              "id": "rs_7610a97e-0ff6-9ef1-b253-e53498ea5995",
+              "index": 1
+            }
+          ]
+        }
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 1514,
+      "completion_tokens": 384,
+      "total_tokens": 1898,
+      "cost": 0.0033736,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 1152,
+        "cache_write_tokens": 0,
+        "audio_tokens": 0,
+        "video_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.0033736,
+        "upstream_inference_prompt_cost": 0.0010696,
+        "upstream_inference_completions_cost": 0.002304
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 171,
+        "image_tokens": 0,
+        "audio_tokens": 0
+      }
+    }
+  },
+  "measured": {
+    "latency_ms": 4691,
+    "cost_usd": 0.0033736,
+    "tokens_in": 362,
+    "tokens_out": 384,
+    "tokens_cached": 1152,
+    "tokens_reasoning": 171,
+    "stop_reason": "end"
+  }
+}
