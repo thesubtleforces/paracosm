@@ -60,7 +60,9 @@ START_WAIT_SECONDS = 40.0
 PROBE_SECONDS = 4
 TRIES = 3
 LOW_CREDIT_USD = 2.0
-APP_PARTS = ("engine", "deploy", "start.sh")
+# What is copied onto the machine: the game, its service files, this script, and the
+# documents (the terms and notices are sent to players from there; the runbook is for you).
+APP_PARTS = ("engine", "deploy", "docs", "start.sh")
 NOT_COPIED = (
     "data", "tests", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "*.pyc",
 )  # fmt: skip
@@ -313,6 +315,63 @@ class Setup:
             self._bring_back()
             return 130
 
+    def takeover(self) -> int:
+        """Move the game to another bot: the one your players already know.
+
+        Nothing of the game moves. Telegram knows a person, and a group, by the same
+        number whichever bot they talk to, so every story, plan and Founder number is
+        where it was. Only the token changes."""
+        lay = self.layout
+        try:
+            saved = read_env(lay.keys)
+            if not (saved.get(BOT_TOKEN) and lay.config.exists()):
+                raise SetupStopped(
+                    "The game is not set up on this machine yet. Run the same command "
+                    "without --takeover first."
+                )
+            self.first_time = False
+            self.say(
+                "Moving the game to another bot. Its stories, players and plans stay as\n"
+                "they are: only the bot that speaks for the game changes.\n\n"
+                "Paste the token of the bot to move to. If another program runs that bot\n"
+                "today, send /revoke to @BotFather first and choose the bot: the new token\n"
+                "it gives you is the one to paste, and the old program's stops working.\n"
+            )
+            token = self._bot_token("", known=False, moving=True)
+            name = self.me.get("username") or "?"
+            if token == saved[BOT_TOKEN]:
+                self.say(f"The game already runs as @{name}. Nothing was changed.")
+                return 0
+            answer = self.console.ask(f"Move the game to @{name}? Type yes to do it: ")
+            if answer.strip().lower() not in ("yes", "y"):
+                self.say("Nothing was changed.")
+                return 0
+            self._pause_for_update()
+            keys = {**saved, BOT_TOKEN: token}
+            write_env(lay.keys, keys)
+            os.environ[BOT_TOKEN] = token
+            try:
+                self._step("checking everything", lambda: self.checkup(keys))
+            except SetupStopped:
+                # The game goes back to the bot it had, and starts again as it was.
+                write_env(lay.keys, saved)
+                os.environ[BOT_TOKEN] = saved[BOT_TOKEN]
+                raise
+            code = int(self._step("starting the game", lambda: self.launch(keys)) or 0)
+            self.say(
+                f"\nThe bot the game ran as before is no longer used. You can delete it in\n"
+                f"@BotFather, or keep it for the next test. Players reach the game at @{name}."
+            )
+            return code
+        except SetupStopped as stop:
+            self.say(str(stop))
+            self._bring_back()
+            return 1
+        except KeyboardInterrupt:
+            self.say("\nStopped. Nothing was changed.")
+            self._bring_back()
+            return 130
+
     def _bring_back(self) -> None:
         """An update stopped the game and then did not finish: start it again as it is."""
         if not self.stopped_to_update:
@@ -483,13 +542,21 @@ class Setup:
         os.environ.update({BOT_TOKEN: token, MODEL_KEY: key})
         return keys
 
-    def _bot_token(self, have: str, known: bool) -> str:
+    def _bot_token(self, have: str, known: bool, *, moving: bool = False) -> str:
         """A bot token Telegram accepts, for a bot nothing else is running.
 
         ``known`` says this token is the one the game here already runs on: then the game
         itself may be the program that is using it, and that is not looked into.
+        ``moving`` says the game is being moved to a bot that had another program: the
+        advice is then to stop that program, not to make a new bot.
         """
         saved = have
+        elsewhere = (
+            "  Stop that program first. Or send /revoke to @BotFather and choose the bot:\n"
+            "  the new token it gives you works here and the old program's stops working."
+            if moving
+            else "  Make a new bot with @BotFather (/newbot)\n  and paste its token instead."
+        )
         for _ in range(TRIES):
             token = have or self.console.secret("Bot token (hidden): ").strip()
             have = ""
@@ -503,7 +570,7 @@ class Setup:
                     if str(dict(client.call("getWebhookInfo")).get("url") or ""):
                         self.say(
                             "  That bot is connected to another program (it has a webhook set).\n"
-                            "  Make a new bot with @BotFather and paste its token instead."
+                            + elsewhere
                         )
                         continue
                     client.call(
@@ -514,8 +581,7 @@ class Setup:
                 if exc.code == 409:
                     self.say(
                         "  That bot is already being run by another program, and only one\n"
-                        "  program can run a bot. Make a new bot with @BotFather (/newbot)\n"
-                        "  and paste its token instead."
+                        "  program can run a bot.\n" + elsewhere
                     )
                 elif exc.code in (401, 404):
                     self.say("  Telegram does not know that token. Copy it again from @BotFather.")

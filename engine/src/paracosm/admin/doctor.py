@@ -152,6 +152,15 @@ class Doctor:
 
     def storage(self) -> None:
         home = Path(self.svc.config.home)
+        if self.svc.config.section("storage").get("mounted") and not os.path.ismount(home):
+            # A volume that has to be opened by hand after a restart. Starting without it
+            # would begin an empty game in the folder underneath, on the bare disk.
+            self.add(
+                FAIL, "data volume",
+                f"{home} is meant to be a volume of its own and nothing is mounted there. "
+                "Open it and mount it, then start the game again.",
+            )  # fmt: skip
+            return
         try:
             probe = home / ".doctor-probe"
             probe.write_text("ok")

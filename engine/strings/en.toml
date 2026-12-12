@@ -189,6 +189,10 @@ tap = "Tap a choice to act."
 type = "Or say it your own way. Try typing: {suggestion}"
 dice = "That die was real, and its difficulty was set before it was rolled. ROLLS shows the log."
 
+[takedown]
+told = "A note from the game, not from your story. The owner of a work that one of your stories was inspired by has asked that it not be used here. You can finish that story. It will not be carried on past its ending, and a new one cannot be built on the same work. Your own ideas, and anything else you love, are as welcome as ever."
+no_more = "This story was inspired by a work whose owner has asked that it not be used here, so it ends where it ended. Tell another: your own idea, or something in the spirit of anything else you love."
+
 [build]
 button = "Build your own world"
 surprise = "Surprise me"

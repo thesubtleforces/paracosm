@@ -114,6 +114,48 @@ def test_a_key_or_a_misspelt_name_is_refused_with_the_reason(file: Path) -> None
     assert file.read_text() == AS_SETUP_WRITES_IT
 
 
+def test_one_setting_puts_a_plan_or_a_single_purchase_on_sale(file: Path, tmp_path: Path) -> None:
+    from paracosm.app import build_services
+    from paracosm.billing.plans import CatalogueError, load_catalogue, on_sale
+
+    shipped = load_catalogue()
+    assert not shipped.products["chronicle"].enabled and not shipped.plans["architect"].enabled
+    assert shipped.plans["resident"].enabled
+    # The price list that ships is not touched: the maker's word is kept in their settings.
+    assert settings.apply(file, "sell.chronicle", "true") == "chronicle = true   (under [sell])"
+    settings.apply(file, "sell.architect", "true")
+    svc = build_services(load_config(file, home=tmp_path / "home"))
+    try:
+        assert svc.catalogue.products["chronicle"].enabled
+        assert svc.catalogue.plans["architect"].enabled
+        assert not svc.catalogue.products["daypass"].enabled  # nothing else opened with them
+        assert svc.catalogue.plans["architect"].stars == shipped.plans["architect"].stars
+    finally:
+        svc.close()
+    # It closes the same way, and a plan can be taken off sale too.
+    assert not on_sale(shipped, {"resident": False}).plans["resident"].enabled
+    with pytest.raises(settings.Refused, match="true or false"):
+        settings.apply(file, "sell.daypass", "soon")
+    with pytest.raises(settings.Refused, match="no setting called sell.chronical"):
+        settings.apply(file, "sell.chronical", "true")
+    with pytest.raises(CatalogueError, match="nothing called hat"):
+        on_sale(shipped, {"hat": True})
+
+
+def test_settings_the_game_cannot_use_are_said_in_one_line_the_way_the_checker_says_it(
+    file: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Written by hand, past the command that would have refused it.
+    file.write_text(file.read_text() + "\n[sell]\nhat = true\n")
+    assert main(["--config", str(file), "--home", str(tmp_path / "home"), "doctor"]) == 2
+    assert capsys.readouterr().err == (
+        "FAIL  settings: sell.hat: the price list has nothing called hat\n"
+    )
+    file.write_text(AS_SETUP_WRITES_IT.replace('"allowlist"', '"ajar"'))
+    assert main(["--config", str(file), "--home", str(tmp_path / "home"), "budget"]) == 2
+    assert capsys.readouterr().err.startswith("FAIL  settings: access.mode must be")
+
+
 def test_the_last_change_can_be_put_back(file: Path) -> None:
     settings.apply(file, "access.mode", "open")
     assert settings.put_back(file) is True

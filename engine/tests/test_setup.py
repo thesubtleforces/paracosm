@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 
 from helpers import make_bench
+from paracosm.admin import settings
 from paracosm.admin.cli import load_library
 from paracosm.admin.setup import (
     BOT_TOKEN,
@@ -38,6 +39,7 @@ from paracosm.telegram.standin import StandIn
 REPO = Path(__file__).resolve().parents[2]
 TOKEN = "7000001:AAEsetup_test_token_that_is_long_enough_0123"
 OTHER_TOKEN = "7000002:AAEanother_test_token_that_is_long_enough_45"
+PUBLIC_TOKEN = "7000003:AAEthe_public_bots_token_that_is_long_enough_6"
 KEY = "sk-or-v1-0123456789abcdef0123456789abcdef"
 OTHER_KEY = "sk-or-v1-fedcba9876543210fedcba9876543210"
 OWNER = 424_242_001
@@ -47,16 +49,20 @@ SYSTEM_PYTHON = "/usr/bin/python3"
 class FakeConsole(Console):
     """Someone at a terminal who answers what they are asked, in order."""
 
-    def __init__(self, secrets: Sequence[str] = ()) -> None:
+    def __init__(self, secrets: Sequence[str] = (), answers: Sequence[str] = ()) -> None:
         self.lines: list[str] = []
         self.asked: list[str] = []
         self.secrets = deque(secrets)
+        self.answers = deque(answers)
 
     def say(self, text: str = "") -> None:
         self.lines.append(text)
 
     def ask(self, prompt: str) -> str:
-        raise AssertionError(f"setup asked something it should not: {prompt}")
+        if not self.answers:
+            raise AssertionError(f"setup asked something it should not: {prompt}")
+        self.asked.append(prompt)
+        return self.answers.popleft()
 
     def secret(self, prompt: str) -> str:
         self.asked.append(prompt)
@@ -166,19 +172,25 @@ class Machine:
         self.system = FakeSystem(admin=server, systemd=systemd)
         self.tg = FakeTelegram(username="my_test_bot")
         self.tg.long_poll_cap = 0
+        # The bot the players already know, which the game can be moved to.
+        self.public = FakeTelegram(username="paracosm_public_bot", bot_id=7_000_003)
+        self.public.long_poll_cap = 0
         self.vendor = Vendor()
         self.clock = FakeClock()
         self.source = source or light_source(tmp_path)
         self.console = FakeConsole()
 
-    def setup(self, secrets: Sequence[str] = (), **options: Any) -> Setup:
-        self.console = FakeConsole(secrets)
+    def setup(
+        self, secrets: Sequence[str] = (), answers: Sequence[str] = (), **options: Any
+    ) -> Setup:
+        self.console = FakeConsole(secrets, answers)
         options.setdefault("python", SYSTEM_PYTHON)
         options.setdefault("fake_llm", True)
         options.setdefault("source", self.source)
         return Setup(
             self.layout, self.console, self.system,
-            telegram=lambda token: self.tg, http=self.vendor, clock=self.clock, **options,
+            telegram=lambda token: self.public if token == PUBLIC_TOKEN else self.tg,
+            http=self.vendor, clock=self.clock, **options,
         )  # fmt: skip
 
     def run(self, secrets: Sequence[str] = (), **options: Any) -> int:
@@ -558,6 +570,86 @@ def test_without_an_administrator_the_game_goes_in_your_own_folder(tmp_path: Pat
     assert default_layout(FakeSystem(admin=False), root=tmp_path).app == tmp_path / "opt/paracosm"
 
 
+# -- moving the game to the bot players already know ---------------------------------------------
+
+
+def test_the_game_moves_to_another_bot_and_everything_it_holds_stays(server: Machine) -> None:
+    assert server.first_run() == 0
+    settings_before = server.layout.config.read_text()
+    database = server.layout.data / "main.db"
+    assert database.is_file()
+    system = server.system
+    system.commands.clear()
+
+    assert server.setup([PUBLIC_TOKEN], ["yes"]).takeover() == 0
+
+    assert read_env(server.layout.keys) == {BOT_TOKEN: PUBLIC_TOKEN, MODEL_KEY: KEY}
+    assert server.layout.config.read_text() == settings_before  # the owner, the doors: as they were
+    assert database.is_file()
+    assert server.console.asked == [
+        "Bot token (hidden): ", "Move the game to @paracosm_public_bot? Type yes to do it: ",
+    ]  # fmt: skip
+    # The game is stopped before its token changes, and started again on the new one.
+    assert system.order("systemctl", "stop", "paracosm") < system.order(
+        "systemctl", "restart", "paracosm"
+    )
+    assert system.active
+    assert server.public.commands, "the new bot was not given the game's command menu"
+    said = server.console.text
+    assert "running as @paracosm_public_bot" in said
+    assert "Players reach the game at @paracosm_public_bot" in said
+    assert PUBLIC_TOKEN not in said and TOKEN not in said
+
+
+def test_saying_anything_but_yes_moves_nothing(server: Machine) -> None:
+    assert server.first_run() == 0
+    server.system.commands.clear()
+
+    assert server.setup([PUBLIC_TOKEN], ["not yet"]).takeover() == 0
+
+    assert read_env(server.layout.keys)[BOT_TOKEN] == TOKEN
+    assert not server.system.ran("systemctl", "stop", "paracosm")
+    assert "Nothing was changed." in server.console.text
+
+
+def test_a_bot_another_program_still_runs_is_not_fought_over(server: Machine) -> None:
+    assert server.first_run() == 0
+    server.system.commands.clear()
+    for _ in range(3):
+        server.public.fail_next("getUpdates", "conflict")
+
+    assert server.setup([PUBLIC_TOKEN, PUBLIC_TOKEN, PUBLIC_TOKEN], ["yes"]).takeover() == 1
+
+    said = server.console.text
+    assert "already being run by another program" in said
+    assert "/revoke" in said and "/newbot" not in said  # the advice fits a move, not a first run
+    assert read_env(server.layout.keys)[BOT_TOKEN] == TOKEN
+    assert not server.system.ran("systemctl", "stop", "paracosm")
+
+
+def test_a_move_the_checker_refuses_puts_the_old_bot_back_and_restarts_it(server: Machine) -> None:
+    assert server.first_run() == 0
+    server.system.commands.clear()
+    # Open doors with terms that are still a draft: the checker will not start the game so.
+    settings.apply(server.layout.config, "access.mode", "open")
+
+    assert server.setup([PUBLIC_TOKEN], ["yes"]).takeover() == 1
+
+    system = server.system
+    assert read_env(server.layout.keys)[BOT_TOKEN] == TOKEN  # the old bot is the game's again
+    assert system.order("systemctl", "stop", "paracosm") < system.order(
+        "systemctl", "start", "--no-block", "paracosm"
+    )
+    assert system.active and "asked to start again" in server.console.text
+    assert "will not start until this is put right" in server.console.text
+
+
+def test_a_move_needs_a_game_that_is_already_set_up(machine: Machine) -> None:
+    assert machine.setup([PUBLIC_TOKEN], ["yes"]).takeover() == 1
+    assert "not set up on this machine yet" in machine.console.text
+    assert not machine.layout.keys.exists()
+
+
 # -- the code that is put in place -------------------------------------------------------------
 
 
@@ -571,6 +663,9 @@ def test_the_real_code_is_copied_without_data_tests_or_caches(tmp_path: Path) ->
     assert (app / "engine" / "prompts").is_dir() and (app / "engine" / "worlds").is_dir()
     assert (app / "deploy" / "paracosm.service").is_file()
     assert (app / "start.sh").is_file()
+    # The terms and notices are sent to players from here, and the runbook is for the maker.
+    assert (app / "docs" / "legal" / "terms.md").is_file()
+    assert (app / "docs" / "legal" / "privacy.md").is_file()
     assert not (app / "engine" / "data").exists()
     assert not (app / "engine" / "tests").exists()
     assert not list(app.rglob("__pycache__"))

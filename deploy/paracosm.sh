@@ -18,6 +18,7 @@ paracosm stop       stop it
 paracosm start      start it again
 paracosm restart    stop and start
 paracosm update     fetch the newest version and restart
+paracosm takeover   move the game to another bot: the one your players already know
 paracosm report     a short report to paste back to Claude: no keys, ids or anyone's words
 paracosm doctor     check everything that should be true
 paracosm budget     what has been spent
@@ -80,6 +81,10 @@ case "${1:-}" in
   update)
     shift
     exec bash "$APP/start.sh" --update "$@"
+    ;;
+  takeover)
+    shift
+    exec bash "$APP/start.sh" --takeover "$@"
     ;;
   set)
     shift

@@ -34,6 +34,7 @@ class Entry:
     spine: Spine
     previously: dict[str, str]
     status: str
+    premise: str = ""  # what it was written from, when the game wrote it
 
     def ending_title(self, ending_id: str | None) -> str:
         return next((e.title for e in self.spine.endings if e.id == ending_id), "")
@@ -66,27 +67,57 @@ class Daily:
     # -- chapters ------------------------------------------------------------------------------
 
     def add(
-        self, serial: str, world: World, spine: Spine, previously: dict[str, str] | None = None
-    ) -> int:
-        """Keep a new chapter as a draft, as the next one of its serial."""
+        self, serial: str, world: World, spine: Spine, previously: dict[str, str] | None = None,
+        premise: str = "",
+    ) -> int:  # fmt: skip
+        """Keep a new chapter as a draft, in the first free place of its serial.
+
+        That is the place after the last chapter, unless a chapter was retired before it
+        ever ran: then the new one is written over it and takes its place, so that the
+        chapters after it still have something to follow."""
         serial = " ".join(serial.split())[:60] or "The Daily"
+        kept = (
+            json.dumps(to_json(world), ensure_ascii=False),
+            json.dumps(spine.to_json(), ensure_ascii=False),
+            json.dumps(previously or {}, ensure_ascii=False),
+            " ".join(premise.split()),
+            self.clock.now(),
+        )
         with self.db.tx() as conn:
+            free = conn.execute(
+                "SELECT id FROM dailies WHERE serial = ? AND status = 'retired' AND id NOT IN "
+                "(SELECT daily_id FROM daily_days) ORDER BY chapter LIMIT 1",
+                (serial,),
+            ).fetchone()
+            if free is not None:
+                conn.execute(
+                    "UPDATE dailies SET world = ?, spine = ?, previously = ?, premise = ?, "
+                    "created_at = ?, status = 'draft' WHERE id = ?",
+                    (*kept, int(free["id"])),
+                )
+                return int(free["id"])
             row = conn.execute(
                 "SELECT COALESCE(MAX(chapter), 0) AS n FROM dailies WHERE serial = ?", (serial,)
             ).fetchone()
             cur = conn.execute(
-                "INSERT INTO dailies (serial, chapter, world, spine, previously, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
-                (
-                    serial,
-                    int(row["n"]) + 1,
-                    json.dumps(to_json(world), ensure_ascii=False),
-                    json.dumps(spine.to_json(), ensure_ascii=False),
-                    json.dumps(previously or {}, ensure_ascii=False),
-                    self.clock.now(),
-                ),
+                "INSERT INTO dailies (serial, chapter, world, spine, previously, premise, "
+                "created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (serial, int(row["n"]) + 1, *kept),
             )
             return int(cur.lastrowid or 0)
+
+    def next_place(self, serial: str) -> int:
+        """The chapter number the next new chapter of a serial will have."""
+        serial = " ".join(serial.split())[:60] or "The Daily"
+        free = self.db.scalar(
+            "SELECT MIN(chapter) FROM dailies WHERE serial = ? AND status = 'retired' AND id "
+            "NOT IN (SELECT daily_id FROM daily_days)",
+            (serial,),
+        )
+        if free is not None:
+            return int(free)
+        last = self.db.scalar("SELECT MAX(chapter) FROM dailies WHERE serial = ?", (serial,))
+        return int(last or 0) + 1
 
     def _entry(self, row: sqlite3.Row) -> Entry:
         return Entry(
@@ -97,6 +128,7 @@ class Daily:
             spine=Spine.from_json(json.loads(row["spine"])),
             previously=dict(json.loads(row["previously"] or "{}")),
             status=str(row["status"]),
+            premise=str(row["premise"] or ""),
         )
 
     def get(self, daily_id: int) -> Entry | None:
@@ -167,12 +199,15 @@ class Daily:
                 "SELECT daily_id, MAX(day) AS last FROM daily_days GROUP BY daily_id"
             )
         }
-        by_place = {(e.serial, e.chapter): e for e in approved}
+        live = [e for e in self.entries() if e.status != "retired"]
         for entry in approved:
             if entry.id in ran:
                 continue
-            follows = by_place.get((entry.serial, entry.chapter - 1))
-            if entry.chapter == 1 or (follows is not None and follows.id in ran):
+            # It follows the nearest chapter before it that has not been retired. A draft
+            # there makes it wait; a chapter retired for good does not hold up the rest.
+            before = [e for e in live if e.serial == entry.serial and e.chapter < entry.chapter]
+            follows = max(before, key=lambda e: e.chapter, default=None)
+            if follows is None or follows.id in ran:
                 return entry, False
         # Nothing new: the chapter that has waited longest runs again.
         again = [e for e in approved if e.id in ran]
@@ -187,9 +222,9 @@ class Daily:
             return None, ""
         row = self.db.query_one(
             "SELECT d.id AS id, y.canon AS canon FROM dailies d JOIN daily_days y "
-            "ON y.daily_id = d.id WHERE d.serial = ? AND d.chapter = ? AND y.day < ? "
-            "ORDER BY y.day DESC LIMIT 1",
-            (entry.serial, entry.chapter - 1, day),
+            "ON y.daily_id = d.id WHERE d.serial = ? AND d.chapter < ? AND y.day < ? "
+            "AND d.status != 'retired' ORDER BY d.chapter DESC, y.day DESC LIMIT 1",
+            (entry.serial, entry.chapter, day),
         )
         if row is None:
             return None, ""

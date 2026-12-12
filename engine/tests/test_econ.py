@@ -252,6 +252,20 @@ def test_plans_grants_and_founders_from_the_command_line(
     assert main([*base, "founder", "pilots", "--yes"]) == 0
     assert f"No. 1    {player.id}  pilot" in capsys.readouterr().out
     assert main([*base, "founder", "add", "424242"]) == 1  # nobody by that id
+    # Opening the doors ends the plan the pilot players were on. One command lets them
+    # keep it for a while, and asking twice gives it once.
+    capsys.readouterr()
+    assert main([*base, "founder", "pilots", "--days", "30"]) == 2
+    assert "a Founder number, and Worldbuilder for 30 days to 1 players" in (
+        capsys.readouterr().out
+    )
+    assert main([*base, "founder", "pilots", "--yes", "--days", "30"]) == 0
+    assert "1 players keep Worldbuilder until" in capsys.readouterr().out
+    assert main([*base, "founder", "pilots", "--yes", "--days", "30"]) == 0
+    # (The command runs on the real clock, so the grant is read whole, not as "active now".)
+    kept = [g for g in services.grants.all(player.id) if g.source == "pilot"]
+    assert len(kept) == 1 and kept[0].kind == "plan:worldbuilder" and kept[0].expires_at
+    assert kept[0].expires_at - kept[0].starts_at == pytest.approx(30 * 86_400, abs=5)
 
 
 def pay_directly(services: Services, charge: str, at: float | None = None) -> None:

@@ -52,6 +52,10 @@ does not reproduce anyone's text, scenes or characters. If you own the rights to
 believe a story here copies it, write to {{contact}}; see the rights holders section of the
 terms.
 
+If the owner of a work asks that it not be used here, the game stops building new stories on
+it. A story you had already begun on it can be finished, and your copy of it stays yours. It is
+not carried on past its ending.
+
 ## Reporting a problem
 
 - `/report` in a private chat with the bot reports the last scene, with your permission to

@@ -482,9 +482,15 @@ CREATE TABLE link_codes (
 );
 """
 
+# What a chapter of the Daily was written from, so that a week of premises knows which of
+# them are written already, and a chapter can be written again from the same one.
+_V12 = """
+ALTER TABLE dailies ADD COLUMN premise TEXT NOT NULL DEFAULT '';
+"""
+
 MIGRATIONS: list[tuple[int, str]] = [
     (1, _V1), (2, _V2), (3, _V3), (4, _V4), (5, _V5), (6, _V6), (7, _V7), (8, _V8), (9, _V9),
-    (10, _V10), (11, _V11),
+    (10, _V10), (11, _V11), (12, _V12),
 ]  # fmt: skip
 
 

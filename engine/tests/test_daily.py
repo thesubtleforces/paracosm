@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -301,6 +302,56 @@ def test_a_chapter_does_not_run_before_the_one_it_follows(bench: Bench, clock: F
     assert today is not None and today.entry.id == first
 
 
+def test_a_chapter_retired_before_it_ran_gives_its_place_to_the_next_one_written(
+    bench: Bench, clock: FakeClock
+) -> None:
+    svc = bench.services
+    one, two, three = approve(svc, "The First Night", "The Second Night", "The Third Night")
+    svc.daily.set_status(two, "retired")
+    assert svc.daily.next_place(SERIAL) == 2
+    again = svc.daily.add(SERIAL, *chapter("The Second Night Again"), premise="the  road floods")
+    rewritten = svc.daily.get(again)
+    assert rewritten is not None and again == two  # the same place, and the same number
+    assert (rewritten.chapter, rewritten.status) == (2, "draft")
+    assert rewritten.world.title == "The Second Night Again"
+    assert rewritten.premise == "the road floods"
+    assert svc.daily.next_place(SERIAL) == 4
+    # The third night waits for the second to be read and approved, as it did before.
+    today = svc.daily.today()
+    assert today is not None and today.entry.id == one
+    clock.advance(DAY)
+    today = svc.daily.today()
+    assert today is not None and (today.entry.id, today.rerun) == (one, True)
+    svc.daily.set_status(two, "approved")
+    clock.advance(DAY)
+    today = svc.daily.today()
+    assert today is not None and (today.entry.id, today.rerun) == (two, False)
+    clock.advance(DAY)
+    today = svc.daily.today()
+    assert today is not None and (today.entry.id, today.rerun) == (three, False)
+    assert today.before is not None and today.before.id == two
+
+
+def test_a_chapter_retired_for_good_does_not_hold_up_the_ones_after_it(
+    bench: Bench, clock: FakeClock
+) -> None:
+    svc = bench.services
+    one, two, three = approve(svc, "The First Night", "The Second Night", "The Third Night")
+    today = svc.daily.today()
+    assert today is not None and today.entry.id == one
+    svc.daily.set_status(two, "retired")
+    clock.advance(DAY)
+    today = svc.daily.today()
+    assert today is not None and (today.entry.id, today.rerun) == (three, False)
+    assert today.before is not None and today.before.id == one  # it follows the first night
+    # A chapter that has run keeps its place when it is retired: what happened, happened.
+    svc.daily.set_status(one, "retired")
+    fourth = svc.daily.add(SERIAL, *chapter("The Fourth Night"))
+    made = svc.daily.get(fourth)
+    assert made is not None and made.chapter == 2  # only the one that never ran is replaced
+    assert svc.daily.get(one) is not None and svc.daily.get(one).status == "retired"  # type: ignore[union-attr]
+
+
 def test_deleting_an_account_takes_its_goes_and_leaves_what_happened(
     bench: Bench, clock: FakeClock
 ) -> None:
@@ -373,3 +424,123 @@ def test_a_premise_that_crosses_a_line_or_leans_on_a_property_is_not_drafted(
     plan.chapters, plan.endings = plan.chapters[:1], plan.endings[:1]
     assert dailytool.check(plan).startswith("a daily needs at least two endings")
     assert svc.daily.entries() == []
+
+
+def test_a_week_is_written_from_a_file_of_premises_and_carries_on_where_it_stopped(
+    svc: Services, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    base = [
+        "--config",
+        str(svc.config.home.parent / "paracosm.toml"),
+        "--home",
+        str(svc.config.home),
+    ]
+    file = tmp_path / "week.toml"
+    file.write_text(
+        'serial = "The Far Bank"\npremises = [\n'
+        '  "A ferry keeper carries a child with a lantern across a river in a rising wind.",\n'
+        '  "Tonight the passenger is a mapmaker who asks to be left in mid-river.",\n'
+        '  "A night on Moonbase Zebra with the crew.",\n'
+        '  "Tonight two passengers arrive at once and the ferry carries only one.",\n]\n'
+    )
+    svc.blocklist.add("Moonbase Zebra")  # the third premise is one the game will not write
+    assert main([*base, "daily", "week", "--file", str(file), "--fake-llm"]) == 1
+    captured = capsys.readouterr()
+    assert "Writing The Far Bank: 4 chapters" in captured.out
+    assert "#1  The Far Bank, chapter 1  [draft]" in captured.out
+    assert "#2  The Far Bank, chapter 2  [draft]" in captured.out
+    assert "Stopped at the next chapter" in captured.err and "not be used here" in captured.err
+    one, two = svc.daily.get(1), svc.daily.get(2)
+    assert one is not None and two is not None and svc.daily.get(3) is None
+    assert two.world.cast[0].name == one.world.cast[0].name  # the same hero, night after night
+    assert svc.daily.today() is None  # nothing is played until it is approved
+
+    # The premise is changed, and the same command carries on: nothing is written twice.
+    file.write_text(file.read_text().replace(
+        "A night on Moonbase Zebra with the crew.",
+        "Tonight a man boards with a sealed crate, and something inside it knocks.",
+    ))  # fmt: skip
+    assert main([*base, "daily", "week", "--file", str(file), "--fake-llm"]) == 0
+    out = capsys.readouterr().out
+    assert "chapter 3  [draft]" in out and "chapter 4  [draft]" in out
+    assert "chapter 1  [draft]" not in out
+    assert "paracosm daily approve <number>" in out
+    assert [e.chapter for e in svc.daily.entries()] == [1, 2, 3, 4]
+    assert main([*base, "daily", "week", "--file", str(file), "--fake-llm"]) == 0
+    assert "already has every chapter of this week" in capsys.readouterr().out
+    assert main([*base, "daily", "week", "--file", str(tmp_path / "missing.toml")]) == 2
+
+    # A chapter the maker did not like is retired, and the same command writes it afresh
+    # from its premise, in its own place.
+    assert main([*base, "daily", "retire", "2"]) == 0
+    capsys.readouterr()
+    assert main([*base, "daily", "week", "--file", str(file), "--fake-llm"]) == 0
+    out = capsys.readouterr().out
+    assert "#2  The Far Bank, chapter 2  [draft]" in out and "chapter 3  [draft]" not in out
+    assert "Written from: Tonight the passenger is a mapmaker" in out
+    assert [(e.id, e.chapter, e.status) for e in svc.daily.entries()] == [
+        (1, 1, "draft"), (2, 2, "draft"), (3, 3, "draft"), (4, 4, "draft"),
+    ]  # fmt: skip
+
+    # A second week of the same serial follows the first.
+    more = tmp_path / "week-two.toml"
+    more.write_text(
+        'serial = "The Far Bank"\npremises = [\n'
+        '  "Tonight the ferry bell rings from the far bank, where nobody has ever stood.",\n]\n'
+    )
+    assert main([*base, "daily", "week", "--file", str(more), "--fake-llm"]) == 0
+    assert "#5  The Far Bank, chapter 5  [draft]" in capsys.readouterr().out
+
+
+def test_the_names_a_plan_uses_are_found_and_a_chapters_title_is_its_own() -> None:
+    truth = (
+        "The grey passenger, Hollis Reck, is a broker for the mill owners. In the crate is a "
+        "river warden of the old folk named Sorrel. Reck means to sell her. The sound is the "
+        "Sunken Bell; Pell Darrow's boat follows. Darrow was keeper here before Bram."
+    )
+    found = dailytool.names_in(truth, frozenset({"bram", "ashdown"}))
+    # A family name alone adds nothing beside the whole name, and the hero is left out.
+    assert found == ["Hollis Reck", "Sorrel", "Sunken Bell", "Pell Darrow"]
+    assert dailytool.names_in("Nothing here is named. It is only a river.") == []
+    assert dailytool.own_title("The Far Bank: The Singing Ice", "The Far Bank") == "The Singing Ice"
+    assert dailytool.own_title("the far bank \u2014 what knocks", "The Far Bank") == "What knocks"
+    assert dailytool.own_title("The Far Bank", "The Far Bank") == "The Far Bank"
+    assert dailytool.own_title("The Farthest Bank", "The Far Bank") == "The Farthest Bank"
+
+
+def test_the_next_chapters_writer_is_told_what_the_earlier_ones_settled(bench: Bench) -> None:
+    svc = bench.services
+    first = dailytool.draft(bench.engine, "The Far Bank", "A ferry keeper carries a child.")
+    hero = first.world.cast[0]
+    # What the first night's plan really said is the maker's own, and it is kept.
+    first.spine.truth = "The child, Linnet Moss, drowned here a year ago. Tam Orrin kept the ferry."
+    with svc.db.tx() as conn:
+        conn.execute(
+            "UPDATE dailies SET spine = ? WHERE id = ?",
+            (json.dumps(first.spine.to_json()), first.id),
+        )
+    fake = bench.engine.models.models["fake"]
+    before = len(fake.calls)  # type: ignore[attr-defined]
+    second = dailytool.draft(bench.engine, "The Far Bank", "Tonight the river is frozen.")
+    opening, plan = fake.calls[before:]  # type: ignore[attr-defined]
+    for sent in (opening.user, plan.user):
+        assert f"Chapter 1, {first.world.title}." in sent
+        assert "What was true: The child, Linnet Moss, drowned here a year ago." in sent
+        assert "Names the earlier chapters used: Linnet Moss, Tam Orrin." in sent
+        assert "Anyone new has a name of their own" in sent
+    # The premise stays a description; the serial is the game's own word, kept apart from it.
+    described = opening.user.split("THE PLAYER'S DESCRIPTION")[1]
+    assert "Tonight the river is frozen." in described and "serial" not in described
+    assert "This is chapter 2 of a serial called The Far Bank" in opening.user
+    assert f"The hero is the same person as before: {hero.name}, {hero.concept}." in opening.user
+    assert second.chapter == 2 and second.world.cast[0].name == hero.name
+    assert not second.world.title.startswith("The Far Bank:")
+    # The first chapter of a serial is told nothing: there is nothing before it.
+    assert "WHERE THIS STORY SITS" not in fake.calls[before - 2].user  # type: ignore[attr-defined]
+
+
+def test_the_first_week_that_ships_is_seven_premises_of_one_serial() -> None:
+    serial, premises = dailytool.read_week()
+    assert serial == "The Far Bank" and len(premises) == 7
+    assert all(40 < len(p) < 400 for p in premises)
+    assert len(set(premises)) == 7

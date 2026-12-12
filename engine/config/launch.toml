@@ -89,6 +89,12 @@ window_days = 28
   say = "Most of them would go on with this rather than a plain chatbot given the same idea"
 
   [[step.gate]]
+  id = "pilots_settled"
+  word = true
+  say = "You have settled what the pilot players keep: opening the doors ends the plan they played on"
+  how = "paracosm founder pilots --yes --days 30      (numbers them as Founders, and gives each a month of it)"
+
+  [[step.gate]]
   id = "terms"
   check = "terms"
   say = "You have approved the terms, and given them a version"

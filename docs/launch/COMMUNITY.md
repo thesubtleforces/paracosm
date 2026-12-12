@@ -75,22 +75,33 @@ Nothing reaches a player until you have read it:
 
 | To | Run |
 | --- | --- |
+| Write a whole week of a serial from a file of premises | `paracosm daily week` (the first week ships: `engine/config/daily-first-week.toml`), or `paracosm daily week --file my-week.toml` |
 | Write the next chapter of a serial from a premise | `paracosm daily draft --serial "The Lamp Road" <a sentence or two>` |
 | Read a chapter, its opening and how it can end | `paracosm daily show <number>` |
 | Let it run | `paracosm daily approve <number>` |
 | Write the line a chapter opens with after one ending of the chapter before | `paracosm daily line <number> <ending> <the line>` |
 | Take a chapter back | `paracosm daily retire <number>` |
+| Write a chapter again | Retire it, then `paracosm daily week` again: it is written afresh from the same premise, in its own place |
 | See the chapters, and how today is going | `paracosm daily` |
 | Open the Daily, or close it | `paracosm daily on`, `paracosm daily off` |
 
-A draft costs about eight cents with the top writer (one was made for real on 12 Dec), and
-a premise that crosses one of the game's lines or leans on someone else's property is
-refused before it is kept. Chapters run in order. When there is no new chapter the one
-that has waited longest runs again, so a week in which you write nothing still has a
-chapter every day.
+A chapter costs five to eight cents with the top writer (two whole weeks were written for
+real on 12 Dec, for 30 and 36 cents), and a premise that crosses one of the game's lines
+or leans on someone else's property is refused before it is kept.
 
-It ships switched off, and with no chapters: the first week of them is part of the launch
-kit.
+Each chapter's writer is told what the earlier chapters of its serial settled, and which
+names they used, so that the same hero meets the same world every night. The first real
+week showed why: left alone, the writer gave three different women the same name and
+invented the hero's predecessor four different ways.
+
+Chapters run in order. A chapter that is still a draft makes the ones after it wait, so
+read them in order. A chapter you retire and do not replace is skipped. When there is no
+new chapter the one that has waited longest runs again, so a week in which you write
+nothing still has a chapter every day.
+
+It ships switched off. The first week's seven premises ship with it; the chapters
+themselves are written on your own server, because a chapter's hidden plan never enters
+the repository.
 
 ## Reminders
 

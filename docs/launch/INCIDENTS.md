@@ -1,0 +1,125 @@
+# When something goes wrong
+
+Find the line that matches what you see. Each answer is a command. Nothing here deletes
+anything, and every step can be undone.
+
+First, always:
+
+```sh
+paracosm status         # is it running?
+paracosm health         # does it think it is all right? It names what is wrong
+paracosm logs           # its last eighty lines
+```
+
+If you need help from whoever built the game, `paracosm report` prints a summary that is
+safe to paste: no keys, no ids, none of anyone's words.
+
+## The bot does not answer
+
+| What you see | Do |
+| --- | --- |
+| `paracosm status` says it is not running | `paracosm start`, then `paracosm logs` if it stops again |
+| It starts and stops at once, and the log says the checker failed | `paracosm doctor`. Its FAIL lines say what to put right. The game does not start while one stands |
+| The log says another program is using the bot | Only one program can run a bot. Something else has its token: stop that program, or `/revoke` the token in @BotFather and run `paracosm takeover` with the new one |
+| The log says the data volume is not mounted | The encrypted disk has to be opened after a restart: see "Two jobs done by hand" in `RUNBOOK.md` |
+| It runs, but answers nobody | `/maintenance off` in your chat with it. If it does not answer you either: `paracosm restart` |
+| It was down for hours | Nothing to do. When it comes back it finishes any turn that was half-done, once, with the dice already rolled, and every plan is given a day back for each day it was down |
+
+## Players are waiting too long
+
+```sh
+paracosm stats --days 1
+```
+
+Look at "Replies". Half of all moves should be answered within a few seconds.
+
+| What you see | Do |
+| --- | --- |
+| Slow for everyone, and `paracosm health` names a model | The model vendor is slow or down. The game falls back to its second model by itself. Nothing to do but watch |
+| Slow only when many play at once | `paracosm set workers 48`. Each worker is one player mid-turn |
+| "asked to try again" is climbing | A model is timing out. `paracosm models --ping` shows which one answers |
+| One player says the story is stuck | `paracosm desk` to read what they said. Their turn can always be played again: nothing is rolled twice |
+
+## The game is spending too much
+
+```sh
+paracosm budget
+```
+
+Every budget line has a limit, and the game stops spending on a line that reaches it.
+Free play and pictures pause by themselves; players in the middle of a story finish it.
+
+| What you see | Do |
+| --- | --- |
+| Free play has paused itself | Decide: raise the line (`paracosm set budgets.free_play 80`) or leave it paused until the month turns. `/resume` lifts the pause |
+| Pictures have paused themselves | `paracosm media` shows what was made and what it cost. `paracosm media on` after you have looked |
+| One account is costing far more than the others | `paracosm player show <id>`. `paracosm player restrict <id>` pauses it while you look; `unrestrict` lifts it |
+| You want everything to stop spending now | `/pause` (no new free stories), `paracosm media off`, and if need be `/maintenance on` |
+
+## Money looks wrong
+
+The game checks its own books against Telegram's list of Star transactions every day and
+at every start. To check now:
+
+```sh
+paracosm reconcile
+paracosm payments --days 7
+```
+
+| What you see | Do |
+| --- | --- |
+| A player paid and did not get their plan | `paracosm reconcile` finds payments the game missed and gives what they paid for. If it is still missing: `paracosm grant give <id> <plan> --days 30 --source comp`, and put the charge id in a note for whoever builds the game |
+| A player was charged twice | The game refunds a charge for something already held by itself. `paracosm payments <id>` shows it |
+| A player asks for a refund | Your decision, always. `paracosm refund <charge id> --yes --reason "..."`. The plan it paid for ends at once; their stories are kept |
+| Purchases are being refused | `paracosm switch` and look at `sales_stopped`. The game trips it when it is unwell. `paracosm switch sales_stopped off` when it is well again |
+| You need to stop selling now | `paracosm switch sales_stopped on`. Plans already bought are untouched, and renewals still go through |
+
+Payment questions from players arrive at the desk marked with a two-day deadline.
+
+## Something a player should not have seen
+
+| What happened | Do |
+| --- | --- |
+| A player reports a scene | It is on the desk with the scene attached, if they allowed it. Answer them there. If the scene crossed a line the game should hold, put its words in a note for whoever builds the game |
+| A player is pushing the game toward a hard line | The game restricts the account by itself after repeated attempts and tells you. `paracosm player show <id>`, then `unrestrict` if it was a mistake or `paracosm player block <id> --yes` if it was not |
+| Someone says they are under 18 | The game stops play for that account by itself and tells you. Nothing to do unless they write to say it was a mistake |
+| A message sounds like someone in crisis | The game steps out of the story once and points to people who can help. It tells you, without their words. There is nothing for you to do in the game |
+| A rights holder writes | `TAKEDOWN.md` |
+
+## A player wants their data, or wants it gone
+
+| They ask | Do |
+| --- | --- |
+| To delete everything | They can: `/deletemydata`. If they ask you instead: `paracosm player forget <id> --yes` |
+| For a copy | `/saves`, a story, "Take a copy" gives them each story as a file. `/me` shows what the game holds about them |
+| To delete one group table's story | `paracosm table drop <id> --yes`. Only the table's host can ask |
+
+## Data was lost, or the server died
+
+```sh
+paracosm backup list
+```
+
+Backups are made every night. Restoring is in `deploy/README.md` under "Restoring for
+real": stop, `paracosm restore <file>`, start. The game finishes any turn the backup
+caught half-way. What was played after that backup is gone, so tell the players who
+were playing, in your own words, with `/note`.
+
+Before you ever need it, prove it works: `paracosm backup drill`.
+
+## A new version made things worse
+
+```sh
+paracosm update         # fetches the newest version again
+```
+
+There is no one-command way back to an older version yet. If an update breaks the game,
+`paracosm report` and the last lines of `paracosm logs` are what whoever builds the game
+needs. `/maintenance on` tells players the table is closed for a moment, in the game's
+own voice, while it is put right.
+
+## You are going away
+
+`/away 7` in your chat with the bot. Players who write are told when you are back, the
+Daily runs earlier chapters again, and the game keeps its own limits. `/back` ends it
+early.

@@ -1,0 +1,311 @@
+# The launch runbook
+
+How to take Paracosm from "it runs for me" to strangers paying for it, one step at a
+time. Every step is a command. You never edit a file.
+
+On the server, `paracosm` is the short command the installer left. If you have not run
+the installer yet, that is step zero:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/thesubtleforces/paracosm/claude/practical-euler-fhbdi8/start.sh | bash
+```
+
+## The map
+
+```sh
+paracosm gates
+```
+
+It lists the seven steps of the launch and how many of each step's gates hold, and marks
+where you are. A gate is something that has to be true before a switch is turned.
+
+```sh
+paracosm gates pilot        # one step in full
+```
+
+| Mark | Means |
+| --- | --- |
+| ✓ | It holds |
+| ✗ | It does not. The line under it is the command that makes it true |
+| ? | Only you can know. Answer with `paracosm gates say <gate> yes` (or `no`), and a few words on why if you like |
+| … | A number that rests on too few players to mean anything yet |
+
+When every gate of a step holds, the last line is the switch to turn. Nothing turns by
+itself.
+
+The numbers behind the gates are proposals. To change one:
+`paracosm set gates.ending_rate 0.5` (the names are listed by `paracosm set`).
+
+## The steps
+
+### 1. The pilot: you, and the people you invite
+
+The doors are closed. Only you, and whoever you invite, can play. Everyone invited plays
+with the full pilot plan, so you see the real costs.
+
+| To | Run |
+| --- | --- |
+| See what is missing | `paracosm gates pilot` |
+| Prove a backup can be restored | `paracosm backup drill` |
+| Let one person in | `/invite` in your own chat with the bot. It answers with a link for them |
+| Let a group in | Add the bot to the group, then send `/allowhere` there yourself |
+| Say you have played a short and a full-length story to the end | `paracosm gates say played_both yes` |
+| See what it is costing | `paracosm budget` |
+| Read what players tell you | `/desk` in your chat with the bot |
+
+Watch each morning's "Yesterday in Paracosm" message, and `paracosm stats` when you want
+the whole picture. To step back: `paracosm invite revoke <code>` stops a link, and
+`paracosm allow remove <id>` takes one person off the list.
+
+### 2. The cold test: ten strangers, one at a time, nobody helping
+
+The question this step answers is the one that matters most: would someone who does not
+know you rather play this than talk to a plain chatbot?
+
+| To | Run |
+| --- | --- |
+| Make one link for each tester | `paracosm invite new --note "cold tester 1"` |
+| See how they did | `paracosm stats --days 28` |
+| Record what the pilot players told you | `paracosm gates say pilots_goal yes "two of three named the lamp"` |
+
+Ask each tester two things afterwards, and write the answers down with `gates say`: what
+were you trying to do, after your third turn? And would you go on with this, or with a
+chatbot given the same idea?
+
+### 3. The quiet opening: anyone on Telegram can play, free
+
+```sh
+paracosm gates opening
+```
+
+| Gate | The command |
+| --- | --- |
+| What the pilot players keep. Opening ends the plan they played on, so decide first | `paracosm founder pilots --yes --days 30` numbers them as Founders and gives each a month of it. Then `paracosm gates say pilots_settled yes` |
+| The terms are approved | Read `docs/legal/`. Then `paracosm set legal.terms_version 2027-01` (any word that does not begin with "draft") |
+| An address players and rights holders can write to | `paracosm set legal.contact <an address that is not your own>` |
+| Who makes the game | `paracosm set maker.name "<how you sign>"`, and `paracosm set maker.about "<a few sentences, in the first person>"` |
+| The stories are on an encrypted disk | See "Two jobs done by hand", below |
+| Backups leave the machine, encrypted | See the same section |
+
+Then:
+
+```sh
+paracosm doors open
+```
+
+It checks the gates once more and refuses while any is open (`--anyway` overrides it).
+If the game's own checker will not start with the doors open, they are closed again and
+the game is left running as it was. New players beyond the day's number wait in a line
+and are told their place: `paracosm set limits.new_players_per_day 50` changes the number.
+
+To step back: `paracosm doors closed`. Everyone who was already playing stays in.
+
+The Daily gives people who come back something new each day, and something to send a
+friend. Its first week is written on your server from seven premises that ship with the
+game (about 40 cents, on your key):
+
+```sh
+paracosm daily week                 # writes seven chapters, and shows each
+paracosm daily approve <number>     # for each one you have read and like
+paracosm daily on
+```
+
+A chapter you do not like: `paracosm daily retire <number>`, then `paracosm daily week`
+again writes that one afresh, in its own place. Nothing reaches a player unapproved.
+
+Before the opening, set the bot up in @BotFather. These cannot be set from here, and
+`paracosm doctor --live` reads the two that matter:
+
+- **Group privacy: on.** Then remove the bot from each group and add it again.
+- **Topics in private chats: off.** They add a 15% fee to every Stars purchase.
+- A description, a picture, and the privacy policy link (the site's `/privacy` page once
+  there is a site; until then leave it empty: `/privacy` in the chat sends the notice).
+
+### 4. First payments
+
+```sh
+paracosm gates payments
+```
+
+| Gate | The command |
+| --- | --- |
+| The seller is named | `paracosm set legal.seller "<the legal name>"`, and `legal.address`, `legal.law` |
+| The plans keep enough on real costs | `paracosm econ --measured`. It needs a few hundred turns of real play to mean anything |
+| Every kind of purchase and refund was tried for real | `paracosm paytest on`, then `/paytest` in your chat with the bot: five steps, a few Stars. `paracosm paytest off` afterwards |
+| The refund rule | Read `docs/legal/refunds.md`, then `paracosm gates say refund_rule yes` |
+
+Then, in this order:
+
+```sh
+paracosm switch payments_enabled on     # a plan can be bought by someone who asks (/plans)
+paracosm switch offers_enabled on       # plans are also shown at an ending and at a limit
+```
+
+Founders are offered a plan first because they are the ones playing. To step back:
+`paracosm switch sales_stopped on` refuses new purchases at once and leaves every plan
+already bought alone. The game trips that switch by itself if it is unwell.
+
+What is on sale is Resident and Worldbuilder. Everything else is opened by you, one
+command each, when you want it:
+
+| To sell | Run | When |
+| --- | --- | --- |
+| The illustrated chronicle, one at a time (100 Stars) | `paracosm set sell.chronicle true` | With first payments. It needs pictures: `paracosm media on` |
+| The Architect plan (1,500 Stars) | `paracosm set sell.architect true` | A month later, once clips and step-inside have proved themselves |
+| A day pass (150 Stars) | `paracosm set sell.daypass true` | With Architect |
+| One step-inside scene (250 Stars) | `paracosm set sell.walk true` | With Architect |
+
+`false` takes it off sale again. Prices and allowances are the price list's
+(`engine/config/tiers.toml`), and an update keeps your choices.
+
+Money afterwards: `paracosm plans` (who is paying), `paracosm payments`, and
+`paracosm statement <file.csv> --month 2027-01` for the books. A refund is always a
+command you run: `paracosm refund <charge id> --yes --reason "..."`.
+
+### 5. The iPhone beta, 6. the launch
+
+These wait on the Apple Developer account, which waits on who the seller is. Their gates
+are listed by `paracosm gates beta` and `paracosm gates launch`, and their own guide is
+`docs/launch/IPHONE.md` once the iPhone milestone is built.
+
+### 7. The review, 28 days after first payments
+
+```sh
+paracosm gates review
+```
+
+Five players paying, one chronicle for every ten finished stories, fewer than one
+payment in twenty refunded. If they hold, go on. If not, change one thing and run the 28
+days again. The two experiment cards in `docs/launch/experiments/` say what is being
+tested and what would end it.
+
+## Every switch
+
+`paracosm switch` lists them with their state. All ship off.
+
+| Switch | On means | Turned by |
+| --- | --- | --- |
+| `maintenance` | Everyone is told the table is closed for a moment; no turn runs | You: `/maintenance on` in the chat, or `paracosm switch maintenance on` |
+| `free_play_paused` | Free players cannot begin new stories. A story in progress goes on | You (`/pause`, `/resume`), or the game when a budget line runs out |
+| `media_paused` | No new pictures, clips or voice | You (`paracosm media off`), or the game on a spend alarm |
+| `payments_enabled` | Purchases can complete | You, at step 4 |
+| `offers_enabled` | Plans are shown unasked, at an ending and at a limit | You, at step 4 |
+| `sales_stopped` | New purchases are refused; plans already bought are untouched | You, or the game when it is unwell |
+| `payment_test` | Every price is 1 Star and only you can buy | `paracosm paytest on` |
+| `daily` | The Daily is open | `paracosm daily on`, once chapters are approved |
+| `app_devices` | Any install of the app, or a browser on the site, may sign in | You, at the launch |
+| `founders_pick`, `world_jam` | Founders choose what comes next; players put forward worlds | You, when about thirty players are active |
+| `oneoffs_on_inspired` | One-off purchases are sold on stories built on a named property | Leave off |
+
+## Two jobs done by hand
+
+Everything else in this runbook is one command. These two are not, because neither
+could be tried where the game was built, and a script that gets disk encryption wrong
+loses your players' stories. Each is half an hour for someone comfortable in a terminal.
+
+### The stories on an encrypted disk
+
+Telegram requires that player data is encrypted at rest.
+
+**If the server is rented** (a VPS), its provider very likely encrypts the disks
+already. Check the provider's documentation for "encryption at rest". If it does:
+
+```sh
+paracosm set storage.encrypted true
+```
+
+**If the server is your own machine** (a Raspberry Pi, a box at home), the data folder
+`/srv/paracosm` has to move onto an encrypted volume. On Debian, Ubuntu and Raspberry Pi
+OS, with a spare partition or USB drive at `/dev/sdX1` (everything on it is erased):
+
+```sh
+paracosm stop
+sudo apt-get install -y cryptsetup
+sudo cryptsetup luksFormat /dev/sdX1          # asks for a passphrase: keep it somewhere else
+sudo cryptsetup open /dev/sdX1 paracosm-data
+sudo mkfs.ext4 /dev/mapper/paracosm-data
+sudo mkdir -p /mnt/new && sudo mount /dev/mapper/paracosm-data /mnt/new
+sudo cp -a /srv/paracosm/. /mnt/new/
+sudo umount /mnt/new && sudo mv /srv/paracosm /srv/paracosm.old
+sudo mkdir /srv/paracosm && sudo mount /dev/mapper/paracosm-data /srv/paracosm
+paracosm set storage.mounted true       # the game now refuses to start without the volume
+paracosm doctor && paracosm start
+```
+
+The checker then sees the encrypted volume by itself. After a restart of the machine the
+volume has to be opened again by hand, and until it is the game will not start. That is
+on purpose: it would otherwise begin an empty game in the bare folder underneath.
+
+```sh
+sudo cryptsetup open /dev/sdX1 paracosm-data && sudo mount /dev/mapper/paracosm-data /srv/paracosm
+paracosm start
+```
+
+That is the price of a key that is not kept on the same disk. Delete `/srv/paracosm.old`
+once `paracosm backup drill` has passed.
+
+### Backups that leave the machine, and a second pair of eyes
+
+On another machine (not the server):
+
+```sh
+age-keygen -o paracosm-backup.key       # keep this file there, and nowhere else
+```
+
+Its last line of output starts with `age1`. On the server:
+
+```sh
+paracosm set backup.age_recipient age1...
+paracosm set backup.ship '["rsync", "-a", "{file}", "you@otherbox:/srv/paracosm-backups/"]'
+paracosm backup nightly                 # make one now, encrypted, and send it
+```
+
+The same other machine should watch the game, so that you hear when it stops through
+something that is not the game. One line in its crontab, described in
+`deploy/README.md` under "The watchdog on a second machine".
+
+## Moving the game to the bot your players know
+
+The installer set the game up on a new test bot. When the pilot is ready for the bot
+your friends already use:
+
+1. In @BotFather: `/revoke`, choose that bot, and copy the new token. The program that
+   ran it before stops working at that moment, wherever it is.
+2. On the server:
+
+```sh
+paracosm takeover
+```
+
+It asks for the token, shows the bot's name, and asks you to type yes. Stories, players,
+plans and Founder numbers stay exactly as they are: Telegram knows a person by the same
+number whichever bot they talk to. If the game's checker is not satisfied with the new
+bot, the old one is put back and the game restarts as it was.
+
+## A week of looking after it
+
+| When | What | How |
+| --- | --- | --- |
+| Each morning | Read "Yesterday in Paracosm" | It arrives in your chat with the bot |
+| Each day, five minutes | Answer the desk | `/desk`, then reply to a card |
+| Weekly | The "asked, shipped, next" post | `paracosm news draft`, rewrite it in your voice, `paracosm news post` |
+| Weekly | A week of the Daily | `paracosm daily week`, read each chapter, `paracosm daily approve <n>` |
+| Weekly | The numbers | `paracosm stats`, `paracosm gates` |
+| Monthly | The books | `paracosm statement <file.csv> --month <YYYY-MM>` |
+| Before a week away | Say so | `/away 7`. Players who write are told when you are back |
+
+While you are away the game pauses free play, pictures and sales by itself if a budget
+line or an alarm says so, restricts an account that crosses a hard line, and refunds a
+charge for something already held. It never bans for good, refunds anything else, or
+deletes anything without you.
+
+## When something goes wrong
+
+`docs/launch/INCIDENTS.md`. If a rights holder writes: `docs/launch/TAKEDOWN.md`.
+
+## What has not been tried on the real thing
+
+Everything here was built and tested against stand-ins for Telegram and for a server's
+service manager. Your first run of the installer is the first proof on the real
+Telegram, and `paracosm report` prints a summary that is safe to paste back to whoever
+is building the game: no keys, no ids, none of anyone's words.

@@ -646,3 +646,60 @@ def test_a_heros_concept_reads_after_their_name() -> None:
     assert _after_a_name("Varnholt's only constable") == "Varnholt's only constable"
     assert _after_a_name("Sister Agnes's runaway novice") == "Sister Agnes's runaway novice"
     assert _after_a_name("") == ""
+
+
+def test_when_an_owner_objects_players_of_a_story_built_on_the_work_are_told_once(
+    bench: Bench, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from paracosm.admin.cli import main, stories_built_on_blocked
+
+    svc = bench.services
+    bench.tg.add_user(222, "Bob")
+    svc.identities.allow("telegram", 222)
+    svc.identities.confirm_age(svc.identities.player_for("telegram", 222).id, "draft-1")
+    bench.say(ALICE, ALICE, "/emulate something like Moonbase Zebra but with dragons")
+    bench.say(222, 222, "/build a village where every well has run dry overnight")
+    assert stories_built_on_blocked(svc) == []  # nobody has objected to anything
+
+    home = str(svc.config.home)
+    assert main(["--home", home, "takedown", "add", "Moonbase", "--note", "its owner wrote"]) == 0
+    said = capsys.readouterr().out
+    assert "No new story will be built on Moonbase. 1 tables have a story that was" in said
+    before = len(bench.tg.bot_messages(ALICE))
+    bench.run_jobs()
+    bench.pump()
+    told = bench.last(ALICE)
+    assert told.text.startswith("A note from the game, not from your story.")
+    assert "You can finish that story." in told.text and "Moonbase" not in told.text
+    assert len(bench.tg.bot_messages(ALICE)) == before + 1
+    assert not any("A note from the game" in m.text for m in bench.tg.bot_messages(222))
+    # Her story is still hers to finish: the scene's choices work as before.
+    turn = bench.state(ALICE).turn
+    bench.tap(ALICE, ALICE, 0)
+    assert bench.state(ALICE).turn == turn + 1
+
+    # Told once: the same objection made again says nothing more.
+    assert main(["--home", home, "takedown", "add", "Moonbase"]) == 0
+    bench.run_jobs()
+    bench.pump()
+    assert sum("A note from the game" in m.text for m in bench.tg.bot_messages(ALICE)) == 1
+    # And no new story is built on it.
+    bench.say(222, 222, "/new")
+    bench.say(222, 222, "/build something like Moonbase Zebra but underwater")
+    assert "its owner has asked that it not be used here" in bench.last(222).text
+
+
+def test_a_story_built_on_a_work_since_objected_to_ends_where_it_ended(bench: Bench) -> None:
+    bench.say(ALICE, ALICE, "/emulate something like Moonbase Zebra but with dragons")
+    for _ in range(60):
+        if bench.state(ALICE).ended:
+            break
+        bench.tap(ALICE, ALICE, 0)
+    assert bench.state(ALICE).ended
+    bench.services.blocklist.add("Moonbase")
+    ending = bench.scenes(ALICE)[-1]
+    carry_on = next(b for b in ending.buttons() if "Continue" in b["text"])
+    bench.tg.user_taps(ALICE, ALICE, ending.message_id, carry_on["callback_data"])
+    bench.pump()
+    assert bench.last(ALICE).text.startswith("This story was inspired by a work whose owner")
+    assert bench.state(ALICE).ended  # nothing new was begun

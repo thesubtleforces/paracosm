@@ -10,7 +10,7 @@ from paracosm.billing.allowances import Allowances
 from paracosm.billing.entitlements import Entitlements
 from paracosm.billing.grants import Grants
 from paracosm.billing.plans import Catalogue as PriceList
-from paracosm.billing.plans import at_test_prices, load_catalogue
+from paracosm.billing.plans import at_test_prices, load_catalogue, on_sale
 from paracosm.billing.sales import Sales
 from paracosm.clock import Clock, SystemClock
 from paracosm.community.board import Board
@@ -101,7 +101,7 @@ def build_services(config: Config, clock: Clock | None = None) -> Services:
     grants = Grants(db, clk)
     desk = Desk(db, clk)
     tiers = config.section("billing").get("tiers")
-    catalogue = load_catalogue(Path(str(tiers)) if tiers else None)
+    catalogue = on_sale(load_catalogue(Path(str(tiers)) if tiers else None), config.section("sell"))
     allowances = Allowances(db, clk)
     # The payment test: 1-Star prices, and the maker as the only buyer. It is decided once,
     # at start, so that a price never changes under a checkout; and never in production.

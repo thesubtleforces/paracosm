@@ -118,6 +118,10 @@ def build_config(raw: Mapping[str, Any], *, home: Path | None = None) -> Config:
             raise ConfigError(f"budgets.{name} must be a non-negative number")
         budgets[str(name)] = float(amount)
 
+    for name, offered in (raw.get("sell") or {}).items():
+        if not isinstance(offered, bool):
+            raise ConfigError(f"sell.{name} must be true or false")
+
     cfg_home = home or Path(os.environ.get("PARACOSM_HOME") or raw.get("home", "data"))
 
     return Config(

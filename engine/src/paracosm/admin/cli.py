@@ -36,11 +36,12 @@ from paracosm.admin.watchdog import (
 from paracosm.api.front import AppFrontend
 from paracosm.api.server import ApiServer
 from paracosm.app import OPENED_KEY, Services, build_services
+from paracosm.billing.plans import CatalogueError
 from paracosm.billing.sales import outage_days
-from paracosm.config import SEED_LINES, load_config
+from paracosm.config import SEED_LINES, ConfigError, load_config
 from paracosm.core.counter import FORGET_JOB
-from paracosm.core.engine import Engine
-from paracosm.core.jobs import JobRunner
+from paracosm.core.engine import TAKEDOWN_JOB, Engine
+from paracosm.core.jobs import JobRunner, Jobs
 from paracosm.core.party import DROP_TABLE_JOB
 from paracosm.core.scheduler import Scheduler
 from paracosm.game.demo import demo_spine, demo_world
@@ -53,6 +54,7 @@ from paracosm.media.fal import Fal
 from paracosm.media.keepsake import Illustrator
 from paracosm.media.studio import Studio
 from paracosm.paths import WORLDS_DIR
+from paracosm.store.tables import TableStore
 from paracosm.telegram.client import DEFAULT_ALLOWED_UPDATES, Bot, BotAPI
 from paracosm.telegram.deliver import TelegramDeliverer
 from paracosm.telegram.frontend import BOT_NAME_KEY, TelegramFrontend
@@ -787,6 +789,16 @@ def cmd_takedown(args: argparse.Namespace, svc: Services) -> int:
         except ValueError as exc:
             print(f"takedown: {exc}", file=sys.stderr)
             return 2
+        # Stories already built on it: their players are told, once, by the running game.
+        touched = stories_built_on_blocked(svc)
+        jobs = Jobs(svc.db, svc.clock)
+        for table_id in touched:
+            jobs.add(TAKEDOWN_JOB, table_id=table_id, payload={"name": args.name},
+                     job_id=f"takedown:{args.name.lower()}:{table_id}")  # fmt: skip
+        print(f"No new story will be built on {args.name}. "
+              + (f"{len(touched)} tables have a story that was: their players are told, once, "
+                 "that it can be finished and will not be carried on."
+                 if touched else "No story here was built on it."))  # fmt: skip
     elif args.action == "remove" and not svc.blocklist.remove(args.name):
         print("no such name on the list", file=sys.stderr)
         return 1
@@ -797,6 +809,27 @@ def cmd_takedown(args: argparse.Namespace, svc: Services) -> int:
     if not svc.blocklist.all():
         print("The takedown list is empty.")
     return 0
+
+
+def stories_built_on_blocked(svc: Services) -> list[str]:
+    """The tables holding a story inspired by something now on the takedown list. A story
+    keeps what it was inspired by in its own table, and nowhere else."""
+    found = []
+    for row in svc.db.query("SELECT id FROM game_tables ORDER BY created_at"):
+        table_id = str(row["id"])
+        if not TableStore.exists(svc.config.home, table_id):
+            continue
+        with TableStore(svc.config.home, table_id, svc.clock) as store:
+            for campaign in store.campaigns():
+                try:
+                    brief = json.loads(store.meta_get(f"brief:{campaign.id}") or "{}")
+                except ValueError:
+                    continue
+                inspired = str(brief.get("inspired_by") or "")
+                if inspired and svc.blocklist.match(inspired) is not None:
+                    found.append(table_id)
+                    break
+    return found
 
 
 def _run_or_queue(svc: Services, kind: str, payload: dict[str, str], table_id: str | None) -> str:
@@ -1001,11 +1034,27 @@ def cmd_founder(args: argparse.Namespace, svc: Services) -> int:
             "SELECT id FROM players WHERE age_confirmed_at IS NOT NULL AND deleted_at IS NULL "
             "AND status = 'active' ORDER BY created_at, id"
         )
+        days = max(0, int(args.days))
+        plan = svc.entitlements.pilot_plan() or svc.catalogue.plan(
+            str(svc.config.section("access").get("pilot_plan", "worldbuilder"))
+        )
+        keeping = f", and {plan.name} for {days} days" if days and plan else ""
         if not args.yes:
-            print(f"this gives a Founder number to {len(rows)} players: add --yes to go ahead")
+            print(f"this gives a Founder number{keeping} to {len(rows)} players: "
+                  "add --yes to go ahead")  # fmt: skip
             return 2
+        until = svc.clock.now() + days * 86_400
         for row in rows:
-            svc.sales.enrol_founder(str(row["id"]), "pilot")
+            player_id = str(row["id"])
+            svc.sales.enrol_founder(player_id, "pilot")
+            if days and plan is not None:
+                # While the doors are closed everyone invited plays on the pilot's plan, and
+                # that ends the moment the doors open. This lets them keep it for a while.
+                # Named after the player, so that asking twice gives it once.
+                svc.grants.give(player_id, plan.id, "pilot", expires_at=until,
+                                grant_id=f"pilot:{player_id}")  # fmt: skip
+        if days and plan is not None:
+            print(f"{len(rows)} players keep {plan.name} until {_when(until)}.")
     for founder in svc.sales.founders():
         kept = "prices kept" if founder.lock_lost_at is None else "prices no longer kept"
         print(f"No. {founder.number:<4} {founder.player_id}  {founder.source:<6} "
@@ -1148,12 +1197,13 @@ def setup(args: argparse.Namespace) -> int:
         layout = Layout.home(args.base or (Path.home() / "paracosm"))
     elif args.layout == "server" and layout.kind != "server":
         layout = Layout.server(args.root or Path("/"))
-    return Setup(
+    made = Setup(
         layout, Console(), system, source=args.source, python=args.python or sys.executable,
         cheap=args.cheap, dry_run=args.dry_run, foreground=args.foreground,
         fake_llm=args.fake_llm, telegram_api=args.telegram_api or "",
         test_payments=args.test_payments,
-    ).go()  # fmt: skip
+    )  # fmt: skip
+    return made.takeover() if args.takeover else made.go()
 
 
 def cmd_paytest(args: argparse.Namespace, svc: Services) -> int:
@@ -1487,6 +1537,7 @@ def cmd_link(args: argparse.Namespace, svc: Services) -> int:
 
 def cmd_daily(args: argparse.Namespace, svc: Services) -> int:
     """The Daily: write a chapter, read it, approve it, and switch the Daily on."""
+    from paracosm.community.daily import Entry
     from paracosm.tools import dailytool
 
     words = " ".join(args.words).strip()
@@ -1509,6 +1560,33 @@ def cmd_daily(args: argparse.Namespace, svc: Services) -> int:
             return 1
         print(dailytool.describe(made))
         print(f"\nRead it. If it is right: paracosm daily approve {made.id}")
+        return 0
+    if args.action == "week":
+        try:
+            serial, premises = dailytool.read_week(Path(args.file) if args.file else None)
+        except dailytool.DraftRefused as refused:
+            print(f"not made: {refused}", file=sys.stderr)
+            return 2
+        engine = build_engine(svc, fake=args.fake_llm, plans=False)
+        print(f"Writing {serial}: {len(premises)} chapters, one after another. Each takes "
+              "about half a minute.\n")  # fmt: skip
+
+        def show(entry: Entry) -> None:
+            print(dailytool.describe(entry))
+            print(flush=True)
+
+        try:
+            written = dailytool.week(engine, serial, premises, tier=args.tier, line=args.line,
+                                     made=show)  # fmt: skip
+        except dailytool.DraftRefused as refused:
+            print(f"Stopped at the next chapter: {refused}", file=sys.stderr)
+            print("Run the same command again to carry on from here, or change that premise "
+                  "in the week's file first.", file=sys.stderr)  # fmt: skip
+            return 1
+        if not written:
+            print(f"{serial} already has every chapter of this week.")
+        print("Read each one. If it is right:  paracosm daily approve <number>")
+        print("When a few are approved:        paracosm daily on")
         return 0
     if args.action in ("show", "approve", "retire", "line"):
         if not args.words or not args.words[0].isdigit():
@@ -1735,6 +1813,8 @@ def build_parser() -> argparse.ArgumentParser:
     setting_up.add_argument("--cheap", action="store_true", help="starter stories for a cent")
     setting_up.add_argument("--dry-run", action="store_true", help="say what would be done")
     setting_up.add_argument("--foreground", action="store_true", help="run in this terminal")
+    setting_up.add_argument("--takeover", action="store_true",
+                            help="move the game to another bot: the one players know")  # fmt: skip
     setting_up.add_argument("--fake-llm", action="store_true", help=argparse.SUPPRESS)
     setting_up.add_argument("--telegram-api", default=None, help=argparse.SUPPRESS)
     setting_up.add_argument(
@@ -1778,10 +1858,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     daily = sub.add_parser("daily", help="the Daily: write, read, approve and open a chapter a day")
     daily.add_argument("action", nargs="?", default="list",
-                       choices=["list", "draft", "show", "approve", "retire", "line", "on",
-                                "off"])  # fmt: skip
+                       choices=["list", "draft", "week", "show", "approve", "retire", "line",
+                                "on", "off"])  # fmt: skip
     daily.add_argument("words", nargs="*")
     daily.add_argument("--serial", default="The Daily", help="the serial a draft belongs to")
+    daily.add_argument("--file", default=None, help="with week: another week's file")
     daily.add_argument("--tier", default="top", help="which writers draft it: top, default")
     daily.add_argument("--line", default="starter_content", help="the budget line it is paid from")
     daily.add_argument("--fake-llm", action="store_true", help="scripted models (for a dry run)")
@@ -1844,6 +1925,8 @@ def build_parser() -> argparse.ArgumentParser:
     founder.add_argument("who", nargs="?", default=None)
     founder.add_argument("--platform", default="telegram")
     founder.add_argument("--yes", action="store_true")
+    founder.add_argument("--days", type=int, default=0,
+                         help="with pilots: how long they keep the pilot's plan")  # fmt: skip
     founder.set_defaults(func=cmd_founder)
 
     payments = sub.add_parser("payments", help="every payment and what became of it")
@@ -1974,12 +2057,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         return setup(args)  # before there is a config to load
     if args.command == "set":
         return change_setting(args)  # the settings file only: no database is opened
-    config = load_config(args.config, home=args.home)
-    if args.command == "restore":
-        return restore(Path(args.archive), Path(config.home), force=args.force)
-    if args.command == "drill":
-        return drill(args)
-    services = build_services(config)
+    try:
+        config = load_config(args.config, home=args.home)
+        if args.command == "restore":
+            return restore(Path(args.archive), Path(config.home), force=args.force)
+        if args.command == "drill":
+            return drill(args)
+        services = build_services(config)
+    except (ConfigError, CatalogueError) as wrong:
+        # Said the way the checker says it, so that whatever reads the checker reads this.
+        print(f"FAIL  settings: {wrong}", file=sys.stderr)
+        return 2
     try:
         func: Command = args.func
         return func(args, services)

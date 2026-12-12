@@ -63,6 +63,14 @@ class Desk(Table):
         self.bench.pump(jobs=jobs)
         return next(m.text for m in reversed(self.bench.tg.bot_messages(user)) if not m.media)
 
+    def ending_card(self, user: int = ALICE) -> Any:
+        """The message a story ended on, with its buttons."""
+        return next(
+            m
+            for m in reversed(self.bench.tg.bot_messages(user))
+            if any(b["text"].endswith("Tell another story") for b in m.buttons())
+        )
+
     def chapters(self, user: int = ALICE) -> list[Any]:
         return [m for m in self.bench.tg.bot_messages(user) if (m.media or "").startswith("photo")
                 and " of 3 · " in m.text]  # fmt: skip
@@ -161,6 +169,7 @@ def test_without_pictures_there_is_no_button_and_nothing_is_taken(
     desk = Desk(svc, tmp_path, key=False)
     desk.plan(ALICE, "worldbuilder")
     desk.finish()
+    assert not any("illustrated" in b["text"] for b in desk.ending_card().buttons())
     before = desk.left(ALICE, "chronicles")
     assert desk.ask() == (
         "Pictures are not switched on here, so an illustrated chronicle cannot be made."
@@ -200,6 +209,42 @@ def test_when_it_is_on_sale_a_visitor_is_shown_the_price_and_one_button(desk: De
     assert "100 Stars, once." in said
     offer = desk.bench.last(ALICE)
     assert [b["text"] for b in offer.buttons()] == ["⭐ Illustrated chronicle · 100 Stars"]
+
+
+def test_the_ending_offers_the_chronicle_only_when_asking_would_lead_somewhere(
+    svc: Services, tmp_path: Path
+) -> None:
+    def offered(desk: Desk) -> bool:
+        return any("illustrated" in b["text"] for b in desk.ending_card().buttons())
+
+    # A Visitor, and it is not on sale: a button that leads nowhere is not shown.
+    desk = Desk(svc, tmp_path)
+    desk.finish()
+    assert not offered(desk)
+    # On sale: the story they have just finished is offered where it ended.
+    svc.switches.set("payments_enabled", True)
+    svc.switches.set("offers_enabled", True)
+    product = svc.catalogue.products[CREDIT]
+    svc.catalogue.products[CREDIT] = type(product)(**{**product.__dict__, "enabled": True})
+    desk.finish()
+    card = desk.ending_card()
+    assert offered(desk)
+    data = next(b["callback_data"] for b in card.buttons() if "illustrated" in b["text"])
+    desk.bench.tg.user_taps(ALICE, ALICE, card.message_id, data)
+    desk.bench.pump()
+    assert "100 Stars, once." in desk.bench.last(ALICE).text
+    assert desk.chapters() == []  # nothing is made until it is paid for
+    # With a credit in hand, the same button makes it.
+    desk.credit()
+    desk.bench.tg.user_taps(ALICE, ALICE, card.message_id, data)
+    desk.bench.pump()
+    assert len(desk.chapters()) == 3 and desk.credits_left() == 0
+
+
+def test_a_plan_that_includes_one_is_offered_it_at_the_ending(desk: Desk) -> None:
+    desk.plan(ALICE, "worldbuilder")
+    desk.finish()
+    assert any("illustrated" in b["text"] for b in desk.ending_card().buttons())
 
 
 def test_nothing_is_sold_one_at_a_time_on_a_story_built_on_someone_elses_world(

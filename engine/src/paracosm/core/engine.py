@@ -11,6 +11,8 @@ without an answer, and never answers twice.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import threading
 from collections.abc import Callable
 from concurrent.futures import Future
@@ -120,6 +122,9 @@ LENGTHS = {"short": "🕯", "full": "📖", "feature": "🎬", "epic": "⚔️",
 __all__ = ["DeliveryPending", "Engine", "NarrationFailed", "NarrationRefused"]
 
 
+TAKEDOWN_JOB = "takedown_tell"  # tell a table that a work a story drew on has been objected to
+
+
 class Engine:
     def __init__(
         self,
@@ -219,6 +224,7 @@ class Engine:
             FACTIONS_JOB: self.stories.factions_job,
             FORGET_JOB: self._forget_job,
             LEGAL_JOB: self._legal_job,
+            TAKEDOWN_JOB: self._takedown_job,
             DESK_NOTIFY_JOB: lambda job: None,
             ROUND_JOB: self.party.round_job,
             DROP_TABLE_JOB: self.party.drop_table_job,
@@ -238,6 +244,30 @@ class Engine:
             "legal.caption", title=legal.title(words), version=self.svc.config.terms_version
         )
         send(chat, legal.file_name(doc), legal.plain(words).encode("utf-8"), caption)
+
+    def taken_down(self, store: TableStore, campaign_id: str) -> str | None:
+        """The property this story was built on, if its owner has since asked that it not
+        be used here. A story remembers what it was inspired by in its own table only."""
+        stored = store.meta_get(f"brief:{campaign_id}")
+        if not stored:
+            return None
+        try:
+            inspired = str(json.loads(stored).get("inspired_by") or "")
+        except ValueError:
+            return None
+        return self.check_world_prompt(inspired) if inspired else None
+
+    def _takedown_job(self, job: Job) -> None:
+        """Tell a table, once, that a story of theirs was built on a work whose owner has
+        objected: it can be finished, and it will not be carried on."""
+        if not job.table_id or not TableStore.exists(self.svc.config.home, job.table_id):
+            return
+        with TableStore(self.svc.config.home, job.table_id, self.svc.clock) as store:
+            touched = any(self.taken_down(store, row.id) for row in store.campaigns())
+        if touched:
+            name = hashlib.sha256(str(job.payload.get("name") or "").encode()).hexdigest()[:12]
+            self.system_action(job.table_id, SAY, key=f"takedown:{name}:{job.table_id}",
+                               data={"say": "takedown.told"})  # fmt: skip
 
     def _forget_job(self, job: Job) -> None:
         """Delete a player's data: their seats at shared tables first, then everything
@@ -892,6 +922,8 @@ class Engine:
         state = load_state(campaign.state)
         if not state.ended:
             return TurnOutcome(look_reply(state, self.svc.strings))
+        if self.taken_down(store, campaign.id) is not None:
+            return TurnOutcome(Reply(kind="notice", text=self._t("takedown.no_more")))
         player = self.svc.identities.get_player(action.player_id)
         if not self.may_continue(player):
             if self.shop.offering(player, action.platform):
@@ -937,6 +969,8 @@ class Engine:
             return TurnOutcome(look_reply(state, self.svc.strings))
         if not goes_on(state):
             return self._continue(store, turn, action)
+        if self.taken_down(store, campaign.id) is not None:
+            return TurnOutcome(Reply(kind="notice", text=self._t("takedown.no_more")))
         player = self.svc.identities.get_player(action.player_id)
         if not self.may_continue(player) or state.form not in self.forms_for(player):
             # The plan that began this saga has gone. The saga waits where it stands: it is
@@ -1352,11 +1386,22 @@ class Engine:
                     # The player may say what they are after next, or let the world decide.
                     store.meta_set("awaiting", NEXT_ARC)
                     reply = _with(reply, hint=self._t("saga.say_goal"))
+            keep: tuple[Choice, ...] = ()
+            if (
+                self.illustrator is not None
+                and state.form != "daily"
+                and self.illustrator.within_reach(action.player_id, action.platform, state)
+            ):
+                # The story they have just finished, to keep: offered here, where it is
+                # wanted most, as well as on its card in the saves.
+                keep = (Choice(key=f"sv:i:{campaign.id}", label=self._t("chronicle.button"),
+                               emoji="🖼"),)  # fmt: skip
             reply = _with(
                 reply,
                 choices=(
                     *onward,
                     Choice(key="new", label=self._t("ending.again"), emoji="📖"),
+                    *keep,
                     *self.counter.rating_choices(),
                 ),
             )

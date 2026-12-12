@@ -1,0 +1,28 @@
+# The Daily's first week: one serial, seven nights, the same hero each night.
+#
+# These are premises: public, original, and all our own. The chapters themselves, each
+# with its hidden plan, are written on your own server and never enter the repository:
+#
+#     paracosm daily week
+#
+# writes them from this file (about five cents a chapter with the top writer), for you to
+# read and approve one by one. Each chapter is told what the ones before it settled, so
+# the same river has the same dead in it all week. A chapter you do not like:
+#
+#     paracosm daily retire <number>      then      paracosm daily week
+#
+# writes that one again, from the same premise, in its own place. Change a premise here
+# before you run it, or write your own week in another file and name it:
+# paracosm daily week --file my-week.toml
+
+serial = "The Far Bank"
+
+premises = [
+  "A ferry keeper works a river too wide to see across, and carries one passenger each night. Tonight's passenger is a child with a lit lantern that she says must not go out before the far bank, and the wind is rising.",
+  "Tonight's passenger on the ferry is a mapmaker who wants to be rowed to the middle of the river and left there, at a spot her map marks as an island and the keeper knows is open water.",
+  "Tonight a man boards the ferry with a long sealed crate and pays double not to be asked what is in it. Halfway across, something inside it knocks.",
+  "Tonight nobody waits at the landing, only a dog with a letter tied to its collar, addressed to the far bank. A second boat follows the ferry out, showing no light.",
+  "Tonight two passengers arrive at the landing at once, each swearing the other must not cross, and the ferry carries only one.",
+  "Tonight the river is frozen from bank to bank for the first time anyone remembers. A passenger asks the keeper to walk her across on foot, and the ice has already begun to sing.",
+  "Tonight's passenger is the keeper who worked this ferry before, come to ask for the boat back for one last crossing, and to say at last what is on the far bank.",
+]

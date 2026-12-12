@@ -47,6 +47,12 @@ share_of_receipts = 0.30 # ... plus this share of the last 30 days' receipts
 tiers = ""               # another price list than config/tiers.toml (staging: 1-Star prices)
 outage_hours = 4         # down for longer than this, every plan gets the days back
 
+[sell]                   # what is on sale beyond Resident and Worldbuilder
+# chronicle = true       # the illustrated chronicle, as a single purchase
+# architect = true       # the top plan (the launch plan opens it a month after first payments)
+# daypass = true         # a day pass: 24 hours of Worldbuilder
+# walk = true            # a single step-inside scene
+
 [legal]
 terms_version = "draft-1"   # change it when the terms change: players are asked again
 seller = ""                 # who sells the plans; payments cannot be switched on without it
@@ -82,6 +88,8 @@ privacy = ""
 
 [storage]
 encrypted = false        # say true if the disk is encrypted in a way `doctor` cannot see
+mounted = false          # say true if the data folder is a volume opened by hand: the game
+                         # then refuses to start while nothing is mounted there
 
 [backup]
 dir = ""                 # where backups are kept on this machine, e.g. /srv/paracosm-backups

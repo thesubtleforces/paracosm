@@ -123,15 +123,27 @@ class Illustrator:
             ],
         )  # fmt: skip
 
-    def _offer(self, action: Action, state: CampaignState) -> TurnOutcome:
+    def _on_sale(self, player_id: str, platform: str, state: CampaignState) -> bool:
+        """Could this player buy one for this story, here and now?"""
         product = self.svc.catalogue.products.get(CREDIT)
-        player = self.svc.identities.get_player(action.player_id)
-        on_sale = (
+        player = self.svc.identities.get_player(player_id)
+        return (
             product is not None
             and product.enabled
-            and self.e.shop.open(action.platform, player)
+            and bool(self.e.shop.open(platform, player))
             and self._sold_on(state)
         )
+
+    def within_reach(self, player_id: str, platform: str, state: CampaignState) -> bool:
+        """Would asking for one lead anywhere: to one being made, or to one that can be
+        bought? A button that leads nowhere is not shown at an ending."""
+        if not state.ended or not self.can_make(platform):
+            return False
+        return bool(self._means(player_id, state)) or self._on_sale(player_id, platform, state)
+
+    def _offer(self, action: Action, state: CampaignState) -> TurnOutcome:
+        product = self.svc.catalogue.products.get(CREDIT)
+        on_sale = self._on_sale(action.player_id, action.platform, state)
         if product is None or not on_sale:
             key = "chronicle.not_on_inspired" if not self._sold_on(state) else "chronicle.not_open"
             return self._notice(key)

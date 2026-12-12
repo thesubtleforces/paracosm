@@ -7,6 +7,7 @@ dollars; each platform's own code turns one of them into a purchase.
 from __future__ import annotations
 
 import tomllib
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -147,6 +148,25 @@ def _whole(raw: dict[str, Any], key: str, where: str, default: int = 0) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         raise CatalogueError(f"{where}.{key} must be a whole number, zero or more")
     return value
+
+
+def on_sale(catalogue: Catalogue, sell: Mapping[str, Any]) -> Catalogue:
+    """The price list, with the maker's own word on what is offered yet.
+
+    The list that ships says what exists and what it costs, and an update replaces it.
+    Whether a plan or a single purchase is on sale is the maker's decision, kept in their
+    own settings: ``paracosm set sell.chronicle true``."""
+    plans, products = dict(catalogue.plans), dict(catalogue.products)
+    for key, offered in sell.items():
+        if not isinstance(offered, bool):
+            raise CatalogueError(f"sell.{key} must be true or false")
+        if key in plans:
+            plans[key] = replace(plans[key], enabled=offered)
+        elif key in products:
+            products[key] = replace(products[key], enabled=offered)
+        else:
+            raise CatalogueError(f"sell.{key}: the price list has nothing called {key}")
+    return replace(catalogue, plans=plans, products=products)
 
 
 def load_catalogue(path: Path | None = None) -> Catalogue:

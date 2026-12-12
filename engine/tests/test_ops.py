@@ -423,6 +423,26 @@ def test_in_production_a_missing_safeguard_stops_the_launch(
         good.close()
 
 
+def test_a_volume_that_is_not_mounted_stops_the_game_from_starting_on_the_folder_beneath(
+    config: Config, clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """After a restart, an encrypted volume has to be opened by hand. Until it is, the
+    data folder is an empty folder on the bare disk, and a game started there would look
+    like one that had lost every story."""
+    svc = build_services(replace(config, raw={"storage": {"mounted": True}}), clock)
+    try:
+        checks = doctoring.Doctor(svc, demo_library(), env={}).run()
+        volume = next(c for c in checks if c.name == "data volume")
+        assert volume.status == doctoring.FAIL and "nothing is mounted there" in volume.detail
+        assert doctoring.exit_code(checks) == 1
+        monkeypatch.setattr(doctoring.os.path, "ismount", lambda path: True)
+        mounted = doctoring.Doctor(svc, demo_library(), env={}).run()
+        assert not any(c.name == "data volume" for c in mounted)
+        assert any(c.name == "data folder" and c.status == doctoring.PASS for c in mounted)
+    finally:
+        svc.close()
+
+
 def test_the_doctor_knows_an_encrypted_volume_when_it_sees_one() -> None:
     mounts = (
         "/dev/vda1 / ext4 rw 0 0\n"
