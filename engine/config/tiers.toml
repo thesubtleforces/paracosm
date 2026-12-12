@@ -18,6 +18,7 @@ new_stories_per_week = 2
 builds_per_week = 1       # build-your-own worlds, each as a short story
 host_tables_per_week = 1
 table_size = 4
+saves = 1                 # one story in progress at a time; older ones are kept, closed
 daily_cost_cap_usd = 0.10 # a backstop for one free account in one day; only errors reach it
 
 [plans.resident]
@@ -40,6 +41,7 @@ cutscenes = 0
 walks = 0
 chronicles = 0
 table_size = 4
+saves = 10                # stories in progress to move between, and to branch
 backstop_usd_per_day = 1.00   # above every allowance; only an error reaches it
 
 [plans.worldbuilder]
@@ -62,6 +64,7 @@ cutscenes = 3
 walks = 0
 chronicles = 1
 table_size = 6
+saves = 20
 backstop_usd_per_day = 3.00   # above every allowance; only an error reaches it
 
 [plans.architect]
@@ -84,6 +87,7 @@ cutscenes = 10
 walks = 2
 chronicles = 2
 table_size = 6
+saves = 20
 backstop_usd_per_day = 6.00   # above every allowance; only an error reaches it
 
 # One-off purchases. Each gives a credit that is spent when the thing is made.

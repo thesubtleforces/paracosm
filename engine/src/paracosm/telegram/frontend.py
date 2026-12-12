@@ -26,6 +26,7 @@ from paracosm.telegram.client import (
     TelegramError,
     TelegramTimeout,
     TelegramUnreachable,
+    Upload,
     button,
     inline_keyboard,
 )
@@ -109,6 +110,10 @@ class TelegramFrontend:
             )
         if engine.studio is not None:
             engine.studio.shows[PLATFORM] = deliverer.media
+        engine.documents[PLATFORM] = lambda chat, name, data, caption: (
+            deliverer.media(chat, "document", Upload(name, data, "text/plain; charset=utf-8"),
+                            caption) is not None
+        )  # fmt: skip
 
     # -- the desk ----------------------------------------------------------------------------
 

@@ -53,8 +53,13 @@ Character names you invent are part of the story text and are sent.
 
 ## Your choices
 
-- **See your data:** `/me` shows what the game holds about you; ask through `/support` for a
-  full copy.
+- **See your data:** `/me` shows what the game holds about you, and `/passport` the stories
+  you have finished; ask through `/support` for a full copy.
+- **Take a story with you:** `/saves`, then a story, then "Take a copy", sends you a text
+  file of it: what happened turn by turn, how it stands, and every roll of the dice.
+- **Delete one story:** `/saves`, then a story, then "Delete it". Its plan, its state, its
+  journal, its rolls and the words of its turns are removed. The titles on a list the game
+  showed you earlier stay in your chat history, as any message does.
 - **Delete it:** `/deletemydata` deletes your account and stories, and stops any plan from
   renewing. Purchase records are kept as long as the law requires, with the platform account
   that paid, so that a payment can still be refunded. Cost counts remain under a random id

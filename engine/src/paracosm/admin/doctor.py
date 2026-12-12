@@ -43,6 +43,7 @@ PRIVATE_COMMANDS: tuple[tuple[str, str], ...] = (
     ("plans", "Your plan, and what a plan gives"),
     ("me", "Where you stand: your plan, your stories, your marks"),
     ("passport", "The endings you have found and what you kept"),
+    ("saves", "Your stories: come back to one, take a copy, or delete it"),
     ("board", "What is being worked on, and your vote"),
     ("news", "What changed"),
     ("about", "Who makes this"),

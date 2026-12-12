@@ -150,6 +150,8 @@ class FakeTelegram:
         self._faults: dict[str, deque[str]] = {}
         self.commands: dict[str, list[dict[str, Any]]] = {}  # the command menus, by scope
         self.files: set[str] = set()  # the file ids this Telegram has given out
+        # Files handed over as bytes, by the message that carried them: (name, bytes).
+        self.documents: dict[int, tuple[str, bytes]] = {}
         self.webhook_url = ""  # set when another program receives this bot's updates
         # Stars: what is for sale, who is at a checkout, what was charged, what renews.
         self.invoices: dict[str, FakeInvoice] = {}
@@ -625,6 +627,13 @@ class FakeTelegram:
 
     def _m_sendVoice(self, args: dict[str, Any]) -> dict[str, Any]:
         return self._send_file("sendVoice", "voice", args)
+
+    def _m_sendDocument(self, args: dict[str, Any]) -> dict[str, Any]:
+        value = args.get("document")
+        body = self._send_file("sendDocument", "document", args)
+        if isinstance(value, Upload):
+            self.documents[int(body["message_id"])] = (value.filename, value.data)
+        return body
 
     def _m_answerCallbackQuery(self, args: dict[str, Any]) -> bool:
         self.callback_answers[str(args.get("callback_query_id"))] = args

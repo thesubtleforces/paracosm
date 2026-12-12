@@ -43,6 +43,10 @@ single step-inside scene (250 Stars).
    next day and the maker is told.
 7. **While the doors are closed, everyone let in plays on the pilot's plan** (Worldbuilder
    unless `[access] pilot_plan` says otherwise), paid for from the seed budget's pilot line.
+8. **Every story is kept; a plan decides how many are open at once.** `saves` in the price
+   list is how many unfinished stories a player may move between (1 for a Visitor, 10 or 20
+   on a plan). The others stay on the shelf, closed, until one of the open ones is finished
+   or deleted. Nothing is deleted to make room. Branching a story is a plan's.
 
 `Entitlements` (`engine/src/paracosm/billing/entitlements.py`) answers all of this from
 three things each time it is asked: the grants a player holds, the price list, and what

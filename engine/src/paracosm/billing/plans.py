@@ -35,6 +35,7 @@ class FreeTier:
     host_tables_per_week: int = 1
     table_size: int = 4
     daily_cost_cap_usd: float = 0.10
+    saves: int = 1  # unfinished stories a player may move between; the rest are kept closed
 
 
 @dataclass(frozen=True)
@@ -52,6 +53,7 @@ class Plan:
     consistent_characters: bool = False
     table_size: int = 4
     backstop_usd_per_day: float = 0.0  # 0 means no backstop
+    saves: int = 10  # unfinished stories to move between, and to branch
     allowances: dict[str, int] = field(default_factory=dict)
 
     @property
@@ -158,6 +160,7 @@ def load_catalogue(path: Path | None = None) -> Catalogue:
         host_tables_per_week=_whole(free_raw, "host_tables_per_week", "free", 1),
         table_size=_whole(free_raw, "table_size", "free", 4),
         daily_cost_cap_usd=float(free_raw.get("daily_cost_cap_usd", 0.10)),
+        saves=max(1, _whole(free_raw, "saves", "free", 1)),
     )
     plans: dict[str, Plan] = {}
     for key, body in (raw.get("plans") or {}).items():
@@ -177,6 +180,7 @@ def load_catalogue(path: Path | None = None) -> Catalogue:
             consistent_characters=bool(body.get("consistent_characters", False)),
             table_size=_whole(body, "table_size", where, 4),
             backstop_usd_per_day=float(body.get("backstop_usd_per_day", 0.0)),
+            saves=max(1, _whole(body, "saves", where, 10)),
             allowances={name: _whole(body, name, where) for name in ALLOWANCES},
         )
     ranks = [plan.rank for plan in plans.values()]

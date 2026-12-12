@@ -269,6 +269,8 @@ class Party:
             return e.commons.command(action, name) or self._where(store, table)
         if name == "new":
             return self._new(store, action, table)
+        if name == "saves":
+            return e.shelf.shelf(store, action)
         if name in BUILD_COMMANDS:
             if e._open_story(store) is not None:
                 return self._where(store, table, self._t("table.already_open"))
@@ -322,6 +324,8 @@ class Party:
             return e.counter.menu(store, action, key) or self._where(store, table)
         if key == "new":
             return self._new(store, action, table)
+        if key == "saves" or key.startswith("sv:"):
+            return e.shelf.menu(store, turn, action, key) or self._where(store, table)
         if key.startswith("retry:") and key.split(":", 1)[1].isdigit():
             return self._retry(
                 store, turn, action, deliverer, delivery, table, int(key.split(":", 1)[1])
@@ -942,7 +946,7 @@ class Party:
         if self.e._open_story(store) is not None:
             if not self._is_host(table, action):
                 return self._notice("table.host_only")
-            store.set_active_campaign(None)
+            self.e.shelf.put_aside(store)
         return self.e._lobby(table=True)
 
     def _ask_wipe(self, action: Action, table: TableRef) -> TurnOutcome:

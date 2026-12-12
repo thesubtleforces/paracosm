@@ -208,6 +208,11 @@ class Entitlements:
         plan = self.standing(player).plan
         return plan.form if plan is not None else self.free.form
 
+    def saves(self, player: Player | None) -> int:
+        """How many unfinished stories this player may move between."""
+        plan = self.standing(player).plan
+        return plan.saves if plan is not None else self.free.saves
+
     def may_continue(self, player: Player | None) -> bool:
         plan = self.standing(player).plan
         return plan is not None and plan.form != "short"
@@ -360,3 +365,5 @@ class Entitlements:
         engine.uses = self.uses
         engine.record_use = self.record
         engine.heads_up = self.heads_up
+        engine.shelf.keep = self.saves
+        engine.shelf.may_branch = self.is_paying

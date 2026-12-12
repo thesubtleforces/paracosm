@@ -30,6 +30,7 @@ MEDIA_METHODS = {
     "photo": ("sendPhoto", "photo"),
     "video": ("sendVideo", "video"),
     "voice": ("sendVoice", "voice"),
+    "document": ("sendDocument", "document"),
 }
 MEDIA_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
                ".mp4": "video/mp4", ".mp3": "audio/mpeg", ".ogg": "audio/ogg"}  # fmt: skip
@@ -279,10 +280,12 @@ class TelegramDeliverer:
             return None
         return int(sent["message_id"]) if isinstance(sent, dict) and "message_id" in sent else None
 
-    def media(self, chat: str, kind: str, source: str | Path, caption: str = "") -> str | None:
-        """Send a picture ("photo"), a clip ("video") or a voice note ("voice") as a
-        message of its own. ``source`` is an address, a file id Telegram gave before, or a
-        file on this machine.
+    def media(
+        self, chat: str, kind: str, source: str | Path | Upload, caption: str = ""
+    ) -> str | None:
+        """Send a picture ("photo"), a clip ("video"), a voice note ("voice") or a file
+        ("document") as a message of its own. ``source`` is an address, a file id Telegram
+        gave before, a file on this machine, or the bytes themselves.
 
         Returns Telegram's file id for what was sent ("" if it gave none), or None if it
         was certainly not sent. A send whose fate is unknown raises, and is not retried:

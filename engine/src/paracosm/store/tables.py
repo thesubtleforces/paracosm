@@ -89,7 +89,20 @@ CREATE INDEX rolls_campaign ON rolls(campaign_id, id);
 {append_only("rolls")}
 """
 
-TABLE_MIGRATIONS: list[tuple[int, str]] = [(1, _V1)]
+# Version 2: one story can be taken off a table's shelf without deleting the table. The
+# journal and the roll log stay append-only for every story that is not being deleted.
+_V2 = """
+DROP TRIGGER journal_no_delete;
+CREATE TRIGGER journal_no_delete BEFORE DELETE ON journal
+WHEN NOT EXISTS (SELECT 1 FROM campaigns c WHERE c.id = OLD.campaign_id AND c.status = 'deleted')
+BEGIN SELECT RAISE(ABORT, 'journal is append-only'); END;
+DROP TRIGGER rolls_no_delete;
+CREATE TRIGGER rolls_no_delete BEFORE DELETE ON rolls
+WHEN NOT EXISTS (SELECT 1 FROM campaigns c WHERE c.id = OLD.campaign_id AND c.status = 'deleted')
+BEGIN SELECT RAISE(ABORT, 'rolls is append-only'); END;
+"""
+
+TABLE_MIGRATIONS: list[tuple[int, str]] = [(1, _V1), (2, _V2)]
 
 
 @dataclass(frozen=True)
@@ -297,6 +310,60 @@ class TableStore:
 
     def campaigns(self) -> list[CampaignRow]:
         return [_campaign(r) for r in self.db.query("SELECT * FROM campaigns ORDER BY created_at")]
+
+    def copy_campaign(self, source_id: str, new_id: str, state: dict[str, Any]) -> None:
+        """A second copy of a story as it stands, with its whole journal and roll log, and
+        the notes kept beside it. The original is not touched."""
+        now = self.clock.now()
+        with self.db.tx() as conn:
+            conn.execute(
+                "INSERT INTO campaigns (id, created_at, updated_at, status, world_id, form, "
+                "rating, rules_version, state, spine) SELECT ?, ?, ?, 'active', world_id, form, "
+                "rating, rules_version, ?, spine FROM campaigns WHERE id = ?",
+                (new_id, now, now, _dumps(state), source_id),
+            )
+            conn.execute(
+                "INSERT INTO journal (campaign_id, turn_id, ts, entry) "
+                "SELECT ?, turn_id, ts, entry FROM journal WHERE campaign_id = ? ORDER BY id",
+                (new_id, source_id),
+            )
+            conn.execute(
+                "INSERT INTO rolls (campaign_id, turn_id, ts, record) "
+                "SELECT ?, turn_id, ts, record FROM rolls WHERE campaign_id = ? ORDER BY id",
+                (new_id, source_id),
+            )
+            notes = conn.execute(
+                "SELECT key, value FROM meta WHERE instr(key, ?) > 0", (source_id,)
+            ).fetchall()
+            for note in notes:
+                conn.execute(
+                    "INSERT INTO meta (key, value) VALUES (?, ?) "
+                    "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    (str(note["key"]).replace(source_id, new_id), note["value"]),
+                )
+
+    def delete_campaign(self, campaign_id: str) -> None:
+        """Take one story off the shelf for good: its state, its plan, its journal, its
+        rolls, the notes kept beside it, and what was said in its turns. The turns' own
+        rows stay, emptied, so that an old button or a repeated message is still known."""
+        with self.db.tx() as conn:
+            conn.execute(
+                "UPDATE campaigns SET status = 'deleted', state = '{}', spine = NULL, "
+                "updated_at = ? WHERE id = ?",
+                (self.clock.now(), campaign_id),
+            )
+            conn.execute("DELETE FROM journal WHERE campaign_id = ?", (campaign_id,))
+            conn.execute("DELETE FROM rolls WHERE campaign_id = ?", (campaign_id,))
+            conn.execute(
+                "UPDATE turns SET action = '{}', work = NULL, reply = NULL, outbox = NULL, "
+                "delivery = NULL WHERE campaign_id = ? AND phase = 'delivered' "
+                "AND outbox_done = 1",
+                (campaign_id,),
+            )
+            conn.execute("DELETE FROM meta WHERE instr(key, ?) > 0", (campaign_id,))
+            conn.execute(
+                "DELETE FROM meta WHERE key = 'active_campaign' AND value = ?", (campaign_id,)
+            )
 
     def save_spine(self, campaign_id: str, spine: dict[str, Any]) -> None:
         with self.db.tx() as conn:

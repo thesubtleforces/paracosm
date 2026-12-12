@@ -37,6 +37,7 @@ from paracosm.core.outcome import (
     TurnOutcome,
 )
 from paracosm.core.party import DROP_TABLE_JOB, ROUND_JOB, Party
+from paracosm.core.shelf import EXPORT_JOB, Shelf
 from paracosm.core.shop import Shop
 from paracosm.core.stories import (
     HOLD_TURNS,
@@ -124,6 +125,7 @@ class Engine:
         self.party = Party(self)
         self.shop = Shop(self)
         self.commons = Commons(self)
+        self.shelf = Shelf(self)
         self.jobs = Jobs(services.db, services.clock)
         self.deliverers: dict[str, Deliverer] = {}
         # The budget line free play is booked to: the pilot's while the doors are closed,
@@ -177,6 +179,8 @@ class Engine:
         self.start_links: dict[str, Callable[[str], str]] = {}
         # How each platform hands a link and a few words to its own "send to a friend".
         self.share_links: dict[str, Callable[[str, str], str]] = {}
+        # How each platform hands over a file: (chat, file name, its bytes, a caption).
+        self.documents: dict[str, Callable[[str, str, bytes, str], bool]] = {}
         # Test hook: called with a step name at each point a crash could happen.
         self.checkpoint: Callable[[str], None] = lambda step: None
         self._acting = threading.local()
@@ -193,6 +197,7 @@ class Engine:
             DESK_NOTIFY_JOB: lambda job: None,
             ROUND_JOB: self.party.round_job,
             DROP_TABLE_JOB: self.party.drop_table_job,
+            EXPORT_JOB: self.shelf.export_job,
             **self.extra_jobs,
         }
 
@@ -861,12 +866,13 @@ class Engine:
             self.counter.command(store, action, name)
             or self.shop.command(action, name)
             or self.commons.command(action, name)
+            or self.shelf.command(store, action, name)
         )
         if asked is not None:
             return asked
         if name == "new":
             if self._open_story(store) is not None:
-                store.set_active_campaign(None)  # back on the shelf; nothing is deleted
+                self.shelf.put_aside(store)  # back on the shelf; nothing is deleted
             return self._lobby()
         if name in BUILD_COMMANDS:
             idea = action.text.strip()
@@ -918,6 +924,7 @@ class Engine:
             self.counter.menu(store, action, key)
             or self.shop.menu(turn, action, key)
             or self.commons.menu(action, key)
+            or self.shelf.menu(store, turn, action, key)
         )
         if asked is not None:
             return asked

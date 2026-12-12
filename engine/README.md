@@ -176,6 +176,12 @@ data/        created on first run; never committed
   many), one thing their hero kept, which the next story's hero carries, and a card with
   a start code that opens the same story for a friend. The card says nothing of how the
   story went, and a story built on someone else's property is never named on it.
+- The shelf (`/saves`): every story begun in a chat is kept. A player comes back to one,
+  branches it to try another way, takes a copy as a text file (what happened, how it
+  stands, every roll), or deletes it. Dice that were cast and are waiting for their scene
+  wait with their story, so neither putting a story aside nor branching it earns a second
+  roll. A free player moves between one unfinished story at a time; the others are kept,
+  closed, and never deleted.
 - The numbers (`docs/launch/METRICS.md`): `paracosm stats` for the funnel, speed, where
   players came from, money and spending, as counts only; `paracosm link <label>` for a
   start link for each place the game is posted; and a few lines to the maker each morning.
