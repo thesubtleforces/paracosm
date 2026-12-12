@@ -17,6 +17,7 @@ from paracosm.core.actions import Action, parse_callback
 from paracosm.core.counter import DESK_NOTIFY_JOB
 from paracosm.core.engine import Engine
 from paracosm.core.jobs import Job
+from paracosm.safety.invites import PREFIX as INVITE_PREFIX
 from paracosm.telegram.client import Bot, TelegramError, TelegramTimeout, TelegramUnreachable
 from paracosm.telegram.deliver import TelegramDeliverer
 from paracosm.telegram.poller import Inbox
@@ -25,7 +26,7 @@ from paracosm.telegram.router import Routed, route
 PLATFORM = "telegram"
 REFUSAL_REPEAT_SECONDS = 300.0  # how often a closed-door notice may repeat in one chat
 DESK_DELIVER_JOB = "desk_deliver"
-OWNER_COMMANDS = ("status", "pause", "resume", "maintenance")
+OWNER_COMMANDS = ("status", "pause", "resume", "maintenance", "invite", "allow")
 # What a paused account may still do: ask for help, read the rules, and delete its data.
 OPEN_TO_RESTRICTED = ("support", "paysupport", "terms", "privacy", "deletemydata", "help")
 
@@ -126,11 +127,19 @@ class TelegramFrontend:
 
     def _owner_desk(self, routed: Routed, update_id: int) -> bool:
         """The maker answering the desk from their own chat. True if this update was that."""
-        if routed.is_group or not self.svc.gate.is_owner(PLATFORM, routed.user_id):
+        if not self.svc.gate.is_owner(PLATFORM, routed.user_id):
             return False
         chat_id = int(routed.chat_id or 0)
         strings, desk = self.svc.strings, self.svc.desk
         name = str(routed.data.get("name", "")).lower() if routed.action_kind == "command" else ""
+        if routed.is_group:
+            if name != "allowhere":
+                return False  # in a group the maker is a player like any other
+            # The quickest way to let a group in: the maker says so, in the group.
+            self.svc.identities.allow(PLATFORM, chat_id, note="allowed by the maker, in the chat")
+            self.deliverer.notice(chat_id, "This chat is on the list now. /start opens the shelf.")
+            self.inbox.done(update_id)
+            return True
         if name == "desk":
             items = desk.items()
             lines = [f"{i.kind} · {i.id} · {i.text[:60] or '(no words)'}" for i in items]
@@ -146,7 +155,7 @@ class TelegramFrontend:
                 chat_id, f"Closed {item.id}." if item else strings.t("desk.unknown")
             )
         elif name in OWNER_COMMANDS:
-            self.deliverer.notice(chat_id, self._owner_command(name, routed.text.strip().lower()))
+            self.deliverer.notice(chat_id, self._owner_command(name, routed.text.strip()))
         elif routed.action_kind == "typed" and routed.data.get("reply_to_message_id"):
             item = desk.by_ref(f"{PLATFORM}:{routed.data['reply_to_message_id']}")
             if item is None:
@@ -169,6 +178,20 @@ class TelegramFrontend:
         """What the maker can do from their own chat. None of it deletes anything: deleting
         a player's data, dropping a table and blocking for good are command-line only."""
         svc = self.svc
+        if name == "invite":
+            first, _, note = arg.partition(" ")
+            uses = int(first) if first.isdigit() else 1
+            invite = svc.invites.new(uses, note.strip() if first.isdigit() else arg)
+            link = f"https://t.me/{self.me['username']}?start={invite.payload}"
+            people = "one person" if invite.uses_left == 1 else f"{invite.uses_left} people"
+            return f"An invitation for {people}:\n{link}"
+        if name == "allow":
+            who = arg.split()[0] if arg.split() else ""
+            if not who.lstrip("-").isdigit():
+                return "Say who: /allow <their Telegram id>. Or send them an /invite link."
+            svc.identities.allow(PLATFORM, who, note="allowed by the maker")
+            return f"{who} is on the list."
+        arg = arg.lower()
         if name == "pause":
             svc.switches.set("free_play_paused", True, reason="the maker paused it", by="owner")
             # Remembered as the maker's own pause, so that no alarm lifts it.
@@ -232,7 +255,17 @@ class TelegramFrontend:
         if self._owner_desk(routed, update_id):
             return
         ids = self.svc.identities
-        player = ids.player_for(PLATFORM, routed.user_id, display_name=routed.user_name)
+        code = str(routed.data.get("payload") or "") if routed.action_kind == "start" else ""
+        player = ids.player_for(
+            PLATFORM, routed.user_id, display_name=routed.user_name, source=code or None
+        )
+        if code.startswith(INVITE_PREFIX) and self.svc.invites.redeem(code, player.id):
+            # An invitation, opened: this person is let in from now on.
+            ids.allow(PLATFORM, routed.user_id, note=f"invited ({code})")
+            self.svc.events.log(
+                "share.start_code_used", player_id=player.id, kind="invite",
+                idem=f"invite:{code}:{player.id}",  # counted once, however often it is opened
+            )  # fmt: skip
         kind = "group" if routed.is_group else "private"
         table = ids.table_for(
             PLATFORM, routed.chat_id, kind, host_player_id=None if routed.is_group else player.id

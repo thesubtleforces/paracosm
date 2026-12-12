@@ -49,6 +49,14 @@ story from your own description; `/new` puts the current story back on the shelf
 | `budget` | Spending against each budget line; `budget export <file.csv>` for the books |
 | `fixtures` | Record real answers from real services for the tests |
 | `allow`, `switch` | Who may play while the doors are closed; the launch switches |
+| `doctor` | Check everything that should be true before strangers play; `--live` also reads the bot's own settings from Telegram |
+| `health` | Is the running bot all right? Exits 0 or 1, for a watchdog |
+| `backup`, `restore` | Make, check, encrypt and ship backups; `backup drill` proves one can be restored |
+| `drill` | Many chats at once, with faults, and every reply checked; `--break delivery` must make it fail |
+| `desk` | Read and answer what players have told you |
+| `player`, `table` | Look at an account or a group table; pause, close or delete one (`--yes`) |
+| `takedown` | Properties their owners have asked us not to use |
+| `retention` | Delete what the privacy policy says is deleted (the bot also does this hourly) |
 
 Every command takes `--home <folder>` to use a different data folder.
 
@@ -104,7 +112,10 @@ src/paracosm/
   llm/       model adapters, routing, the cost ledger
   store/     SQLite: one main database, one folder per table
   telegram/  the Telegram front end
-  tools/     fixtures, the starter-world planner, the bake-off
+  safety/    the gate, limits, the hard-line classifier, the takedown list
+  community/ the desk: what players tell the maker, and the answers
+  admin/     the command line, backups, the doctor, health, retention, alarms
+  tools/     fixtures, the starter-world planner, the bake-off, the drill
 tests/       unit and integration tests on scripted models, plus recorded real answers
 data/        created on first run; never committed
 ```
@@ -126,5 +137,10 @@ data/        created on first run; never committed
 - A Telegram front end, tested against a fake Telegram. It has not yet been run against the
   real service from this repository: that needs a bot token.
 
-Not built yet: backups and the other operations tools, payments, pictures and sound, the
-app. They are the next milestones.
+- Operations: backups that have been restored, `doctor`, a watchdog that runs on a second
+  machine, retention, the takedown list, and the service files in `deploy/`.
+- The drill. At 200 chats at once, a fifth of them group tables, with crashes in the
+  middle of turns, model outages and Telegram timeouts injected, nothing was shown in the
+  wrong chat, lost, doubled or left blank.
+
+Not built yet: payments, pictures and sound, the app. They are the next milestones.

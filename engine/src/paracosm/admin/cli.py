@@ -129,7 +129,48 @@ def cmd_budget(args: argparse.Namespace, svc: Services) -> int:
     return 0
 
 
+def _turned_away(svc: Services) -> int:
+    """Who has knocked while the doors were closed, most recent first, so that the maker
+    can see whom to let in without asking anybody for a number."""
+    rows = svc.db.query(
+        "SELECT e.player_id, MAX(e.ts) AS last, COUNT(*) AS times, p.display_name, i.external_id "
+        "FROM events e JOIN players p ON p.id = e.player_id "
+        "JOIN identities i ON i.player_id = e.player_id AND i.platform = 'telegram' "
+        "WHERE e.name = 'access.denied' GROUP BY e.player_id ORDER BY last DESC LIMIT 30"
+    )
+    waiting = [r for r in rows if not svc.identities.is_allowed("telegram", [r["external_id"]])]
+    if not waiting:
+        print("Nobody has been turned away.")
+    for row in waiting:
+        when = datetime.fromtimestamp(row["last"], tz=UTC).strftime("%d %b %H:%M UTC")
+        name = defuse(row["display_name"] or "", 40)
+        print(f"{row['external_id']:<14} {name:<24} tried {row['times']} times, last {when}")
+    if waiting:
+        print("\nLet one in with: paracosm allow add <id>")
+    return 0
+
+
+def cmd_invite(args: argparse.Namespace, svc: Services) -> int:
+    """Invitations: links that let their holders in while the doors are closed."""
+    if args.action == "new":
+        invite = svc.invites.new(args.uses, args.note)
+        print(f"?start={invite.payload}")
+        print("Put that after your bot's address: https://t.me/<your bot>?start=" + invite.payload)
+        return 0
+    if args.action == "revoke" and not (args.code and svc.invites.revoke(args.code)):
+        print("no such invitation, or it is already revoked", file=sys.stderr)
+        return 1
+    for invite in svc.invites.all():
+        state = "revoked" if invite.revoked else f"{invite.uses_left} left"
+        print(f"{invite.payload:<18} used {invite.used}, {state}  {invite.note}")
+    if not svc.invites.all():
+        print("No invitations have been made.")
+    return 0
+
+
 def cmd_allow(args: argparse.Namespace, svc: Services) -> int:
+    if args.action == "pending":
+        return _turned_away(svc)
     if args.action == "add":
         svc.identities.allow(args.platform, args.external_id, args.note)
     elif args.action == "remove":
@@ -732,11 +773,20 @@ def build_parser() -> argparse.ArgumentParser:
     budget.set_defaults(func=cmd_budget)
 
     allow = sub.add_parser("allow", help="manage who may play while the doors are closed")
-    allow.add_argument("action", nargs="?", choices=["list", "add", "remove"], default="list")
+    allow.add_argument(
+        "action", nargs="?", choices=["list", "add", "remove", "pending"], default="list"
+    )
     allow.add_argument("external_id", nargs="?")
     allow.add_argument("--platform", default="telegram")
     allow.add_argument("--note", default=None)
     allow.set_defaults(func=cmd_allow)
+
+    invite = sub.add_parser("invite", help="links that let their holders in")
+    invite.add_argument("action", nargs="?", choices=["list", "new", "revoke"], default="list")
+    invite.add_argument("code", nargs="?")
+    invite.add_argument("--uses", type=int, default=1, help="how many people it admits")
+    invite.add_argument("--note", default="", help="who it is for")
+    invite.set_defaults(func=cmd_invite)
 
     switch = sub.add_parser("switch", help="show or change a launch switch")
     switch.add_argument("name", nargs="?", choices=sorted(SWITCHES))

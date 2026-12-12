@@ -749,3 +749,78 @@ def test_a_players_words_are_marked_and_defused_when_printed(
     item = services.desk.items()[0]
     assert main(["--home", home, "desk", "show", item.id]) == 0
     assert capsys.readouterr().out.startswith("(What follows includes words written by players.")
+
+
+# -- letting people in while the doors are closed -------------------------------------------
+
+
+def test_an_invitation_lets_its_holder_in_and_nobody_else(owned: Bench) -> None:
+    svc = owned.services
+    carol, dave = 333, 444
+    owned.tg.add_user(carol, "Carol")
+    owned.tg.add_user(dave, "Dave")
+    owned.say(carol, carol, "/start")
+    assert "your name is not on the list" in owned.last(carol).text
+
+    owned.say(OWNER, OWNER, "/invite")
+    link = owned.last(OWNER).text
+    assert "An invitation for one person:" in link
+    assert "https://t.me/paracosm_test_bot?start=inv-" in link
+    payload = link.rsplit("start=", 1)[1].strip()
+
+    owned.say(carol, carol, f"/start {payload}")
+    assert "Choose a story to begin." in owned.last(carol).text
+    owned.say(carol, carol, f"/start {payload}")  # opening the link twice spends it once
+    owned.tap(carol, carol, 0)
+    assert owned.state(carol).turn == 0  # and she is in for good: Scene 1 is on the table
+    player = svc.identities.find_player("telegram", carol)
+    assert player is not None
+    assert svc.events.count("share.start_code_used") == 1
+
+    owned.say(dave, dave, f"/start {payload}")  # the same link, passed on
+    assert "your name is not on the list" in owned.last(dave).text
+    owned.say(OWNER, OWNER, "/invite 2 the Tuesday group")
+    assert "An invitation for 2 people:" in owned.last(OWNER).text
+    assert [(i.uses_left, i.used, i.note) for i in svc.invites.all()] == [
+        (0, 1, ""), (2, 0, "the Tuesday group"),
+    ]  # fmt: skip
+    second = svc.invites.all()[1]
+    assert svc.invites.revoke(second.payload) and not svc.invites.revoke(second.code)
+    owned.say(dave, dave, f"/start {second.payload}")
+    assert "your name is not on the list" in owned.last(dave).text
+    owned.say(dave, dave, "/invite")  # and the command is the maker's alone
+    assert "inv-" not in owned.last(dave).text
+
+
+def test_the_maker_lets_a_group_in_from_inside_it_and_sees_who_was_turned_away(
+    owned: Bench, capsys: pytest.CaptureFixture[str]
+) -> None:
+    svc = owned.services
+    eve = 555
+    owned.tg.add_user(eve, "Eve")
+    owned.tg.add_group(GROUP, "Friends")
+    owned.say(GROUP, eve, "/start")
+    assert "your name is not on the list" in owned.last(GROUP).text
+    home = str(svc.config.home)
+    assert main(["--home", home, "allow", "pending"]) == 0
+    out = capsys.readouterr().out
+    assert "555" in out and "Eve" in out and "paracosm allow add" in out
+
+    owned.say(GROUP, eve, "/allowhere")  # not hers to say
+    assert svc.identities.is_allowed("telegram", [GROUP]) is False
+    owned.say(GROUP, OWNER, "/allowhere")
+    assert "This chat is on the list now." in owned.last(GROUP).text
+    owned.say(GROUP, eve, "/start")
+    assert "Choose a story for this table." in owned.last(GROUP).text
+
+    owned.say(OWNER, OWNER, "/allow 777 a friend")
+    assert "777 is on the list." in owned.last(OWNER).text
+    assert svc.identities.is_allowed("telegram", [777])
+    owned.say(OWNER, OWNER, "/allow somebody")
+    assert "Say who" in owned.last(OWNER).text
+
+    assert main(["--home", home, "invite", "new", "--uses", "3", "--note", "cold testers"]) == 0
+    assert "?start=inv-" in capsys.readouterr().out
+    assert main(["--home", home, "invite"]) == 0
+    assert "3 left  cold testers" in capsys.readouterr().out
+    assert main(["--home", home, "invite", "revoke", "inv-nonesuch"]) == 1

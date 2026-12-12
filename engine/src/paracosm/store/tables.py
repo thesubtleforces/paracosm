@@ -440,6 +440,16 @@ class TableStore:
                 (self.clock.now(), turn_id),
             )
 
+    def overtaken(self, seq: int) -> bool:
+        """Whether a later turn at this table has already been played out. A turn that
+        failed, and comes back after the table has moved on, is no longer the next thing
+        that happened here."""
+        row = self.db.query_one(
+            "SELECT 1 FROM turns WHERE seq > ? AND phase IN ('committed', 'delivered') LIMIT 1",
+            (seq,),
+        )
+        return row is not None
+
     def open_turns(self) -> list[TurnRow]:
         """Turns that have not finished delivery, oldest first."""
         rows = self.db.query(

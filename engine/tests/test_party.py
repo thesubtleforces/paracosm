@@ -992,3 +992,35 @@ def test_emphasis_marks_do_not_reach_the_player() -> None:
         "It was never hers. 3 * 4 is not 12 * 1."
     )
     assert clean_prose("a snake_case_word stays") == "a snake_case_word stays"
+
+
+def test_a_move_that_comes_back_after_the_round_closed_changes_nothing(
+    bench: Bench, clock: FakeClock
+) -> None:
+    begin(bench, BOB)
+    first = scene(bench)
+    broken = {"left": 1}
+
+    def stumble(step: str) -> None:
+        if step == "begun" and broken["left"]:
+            broken["left"] -= 1
+            raise RuntimeError("this one tap is lost in the works")
+
+    bench.engine.checkpoint = stumble
+    press(bench, BOB, "Search the keeper's quarters")  # lost
+    press(bench, ALICE, "Climb to the lamp room")
+    clock.advance(RELAXED + 1)
+    bench.pump()  # the round closes without Bob, and the story moves on
+    assert len(bench.scenes(GROUP)) == 2
+    told = bench.tg.chats[GROUP].messages[first.message_id].text
+
+    revived = bench.restart(worlds=table_library())
+    assert revived.engine.recover() == 1
+    revived.pump()
+    # Bob's tap was made on the first scene. It is not a move in the second round, and the
+    # first scene's message is not rewritten with the second scene.
+    state = revived.state(GROUP)
+    assert state.round is not None and state.round.number == 2 and state.round.declared == []
+    assert revived.tg.chats[GROUP].messages[first.message_id].text == told
+    assert len(revived.scenes(GROUP)) == 2
+    assert "the lighthouse stands over you" in revived.scenes(GROUP)[0].text

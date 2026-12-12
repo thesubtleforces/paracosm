@@ -649,3 +649,92 @@ def test_two_tables_at_once_never_mix(bench: Bench) -> None:
     assert alice.turn == 3 and bob.turn == 3
     assert alice.seats[0].player_id != bob.seats[0].player_id
     assert len(bench.scenes(ALICE)) == len(bench.scenes(BOB)) == 4
+
+
+# -- a turn that breaks alone, while the table carries on ----------------------------------------
+
+
+def test_a_move_that_comes_back_late_is_not_played_on_a_later_scene(services: Services) -> None:
+    bench = make_bench(services, allow=[ALICE], confirmed=[ALICE], dice=FixedDice([13, 13]))
+    bench.tg.add_user(ALICE, "Alice")
+    begin_story(bench)
+    broken = {"left": 1}
+
+    def stumble(step: str) -> None:
+        if step == "begun" and broken["left"]:
+            broken["left"] -= 1
+            raise RuntimeError("this one turn breaks, before anything is rolled")
+
+    bench.engine.checkpoint = stumble
+    bench.tap(ALICE, ALICE, 0)  # this tap is lost in the works
+    assert bench.state(ALICE).turn == 0 and services.events.count("turn.failed") == 1
+    bench.tap(ALICE, ALICE, 0)  # so the player taps again, and the story moves on
+    assert bench.state(ALICE).turn == 1
+    scenes = len(bench.scenes(ALICE))
+    messages = len(bench.tg.bot_messages(ALICE))
+
+    # The next start finds the first tap unfinished. It was made on Scene 1, which is gone.
+    revived = bench.restart(dice=FixedDice([1]))
+    assert revived.engine.recover() == 1
+    revived.pump()
+    assert revived.state(ALICE).turn == 1, "an old tap was played on a newer scene"
+    assert len(revived.scenes(ALICE)) == scenes
+    assert len(revived.tg.bot_messages(ALICE)) == messages
+    with revived.store(ALICE) as store:
+        assert store.open_turns() == []
+    stale = [e for e in services.events.recent("turn.stale_button") if e["props"]]
+    assert stale[0]["props"] == {"why": "overtaken"}
+
+
+def test_dice_cast_by_a_turn_that_broke_still_stand(services: Services) -> None:
+    dice = FixedDice([13, 2])
+    bench = make_bench(services, allow=[ALICE], confirmed=[ALICE], dice=dice)
+    bench.tg.add_user(ALICE, "Alice")
+    begin_story(bench)
+    broken = {"left": 1}
+
+    def stumble(step: str) -> None:
+        if step == "rolled" and broken["left"]:
+            broken["left"] -= 1
+            raise RuntimeError("the turn breaks after the roll")
+
+    bench.engine.checkpoint = stumble
+    bench.tap(ALICE, ALICE, 1)  # Search the keeper's quarters: wits, a 13
+    assert dice.rolled == [(20, 13)] and bench.state(ALICE).turn == 0
+    bench.tap(ALICE, ALICE, 0)  # a different choice does not buy a different roll
+    scene = bench.scenes(ALICE)[-1]
+    assert "Wits: d20(13) + 2 = 15 vs Routine 11: success" in scene.text
+    assert dice.rolled == [(20, 13)], "a broken turn was rolled again"
+    with bench.store(ALICE) as store:
+        campaign = store.campaign()
+        assert campaign is not None and len(store.roll_log(campaign.id)) == 1
+
+
+def test_a_stale_try_again_is_answered_with_a_word_not_with_the_scene_again(
+    services: Services,
+) -> None:
+    fails = {"left": 2}
+
+    def narrator(request: LLMRequest) -> dict[str, Any]:
+        if fails["left"]:
+            fails["left"] -= 1
+            raise LLMError("server", "down")
+        return fake_narrator(request)
+
+    model = FakeLLM({"referee": fake_referee, "narrator": narrator})
+    bench = make_bench(services, allow=[ALICE], confirmed=[ALICE], models={"fake": model})
+    bench.tg.add_user(ALICE, "Alice")
+    begin_story(bench)
+    bench.tap(ALICE, ALICE, 0)
+    notice = bench.last(ALICE)
+    assert "Tap to try again" in notice.text
+    retry = notice.buttons()[0]["callback_data"]
+    bench.tap(ALICE, ALICE, 0)  # the first try again fails too, and leaves a second notice
+    bench.tap(ALICE, ALICE, 0)  # the second one tells the scene
+    assert bench.state(ALICE).turn == 1
+    messages = len(bench.tg.bot_messages(ALICE))
+    update = bench.tg.user_taps(ALICE, ALICE, notice.message_id, retry)  # the first notice's button
+    bench.pump()
+    answer = bench.tg.callback_answers[update["callback_query"]["id"]]
+    assert answer.get("text") == "That moment has passed."
+    assert len(bench.tg.bot_messages(ALICE)) == messages and bench.state(ALICE).turn == 1

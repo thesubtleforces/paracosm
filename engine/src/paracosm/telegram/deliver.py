@@ -301,7 +301,11 @@ class TelegramDeliverer:
     def _retire_old_buttons(self, chat_id: int, message_id: int, has_buttons: bool) -> None:
         """Only the newest scene keeps its buttons. Old ones are refused in code anyway."""
         previous = self._last_scene.get(chat_id)
-        if has_buttons:
+        if has_buttons and previous is not None and message_id < previous:
+            # A reply that arrived late, for a moment that has passed: the newer scene
+            # keeps its buttons and this one loses its own.
+            previous, message_id = message_id, previous
+        elif has_buttons:
             self._last_scene[chat_id] = message_id
         if previous is None or previous == message_id or not has_buttons:
             return

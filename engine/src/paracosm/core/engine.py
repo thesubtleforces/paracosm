@@ -95,6 +95,8 @@ COMMAND_VERBS = {
     "story", "rolls", "help",
 }  # fmt: skip
 BUILD_COMMANDS = {"build", "emulate"}  # /emulate is kept from the classic edition
+# Commands that carry words for the maker: answered however late they are handled.
+KEPT_WHEN_LATE = ("feedback", "support", "paysupport")
 
 
 __all__ = ["DeliveryPending", "Engine", "NarrationFailed", "NarrationRefused"]
@@ -235,6 +237,13 @@ class Engine:
                 self._advance(store, turn, action, deliverer)
             except DeliveryPending:
                 return False
+            except Exception:
+                # The turn broke after its dice were cast. They stand: whatever is done
+                # next at this table is told with them, and nobody gets a second roll.
+                fresh = store.turn(turn.id)
+                if fresh is not None and fresh.phase == "rolled":
+                    store.meta_set(HELD_ROLL, str(turn.seq))
+                raise
             return True
 
     def recover(self) -> int:
@@ -265,7 +274,8 @@ class Engine:
             return
         delivery = dict(turn.delivery)
         if turn.phase in ("accepted", "rolled"):
-            if self.party.quiet(store, action):
+            late = self._overtaken(store, turn, action)
+            if late or self.party.quiet(store, action):
                 # Answered in place (a word on the button, an edited message), or not at
                 # all: decided before anything is sent, so nothing is sent to take back.
                 delivery["quiet"] = True
@@ -273,7 +283,14 @@ class Engine:
             store.set_delivery(turn.id, delivery)
             self.checkpoint("begun")
             try:
-                outcome = self._play(store, turn, action, deliverer, delivery)
+                if late:
+                    # This move failed once and the table has moved on since. It was made
+                    # on a scene that is gone: it is not played on the one that is here now.
+                    self._event("turn.stale_button", action, why="overtaken")
+                    stale = {"toast": self._t("system.stale_button")}
+                    outcome = TurnOutcome(Reply(kind="none", text="", extra=stale))
+                else:
+                    outcome = self._play(store, turn, action, deliverer, delivery)
             except BudgetExceeded as stop:
                 self._event("budget.exhausted", action, budget=stop.budget)
                 outcome = TurnOutcome(Reply(kind="notice", text=self._t("system.budget_pause")))
@@ -1037,6 +1054,25 @@ class Engine:
         thread.start()
         return thread.join
 
+    def _held_work(self, store: TableStore, old: TurnRow) -> dict[str, Any] | None:
+        """The dice an earlier turn cast, if they are still waiting for their scene."""
+        open_story = self._open_story(store)
+        if open_story is None:
+            return None
+        _, state = open_story
+        work = old.work
+        if work.get("resolutions"):  # a round at a table
+            rnd = state.round
+            same = (
+                rnd is not None
+                and int(work.get("round", -1)) == rnd.number
+                and int(work.get("take", 0)) == rnd.take
+            )
+            return dict(work) if same else None
+        if work.get("resolution") and int(work.get("pending_seq", -1)) == state.pending_seq:
+            return dict(work)
+        return None
+
     def _held_roll(self, store: TableStore, state: CampaignState) -> dict[str, Any] | None:
         """Dice cast against the scene on show whose scene was never written.
 
@@ -1229,11 +1265,27 @@ class Engine:
 
     # -- helpers ---------------------------------------------------------------------------
 
+    def _overtaken(self, store: TableStore, turn: TurnRow, action: Action) -> bool:
+        """Whether this turn is coming back after later turns were played at its table.
+
+        Words for the maker are never dropped for being late. The game's own moves have
+        their own check (a round can only be closed once).
+        """
+        if action.kind == "system":
+            return False
+        if action.kind == "command" and action.data.get("name") in KEPT_WHEN_LATE:
+            return False
+        return store.overtaken(turn.seq)
+
     def _tap_is_stale(self, store: TableStore, action: Action) -> bool:
         parsed = parse_callback(str(action.data.get("data", "")))
         if parsed is None:
             return True
         version, seq, key = parsed
+        if key.startswith("retry:") and key.split(":", 1)[1].isdigit():
+            # "Try again" under a turn that has since been told, or overtaken.
+            old = store.turn_by_seq(int(key.split(":", 1)[1]))
+            return old is None or self._held_work(store, old) is None
         if not key.isdigit():
             return False  # menu buttons are handled idempotently, not by age
         open_story = self._open_story(store)

@@ -67,7 +67,7 @@ class TerminalDeliverer:
     def finish(
         self, action: Action, seq: int, delivery: dict[str, Any], reply: Reply
     ) -> dict[str, Any]:
-        if not delivery.get("shown"):
+        if not delivery.get("shown") and reply.kind != "none":
             self.last = reply
             self.replies.append(reply)
             self.out.write("\n" + format_reply(reply) + "\n")

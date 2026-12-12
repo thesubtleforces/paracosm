@@ -4,7 +4,7 @@
 
 env = "dev"              # dev | staging | prod
 home = "./data"          # the data folder; in production, an encrypted volume
-workers = 8              # tables handled at the same time
+workers = 32             # players who can be mid-turn at once; each holds one model call
 
 [access]
 mode = "allowlist"       # allowlist | open. Ships closed.

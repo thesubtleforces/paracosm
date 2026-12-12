@@ -53,7 +53,10 @@ class Config:
     telegram_api_base: str = "https://api.telegram.org"
     long_poll_seconds: int = 25
     turn_budget_seconds: float = 20.0
-    workers: int = 8
+    # Tables handled at the same time. Each one holds a model call while it waits, so this
+    # is how many players can be mid-turn at once. Measured with the drill: with 200 chats
+    # all moving in the same instant, 8 workers answer half within 30 seconds, 48 within 3.
+    workers: int = 32
     # Which version of the terms a player accepts when they begin a story. Change it when
     # the terms change, and every player is asked again the next time they start one.
     terms_version: str = "draft-1"
@@ -125,7 +128,7 @@ def load_config(path: Path | None = None, *, home: Path | None = None) -> Config
         telegram_api_base=str(telegram.get("api_base", "https://api.telegram.org")).rstrip("/"),
         long_poll_seconds=int(telegram.get("long_poll_seconds", 25)),
         turn_budget_seconds=float(turn.get("budget_seconds", 20.0)),
-        workers=int(raw.get("workers", 8)),
+        workers=int(raw.get("workers", 32)),
         terms_version=str((raw.get("legal") or {}).get("terms_version", "draft-1")),
         budgets=budgets,
         raw=raw,

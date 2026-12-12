@@ -107,6 +107,30 @@ On the server itself, systemd restarts the bot if it exits or if it stops answer
 Anything that deletes is command-line only, asks for `--yes`, and is carried out by the
 running bot behind whatever that table is doing.
 
+## How many players at once
+
+`workers` in the config is how many players can be mid-turn at the same moment: each
+worker holds one model call while it waits for the answer. The drill measured it with 200
+chats all moving in the same instant:
+
+| workers | Half of all moves answered within | 95% within |
+| --- | --- | --- |
+| 8 | 30 seconds | 73 seconds |
+| 48 | 2.9 seconds | 6.5 seconds |
+
+The default is 32. Workers are threads waiting on the network, so more of them cost
+little; the limit that matters first is how many calls at once the model vendor allows.
+
+## Letting people in
+
+While the doors are closed (`access.mode = "allowlist"`), three ways:
+
+| Whom | How |
+| --- | --- |
+| One person, or a few | `/invite` in your own chat with the bot gives a link for one person; `/invite 5 the Tuesday group` gives one for five. Whoever opens it is in. `paracosm invite` lists them; `invite revoke <code>` stops one |
+| A whole group chat | Add the bot to the group and send `/allowhere` there yourself |
+| Someone who has already tried | `paracosm allow pending` shows who was turned away; `paracosm allow add <id>` lets one in |
+
 ## The load drill
 
 ```sh

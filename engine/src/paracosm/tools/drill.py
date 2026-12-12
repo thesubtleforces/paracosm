@@ -66,6 +66,8 @@ TELEGRAM_FAULTS = (
     ("answerCallbackQuery", "timeout_before"),
 )
 _CANARY_RE = re.compile(r"canary(\d+)x")
+_CANARY_BYTES_RE = re.compile(rb"canary(\d+)x")
+_SCENE_RE = re.compile(rf"<blockquote>(.{{1,{SNIPPET}}})", re.S)
 
 
 class ScaledClock:
@@ -122,6 +124,8 @@ class DrillReport:
     seconds: float = 0.0
     latency_p50: float = 0.0
     latency_p95: float = 0.0
+    spent_usd: float = 0.0
+    models: dict[str, int] = field(default_factory=dict)
     violations: list[str] = field(default_factory=list)
 
     @property
@@ -140,6 +144,9 @@ class DrillReport:
             f"from a move to its reply, in game time: half within {self.latency_p50:.1f} "
             f"seconds, 95% within {self.latency_p95:.1f}",
         ]
+        if self.spent_usd:
+            used = ", ".join(f"{name} {calls}" for name, calls in sorted(self.models.items()))
+            lines.append(f"real model calls: {used}; cost ${self.spent_usd:.4f}")
         if self.ok:
             lines.append(
                 "PASSED: nothing crossed between tables, every scene was shown once and in "
@@ -454,8 +461,8 @@ class Drill:
         rng = self.rng
         for user in chat.players:
             roll = rng.random()
-            if chat.group and roll < 0.12:
-                continue  # this player lets the round go by
+            if chat.group and roll < 0.12 and not self.real:
+                continue  # this player lets the round go by, and the round's clock closes it
             chat.acted += 1
             if roll < 0.35:
                 words = f"I search for the {self._canary(user)} mark"
@@ -482,7 +489,7 @@ class Drill:
             or 0
         )
 
-    def _settle(self, timeout: float = 120.0) -> bool:
+    def _settle(self, timeout: float = 240.0) -> bool:
         """Wait until every update has been taken in and every table has gone quiet."""
         deadline = time.monotonic() + timeout
         quiet = 0
@@ -535,10 +542,12 @@ class Drill:
                     if not self._settle():
                         report.violations.append(f"wave {wave}: no quiet after the restart")
                         break
-                if any(c.group for c in self.chats):
+                if any(c.group for c in self.chats) and not self.real:
                     # Let any round that is waiting on someone run out its (live) window.
                     self.clock.sleep(95)
                     self._settle()
+                if wave % 10 == 0:
+                    self.say(f"  wave {wave}: {time.monotonic() - started:.0f} seconds in")
             report.waves = wave
             if self.faults and not report.violations:
                 self._restart()  # one last time, so that nothing is left half-done
@@ -547,6 +556,7 @@ class Drill:
                 self._settle()
             self._stop_engine()
             self._unbreak()
+            self.say(f"  played in {time.monotonic() - started:.0f} seconds; checking every reply")
             self._verify()
         finally:
             self._stop.set()
@@ -563,7 +573,6 @@ class Drill:
         order: dict[int, list[tuple[int, str]]] = {}
         latencies: list[float] = []
         canaries = {chat.chat_id: {self._canary(p) for p in chat.players} for chat in self.chats}
-        every_canary = set().union(*canaries.values())
 
         for chat in self.chats:
             table = svc.identities.find_table(PLATFORM, chat.chat_id)
@@ -572,12 +581,11 @@ class Drill:
                 continue
             folder = tables_module.table_folder(home, table.id)
             stored = b"".join(p.read_bytes() for p in sorted(folder.iterdir()) if p.is_file())
-            for foreign in every_canary - canaries[chat.chat_id]:
-                if foreign.encode() in stored:
-                    report.violations.append(
-                        f"table of chat {chat.chat_id} holds words typed in another chat"
-                    )
-                    break
+            held = {f"canary{m.decode()}x" for m in _CANARY_BYTES_RE.findall(stored)}
+            if held - canaries[chat.chat_id]:
+                report.violations.append(
+                    f"table of chat {chat.chat_id} holds words typed in another chat"
+                )
             try:
                 store = TableStore(home, table.id, self.clock)
             except RuntimeError as exc:
@@ -597,9 +605,12 @@ class Drill:
                 for row in rows:
                     turn = store.turn(row["id"])
                     assert turn is not None
+                    # From the moment the move arrived, queueing included, to the moment
+                    # its reply could be read.
                     shown_at = turn.delivery.get("shown_at")
-                    if shown_at:
-                        latencies.append(float(shown_at) - turn.created_at)
+                    arrived = float(turn.action.get("received_at") or 0.0)
+                    if shown_at and arrived:
+                        latencies.append(float(shown_at) - arrived)
                     reply = turn.reply or {}
                     marked = "Waymark" in str(reply.get("text", "")) or self.real
                     if reply.get("kind") in ("scene", "ending") and marked and turn.work:
@@ -618,40 +629,42 @@ class Drill:
                             f"chat {chat.chat_id}: a turn's dice were rolled twice"
                         )
 
+        # Where every scene was actually shown: one pass over every message in every chat.
+        shown_in: dict[str, list[tuple[int, int]]] = {}
         for chat in self.chats:
             messages = self.tg.bot_messages(chat.chat_id)
-            shown = [m.text for m in messages]
             everything = self.tg.everything_shown(chat.chat_id).lower()
-            for foreign in every_canary - canaries[chat.chat_id]:
-                if foreign in everything:
-                    report.violations.append(
-                        f"chat {chat.chat_id} was shown words typed in another chat"
-                    )
-                    break
+            seen = {f"canary{n}x" for n in _CANARY_RE.findall(everything)}
+            if seen - canaries[chat.chat_id]:
+                report.violations.append(
+                    f"chat {chat.chat_id} was shown words typed in another chat"
+                )
             blank = [m for m in messages if not m.text.strip()]
             if blank:
                 report.violations.append(f"chat {chat.chat_id}: {len(blank)} blank messages")
-            for snippet, owner in owner_of.items():
-                count = sum(text.count(snippet) for text in shown)
-                if owner != chat.chat_id and count:
-                    report.violations.append(
-                        f"a scene from chat {owner}'s table was shown in chat {chat.chat_id}"
-                    )
-                elif owner == chat.chat_id and count == 0:
-                    report.violations.append(
-                        f"chat {chat.chat_id}: a scene was written and never shown"
-                    )
-                elif owner == chat.chat_id and count > 1:
-                    report.violations.append(
-                        f"chat {chat.chat_id}: a scene was shown {count} times"
-                    )
-            positions = []
-            for _, snippet in sorted(order.get(chat.chat_id, [])):
-                where = next((i for i, text in enumerate(shown) if snippet in text), None)
-                if where is not None:
-                    positions.append(where)
+            for position, message in enumerate(messages):
+                for snippet in _SCENE_RE.findall(message.text):
+                    shown_in.setdefault(snippet, []).append((chat.chat_id, position))
+        for snippet, owner in owner_of.items():
+            places = shown_in.get(snippet, [])
+            strays = sorted({chat_id for chat_id, _ in places if chat_id != owner})
+            for chat_id in strays:
+                report.violations.append(
+                    f"a scene from chat {owner}'s table was shown in chat {chat_id}"
+                )
+            at_home = [position for chat_id, position in places if chat_id == owner]
+            if not at_home:
+                report.violations.append(f"chat {owner}: a scene was written and never shown")
+            elif len(at_home) > 1:
+                report.violations.append(f"chat {owner}: a scene was shown {len(at_home)} times")
+        for chat_id, scenes in order.items():
+            positions = [
+                min(p for c, p in shown_in[snippet] if c == chat_id)
+                for _, snippet in sorted(scenes)
+                if any(c == chat_id for c, _ in shown_in.get(snippet, []))
+            ]
             if positions != sorted(positions):
-                report.violations.append(f"chat {chat.chat_id}: scenes were shown out of order")
+                report.violations.append(f"chat {chat_id}: scenes were shown out of order")
 
         unanswered = int(svc.db.scalar("SELECT COUNT(*) FROM inbox WHERE done_at IS NULL") or 0)
         if unanswered:
@@ -671,6 +684,13 @@ class Drill:
         if not self.real and not any(_CANARY_RE.search(self.tg.everything_shown(c.chat_id).lower())
                                      for c in self.chats):  # fmt: skip
             report.violations.append("no player's own words were ever shown back to them")
+        report.spent_usd = float(
+            svc.db.scalar("SELECT COALESCE(SUM(cost_usd), 0) FROM usage_ledger") or 0.0
+        )
+        for row in svc.db.query(
+            "SELECT model, COUNT(*) AS calls FROM usage_ledger WHERE kind = 'llm' GROUP BY model"
+        ):
+            report.models[str(row["model"])] = int(row["calls"])
         report.fallbacks = svc.events.count("turn.fallback")
         report.try_agains = svc.events.count("turn.over_budget")
         if latencies:

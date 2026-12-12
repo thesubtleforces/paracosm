@@ -217,7 +217,24 @@ CREATE TABLE blocked_properties (
 );
 """
 
-MIGRATIONS: list[tuple[int, str]] = [(1, _V1), (2, _V2), (3, _V3), (4, _V4)]
+# Version 5: invitations. A link that lets its holder in while the doors are closed.
+_V5 = """
+CREATE TABLE invites (
+    code TEXT PRIMARY KEY,
+    uses_left INTEGER NOT NULL,
+    note TEXT,
+    created_at REAL NOT NULL,
+    revoked_at REAL
+);
+CREATE TABLE invite_uses (
+    code TEXT NOT NULL,
+    player_id TEXT NOT NULL,
+    used_at REAL NOT NULL,
+    PRIMARY KEY (code, player_id)
+);
+"""
+
+MIGRATIONS: list[tuple[int, str]] = [(1, _V1), (2, _V2), (3, _V3), (4, _V4), (5, _V5)]
 
 
 class MainDB(Database):

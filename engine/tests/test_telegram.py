@@ -258,3 +258,29 @@ def test_only_repeatable_calls_are_repeated_after_a_timeout(
     tg.fail_next("sendMessage", "unreachable", times=3)
     with pytest.raises(TelegramUnreachable):
         sender.call("sendMessage", {"chat_id": BOB, "text": "again"}, chat_id=BOB)
+
+
+def test_a_reply_that_arrives_late_does_not_take_the_buttons_from_a_newer_scene(
+    tg: FakeTelegram, clock: FakeClock
+) -> None:
+    from paracosm.core.actions import Action, Choice, Reply
+    from paracosm.strings import Catalogue
+    from paracosm.telegram.deliver import TelegramDeliverer
+
+    deliverer = TelegramDeliverer(PacedSender(tg, clock), Catalogue())
+    old_place = Bot(tg).send_message(ALICE, "…")["message_id"]
+    new_place = Bot(tg).send_message(ALICE, "…")["message_id"]
+
+    def scene(text: str) -> Reply:
+        return Reply(kind="scene", text=text, choices=(Choice(key="1", label="Go on"),))
+
+    def action(n: int) -> Action:
+        return Action(id=f"a{n}", platform="telegram", player_id="pl_1", table_id="tb_1",
+                      kind="typed", origin={"chat_id": ALICE})  # fmt: skip
+
+    deliverer.finish(action(2), 2, {"chat_id": ALICE, "message_id": new_place}, scene("Now."))
+    # The earlier turn's reply is delivered only now, into the place it was given at the time.
+    deliverer.finish(action(1), 1, {"chat_id": ALICE, "message_id": old_place}, scene("Before."))
+    messages = tg.chats[ALICE].messages
+    assert "Before." in messages[old_place].text and messages[old_place].buttons() == []
+    assert len(messages[new_place].buttons()) == 1  # the scene that is current keeps its own
