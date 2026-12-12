@@ -63,7 +63,8 @@ def test_newcomers_are_seated_in_order_until_the_days_places_are_gone(
     a, b, c, d = (new_id("pl") for _ in range(4))
     assert line.request(a) == 0 and line.request(b) == 0  # two places today
     clock.advance(1)
-    assert line.request(c) == 1 and line.request(d) == 2  # the rest wait, in order
+    # Both ask in the same instant: the order is still who asked first.
+    assert line.request(c) == 1 and line.request(d) == 2
     assert line.request(c) == 1  # asking again does not lose your place
     assert line.admitted(a) and not line.admitted(c) and line.waiting() == 2
     assert line.admit_waiting() == []  # no places until tomorrow

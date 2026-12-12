@@ -66,14 +66,15 @@ class Admissions:
     def position(self, player_id: str) -> int:
         """A waiting player's place in line, from 1. 0 if they are not waiting."""
         row = self.db.query_one(
-            "SELECT joined_at, admitted_at FROM waitlist WHERE player_id = ?", (player_id,)
+            "SELECT rowid AS seq, admitted_at FROM waitlist WHERE player_id = ?", (player_id,)
         )
         if row is None or row["admitted_at"] is not None:
             return 0
+        # The order is the order of asking (the row's insertion number), never the clock:
+        # two people who ask in the same instant still have a first and a second.
         ahead = self.db.scalar(
-            "SELECT COUNT(*) FROM waitlist WHERE admitted_at IS NULL AND "
-            "(joined_at < ? OR (joined_at = ? AND player_id < ?))",
-            (row["joined_at"], row["joined_at"], player_id),
+            "SELECT COUNT(*) FROM waitlist WHERE admitted_at IS NULL AND rowid < ?",
+            (row["seq"],),
         )
         return int(ahead or 0) + 1
 
@@ -113,8 +114,7 @@ class Admissions:
         if not room:
             return []
         rows = self.db.query(
-            "SELECT player_id FROM waitlist WHERE admitted_at IS NULL "
-            "ORDER BY joined_at, player_id LIMIT ?",
+            "SELECT player_id FROM waitlist WHERE admitted_at IS NULL ORDER BY rowid LIMIT ?",
             (self.places_left(),),
         )
         seated = [str(row["player_id"]) for row in rows]
@@ -125,7 +125,8 @@ class Admissions:
     def to_notify(self) -> list[str]:
         """Players who were seated from the line and have not been told yet."""
         rows = self.db.query(
-            "SELECT player_id FROM waitlist WHERE admitted_at > joined_at AND notified_at IS NULL"
+            "SELECT player_id FROM waitlist WHERE admitted_at > joined_at "
+            "AND notified_at IS NULL ORDER BY rowid"
         )
         return [str(row["player_id"]) for row in rows]
 
