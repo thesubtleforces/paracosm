@@ -330,6 +330,7 @@ class Engine:
                 "title": world.title,
                 "picture": world.opening.picture,
                 "goal_line": strings.t("scene.goal", goal=state.goal),
+                "hero_line": self._hero_line(state),
             },
         )
         choices = list(reply.choices)
@@ -337,6 +338,15 @@ class Engine:
         if library_world is not None and len(library_world.cast) > 1 and state.turn == 0:
             choices.append(Choice(key="cast", label=strings.t("cast.button"), emoji="🎭"))
         return _with(reply, choices=tuple(choices), pin=quest_text(state))
+
+    def _hero_line(self, state: CampaignState) -> str:
+        """Scene 1 says who the player is."""
+        hero = state.seats[0] if state.seats else None
+        if hero is None:
+            return ""
+        if hero.concept:
+            return self._t("scene.hero", name=hero.name, concept=hero.concept)
+        return self._t("scene.hero_plain", name=hero.name)
 
     # -- starting a story ------------------------------------------------------------------------
 
@@ -529,8 +539,7 @@ class Engine:
                 hp_max=template.hp_max, inventory=list(template.inventory), look=template.look,
             )
         ]  # fmt: skip
-        lead = self._t("cast.now", name=template.name, concept=template.concept)
-        reply = self._opening_reply(state, world, action, lead=lead)
+        reply = self._opening_reply(state, world, action)
         return TurnOutcome(reply, campaign_id=campaign.id, state=dump_state(state))
 
     # -- commands and menus ---------------------------------------------------------------------
@@ -633,6 +642,10 @@ class Engine:
             return self._verb(store, action, CODE_VERBS[word])
         if word.isdigit() and state.pending_choice(word) is not None:
             return self._story_turn(store, turn, action, deliverer, delivery, choice_key=word)
+        if word.isdigit() and len(word) <= 2:
+            # A number that is not on the menu is a slip of the thumb, not an action.
+            lead = self._t("scene.no_such_choice", n=word)
+            return TurnOutcome(look_reply(state, self.svc.strings, lead))
         return self._story_turn(store, turn, action, deliverer, delivery, text=text)
 
     def _retry(
@@ -901,7 +914,7 @@ class Engine:
             try:
                 return validate_scene(
                     result.data, state=state, spine=spine, character=character, res=res,
-                    mode=direction.mode, revealed=direction.directives,
+                    mode=direction.mode, revealed=direction.directives, lenient=skip > 0,
                 )  # fmt: skip
             except SceneInvalid as bad:
                 last = bad.reason

@@ -112,6 +112,30 @@ def leak_in(text: str, secrets: Iterable[str], *, min_length: int = LEAK_WHOLE_N
     return None
 
 
+_OPEN_ENDING = re.compile(
+    "|".join(
+        (
+            r"waiting for you to",
+            r"choice is yours",
+            r"what will you",
+            r"what do you",
+            r"up to you",
+            r"you must (?:now )?(?:decide|choose)",
+            r"decide what",
+            r"which way you mean",
+            r"yours to (?:make|keep|spend)",
+        )
+    ),
+    re.IGNORECASE,
+)
+
+
+def open_ending(narration: str) -> bool:
+    """Whether a final scene stops on a question or a decision instead of an ending."""
+    tail = narration.strip()[-220:]
+    return tail.rstrip("\"'”’)* ").endswith("?") or bool(_OPEN_ENDING.search(tail))
+
+
 def one_emoji(text: str, default: str) -> str:
     """Keep at most one short emoji; fall back to a default."""
     text = str(text).strip()

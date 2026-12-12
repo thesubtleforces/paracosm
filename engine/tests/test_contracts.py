@@ -352,6 +352,38 @@ def test_a_threat_gets_its_numbers_from_code() -> None:
     assert again.threat is None  # one threat at a time
 
 
+def test_an_ending_that_stops_on_a_decision_gets_one_more_try() -> None:
+    state, hero = fresh()
+    state.chapter = 2
+    res = rolled(state, hero, 15)
+    closed = (
+        "You seat the crank and the great lens groans awake. The beam swings out over black "
+        "water and finds the Marguerite a cable's length from the reef. She turns hard, her "
+        "crew cheering across the swell. By dawn the wreckers' fire is cold ash on the cove, "
+        "and the keeper stands his watch beside you, a changed man. The lamp burns on. Below, "
+        "forty souls step ashore into a morning none of them expected to see, and the tower "
+        "that failed them once keeps its light until the sun takes over."
+    )
+    hanging = (
+        closed.rsplit(". ", 2)[0]
+        + ". The lamp gutters, waiting for you to decide what it is worth."
+    )
+    asking = closed.rsplit(". ", 2)[0] + ". And what will become of the keeper now?"
+    ending = late_scene()
+    ending["choices"] = []
+    assert checked({**ending, "narration": closed}, state, hero, res, mode="ending").narration
+    for open_text in (hanging, asking):
+        with pytest.raises(SceneInvalid) as bad:
+            checked({**ending, "narration": open_text}, state, hero, res, mode="ending")
+        assert bad.value.reason == "open_ending"
+        # A matter of quality, not safety: the second try is accepted as it comes.
+        draft = validate_scene({**ending, "narration": open_text}, state=state, spine=SPINE,
+                               character=hero, res=res, mode="ending", lenient=True)  # fmt: skip
+        assert draft.narration
+    # An ordinary scene is meant to end on a decision.
+    checked({**late_scene(), "narration": hanging}, state, hero, res)
+
+
 def test_an_ending_has_no_choices_and_more_room() -> None:
     state, hero = fresh()
     res = rolled(state, hero, 15)

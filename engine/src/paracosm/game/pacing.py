@@ -56,7 +56,7 @@ def status_line(state: CampaignState) -> str:
 
 def objective_text(objective: Objective) -> str:
     """A counted objective reads "1 of 3 bell clues"; a single task reads "Next: ..."."""
-    if objective.total > 1:
+    if objective.total > 1 or objective.counted:
         return f"{objective.done} of {objective.total} {objective.label}"
     return f"Done: {objective.label}" if objective.complete else f"Next: {objective.label}"
 

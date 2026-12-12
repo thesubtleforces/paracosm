@@ -26,6 +26,8 @@ def render_text(reply: Reply) -> str:
         if reply.kind == "ending" and extra.get("title"):
             parts.append(f"<b>{esc(extra['title'])}</b>")
         parts.append(f"<blockquote>{esc(reply.text)}</blockquote>")
+        if extra.get("hero_line"):
+            parts.append(esc(extra["hero_line"]))
         if extra.get("goal_line"):
             parts.append(f"<b>{esc(extra['goal_line'])}</b>")
         if reply.status_line and reply.kind == "scene":

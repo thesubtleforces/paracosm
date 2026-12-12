@@ -173,6 +173,37 @@ def test_a_plan_is_bounded_whatever_the_model_claims() -> None:
         assert len(fallback_spine(world, form).chapters) == len(chapter_limits(form))
 
 
+def test_a_counted_objective_still_reads_as_a_count_when_a_short_story_squeezes_it() -> None:
+    from paracosm.game.pacing import objective_text
+    from paracosm.game.spine import SpineChapter, SpineObjective
+
+    spine = demo_spine()
+    spine.chapters[2] = SpineChapter(
+        title="The Light",
+        objectives=[
+            SpineObjective(id="crank_fitted", label="fit the crank", total=1),
+            SpineObjective(id="lamp_steps", label="lamp steps", total=3),
+        ],
+    )
+    short = fit_to_form(Spine.from_json(spine.to_json()), "short")
+    single, counted = short.visible_chapters()[2].objectives
+    assert (single.total, counted.total) == (1, 1)  # two steps fit a three-turn chapter
+    assert objective_text(single) == "Next: fit the crank"
+    assert objective_text(counted) == "0 of 1 lamp steps"  # not "Next: lamp steps"
+    full = fit_to_form(Spine.from_json(spine.to_json()), "full")
+    assert objective_text(full.visible_chapters()[2].objectives[1]) == "0 of 3 lamp steps"
+
+
+def test_a_thin_first_scene_is_not_accepted() -> None:
+    thin = fake_opening(idea_request())
+    thin["scene"]["narration"] = (
+        "The lanterns sway above you and the ice creaks underfoot. You feel the pull of the "
+        "jar with your sister's name, and how much it will cost you to take it."
+    )
+    with pytest.raises(PlanInvalid, match="the first scene is only 31 words"):
+        world_from_opening(thin, rating="PG-13", world_id="custom-9")
+
+
 def test_a_starter_plan_is_fitted_to_the_length_on_a_copy() -> None:
     original = demo_spine()
     fitted = fit_to_form(Spine.from_json(original.to_json()), "full")

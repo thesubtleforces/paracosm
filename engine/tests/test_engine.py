@@ -52,6 +52,8 @@ def test_one_tap_from_the_card_to_scene_one_with_the_goal_in_view(bench: Bench) 
     assert "the lighthouse stands over you" in scene.text
     assert "Chapter 1 of 3 · 0 of 2 lamp faults found · 3 hours until" in scene.text
     assert "🎯 Goal: Relight the lamp before the supply ship reaches the reef." in scene.text
+    assert "🎭 You are Mira Voss, the keeper's apprentice." in scene.text  # who, then what for
+    assert scene.text.index("You are Mira Voss") < scene.text.index("🎯 Goal")
     assert "Tap a choice to act." in scene.text  # a first story teaches by playing
     labels = [b["text"] for b in scene.buttons()]
     assert labels[0].startswith("1  🪜") and labels[-1] == "🎭 Play someone else"
@@ -104,6 +106,18 @@ def test_a_typed_number_is_the_same_as_a_tap(bench: Bench) -> None:
     bench.say(ALICE, ALICE, "2")
     roles = [c.role for c in bench.engine.models.models["fake"].calls]  # type: ignore[attr-defined]
     assert roles == ["narrator"] and bench.state(ALICE).turn == 1
+
+
+def test_a_number_that_is_not_on_the_menu_costs_nothing(bench: Bench) -> None:
+    begin_story(bench)
+    bench.say(ALICE, ALICE, "7")
+    reply = bench.last(ALICE)
+    assert "There is no choice 7 here just now." in reply.text
+    assert "the lighthouse stands over you" in reply.text  # the scene is shown again
+    assert bench.engine.models.models["fake"].calls == []  # type: ignore[attr-defined]
+    assert bench.state(ALICE).turn == 0
+    bench.tap(ALICE, ALICE, 0)  # and its buttons still work
+    assert bench.state(ALICE).turn == 1
 
 
 def test_a_whole_story_reaches_its_ending(bench: Bench) -> None:

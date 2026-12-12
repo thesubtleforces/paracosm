@@ -21,8 +21,11 @@ budget_pause = "The table is resting for a little while. Your story is saved exa
 refused = "The Game Master closes the book on that thread and turns the page. Some doors stay shut at this table. The scene is where you left it."
 
 [scene]
+no_such_choice = "There is no choice {n} here just now."
 free_text = "…or do anything. Just type it."
 goal = "🎯 Goal: {goal}"
+hero = "🎭 You are {name}, {concept}."
+hero_plain = "🎭 You are {name}."
 chosen = "▶ {label}"
 
 [lobby]
@@ -127,5 +130,4 @@ seeds = [
 button = "Play someone else"
 title = "Who will you be?"
 line = "{n}. {name}, {concept} ({stats})"
-now = "You are {name}, {concept}."
 too_late = "The story has begun, and it is {name}'s to finish."

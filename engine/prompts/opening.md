@@ -14,13 +14,13 @@ When the description names an existing property:
 
 # What makes a good opening
 
-- The goal is one sentence a player could repeat after three turns: concrete, checkable, with a clear finish. "Relight the lamp before the supply ship reaches the reef." Not "explore the mystery".
-- The stakes say what is lost if the goal fails.
-- The clock is a visible countdown that fits the story: a unit ("hours", "days", "bells"), what it counts down to, and 3 to 5 steps.
-- The hero is ready to play: a name, a concept in a few words, a look in one sentence, three starting items. Stats are might, agility, wits, presence and spirit: give +2 to one, +1 to two, 0 to one and -1 to one, fitting the concept.
-- The first chapter has one objective with a snake_case id. If it takes several steps, "label" is a plural noun phrase that reads after a count ("bell clues", "lamp faults found") and "total" is 2 or 3. If it is one step, "label" is an instruction ("reach the vault door") and "total" is 1. "lead" is an action that works toward it, at most 8 words, starting with a verb.
-- The opening scene drops the hero into a situation with something at stake, in second person, present tense, 60 to 90 words. It ends on a moment that asks for a decision.
-- Offer exactly three choices, each a different approach, each label starting with a verb and at most 8 words. At least one must work toward the objective (give its id); the others use "none". For each, commit how it would be tested: a stat (or "none" if it cannot fail), a difficulty (easy, routine or hard for an opening) and what failure would cost (none, harm, time or trouble).
+- The goal is one sentence a player could repeat after three turns: concrete, checkable, with a clear finish, at most 16 words. "Relight the lamp before the supply ship reaches the reef." Not "explore the mystery".
+- The stakes say what is lost if the goal fails, in at most 16 words.
+- The clock is a visible countdown that fits the story: a unit of one word ("hours", "days", "bells"), what it counts down to in at most 4 words ("dawn", "the market sinks"), and 3 to 5 steps. It is shown under every scene as "3 bells until the market sinks", so keep it short.
+- The hero is ready to play: a name, a concept of at most 8 words that reads after the name ("Mira Voss, the keeper's apprentice"), a look in one sentence, three starting items. Stats are might, agility, wits, presence and spirit: give +2 to one, +1 to two, 0 to one and -1 to one, fitting the concept.
+- The first chapter has one objective with a snake_case id. If it takes several steps, "label" is a plural noun phrase of at most 4 words that reads after a count ("bell clues", "lamp faults found") and "total" is 2 or 3. If it is one step, "label" is an instruction of at most 6 words ("reach the vault door") and "total" is 1. "lead" is an action that works toward it, at most 6 words, starting with a verb.
+- The opening scene drops the hero into a situation with something at stake, in second person, present tense, 60 to 90 words (never fewer than 55). It shows where they are, what is wrong and why it matters now, and it ends on a moment that asks for a decision.
+- Offer exactly three choices, each a different approach, each label starting with a verb and at most 6 words. At least one must work toward the objective (give its id); the others use "none". For each, commit how it would be tested: a stat (or "none" if it cannot fail), a difficulty (easy, routine or hard for an opening) and what failure would cost (none, harm, time or trouble).
 
 # Content
 

@@ -30,6 +30,7 @@ class SpineObjective:
     total: int = 1
     lead: str = ""  # an action that works toward it, offered if the narrator offers none
     hidden: str = ""  # what the steps really are
+    counted: bool = False  # planned as several steps, so its label reads after a count
 
 
 @dataclass
@@ -85,7 +86,8 @@ class Spine:
             Chapter(
                 title=c.title,
                 objectives=[
-                    Objective(id=o.id, label=o.label, total=max(1, o.total)) for o in c.objectives
+                    Objective(id=o.id, label=o.label, total=max(1, o.total), counted=o.counted)
+                    for o in c.objectives
                 ],
                 turn_limit=c.turn_limit,
             )

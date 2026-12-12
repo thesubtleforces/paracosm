@@ -80,6 +80,7 @@ class Objective:
     label: str  # shown in the status line, for example "bell clues"
     total: int = 1
     done: int = 0
+    counted: bool = False  # the label reads after a count, even if only one step is left
 
     @property
     def complete(self) -> bool:

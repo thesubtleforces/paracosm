@@ -19,7 +19,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from paracosm.game.models import DIFFICULTIES, RISKS, STATS, Character, PendingChoice
-from paracosm.game.narrator import WORDS_MAX, WORDS_MIN, _clean_choice
+from paracosm.game.narrator import WORDS_MAX, _clean_choice
 from paracosm.game.spine import (
     SHAPES,
     ClockSpec,
@@ -44,6 +44,7 @@ FORM_LIMITS: dict[str, tuple[int, ...]] = {
 }
 STANDARD_ARRAY = (2, 1, 1, 0, -1)
 MAX_PROMPT = 600
+OPENING_WORDS_MIN = 45
 MAX_HIDDEN = 900  # room for the two or three steps of a counted objective
 _ID_RE = re.compile(r"[^a-z0-9_]+")
 
@@ -75,6 +76,9 @@ def fit_to_form(spine: Spine, form: str) -> Spine:
         # what the player does and seldom by running out of time.
         room = max(1, (limit + 1) // 2)
         for objective in chapter.objectives:
+            # A label written for a count ("bell clues") keeps reading as one after a
+            # short story has squeezed it to a single step.
+            objective.counted = objective.counted or objective.total >= 2
             objective.total = max(1, min(objective.total, room))
             room = max(1, room - objective.total)
     if spine.clock is not None:
@@ -201,10 +205,13 @@ def world_from_opening(data: Any, *, rating: str, world_id: str) -> tuple[World,
     except SchemaError as exc:
         raise PlanInvalid(f"opening: {exc}") from exc
     title = shorten(clean_prose(data["title"]), 60)
-    goal = shorten(clean_prose(data["goal"]), 160)
+    goal = shorten(clean_prose(data["goal"]), 130)
     narration, _ = truncate_words(clean_prose(data["scene"]["narration"]), WORDS_MAX)
-    if not title or not goal or count_words(narration) < WORDS_MIN:
-        raise PlanInvalid("opening: missing a title, a goal or a scene")
+    if not title or not goal:
+        raise PlanInvalid("opening: missing a title or a goal")
+    if count_words(narration) < OPENING_WORDS_MIN:
+        # A first scene has to set the scene: a thin one is worth a second try.
+        raise PlanInvalid(f"opening: the first scene is only {count_words(narration)} words")
     for text in (title, goal, narration, data["pitch"], data["stakes"]):
         if plumbing_in(str(text)):
             raise PlanInvalid("opening: machinery in the text")
@@ -212,7 +219,7 @@ def world_from_opening(data: Any, *, rating: str, world_id: str) -> tuple[World,
     objective_raw = data["chapter"]["objective"]
     objective_id = snake(objective_raw["id"], "first_step")
     total = max(1, min(3, int(objective_raw["total"])))
-    label = shorten(clean_prose(objective_raw["label"]), 48) or "the first step"
+    label = shorten(clean_prose(objective_raw["label"]), 40) or "the first step"
     lead = shorten(clean_prose(objective_raw["lead"]), 60)
 
     choices: list[PendingChoice] = []
@@ -268,8 +275,8 @@ def world_from_opening(data: Any, *, rating: str, world_id: str) -> tuple[World,
         first_chapter_title=shorten(clean_prose(data["chapter"]["title"]), 48) or "Chapter One",
         first_objectives=[{"id": objective_id, "label": label, "total": total, "lead": lead}],
         clock={
-            "unit": shorten(clean_prose(clock["unit"]), 16) or "hours",
-            "until": shorten(clean_prose(clock["until"]), 60) or "time runs out",
+            "unit": shorten(clean_prose(clock["unit"]), 12) or "hours",
+            "until": shorten(clean_prose(clock["until"]), 40) or "time runs out",
             "steps": max(3, min(5, int(clock["steps"]))),
         },
         opening=Opening(

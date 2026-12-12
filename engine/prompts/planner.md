@@ -11,7 +11,7 @@ A good plan lets a player always know what they are doing and why, and guarantee
 "chapters": the number you are told. The first chapter's title and objective are already fixed: repeat them exactly, with the same objective id. For every chapter:
 - "title": a few words.
 - "premise": what this chapter is really about, for the Game Master.
-- "objectives": one, occasionally two. Each has a unique snake_case "id". If it takes several steps, "label" is a plural noun phrase that reads after a count ("bell clues") and "total" is 2 or 3. If it is one step, "label" is an instruction ("recover the lens crank") and "total" is 1. "lead" is an action that works toward it: at most 8 words, starting with a verb. "hidden" says what the steps really are, so that clues are committed before the player looks for them.
+- "objectives": one, occasionally two. Each has a unique snake_case "id". If it takes several steps, "label" is a plural noun phrase of at most 4 words that reads after a count ("bell clues") and "total" is 2 or 3. If it is one step, "label" is an instruction of at most 6 words ("recover the lens crank") and "total" is 1. "lead" is an action that works toward it: at most 6 words, starting with a verb. "hidden" says what the steps really are, so that clues are committed before the player looks for them.
 - "exit": the beat that closes the chapter and turns the story.
 - "push": what the world does if the player stalls: a lead arrives, the clock jumps, or danger comes to them.
 

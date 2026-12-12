@@ -36,6 +36,7 @@ from paracosm.game.text import (
     count_words,
     leak_in,
     one_emoji,
+    open_ending,
     plumbing_in,
     shorten,
     truncate_words,
@@ -271,6 +272,8 @@ def narrator_request(
     chapter = state.current_chapter()
     threat = state.scene.threat
     parts: list[str] = []
+    if mode == "ending":
+        parts.extend(["THIS IS THE FINAL SCENE: THE STORY ENDS HERE.", ""])
     if chapter is not None:
         parts.append(f'CHAPTER {state.chapter + 1} of {chapter_count(state)}: "{chapter.title}"')
     parts.append("OPEN OBJECTIVES")
@@ -314,12 +317,16 @@ def narrator_request(
         parts.extend(
             [
                 "",
-                "This is the FINAL scene: the story ends here. In 90 to 150 words, give the "
-                "result of this last action in a sentence or two, then carry the story to its "
-                "close as the ending describes, and say plainly whether the goal was won or "
-                "lost. Stay true to the story so far: where the ending you were given clashes "
-                "with something that happened, keep what happened. Finish on a closing image. "
-                "No cliffhanger, no question, no new danger. Return an empty list of choices.",
+                "Write the ending now, in 90 to 150 words, in three movements:",
+                "1. One or two sentences: the result of the last action above.",
+                "2. What follows, through to the close the DIRECTION describes. Time may pass. "
+                "Leave no doubt whether the goal was achieved: show it in the story's own "
+                "terms, never announce it.",
+                "3. A last image. The story is over, and nothing is left for the hero to decide.",
+                "Stay true to the story so far: where the ending you were given clashes with "
+                "something that happened, keep what happened. No cliffhanger, no question, no "
+                "new danger, no invitation to choose. Return an empty list of choices.",
+                f'outcome_echo must be "{res.echo}".',
             ]
         )
     else:
@@ -386,6 +393,7 @@ def validate_scene(
     mode: str = "scene",
     extra_secrets: Sequence[str] = (),
     revealed: Sequence[str] = (),
+    lenient: bool = False,
 ) -> SceneDraft:
     """Check and bound a narrator answer. ``state`` is the state after the dice.
 
@@ -409,6 +417,9 @@ def validate_scene(
         repairs.append("truncated")
     if count_words(narration) < WORDS_MIN:
         raise SceneInvalid("too_short", f"{count_words(narration)} words")
+    if mode == "ending" and not lenient and open_ending(narration):
+        # A matter of quality, not safety: worth one more try, never worth failing a turn.
+        raise SceneInvalid("open_ending", "the final scene stops on a question or a decision")
 
     location = shorten(clean_prose(data["location"]), 60)
     situation = shorten(clean_prose(data["situation"]), 240)

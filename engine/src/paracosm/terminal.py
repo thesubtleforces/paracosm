@@ -33,6 +33,8 @@ def format_reply(reply: Reply, width: int = WIDTH) -> str:
             lines.extend(f"> {line}" if line else ">" for line in wrapped)
         else:
             lines.extend(textwrap.wrap(paragraph, width) or [""])
+    if reply.extra.get("hero_line"):
+        lines.extend(["", str(reply.extra["hero_line"])])
     if reply.extra.get("goal_line"):
         lines.extend(["", str(reply.extra["goal_line"])])
     if reply.status_line and reply.kind != "ending":
