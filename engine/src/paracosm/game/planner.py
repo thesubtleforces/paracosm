@@ -181,7 +181,7 @@ def opening_request(
         user=user,
         schema=opening_schema(),
         schema_name="opening",
-        max_tokens=1100,
+        max_tokens=1700,  # real openings run to about 1,100 tokens: leave room
         timeout_s=timeout_s,
         budget=budget,
         meta={**meta, "context": {"kind": "opening", "prompt": prompt, "rating": rating}},

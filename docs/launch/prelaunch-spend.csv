@@ -20,3 +20,16 @@ utc,line,kind,role,model,tokens_in,tokens_out,tokens_cached,tokens_reasoning,cos
 2026-12-12T05:00:48Z,bakeoff,llm,fixture,google/gemini-4-hydrogen,547,700,0,700,0.006071,0,fixture probe
 2026-12-12T05:00:53Z,bakeoff,llm,fixture,google/gemini-4-hydrogen,547,700,0,700,0.006071,0,fixture probe
 2026-12-12T05:00:58Z,bakeoff,llm,fixture,google/gemini-4-hydrogen,547,700,0,700,0.006071,0,fixture probe
+2026-12-12T05:54:11Z,starter_content,llm,planner,anthropic/claude-fable-5.2,549,2432,1946,0,0.121132,1,
+2026-12-12T05:57:00Z,starter_content,llm,planner,anthropic/claude-fable-5.2,541,2316,2065,0,0.117618,1,
+2026-12-12T05:57:22Z,starter_content,llm,planner,anthropic/claude-fable-5.2,528,1908,2065,0,0.080957,1,
+2026-12-12T05:57:44Z,starter_content,llm,planner,anthropic/claude-fable-5.2,564,1910,2065,0,0.081325,1,
+2026-12-12T05:58:10Z,starter_content,llm,planner,anthropic/claude-fable-5.2,549,2115,2065,0,0.089405,1,
+2026-12-12T05:58:32Z,starter_content,llm,planner,anthropic/claude-fable-5.2,546,1971,2065,0,0.083621,1,
+2026-12-12T05:59:03Z,starter_content,llm,planner,anthropic/claude-fable-5.2,509,2038,2065,0,0.086005,1,
+2026-12-12T06:07:38Z,starter_content,llm,planner,anthropic/claude-fable-5.2,541,2445,2168,0,0.123808,1,
+2026-12-12T06:08:04Z,starter_content,llm,planner,anthropic/claude-fable-5.2,528,2078,2168,0,0.087778,1,
+2026-12-12T06:08:28Z,starter_content,llm,planner,anthropic/claude-fable-5.2,564,2015,2168,0,0.085546,1,
+2026-12-12T06:08:52Z,starter_content,llm,planner,anthropic/claude-fable-5.2,549,2239,2168,0,0.094386,1,
+2026-12-12T06:09:26Z,starter_content,llm,planner,anthropic/claude-fable-5.2,546,2194,2168,0,0.092562,1,
+2026-12-12T06:09:51Z,starter_content,llm,planner,anthropic/claude-fable-5.2,509,2152,2168,0,0.090586,1,

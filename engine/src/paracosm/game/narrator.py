@@ -349,7 +349,9 @@ def narrator_request(
         user="\n".join(parts),
         schema=narrator_schema([o.id for o in objectives], flags),
         schema_name="scene",
-        max_tokens=900 if mode == "ending" else 700,
+        # Real scenes run to about 450 tokens and endings to 600. A scene that hits the
+        # ceiling is lost and sent to the fallback model, so the ceiling is generous.
+        max_tokens=1300 if mode == "ending" else 1000,
         timeout_s=timeout_s,
         budget=budget,
         meta={**meta, "context": context},
