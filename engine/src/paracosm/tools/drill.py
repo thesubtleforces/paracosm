@@ -1,0 +1,694 @@
+"""The drill: many chats at once, with things going wrong, and every reply checked.
+
+In July one chat's campaign bled into another, scenes went out blank or twice, and a wipe
+took another table's game. The drill plays many private chats and group tables at the
+same time through the real engine and a fake Telegram, injects timeouts, model outages
+and crashes in the middle of turns, restarts, and then checks every table and every chat:
+
+- nothing one table wrote was ever shown in another chat, or stored in another table;
+- every scene that was written was shown, exactly once, in the order it was written;
+- nothing was left blank, and no turn was left unfinished;
+- no turn's dice were rolled twice.
+
+It must also be able to fail. ``--break delivery`` sends some replies to the wrong chat,
+as July's bug did, and the drill has to notice. ``--break storage`` points two tables at
+one folder, and the engine itself has to refuse.
+
+Time is sped up, so pacing, timers and time budgets all behave as they would, only
+faster. Nothing is spent: the models are scripted, unless ``--real`` is given.
+"""
+
+from __future__ import annotations
+
+import html
+import random
+import re
+import shutil
+import tempfile
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from typing import Any
+
+from paracosm.app import Services, build_services
+from paracosm.config import load_config
+from paracosm.core.engine import Engine
+from paracosm.core.jobs import JobRunner
+from paracosm.game.demo import demo_spine, demo_world
+from paracosm.game.mechanics import Dice
+from paracosm.game.models import Character
+from paracosm.game.worlds import WorldLibrary
+from paracosm.llm.base import LLM, FakeLLM, LLMError, LLMRequest
+from paracosm.llm.fakes import fake_narrator, fake_planner, fake_referee
+from paracosm.llm.registry import build_router
+from paracosm.llm.roles import ModelRouter
+from paracosm.store import tables as tables_module
+from paracosm.store.tables import TableStore
+from paracosm.telegram.client import Bot
+from paracosm.telegram.deliver import TelegramDeliverer
+from paracosm.telegram.fake import FakeMessage, FakeTelegram
+from paracosm.telegram.frontend import TelegramFrontend
+from paracosm.telegram.poller import Poller
+from paracosm.telegram.sender import PacedSender
+
+PLATFORM = "telegram"
+BREAKAGES = ("delivery", "storage")
+SNIPPET = 64  # how much of a scene's opening words identifies it
+CRASH_STEPS = ("accepted", "begun", "rolled", "played", "committed", "shown")
+TELEGRAM_FAULTS = (
+    ("sendMessage", "timeout_before"),
+    ("sendMessage", "unreachable"),
+    ("editMessageText", "timeout_after"),
+    ("editMessageText", "timeout_before"),
+    ("editMessageText", "flood:2"),
+    ("answerCallbackQuery", "timeout_before"),
+)
+_CANARY_RE = re.compile(r"canary(\d+)x")
+
+
+class ScaledClock:
+    """Real time, run fast. Sleeping takes a fraction of the time asked for, and the
+    clock moves on by all of it, so that waits, timers and budgets keep their proportions."""
+
+    def __init__(self, speed: float = 50.0) -> None:
+        self.speed = max(1.0, speed)
+        self._t0 = time.monotonic()
+        self._start = time.time()
+
+    def monotonic(self) -> float:
+        return (time.monotonic() - self._t0) * self.speed
+
+    def now(self) -> float:
+        return self._start + self.monotonic()
+
+    def sleep(self, seconds: float) -> None:
+        if seconds > 0:
+            time.sleep(seconds / self.speed)
+
+
+class Crash(BaseException):
+    """The process dies here. Not an Exception, so nothing in the engine catches it."""
+
+
+@dataclass
+class Chat:
+    """One simulated chat: a private chat with one player, or a group with three."""
+
+    chat_id: int
+    players: list[int]
+    group: bool = False
+    host: int | None = None
+    seated: set[int] = field(default_factory=set)
+    paced: bool = False
+    acted: int = 0  # story moves made here
+
+
+@dataclass
+class DrillReport:
+    chats: int = 0
+    groups: int = 0
+    waves: int = 0
+    turns: int = 0
+    scenes: int = 0
+    crashes: int = 0
+    restarts: int = 0
+    telegram_faults: int = 0
+    model_faults: int = 0
+    fallbacks: int = 0
+    try_agains: int = 0
+    stories_ended: int = 0
+    seconds: float = 0.0
+    latency_p50: float = 0.0
+    latency_p95: float = 0.0
+    violations: list[str] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return not self.violations
+
+    def render(self) -> str:
+        lines = [
+            f"{self.chats} chats ({self.groups} of them group tables), {self.waves} waves, "
+            f"{self.turns} turns, {self.scenes} scenes written, {self.stories_ended} stories "
+            f"ended, in {self.seconds:.0f} seconds",
+            f"injected: {self.crashes} crashes mid-turn ({self.restarts} restarts), "
+            f"{self.telegram_faults} Telegram faults, {self.model_faults} model outages "
+            f"({self.fallbacks} fell back to the second model, {self.try_agains} asked the "
+            "player to try again)",
+            f"from a move to its reply, in game time: half within {self.latency_p50:.1f} "
+            f"seconds, 95% within {self.latency_p95:.1f}",
+        ]
+        if self.ok:
+            lines.append(
+                "PASSED: nothing crossed between tables, every scene was shown once and in "
+                "order, nothing was left blank or unfinished, and no dice were rolled twice."
+            )
+        else:
+            lines.append(f"FAILED: {len(self.violations)} problems")
+            lines.extend(f"  - {v}" for v in self.violations[:25])
+            if len(self.violations) > 25:
+                lines.append(f"  ... and {len(self.violations) - 25} more")
+        return "\n".join(lines)
+
+
+def drill_library() -> WorldLibrary:
+    """The demonstration story, with heroes enough for a table."""
+    library = WorldLibrary()
+    for world_id, title in (
+        ("drowned-light", "The Drowned Light"),
+        ("second-light", "The Far Light"),
+    ):
+        world = demo_world(world_id, title)
+        world.cast.extend(
+            [
+                Character(
+                    seat="a",
+                    name="Ilse Brandt",
+                    concept="a lamp-trimmer's daughter",
+                    stats={"might": -1, "agility": 1, "wits": 1, "presence": 0, "spirit": 2},
+                    hp=9,
+                    hp_max=9,
+                    inventory=["wick shears"],
+                ),
+                Character(
+                    seat="a",
+                    name="Dova Kesh",
+                    concept="a travelling tinker",
+                    stats={"might": 0, "agility": 2, "wits": 1, "presence": 1, "spirit": -1},
+                    hp=10,
+                    hp_max=10,
+                    inventory=["roll of picks"],
+                ),
+            ]  # fmt: skip
+        )
+        library.add(world, demo_spine())
+    return library
+
+
+def snippet_of(text: str) -> str:
+    """The start of a scene, as it appears in a message: enough to tell scenes apart."""
+    return html.escape(text, quote=False)[:SNIPPET]
+
+
+class Drill:
+    def __init__(
+        self,
+        *,
+        chats: int = 20,
+        turns: int = 30,
+        faults: bool = False,
+        seed: int = 1,
+        speed: float = 50.0,
+        workers: int = 8,
+        breakage: str = "",
+        real: bool = False,
+        line: str = "nightly",
+        home: Path | None = None,
+        say: Callable[[str], None] = print,
+    ) -> None:
+        if breakage and breakage not in BREAKAGES:
+            raise ValueError(f"unknown way to break isolation: {breakage}")
+        self.n_chats, self.turns, self.faults = max(1, chats), max(1, turns), faults
+        self.rng = random.Random(seed)
+        self.breakage, self.real, self.line, self.say = breakage, real, line, say
+        self.clock = ScaledClock(1.0 if real else speed)
+        self.home = Path(home) if home is not None else Path(tempfile.mkdtemp(prefix="drill-"))
+        self.owns_home = home is None
+        config = replace(load_config(None, home=self.home), workers=max(1, workers))
+        self.svc: Services = build_services(config, self.clock)
+        self.tg = FakeTelegram(self.clock)
+        self.report = DrillReport()
+        self.chats: list[Chat] = []
+        self._lock = threading.Lock()
+        self._crash_plan: dict[str, str] = {}
+        self._model_rng = random.Random(seed + 1)
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._restore_folder: Callable[..., Path] | None = None
+        self._make_chats()
+        self._start_engine()
+
+    # -- setting up ---------------------------------------------------------------------------
+
+    def _make_chats(self) -> None:
+        groups = self.n_chats // 5  # one chat in five is a group table of three
+        user = 10_000
+        for index in range(self.n_chats):
+            if index < groups:
+                chat_id = -(50_000 + index)
+                players = [user + 1, user + 2, user + 3]
+                user += 3
+                self.tg.add_group(chat_id, f"Table {index}")
+                chat = Chat(chat_id, players, group=True)
+            else:
+                user += 1
+                chat = Chat(user, [user])
+            for player in chat.players:
+                self.tg.add_user(player, f"P{player}")
+                # The drill is about isolation, not about who may play: everyone is let in.
+                made = self.svc.identities.player_for(PLATFORM, player)
+                self.svc.identities.confirm_age(made.id, self.svc.config.terms_version)
+            self.svc.identities.allow(PLATFORM, chat.chat_id)
+            self.chats.append(chat)
+        self.report.chats, self.report.groups = len(self.chats), groups
+
+    def _models(self) -> ModelRouter:
+        if self.real:
+            return build_router(self.svc.ledger, self.svc.events)
+
+        def narrator(request: LLMRequest) -> dict[str, Any]:
+            with self._lock:
+                wait = self._model_rng.uniform(0.8, 2.5)
+                fail = self.faults and self._model_rng.random() < 0.06
+            self.clock.sleep(wait)  # a model takes its time, and holds a worker while it does
+            if fail:
+                with self._lock:
+                    self.report.model_faults += 1
+                raise LLMError("server", "injected outage")
+            out = fake_narrator(request)
+            # Every scene starts with words no other scene has, so each can be told apart.
+            mark = str(request.meta.get("turn_id", "")).split("_")[-1][:12]
+            out["narration"] = f"Waymark {mark}. " + out["narration"]
+            return out
+
+        def backup(request: LLMRequest) -> dict[str, Any]:
+            with self._lock:
+                fail = self.faults and self._model_rng.random() < 0.15
+            if fail:
+                raise LLMError("timeout", "injected outage")
+            out = fake_narrator(request)
+            mark = str(request.meta.get("turn_id", "")).split("_")[-1][:12]
+            out["narration"] = f"Waymark {mark}b. " + out["narration"]
+            return out
+
+        handlers = {"referee": fake_referee, "planner": fake_planner}
+        models: dict[str, LLM] = {
+            "fake": FakeLLM({**handlers, "narrator": narrator}, name="fake"),
+            "backup": FakeLLM({**handlers, "narrator": backup}, name="backup"),
+        }
+        routes = {
+            role: {"default": ["fake", "backup"]} for role in ("referee", "narrator", "planner")
+        }
+        return ModelRouter(models, routes, self.svc.ledger, self.svc.events)
+
+    def _start_engine(self) -> None:
+        """A process: an engine, a front end, a poll loop and background jobs."""
+        self.engine = Engine(self.svc, self._models(), drill_library(), Dice(random.Random(7)))
+        if self.real:
+            self.engine.spend_line = self.line
+        self.engine.checkpoint = self._checkpoint
+        self.sender = PacedSender(self.tg, self.clock)
+        self.deliverer = TelegramDeliverer(self.sender, self.svc.strings, self.svc.events)
+        self.frontend = TelegramFrontend(self.svc, self.engine, Bot(self.tg), self.deliverer)
+        self.poller = Poller(
+            Bot(self.tg), self.svc.db, self.frontend.on_update, clock=self.clock,
+            long_poll_seconds=1, wanted=self.frontend.wanted,
+        )  # fmt: skip
+        self.runner = JobRunner(
+            self.engine.jobs,
+            {**self.engine.job_handlers(), **self.frontend.job_handlers()},
+            on_failure=self.engine.stories.plan_failed,
+        )
+        self._stop = threading.Event()
+        self._thread = threading.Thread(
+            target=self.poller.run, args=(self._stop,), name="poll", daemon=True
+        )
+        self._thread.start()
+        self.runner.start(workers=2, idle_seconds=0.02)
+
+    def _stop_engine(self) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=30)
+        self.runner.stop()
+        self.svc.queues.join(timeout=60)
+
+    def _restart(self) -> None:
+        """Kill the process and start another over the same data."""
+        self._stop_engine()
+        with self._lock:
+            self._crash_plan.clear()
+        self._start_engine()
+        self.engine.recover()
+        self.poller.replay_pending()
+        self.report.restarts += 1
+
+    def _checkpoint(self, step: str) -> None:
+        table = self.engine.acting_table()
+        with self._lock:
+            if table is None or self._crash_plan.get(table) != step:
+                return
+            del self._crash_plan[table]
+        raise Crash(step)
+
+    # -- breaking isolation on purpose ---------------------------------------------------------
+
+    def _break(self) -> None:
+        """Introduce the kind of fault July had, to show that the drill would catch it."""
+        solo = [c for c in self.chats if not c.group]
+        if len(solo) < 2:
+            raise ValueError("breaking isolation needs at least two private chats")
+        a, b = solo[0], solo[1]
+        table_a = self.svc.identities.find_table(PLATFORM, a.chat_id)
+        table_b = self.svc.identities.find_table(PLATFORM, b.chat_id)
+        if table_a is None or table_b is None:
+            return
+        if self.breakage == "delivery":
+            finish = self.deliverer.finish
+
+            def crossed(action: Any, seq: int, delivery: dict[str, Any], reply: Any) -> Any:
+                if action.table_id == table_a.id and reply.kind == "scene":
+                    # One table's scene, sent to another table's chat.
+                    wrong = {k: v for k, v in delivery.items() if k != "message_id"}
+                    return finish(action, seq, {**wrong, "chat_id": b.chat_id}, reply)
+                return finish(action, seq, delivery, reply)
+
+            self.deliverer.finish = crossed  # type: ignore[method-assign]
+        elif self.breakage == "storage":
+            real_folder = tables_module.table_folder
+            self._restore_folder = real_folder
+
+            def shared(home: Path, table_id: str) -> Path:
+                # Two tables, one folder.
+                return real_folder(home, table_a.id if table_id == table_b.id else table_id)
+
+            tables_module.table_folder = shared
+
+    def _unbreak(self) -> None:
+        if self._restore_folder is not None:
+            tables_module.table_folder = self._restore_folder
+            self._restore_folder = None
+
+    # -- what the simulated players do -----------------------------------------------------------
+
+    def _newest(self, chat: Chat) -> list[FakeMessage]:
+        return list(reversed(self.tg.bot_messages(chat.chat_id)))
+
+    @staticmethod
+    def _buttons(message: FakeMessage) -> list[dict[str, Any]]:
+        return [b for b in message.buttons() if "callback_data" in b]
+
+    def _tap(self, chat: Chat, user: int, message: FakeMessage, button: dict[str, Any]) -> str:
+        update = self.tg.user_taps(chat.chat_id, user, message.message_id, button["callback_data"])
+        return str(update["callback_query"]["id"])
+
+    def _canary(self, user: int) -> str:
+        return f"canary{user}x"
+
+    def _act(self, chat: Chat) -> None:
+        """One wave's worth of what the people in a chat do, judged from what they see."""
+        rng = self.rng
+        newest = self._newest(chat)
+        if not newest:
+            self.tg.user_says(chat.chat_id, chat.players[0], "/start")
+            return
+        with_buttons = next((m for m in newest if self._buttons(m)), None)
+        if with_buttons is None:
+            self.tg.user_says(chat.chat_id, chat.players[0], "/start")
+            return
+        buttons = self._buttons(with_buttons)
+        texts = [b["text"] for b in buttons]
+        retry = next((b for b in buttons if "Try again" in b["text"]), None)
+        if retry is not None:
+            self._tap(chat, rng.choice(chat.players), with_buttons, retry)
+            return
+        again = next((b for b in buttons if "Tell another story" in b["text"]), None)
+        if again is not None:
+            self._tap(chat, chat.host or chat.players[0], with_buttons, again)
+            chat.seated.clear()
+            chat.paced = False
+            return
+        if any("Begin the story" in t for t in texts):
+            self._gather(chat, with_buttons, buttons)
+            return
+        digits = [b for b in buttons if b["text"][:1].isdigit()]
+        if digits:
+            self._move(chat, with_buttons, digits)
+            return
+        worlds = [b for b in buttons if "Light" in b["text"]]
+        if worlds:
+            chat.host = rng.choice(chat.players) if chat.group else chat.players[0]
+            chat.seated = {chat.host}
+            self._tap(chat, chat.host, with_buttons, rng.choice(worlds))
+            return
+        self.tg.user_says(chat.chat_id, chat.players[0], "/start")
+
+    def _gather(self, chat: Chat, card: FakeMessage, buttons: list[dict[str, Any]]) -> None:
+        """A group table before its story begins: seats, the pace, and the host's go."""
+        host = chat.host or chat.players[0]
+        waiting = [p for p in chat.players if p not in chat.seated]
+        seats = [b for b in buttons if b["text"].startswith("🎭")]
+        if waiting and seats:
+            self._tap(chat, waiting[0], card, seats[0])
+            chat.seated.add(waiting[0])
+        elif not chat.paced:
+            self.tg.user_says(chat.chat_id, host, "/pace live")
+            chat.paced = True
+        else:
+            begin = next(b for b in buttons if "Begin the story" in b["text"])
+            self._tap(chat, host, card, begin)
+
+    def _move(self, chat: Chat, scene: FakeMessage, digits: list[dict[str, Any]]) -> None:
+        rng = self.rng
+        for user in chat.players:
+            roll = rng.random()
+            if chat.group and roll < 0.12:
+                continue  # this player lets the round go by
+            chat.acted += 1
+            if roll < 0.35:
+                words = f"I search for the {self._canary(user)} mark"
+                reply_to = scene.message_id if chat.group else None
+                self.tg.user_says(chat.chat_id, user, words, reply_to=reply_to)
+            elif roll < 0.42 and not chat.group:
+                self.tg.user_says(chat.chat_id, user, "/recap")
+            elif roll < 0.50 and not chat.group:
+                # A double tap: two taps of one button, before the first is answered.
+                button = rng.choice(digits)
+                self._tap(chat, user, scene, button)
+                self._tap(chat, user, scene, button)
+            else:
+                self._tap(chat, user, scene, rng.choice(digits))
+
+    # -- running --------------------------------------------------------------------------------
+
+    def _due_jobs(self) -> int:
+        return int(
+            self.svc.db.scalar(
+                "SELECT COUNT(*) FROM jobs WHERE status IN ('pending', 'running') AND run_at <= ?",
+                (self.clock.now(),),
+            )
+            or 0
+        )
+
+    def _settle(self, timeout: float = 120.0) -> bool:
+        """Wait until every update has been taken in and every table has gone quiet."""
+        deadline = time.monotonic() + timeout
+        quiet = 0
+        while time.monotonic() < deadline:
+            busy = self.tg.pending_updates() or self.svc.queues.busy() or self._due_jobs()
+            quiet = 0 if busy else quiet + 1
+            if quiet >= 4:
+                return True
+            time.sleep(0.01)
+        return False
+
+    def _inject(self) -> None:
+        """Before a wave: a few Telegram calls that will fail, and a few turns that will die."""
+        rng = self.rng
+        for _ in range(max(1, len(self.chats) // 6)):
+            method, mode = rng.choice(TELEGRAM_FAULTS)
+            self.tg.fail_next(method, mode)
+            self.report.telegram_faults += 1
+        for chat in rng.sample(self.chats, max(1, len(self.chats) // 8)):
+            table = self.svc.identities.find_table(PLATFORM, chat.chat_id)
+            if table is not None:
+                with self._lock:
+                    self._crash_plan[table.id] = rng.choice(CRASH_STEPS)
+
+    def run(self) -> DrillReport:
+        started = time.monotonic()
+        report = self.report
+        try:
+            wave = 0
+            # Enough waves for every chat to open a story and then make its moves.
+            while wave < self.turns + 6 and (
+                wave < 6
+                or min(c.acted for c in self.chats) < self.turns * len(self.chats[0].players)
+            ):
+                wave += 1
+                if self.breakage and wave == 5:
+                    self._break()
+                crashing = self.faults and wave > 3 and wave % 4 == 0
+                if crashing:
+                    self._inject()
+                for chat in self.chats:
+                    self._act(chat)
+                if not self._settle():
+                    report.violations.append(f"wave {wave}: the tables never went quiet")
+                    break
+                if crashing:
+                    with self._lock:
+                        report.crashes += max(1, len(self.chats) // 8) - len(self._crash_plan)
+                    self._restart()
+                    if not self._settle():
+                        report.violations.append(f"wave {wave}: no quiet after the restart")
+                        break
+                if any(c.group for c in self.chats):
+                    # Let any round that is waiting on someone run out its (live) window.
+                    self.clock.sleep(95)
+                    self._settle()
+            report.waves = wave
+            if self.faults and not report.violations:
+                self._restart()  # one last time, so that nothing is left half-done
+                self._settle()
+                self.clock.sleep(400)  # and long enough for any round to be tried again
+                self._settle()
+            self._stop_engine()
+            self._unbreak()
+            self._verify()
+        finally:
+            self._stop.set()
+            self._unbreak()
+            report.seconds = time.monotonic() - started
+        return report
+
+    # -- checking ---------------------------------------------------------------------------------
+
+    def _verify(self) -> None:
+        report, svc = self.report, self.svc
+        home = svc.config.home
+        owner_of: dict[str, int] = {}  # a scene's opening words -> the chat it belongs to
+        order: dict[int, list[tuple[int, str]]] = {}
+        latencies: list[float] = []
+        canaries = {chat.chat_id: {self._canary(p) for p in chat.players} for chat in self.chats}
+        every_canary = set().union(*canaries.values())
+
+        for chat in self.chats:
+            table = svc.identities.find_table(PLATFORM, chat.chat_id)
+            if table is None or not TableStore.exists(home, table.id):
+                report.violations.append(f"chat {chat.chat_id} has no table at all")
+                continue
+            folder = tables_module.table_folder(home, table.id)
+            stored = b"".join(p.read_bytes() for p in sorted(folder.iterdir()) if p.is_file())
+            for foreign in every_canary - canaries[chat.chat_id]:
+                if foreign.encode() in stored:
+                    report.violations.append(
+                        f"table of chat {chat.chat_id} holds words typed in another chat"
+                    )
+                    break
+            try:
+                store = TableStore(home, table.id, self.clock)
+            except RuntimeError as exc:
+                report.violations.append(f"chat {chat.chat_id}: its table cannot be opened ({exc})")
+                continue
+            with store:
+                open_turns = store.open_turns()
+                if open_turns:
+                    report.violations.append(
+                        f"chat {chat.chat_id}: {len(open_turns)} turns were left unfinished"
+                    )
+                rows = store.db.query("SELECT * FROM turns ORDER BY seq")
+                seqs = [int(r["seq"]) for r in rows]
+                if seqs != list(range(1, len(seqs) + 1)):
+                    report.violations.append(f"chat {chat.chat_id}: turns are out of sequence")
+                report.turns += len(rows)
+                for row in rows:
+                    turn = store.turn(row["id"])
+                    assert turn is not None
+                    shown_at = turn.delivery.get("shown_at")
+                    if shown_at:
+                        latencies.append(float(shown_at) - turn.created_at)
+                    reply = turn.reply or {}
+                    marked = "Waymark" in str(reply.get("text", "")) or self.real
+                    if reply.get("kind") in ("scene", "ending") and marked and turn.work:
+                        snippet = snippet_of(str(reply["text"]))
+                        if snippet in owner_of:
+                            report.violations.append("two turns wrote the same scene")
+                        owner_of[snippet] = chat.chat_id
+                        order.setdefault(chat.chat_id, []).append((turn.seq, snippet))
+                        report.scenes += 1
+                        report.stories_ended += reply.get("kind") == "ending"
+                for campaign in store.campaigns():
+                    rolled = [r["turn"] for r in store.roll_log(campaign.id)]
+                    seats = max(1, len(chat.players))
+                    if any(rolled.count(seq) > seats for seq in set(rolled)):
+                        report.violations.append(
+                            f"chat {chat.chat_id}: a turn's dice were rolled twice"
+                        )
+
+        for chat in self.chats:
+            messages = self.tg.bot_messages(chat.chat_id)
+            shown = [m.text for m in messages]
+            everything = self.tg.everything_shown(chat.chat_id).lower()
+            for foreign in every_canary - canaries[chat.chat_id]:
+                if foreign in everything:
+                    report.violations.append(
+                        f"chat {chat.chat_id} was shown words typed in another chat"
+                    )
+                    break
+            blank = [m for m in messages if not m.text.strip()]
+            if blank:
+                report.violations.append(f"chat {chat.chat_id}: {len(blank)} blank messages")
+            for snippet, owner in owner_of.items():
+                count = sum(text.count(snippet) for text in shown)
+                if owner != chat.chat_id and count:
+                    report.violations.append(
+                        f"a scene from chat {owner}'s table was shown in chat {chat.chat_id}"
+                    )
+                elif owner == chat.chat_id and count == 0:
+                    report.violations.append(
+                        f"chat {chat.chat_id}: a scene was written and never shown"
+                    )
+                elif owner == chat.chat_id and count > 1:
+                    report.violations.append(
+                        f"chat {chat.chat_id}: a scene was shown {count} times"
+                    )
+            positions = []
+            for _, snippet in sorted(order.get(chat.chat_id, [])):
+                where = next((i for i, text in enumerate(shown) if snippet in text), None)
+                if where is not None:
+                    positions.append(where)
+            if positions != sorted(positions):
+                report.violations.append(f"chat {chat.chat_id}: scenes were shown out of order")
+
+        unanswered = int(svc.db.scalar("SELECT COUNT(*) FROM inbox WHERE done_at IS NULL") or 0)
+        if unanswered:
+            report.violations.append(f"{unanswered} messages to the bot were never answered")
+        expected = ("TelegramError", "TelegramTimeout", "TelegramUnreachable")
+        errors = sorted(
+            {
+                str(e["props"].get("error"))
+                for e in svc.events.recent("turn.failed", limit=500)
+                if e["props"].get("error") not in expected
+            }
+        )
+        if errors:
+            report.violations.append(f"turns failed inside the engine: {', '.join(errors)}")
+
+        # Not vacuous: the players' own words did reach their own tables.
+        if not self.real and not any(_CANARY_RE.search(self.tg.everything_shown(c.chat_id).lower())
+                                     for c in self.chats):  # fmt: skip
+            report.violations.append("no player's own words were ever shown back to them")
+        report.fallbacks = svc.events.count("turn.fallback")
+        report.try_agains = svc.events.count("turn.over_budget")
+        if latencies:
+            latencies.sort()
+            report.latency_p50 = latencies[len(latencies) // 2]
+            report.latency_p95 = latencies[min(len(latencies) - 1, int(len(latencies) * 0.95))]
+
+    def close(self, keep: bool = False) -> None:
+        self._stop.set()
+        self.svc.close()
+        if self.owns_home and not keep:
+            shutil.rmtree(self.home, ignore_errors=True)
+
+
+def run_drill(**options: Any) -> DrillReport:
+    keep = bool(options.pop("keep", False))
+    drill = Drill(**options)
+    try:
+        return drill.run()
+    finally:
+        drill.close(keep=keep)

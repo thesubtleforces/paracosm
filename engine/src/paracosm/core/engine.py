@@ -136,6 +136,7 @@ class Engine:
         )
         # Test hook: called with a step name at each point a crash could happen.
         self.checkpoint: Callable[[str], None] = lambda step: None
+        self._acting = threading.local()
 
     def register(self, platform: str, deliverer: Deliverer) -> None:
         self.deliverers[platform] = deliverer
@@ -204,8 +205,13 @@ class Engine:
 
         return self.svc.queues.submit(action.table_id, job)
 
+    def acting_table(self) -> str | None:
+        """The table this thread is handling an action for. For the drill's fault injection."""
+        return getattr(self._acting, "table_id", None)
+
     def handle(self, action: Action) -> bool:
         """Run one action to its reply. Returns False if delivery has to be retried later."""
+        self._acting.table_id = action.table_id
         deliverer = self.deliverers[action.platform]
         with TableStore(self.svc.config.home, action.table_id, self.svc.clock) as store:
             turn = store.turn_by_action(action.id)
@@ -307,7 +313,13 @@ class Engine:
             self._apply_outbox(turn, action)
             store.mark_outbox_done(turn.id)
         store.mark_delivered(turn.id)
-        self._event("turn.delivered", action, idem=f"del:{turn.id}")
+        shown_at = delivery.get("shown_at")
+        timing = (
+            {"ms": int((float(shown_at) - action.received_at) * 1000)}
+            if shown_at and action.received_at
+            else {}
+        )
+        self._event("turn.delivered", action, idem=f"del:{turn.id}", **timing)
         self.checkpoint("delivered")
 
     def _play(

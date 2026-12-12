@@ -8,6 +8,7 @@ BotFather and cannot be seen from this machine any other way.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import sqlite3
@@ -340,6 +341,25 @@ class Doctor:
         else:
             self.add(PASS, "never run for real", "every outside service has answered at least once")
 
+    def nightly(self) -> None:
+        """The last nightly check of the model in use, as it left its verdict."""
+        raw = self.svc.db.kv_get("nightly:last")
+        try:
+            verdict = json.loads(raw) if raw else None
+        except ValueError:
+            verdict = None
+        if not isinstance(verdict, dict):
+            self.add(WARN, "nightly check", "has never run: enable the nightly timer")
+            return
+        hours = (self.svc.clock.now() - float(verdict.get("at") or 0)) / 3600
+        if verdict.get("ok") is False:
+            what = "; ".join(str(f) for f in verdict.get("failures") or [])
+            self.add(self._serious(), "nightly check", f"failed {hours:.0f} hours ago: {what}")
+        elif hours > 48:
+            self.add(WARN, "nightly check", f"last ran {hours:.0f} hours ago")
+        else:
+            self.add(PASS, "nightly check", f"passed {hours:.0f} hours ago")
+
     def running(self) -> None:
         age = heartbeat_age(self.svc.db, self.svc.clock)
         if age is None:
@@ -417,7 +437,7 @@ class Doctor:
         self.add(PASS, "python", sys.version.split()[0])
         for step in (
             self.storage, self.databases, self.settings, self.secrets, self.models, self.worlds,
-            self.money_and_desk, self.backups, self.never_verified, self.running,
+            self.money_and_desk, self.backups, self.never_verified, self.nightly, self.running,
         ):  # fmt: skip
             step()
         self.bot(fix_commands)

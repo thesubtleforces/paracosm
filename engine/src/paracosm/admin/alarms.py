@@ -9,6 +9,7 @@ Each alarm is remembered, so it is raised once and not on every check.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from typing import Any
 
@@ -16,6 +17,7 @@ from paracosm.app import Services
 from paracosm.config import SEED_LINES
 
 RESUME_BELOW = 0.9  # free play resumes once the line is back under this share of its limit
+NIGHTLY_KEY = "nightly:last"  # where the nightly check of the model in use leaves its verdict
 THRESHOLDS = (0.5, 0.8, 1.0)
 
 
@@ -35,6 +37,18 @@ class Alarms:
         self.svc.events.log("alarm.raised", alarm=name, **props)
         self.tell(text)
         return name
+
+    def _nightly(self) -> dict[str, Any] | None:
+        """The last nightly check, if it failed. It runs in a process of its own and
+        leaves its verdict in the database; this is how the maker hears of a failure."""
+        raw = self.svc.db.kv_get(NIGHTLY_KEY)
+        try:
+            verdict = json.loads(raw) if raw else None
+        except ValueError:
+            return None
+        if not isinstance(verdict, dict) or verdict.get("ok") is not False:
+            return None
+        return verdict
 
     def check(self) -> list[str]:
         svc, raised = self.svc, []
@@ -68,6 +82,14 @@ class Alarms:
                         f"(${line.used:.2f} of ${line.limit:.2f}).",
                         budget=name, threshold=threshold,
                     ))  # fmt: skip
+
+        nightly = self._nightly()
+        if nightly is not None and self._once(f"nightly:{nightly['at']}"):
+            what = "; ".join(str(f) for f in nightly.get("failures") or []) or "see its report"
+            raised.append(self._raise(
+                "nightly_failed",
+                "🧪 The nightly check of the model in use failed: " + what[:300],
+            ))  # fmt: skip
 
         for item in svc.desk.overdue():
             if self._once(f"desk:{item.id}"):

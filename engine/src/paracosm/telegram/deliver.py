@@ -134,7 +134,14 @@ class TelegramDeliverer:
                     return {**delivery, "undeliverable": True}
                 raise
             message_id = int(message["message_id"])
-        delivery = {**delivery, "chat_id": chat_id, "message_id": int(message_id), "shown": True}
+        delivery = {
+            **delivery,
+            "chat_id": chat_id,
+            "message_id": int(message_id),
+            "shown": True,
+            # When the player could first read it: what comes after is tidying up.
+            "shown_at": self.sender.clock.now(),
+        }
         # A card beside the story (who is at the table, "report this scene?") leaves the
         # scene's own buttons alone.
         if not reply.extra.get("aside"):
