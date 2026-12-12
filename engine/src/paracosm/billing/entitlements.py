@@ -176,6 +176,11 @@ class Entitlements:
             rank = (plan.rank, grant.expires_at or math.inf, grant, plan, limits)
             if best is None or rank[:2] > best[:2]:
                 best = rank
+        pilot = self.pilot_plan()
+        if best is not None and pilot is not None and pilot.rank > best[3].rank:
+            # While the doors are closed, a pilot who buys a smaller plan than the pilot's
+            # own keeps playing as a pilot: paying must never make the game smaller.
+            best = None
         if best is not None:
             _, _, grant, plan, limits = best
             if grant.kind == DAYPASS:
@@ -189,7 +194,6 @@ class Entitlements:
                 start, end = self._period(grant.starts_at, now)
             return Standing(self.allowances, player.id, plan, grant, grant.source, start, end,
                             limits)  # fmt: skip
-        pilot = self.pilot_plan()
         if pilot is not None:
             start, end = self._period(player.created_at, now)
             return Standing(self.allowances, player.id, pilot, None, "pilot", start, end)

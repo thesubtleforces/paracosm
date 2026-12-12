@@ -819,15 +819,15 @@ class Setup:
                 + (answered if self.first_time else "")
                 + "\nIt runs until you press Ctrl+C or close the window.\n"
             )
-        if self.test_payments:
-            self.say(
-                "The payment test is on: every price is 1 Star, and only you can buy.\n"
-                "In Telegram, send /paytest to your bot and follow its five steps. You need\n"
-                "a few Stars in your Telegram account (Settings, My Stars).\n"
-                f"When you are done:  {command} paytest off\n"
-            )
         self.say(f"  {command} report    a short report to paste back to Claude")
         self.say("  /invite            in Telegram, sent to your bot: a link that lets a friend in")
+        if self.test_payments:
+            self.say(
+                "\nThe payment test is on: every price is 1 Star, and only you can buy.\n"
+                "In Telegram, send /paytest to your bot and follow its five steps. You need\n"
+                "a few Stars in your Telegram account (Settings, My Stars).\n"
+                f"When you are done:  {command} paytest off"
+            )
         self.say(
             "\nTo update the game later, paste the same line you started with."
             if running

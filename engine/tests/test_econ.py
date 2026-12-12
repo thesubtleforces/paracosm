@@ -234,10 +234,18 @@ def test_plans_grants_and_founders_from_the_command_line(
     assert "has Resident until" in capsys.readouterr().out
     assert main([*base, "grant", "list", player.id]) == 0
     out = capsys.readouterr().out
-    assert "Resident (from gift)" in out and "0 of 800 turns" in out and "active" in out
+    # While the doors are closed everyone plays with the pilot's plan, and a smaller plan
+    # given on top of it is kept but does not make their game smaller.
+    assert "Worldbuilder (from pilot)" in out and "plan:resident" in out and "active" in out
     grant = services.grants.all(player.id)[0]
     assert main([*base, "grant", "revoke", grant.id]) == 0
     assert not services.grants.active(player.id)
+    assert main([*base, "grant", "give", str(ALICE), "architect", "--days", "14",
+                 "--source", "gift"]) == 0  # fmt: skip
+    capsys.readouterr()
+    assert main([*base, "grant", "list", player.id]) == 0
+    out = capsys.readouterr().out
+    assert "Architect (from gift)" in out and "0 of 800 turns" in out and "active" in out
 
     assert main([*base, "founder", "pilots"]) == 2  # says how many, and asks for --yes
     assert "gives a Founder number to 1 players" in capsys.readouterr().out

@@ -187,6 +187,28 @@ def test_a_plan_someone_has_still_renews_while_new_sales_are_stopped(
         svc.close()
 
 
+def test_buying_a_smaller_plan_never_makes_a_pilots_game_smaller(bench: Bench) -> None:
+    """The maker, like every pilot, plays with the pilot's plan while the doors are
+    closed. The 1-Star plan the test leaves running must not take that away."""
+    svc = bench.services
+    maker = svc.identities.player_for("telegram", MAKER)
+    before = svc.entitlements.standing(maker)
+    assert before.plan is not None and before.plan.key == "worldbuilder"
+
+    bench.say(MAKER, MAKER, "/paytest")
+    assert pay(bench)["ok"]  # Resident, a smaller plan than the pilot's
+    holding = svc.entitlements.standing(maker)
+    assert holding.plan is not None and holding.plan.key == "worldbuilder"
+    assert holding.source == "pilot" and holding.left("premium_turns") > 0
+
+    order = svc.sales.open_order(maker.id, "plan:architect", "telegram")
+    link = bench.frontend.stars.checkout(order, "Architect", "a bigger plan")
+    svc.sales.set_link(order.id, link)
+    assert pay(bench, link=link)["ok"]
+    bigger = svc.entitlements.standing(maker)
+    assert bigger.plan is not None and bigger.plan.key == "architect"  # a bigger one counts
+
+
 # -- the five steps ------------------------------------------------------------------------------
 
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import re
 from collections.abc import Iterator
 from dataclasses import replace
 from typing import Any
@@ -303,7 +305,12 @@ def test_a_paused_account_can_still_delete_its_data_and_stays_paused(bench: Benc
     assert bench.services.flags.get(returned.id, "restricted_for") == "hardline"
     # Nothing but a scrambled marker ties the new account to the old one.
     markers = bench.services.db.query("SELECT marker, reason FROM closed_identities")
-    assert len(markers) == 1 and str(ALICE) not in markers[0]["marker"]
+    assert len(markers) == 1
+    marker = str(markers[0]["marker"])
+    # A salted digest: not the id, and not the id's own digest either. (Whether the three
+    # digits "111" happen to occur somewhere in 64 random hex characters says nothing.)
+    assert re.fullmatch(r"[0-9a-f]{64}", marker)
+    assert marker != hashlib.sha256(str(ALICE).encode()).hexdigest()
 
 
 def test_words_typed_for_the_maker_are_read_as_the_players_own(bench: Bench) -> None:
