@@ -185,7 +185,22 @@ def write_env(path: Path, values: Mapping[str, str]) -> None:
     body = "# Keys for Paracosm. Written by setup; never commit or share this file.\n" + "".join(
         f"{name}={value}\n" for name, value in sorted(values.items()) if value
     )
-    handle = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        handle = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    except PermissionError:
+        # The game's own user may write its keys file but not make a file beside it (the
+        # folder is the administrator's). The file is rewritten where it is: the new
+        # words go in with one write, and only then is anything left over cut off, so it
+        # is never empty in between.
+        raw = body.encode("utf-8")
+        handle = os.open(path, os.O_WRONLY)
+        try:
+            os.write(handle, raw)
+            os.ftruncate(handle, len(raw))
+            os.fsync(handle)
+        finally:
+            os.close(handle)
+        return
     with os.fdopen(handle, "w", encoding="utf-8") as fh:
         fh.write(body)
     os.chmod(partial, 0o600)

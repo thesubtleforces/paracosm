@@ -412,6 +412,28 @@ def test_writing_keys_never_leaves_a_half_file(tmp_path: Path) -> None:
     assert [p.name for p in path.parent.iterdir()] == ["env"]
 
 
+def test_keys_are_rewritten_in_place_where_nothing_can_be_made_beside_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """As the game's own user: it owns its keys file, and the folder is the administrator's."""
+    path = tmp_path / "env"
+    write_env(path, {BOT_TOKEN: TOKEN, MODEL_KEY: KEY, "LONGER": "x" * 200})
+    real_open = os.open
+
+    def no_new_files(target: Any, flags: int, mode: int = 0o777, **kwargs: Any) -> int:
+        if flags & os.O_CREAT:
+            raise PermissionError(13, "Permission denied", str(target))
+        return real_open(target, flags, mode, **kwargs)
+
+    monkeypatch.setattr(os, "open", no_new_files)
+    write_env(path, {BOT_TOKEN: TOKEN, MODEL_KEY: KEY, "FAL_KEY": "a-new-key"})  # shorter now
+    monkeypatch.undo()
+    assert read_env(path) == {BOT_TOKEN: TOKEN, MODEL_KEY: KEY, "FAL_KEY": "a-new-key"}
+    assert "LONGER" not in path.read_text() and path.read_text().endswith("\n")
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert [p.name for p in tmp_path.iterdir()] == ["env"]
+
+
 # -- running it again --------------------------------------------------------------------------
 
 

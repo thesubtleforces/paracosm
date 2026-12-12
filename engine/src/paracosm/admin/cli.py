@@ -1161,7 +1161,13 @@ def cmd_media(args: argparse.Namespace, svc: Services) -> int:
             model=piece.endpoint, note="checking the key",
         )  # fmt: skip
         if keys_file and os.environ.get(FAL_KEY_ENV, "") != key:
-            write_env(Path(keys_file), {**read_env(Path(keys_file)), FAL_KEY_ENV: key})
+            try:
+                write_env(Path(keys_file), {**read_env(Path(keys_file)), FAL_KEY_ENV: key})
+            except OSError as exc:
+                print(f"The key works, but could not be saved in {keys_file} "
+                      f"({type(exc).__name__}). Add this line to that file yourself:\n"
+                      f"  {FAL_KEY_ENV}=<the key>", file=sys.stderr)  # fmt: skip
+                return 1
             print("The key works, and is saved where only the game can read it.")
         else:
             print("The key works." + ("" if keys_file else f" Keep it in {FAL_KEY_ENV}."))
