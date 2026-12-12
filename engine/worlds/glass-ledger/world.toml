@@ -82,3 +82,19 @@ look = "a wiry, grinning twenty-something in a patched climbing harness, chalk o
 hp = 11
 inventory = ["grapple line", "chalk bag"]
 stats = { agility = 2, might = 1, wits = 1, spirit = 0, presence = -1 }
+
+[[cast]]
+name = "Odette Marsh"
+concept = "a canal chaplain who hears every debtor's confession"
+look = "a small, unhurried woman in a rain-dark cassock and rubber boots, a ring of water-gate keys at her belt"
+hp = 10
+inventory = ["ring of water-gate keys", "book of confessions"]
+stats = { spirit = 2, presence = 1, wits = 1, might = 0, agility = -1 }
+
+[[cast]]
+name = "Dex Marlowe"
+concept = "a signal-jack who talks locks and cameras round"
+look = "a rumpled man in a hooded slicker stitched with wire, cracked lenses pushed up on his forehead"
+hp = 9
+inventory = ["bundle of splice cables", "pocket scrambler"]
+stats = { wits = 2, agility = 1, presence = 1, spirit = 0, might = -1 }

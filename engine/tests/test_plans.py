@@ -16,13 +16,15 @@ from paracosm.billing.plans import CatalogueError, load_catalogue
 from paracosm.clock import FakeClock
 from paracosm.config import Config, load_config
 from paracosm.core.engine import Engine
-from paracosm.game.demo import demo_library
+from paracosm.game.demo import DEMO_ID, demo_library
+from paracosm.game.models import Character
+from paracosm.game.worlds import WorldLibrary
 from paracosm.llm.fakes import scripted_models
 from paracosm.llm.roles import ModelRouter
 from paracosm.store.identities import Player
 from test_party import GROUP, press, seat_users, table_library
 
-ALICE, BOB = 111, 222
+ALICE, BOB, CARA, DAN = 111, 222, 333, 444
 DAY = 86_400.0
 IDEA = "A lighthouse at the edge of a desert of glass, where travellers trade memories for water"
 
@@ -293,6 +295,57 @@ def test_a_table_seats_as_many_as_its_hosts_plan_allows(bench: Bench) -> None:
     assert ent.table_size(None) == 4
 
 
+def six_hero_library() -> WorldLibrary:
+    """The table's story with six heroes, as the starter worlds have."""
+    library = table_library()
+    world = library.get(DEMO_ID)
+    assert world is not None
+    for name, concept in (("Odo Marsh", "a salt merchant"), ("Senna Vale", "a pilot's widow")):
+        world.cast.append(
+            Character(
+                seat="a",
+                name=name,
+                concept=concept,
+                hp=10,
+                hp_max=10,
+                inventory=["lantern"],
+                stats={"might": 0, "agility": 1, "wits": 2, "presence": 1, "spirit": -1},
+            )
+        )
+    return library
+
+
+def seat_buttons(bench: Bench) -> list[str]:
+    heroes = ("Tobias Kell", "Ilse Brandt", "Dova Kesh", "Odo Marsh", "Senna Vale")
+    return [
+        hero for hero in heroes
+        if any(hero in b["text"] for b in bench.last(GROUP).buttons())
+    ]  # fmt: skip
+
+
+def test_a_table_seats_four_for_a_visitor_and_six_on_the_bigger_plans(svc: Services) -> None:
+    bench = make_bench(svc, worlds=six_hero_library(), plans=True)
+    seat_users(bench)
+    for user, name in ((555, "Eve"), (666, "Finn")):
+        bench.tg.add_user(user, name)
+    bench.say(GROUP, ALICE, "/start")
+    press(bench, ALICE, "The Drowned Light")  # Alice hosts, as a Visitor
+    assert len(seat_buttons(bench)) == 5  # any hero may be chosen...
+    for user, hero in ((BOB, "Tobias Kell"), (CARA, "Ilse Brandt"), (DAN, "Dova Kesh")):
+        press(bench, user, hero)
+    assert len(bench.state(GROUP).players()) == 4
+    assert seat_buttons(bench) == []  # ... until the table's four seats are taken
+    # The same table, hosted by someone on a plan that seats six.
+    svc.grants.give(
+        player(bench).id, "plan:worldbuilder", "comp", expires_at=svc.clock.now() + 30 * DAY
+    )
+    bench.say(GROUP, ALICE, "/join")
+    assert seat_buttons(bench) == ["Odo Marsh", "Senna Vale"]
+    press(bench, 555, "Odo Marsh")
+    press(bench, 666, "Senna Vale")
+    assert len(bench.state(GROUP).players()) == 6
+
+
 def test_a_table_plays_on_its_hosts_plan(svc: Services) -> None:
     bench = make_bench(svc, worlds=table_library(), plans=True)
     seat_users(bench)
@@ -354,7 +407,7 @@ def test_a_spent_free_budget_pauses_new_stories_at_once_and_spares_those_begun(
     start_story(bench)  # Alice is mid-story
     spend(svc, 50.0)  # the whole of the free-play budget, before any alarm has looked
     start_story(bench, BOB)
-    assert "resting until tomorrow" in bench.last(BOB).text
+    assert "new stories are resting. Please try again tomorrow" in bench.last(BOB).text
     assert bench.state_or_none(BOB) is None
     bench.tap(ALICE, ALICE, 0)
     assert bench.state(ALICE).turn == 1  # never cut off mid-story
@@ -366,6 +419,17 @@ def test_a_spent_free_budget_pauses_new_stories_at_once_and_spares_those_begun(
     start_story(bench, BOB)
     bench.tap(BOB, BOB, 0)
     assert bench.state(BOB).turn == 1  # a paying player's story is paid for elsewhere
+
+
+def test_a_spent_one_time_line_simply_stops_and_promises_nothing(services: Services) -> None:
+    bench = make_bench(services, allow=[ALICE], confirmed=[ALICE], plans=True)
+    bench.tg.add_user(ALICE, "Alice")
+    spend(services, 25.0, line="pilot")  # the pilot's whole line of the seed budget
+    start_story(bench)  # opening a story costs nothing, and is not refused "until tomorrow"
+    assert bench.state(ALICE).turn == 0 and "resting" not in bench.last(ALICE).text
+    bench.tap(ALICE, ALICE, 0)
+    assert "resting for a little while" in bench.last(ALICE).text  # the limit is the limit
+    assert bench.state(ALICE).turn == 0
 
 
 def test_a_one_time_budget_line_has_no_room_past_its_limit(services: Services) -> None:

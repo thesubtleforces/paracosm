@@ -709,7 +709,9 @@ def _run_or_queue(svc: Services, kind: str, payload: dict[str, str], table_id: s
     age = heartbeat_age(svc.db, svc.clock)
     if age is not None and age < STALE_AFTER_SECONDS:
         return "queued: the running bot will do it within a few seconds"
-    job_runner(engine).run_due()
+    # Only the kind of job that was asked for: whatever else is waiting (a note for the
+    # maker, a refund) is left for the bot, which is the one that can do it.
+    JobRunner(engine.jobs, {kind: engine.job_handlers()[kind]}).run_due()
     svc.queues.join(timeout=60)
     return "done"
 

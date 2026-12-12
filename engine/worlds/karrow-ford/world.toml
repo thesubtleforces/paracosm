@@ -82,3 +82,19 @@ look = "a lean, quiet figure in mismatched leathers, a hunting bow, eyes on the 
 hp = 11
 inventory = ["hunting bow", "coil of snare wire"]
 stats = { agility = 2, wits = 1, might = 1, spirit = 0, presence = -1 }
+
+[[cast]]
+name = "Hale Corbin"
+concept = "a herald with a banner and nobody left to carry it for"
+look = "a straight-backed young officer in a mud-spattered tabard, a furled banner over one shoulder"
+hp = 9
+inventory = ["company banner", "pouch of sealed orders"]
+stats = { presence = 2, agility = 1, spirit = 1, wits = 0, might = -1 }
+
+[[cast]]
+name = "Old Marta"
+concept = "the ferrywoman who has worked this crossing for forty years"
+look = "a wiry old woman in an oilskin cape, forearms like rope, a boat pole taller than she is"
+hp = 11
+inventory = ["boat pole", "ferry lantern"]
+stats = { spirit = 2, might = 1, wits = 1, presence = 0, agility = -1 }

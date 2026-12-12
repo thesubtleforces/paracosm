@@ -82,3 +82,19 @@ look = "a restless figure in a crumpled evening jacket, the family's sharp cheek
 hp = 9
 inventory = ["childhood house key", "hip flask"]
 stats = { agility = 2, spirit = 1, presence = 1, wits = 0, might = -1 }
+
+[[cast]]
+name = "Cordelia Thane"
+concept = "a distant cousin who expects to inherit everything"
+look = "a poised woman in mourning silk and a veiled hat, gloved hands folded, a smile that gives nothing away"
+hp = 10
+inventory = ["silver cigarette case", "opera glasses"]
+stats = { presence = 2, wits = 1, spirit = 1, might = 0, agility = -1 }
+
+[[cast]]
+name = "Bridie Calloway"
+concept = "the new housemaid, a week into the job"
+look = "a small, quick young woman in a starched apron a size too large, sleeves pinned, eyes that miss nothing"
+hp = 9
+inventory = ["ring of pantry keys", "stub of candle"]
+stats = { wits = 2, spirit = 1, agility = 1, presence = 0, might = -1 }

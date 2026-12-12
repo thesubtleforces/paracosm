@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import threading
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -75,9 +75,21 @@ class Jobs:
             )
         return jid
 
-    def claim(self) -> Job | None:
-        """Take the most urgent job that is due, or None."""
+    def claim(self, kinds: Collection[str] | None = None) -> Job | None:
+        """Take the most urgent job that is due, or None.
+
+        ``kinds`` names the kinds of job the caller can do. Anything else is left where it
+        is, for a process that can: a command run from the terminal must never swallow a
+        refund or a message that only the running bot knows how to send.
+        """
         now = self.clock.now()
+        if kinds is not None and not kinds:
+            return None
+        only = ""
+        params: list[object] = [now]
+        if kinds is not None:
+            only = f" AND kind IN ({', '.join('?' for _ in kinds)})"
+            params.extend(sorted(kinds))
         with self.db.tx() as conn:
             # A job left "running" by a process that died is put back in line.
             conn.execute(
@@ -85,9 +97,9 @@ class Jobs:
                 (now - STUCK_AFTER_SECONDS,),
             )
             row = conn.execute(
-                "SELECT * FROM jobs WHERE status = 'pending' AND run_at <= ? "
+                f"SELECT * FROM jobs WHERE status = 'pending' AND run_at <= ?{only} "
                 "ORDER BY priority, run_at, created_at LIMIT 1",
-                (now,),
+                params,
             ).fetchone()
             if row is None:
                 return None
@@ -155,13 +167,10 @@ class JobRunner:
 
     def run_one(self) -> bool:
         """Run the next due job, if any. Returns whether one ran."""
-        job = self.jobs.claim()
+        job = self.jobs.claim(tuple(self.handlers))
         if job is None:
             return False
-        handler = self.handlers.get(job.kind)
-        if handler is None:
-            self.jobs.finish(job.id, "failed")
-            return True
+        handler = self.handlers[job.kind]
         try:
             handler(job)
         except RetryLater as later:

@@ -82,3 +82,19 @@ look = "a big, loud man in a striped coat, rings in his beard, a ledger chained 
 hp = 11
 inventory = ["ledger of favours", "flare pistol"]
 stats = { presence = 2, might = 1, wits = 1, agility = 0, spirit = -1 }
+
+[[cast]]
+name = "Dag Halloran"
+concept = "a skiff mechanic who can lift an axle alone"
+look = "a heavy-shouldered man in a grease-black apron and a sun hat, a long wrench hung at his hip like a sword"
+hp = 12
+inventory = ["long wrench", "tin of axle grease"]
+stats = { might = 2, wits = 1, spirit = 1, agility = 0, presence = -1 }
+
+[[cast]]
+name = "Mirren Sade"
+concept = "a storm-reader who sells warnings to caravans"
+look = "a spare woman wrapped in indigo, a brass wind-vane on a staff, eyes narrowed at the horizon"
+hp = 9
+inventory = ["wind-vane staff", "storm almanac"]
+stats = { wits = 2, presence = 1, agility = 1, spirit = 0, might = -1 }

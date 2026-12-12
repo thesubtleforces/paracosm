@@ -139,7 +139,7 @@ def test_a_paused_free_play_budget_holds_new_stories_and_spares_those_under_way(
     assert bench.state(ALICE).turn == 1  # her story carries on
     bench.say(BOB, BOB, "/start")
     bench.tap(BOB, BOB, 0)
-    assert "new stories are resting until tomorrow" in bench.last(BOB).text
+    assert "new stories are resting. Please try again tomorrow" in bench.last(BOB).text
     assert bench.state_or_none(BOB) is None
     bench.say(BOB, BOB, "/build a lighthouse at the edge of a desert of glass")
     assert "new stories are resting" in bench.last(BOB).text

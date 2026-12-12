@@ -107,7 +107,8 @@ before it is stored.
 ## Where things live
 
 ```
-config/      models.toml (which model plays which role), bakeoff.toml, example settings
+config/      models.toml (which model plays which role), tiers.toml (every price and
+             allowance), econ.toml (what the pricing assumes), example settings
 prompts/     what the narrator, referee and planner are told
 strings/     every line a player reads
 worlds/      the starter worlds' public briefs (their hidden plans live in the data folder)
@@ -115,6 +116,7 @@ src/paracosm/
   core/      the engine: turns, queues, background jobs, starting stories
   game/      rules: dice, pacing, the story plan, the narrator and referee contracts
   llm/       model adapters, routing, the cost ledger
+  billing/   the price list, grants, allowances, who gets what, orders and payments
   store/     SQLite: one main database, one folder per table
   telegram/  the Telegram front end
   safety/    the gate, limits, the hard-line classifier, the takedown list

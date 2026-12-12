@@ -8,7 +8,7 @@ restricted = "Play is paused on your account while a report is looked at. Use /s
 waitlisted = "Every seat at the table is taken for today. You are number {place} in line, and I will message you here the moment yours is ready."
 seat_ready = "Your seat at the table is ready. Send /start to begin."
 slow_down = "One moment: that was a lot at once. Give the story a breath, then carry on."
-free_play_paused = "The table is full for today, so new stories are resting until tomorrow. A story you have already begun carries on as usual."
+free_play_paused = "The table is full for now, so new stories are resting. Please try again tomorrow. A story you have already begun carries on as usual."
 
 [system]
 maintenance = "The Game Master has stepped away from the table for a moment. Your story is safe. Try again shortly."

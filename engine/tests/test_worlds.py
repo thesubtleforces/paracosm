@@ -85,9 +85,13 @@ def test_a_starter_world_is_ready_to_play_from_its_first_line(world_id: str) -> 
     assert all(c.objective == objective["id"] for c in rolled)  # both work toward the goal
     assert 2 <= int(objective["total"]) <= 3 and objective["lead"] and world.first_chapter_title
 
-    assert len(world.cast) == 4 and len({h.name for h in world.cast}) == 4
-    assert len({max(h.stats, key=lambda s: h.stats[s]) for h in world.cast}) == 4, (
-        "four heroes, four different strengths"
+    # Six heroes, so that a table of six has a seat for everyone.
+    assert len(world.cast) == 6 and len({h.name for h in world.cast}) == 6
+    assert len({max(h.stats, key=lambda s: h.stats[s]) for h in world.cast[:4]}) == 4, (
+        "the first four heroes have four different strengths"
+    )
+    assert len({max(h.stats, key=lambda s: h.stats[s]) for h in world.cast}) == 5, (
+        "between the six, every strength is somebody's"
     )
     for hero in world.cast:
         assert sorted(hero.stats.values(), reverse=True) == list(STANDARD_ARRAY), hero.name

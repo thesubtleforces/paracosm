@@ -179,7 +179,8 @@ class Shop:
             lines.extend(["", self._t(key)])
             return TurnOutcome(Reply(kind="card", text="\n".join(lines), extra={"aside": True}))
         current = svc.sales.current(player.id, IN_THE_WAY)
-        rank = svc.catalogue.plan(current.product).rank if current else 0  # type: ignore[union-attr]
+        mine = svc.catalogue.plan(current.product) if current else None
+        rank = mine.rank if mine else 0
         for plan in svc.catalogue.on_sale():
             price = svc.sales.price_for(player.id, plan.id) or plan.stars
             lines.extend(

@@ -82,3 +82,19 @@ look = "a broad, tidy man in a green uniform coat, a lantern at his belt, snow o
 hp = 11
 inventory = ["constable's badge", "storm lantern"]
 stats = { presence = 2, might = 1, spirit = 1, wits = 0, agility = -1 }
+
+[[cast]]
+name = "Greta Solheim"
+concept = "the baker whose ovens feed the festival"
+look = "a strong, flour-dusted woman with rolled sleeves, a scarf over grey-blonde hair, a baker's peel across her shoulder"
+hp = 12
+inventory = ["baker's peel", "sack of festival loaves"]
+stats = { might = 2, spirit = 1, presence = 1, wits = 0, agility = -1 }
+
+[[cast]]
+name = "Lukas Fenn"
+concept = "a goatherd who knows every path above the town"
+look = "a rangy man in a sheepskin vest, wind-burnt cheeks, a horn whistle at his neck and a coil of rope"
+hp = 11
+inventory = ["coil of rope", "horn whistle"]
+stats = { agility = 2, spirit = 1, might = 1, wits = 0, presence = -1 }

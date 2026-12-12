@@ -82,3 +82,19 @@ look = "a young man in a medic's blue jumpsuit, a trauma kit strapped across his
 hp = 10
 inventory = ["trauma kit", "oxygen candles"]
 stats = { spirit = 2, presence = 1, wits = 1, might = 0, agility = -1 }
+
+[[cast]]
+name = "Maren Dahl"
+concept = "the rescue coordinator, who would not stay topside"
+look = "a spare, grey-eyed woman in a navy survival suit, a radio handset clipped at her collar"
+hp = 9
+inventory = ["command handset", "crew manifest"]
+stats = { presence = 2, wits = 1, spirit = 1, agility = 0, might = -1 }
+
+[[cast]]
+name = "Sunny Akana"
+concept = "the sub's mechanic, who trusts tape more than manuals"
+look = "a stocky, cheerful man in a patched coverall, tape and cable ties in every pocket, a headlamp"
+hp = 11
+inventory = ["roll of sealing tape", "spare battery pack"]
+stats = { agility = 2, might = 1, wits = 1, spirit = 0, presence = -1 }

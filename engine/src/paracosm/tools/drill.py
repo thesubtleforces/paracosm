@@ -114,6 +114,7 @@ class DrillReport:
     waves: int = 0
     turns: int = 0
     scenes: int = 0
+    counted: int = 0  # scenes counted against a plan's allowance
     crashes: int = 0
     restarts: int = 0
     telegram_faults: int = 0
@@ -135,8 +136,8 @@ class DrillReport:
     def render(self) -> str:
         lines = [
             f"{self.chats} chats ({self.groups} of them group tables), {self.waves} waves, "
-            f"{self.turns} turns, {self.scenes} scenes written, {self.stories_ended} stories "
-            f"ended, in {self.seconds:.0f} seconds",
+            f"{self.turns} turns, {self.scenes} scenes written ({self.counted} counted against "
+            f"a plan), {self.stories_ended} stories ended, in {self.seconds:.0f} seconds",
             f"injected: {self.crashes} crashes mid-turn ({self.restarts} restarts), "
             f"{self.telegram_faults} Telegram faults, {self.model_faults} model outages "
             f"({self.fallbacks} fell back to the second model, {self.try_agains} asked the "
@@ -303,6 +304,9 @@ class Drill:
     def _start_engine(self) -> None:
         """A process: an engine, a front end, a poll loop and background jobs."""
         self.engine = Engine(self.svc, self._models(), drill_library(), Dice(random.Random(7)))
+        # The price list is in charge, as in the running bot: every scene is counted
+        # against somebody's plan, and the count has to survive the same crashes.
+        self.svc.entitlements.install(self.engine)
         if self.real:
             self.engine.spend_line = self.line
         self.engine.checkpoint = self._checkpoint
@@ -570,6 +574,7 @@ class Drill:
         report, svc = self.report, self.svc
         home = svc.config.home
         owner_of: dict[str, int] = {}  # a scene's opening words -> the chat it belongs to
+        told: set[str] = set()  # the turns that told a scene
         order: dict[int, list[tuple[int, str]]] = {}
         latencies: list[float] = []
         canaries = {chat.chat_id: {self._canary(p) for p in chat.players} for chat in self.chats}
@@ -618,6 +623,7 @@ class Drill:
                         if snippet in owner_of:
                             report.violations.append("two turns wrote the same scene")
                         owner_of[snippet] = chat.chat_id
+                        told.add(turn.id)
                         order.setdefault(chat.chat_id, []).append((turn.seq, snippet))
                         report.scenes += 1
                         report.stories_ended += reply.get("kind") == "ending"
@@ -665,6 +671,21 @@ class Drill:
             ]
             if positions != sorted(positions):
                 report.violations.append(f"chat {chat_id}: scenes were shown out of order")
+
+        # Every scene is one turn of somebody's plan: counted once, and none missed.
+        rows = svc.db.query("SELECT idem, n FROM allowance_use WHERE what = 'turns'")
+        counted = [str(r["idem"]).rsplit(":", 1)[0] for r in rows]
+        if any(int(r["n"]) != 1 for r in rows) or len(counted) != len(set(counted)):
+            report.violations.append("a scene was counted against a plan more than once")
+        if told - set(counted):
+            report.violations.append(
+                f"{len(told - set(counted))} scenes were told and never counted against a plan"
+            )
+        if set(counted) - told:
+            report.violations.append(
+                f"{len(set(counted) - told)} turns were counted against a plan with no scene told"
+            )
+        report.counted = len(counted)
 
         unanswered = int(svc.db.scalar("SELECT COUNT(*) FROM inbox WHERE done_at IS NULL") or 0)
         if unanswered:

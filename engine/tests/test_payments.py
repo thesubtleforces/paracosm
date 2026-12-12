@@ -714,6 +714,40 @@ def test_a_refund_takes_back_a_credit_unless_it_was_used(bench: Bench) -> None:
     assert "closed on this account after repeated refunds" in third["error"]
 
 
+def test_a_day_pass_is_a_day_of_the_plan_inside_its_own_allowances(
+    bench: Bench, clock: FakeClock
+) -> None:
+    svc = bench.services
+    catalogue = svc.catalogue
+    catalogue.products["daypass"] = replace(catalogue.products["daypass"], enabled=True)
+    bench.say(ALICE, ALICE, "/plans")
+    bench.tg.user_taps(ALICE, ALICE, bench.last(ALICE).message_id, "c1:0:buy:daypass")
+    bench.pump()
+    assert pay(bench, ALICE, bench.link(ALICE))["ok"]
+    assert "Thank you: 150 Stars for Day pass. It starts now." in said(bench)
+    standing = svc.entitlements.standing(player(bench))
+    assert standing.plan is not None and standing.plan.name == "Worldbuilder"
+    assert standing.allowance("turns") == 60 and standing.allowance("premium_turns") == 60
+    assert standing.allowance("top_beats") == 0 and standing.allowance("chronicles") == 0
+    assert svc.entitlements.table_size(player(bench)) == 3
+    assert svc.entitlements.story_form(player(bench)) == "full"
+    assert svc.entitlements.tier_for(player(bench), "narrator", "scene") == "premium"
+    # It lists no worlds of its own, so the Visitor's weekly one still stands, built the
+    # Visitor's way.
+    assert svc.entitlements.tier_for(player(bench), "planner", "plan") == "default"
+    assert svc.entitlements.may(player(bench), "build") is None
+    svc.allowances.use(player(bench).id, "builds", 1, idem="this week's")
+    refused = svc.entitlements.may(player(bench), "build")
+    assert refused is not None and refused.key == "allowance.builds"
+    svc.allowances.use(player(bench).id, "turns", 60, idem="a long day")
+    assert plan_name(bench) == "Visitor"  # its sixty turns are its limit
+    assert svc.sales.founder(player(bench).id) is None and not svc.sales.subscriptions(
+        player(bench).id
+    )
+    clock.advance(DAY + 60)
+    assert svc.entitlements.standing(player(bench)).held is None  # and a day is a day
+
+
 # -- Founders ----------------------------------------------------------------------------------
 
 
@@ -860,6 +894,33 @@ def test_a_stop_the_maker_set_is_not_lifted_by_an_alarm(bench: Bench) -> None:
     bench.poller.poll_once(timeout=0)
     assert Alarms(svc).check() == []
     assert svc.switches.get("sales_stopped")
+
+
+def test_a_command_run_from_the_terminal_never_swallows_a_refund_it_cannot_make(
+    bench: Bench, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from paracosm.admin.cli import main
+    from paracosm.core.jobs import JobRunner
+
+    monkeypatch.delenv("PARACOSM_BOT_TOKEN", raising=False)
+    svc = bench.services
+    sub = subscribe(bench)
+    svc.sales.ask_refund(sub.first_charge_id, "asked")
+    refund_job = f"refund:{sub.first_charge_id}"
+    assert svc.sales.jobs.status(refund_job) == "pending"
+    # Something else is done from the terminal while the bot is stopped: an account is
+    # deleted. That is done there and then, and the refund is left for the bot.
+    other = player(bench, BOB)
+    assert main(["--home", str(home), "player", "forget", other.id, "--yes"]) == 0
+    assert svc.identities.find_player("telegram", BOB) is None
+    assert svc.sales.jobs.status(refund_job) == "pending"
+    # A runner takes only what it knows how to do.
+    done: list[str] = []
+    runner = JobRunner(svc.sales.jobs, {"something_else": lambda job: done.append(job.id)})
+    assert runner.run_due() == 0 and svc.sales.jobs.status(refund_job) == "pending"
+    bench.run_jobs()  # the bot, which can
+    bench.pump()
+    assert plan_name(bench) == "Visitor" and calls(bench, "refundStarPayment")
 
 
 # -- leaving -----------------------------------------------------------------------------------

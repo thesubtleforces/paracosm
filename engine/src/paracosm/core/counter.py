@@ -58,6 +58,21 @@ class Counter:
             context["ending"] = state.ending_id
         return context
 
+    def money_context(self, player_id: str) -> dict[str, Any]:
+        """What the maker needs beside a payment question: the plan, and the charge to
+        name if it is to be given back."""
+        sales = self.svc.sales
+        context: dict[str, Any] = {}
+        plan = sales.current(player_id)
+        if plan is not None:
+            context["plan"] = f"{self.svc.catalogue.name(plan.product)} ({plan.status})"
+        paid = sales.payments(player_id)
+        if paid:
+            last = paid[-1]
+            context["last charge"] = f"{last.charge_id}, {last.stars} Stars"
+            context["payments"] = len(paid)
+        return context
+
     def waiting_for_a_note(self, store: TableStore) -> bool:
         return (store.meta_get(AWAITING) or "") in (*NOTE_KINDS, RATING_NOTE)
 
@@ -121,6 +136,8 @@ class Counter:
         extra: dict[str, Any] | None = None,
     ) -> TurnOutcome:  # fmt: skip
         context = {**self.story_context(store), **(extra or {})}
+        if kind == "payment":
+            context.update(self.money_context(action.player_id))
         item = self.svc.desk.open(
             kind, player_id=action.player_id, table_id=action.table_id, text=text, context=context
         )

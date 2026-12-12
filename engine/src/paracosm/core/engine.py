@@ -483,7 +483,10 @@ class Engine:
             return True
         # The alarm that sets the switch looks every few minutes. The line itself is
         # asked here, so that the pause begins with the very next story.
-        share = self.svc.ledger.line(self.line_for(player)).fraction
+        line = self.line_for(player)
+        if self.svc.ledger.window_days(line) is None:
+            return False  # a one-time line does not come back: its own limit says stop
+        share = self.svc.ledger.line(line).fraction
         return share is not None and share >= 1.0
 
     def _refusal(self, action: Action, *what: str) -> TurnOutcome | None:
@@ -1315,6 +1318,12 @@ class Engine:
     # -- after the reply is shown ------------------------------------------------------------
 
     def _apply_outbox(self, turn: TurnRow, action: Action) -> None:
+        """Do what a turn left to be done once its reply was shown: events, counts,
+        background jobs. One transaction, so a turn's afterthoughts are written together."""
+        with self.svc.db.tx():
+            self._outbox_items(turn, action)
+
+    def _outbox_items(self, turn: TurnRow, action: Action) -> None:
         for index, item in enumerate(turn.outbox):
             idem = f"{turn.id}:{index}"
             props = dict(item.get("props") or {})

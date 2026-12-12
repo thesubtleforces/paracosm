@@ -93,8 +93,8 @@ class Standing:
     def allowance(self, what: str) -> int:
         if self.held is None:
             return 0
-        if self._limits is not None and what in self._limits:
-            return self._limits[what]
+        if self._limits is not None:
+            return self._limits.get(what, 0)  # a pass allows what it lists, and no more
         return self.held.allowance(what)
 
     def used(self, what: str) -> int:
@@ -214,7 +214,8 @@ class Entitlements:
         if plan is None:
             return "default"
         if role == "planner":
-            return plan.planner
+            # A pass with no worlds of its own builds as a Visitor does.
+            return plan.planner if standing.allowance("builds") > 0 else "default"
         if role == "narrator":
             if beat == "ending" and standing.left("top_beats") > 0:
                 return "top"
@@ -261,15 +262,20 @@ class Entitlements:
             if plan is not None:
                 return Refusal("allowance.backstop", "backstop", {"spent": round(spent, 4)})
             return Refusal("allowance.daily_cap", "daily_cap", {"spent": round(spent, 4)})
+        free = self.free
         if plan is not None:
-            if what == "build" and standing.left("builds") <= 0:
+            if what != "build":
+                return None
+            if standing.allowance("builds") <= 0:
+                # A day pass lists no worlds of its own: the Visitor's weekly one stands.
+                return self._weekly(player, "builds", free.builds_per_week, "allowance.builds")
+            if standing.left("builds") <= 0:
                 when = day_of(standing.period_end) if standing.period_end else ""
                 return Refusal(
                     "allowance.builds_spent", "builds",
                     {"n": standing.allowance("builds"), "date": when},
                 )  # fmt: skip
             return None
-        free = self.free
         if what == "host":
             return self._weekly(player, "tables", free.host_tables_per_week, "allowance.tables")
         if what == "build":
