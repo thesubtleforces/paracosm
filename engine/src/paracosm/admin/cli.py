@@ -515,6 +515,35 @@ def cmd_run(args: argparse.Namespace, svc: Services) -> int:
     return 0
 
 
+def cmd_api(args: argparse.Namespace, svc: Services) -> int:
+    """Run the app's API by itself, with no Telegram bot: for building and testing the app.
+    With --fake-llm it needs no keys and spends nothing."""
+    engine = build_engine(svc, fake=args.fake_llm, plans=not args.fake_llm)
+    front = AppFrontend(svc, engine, worlds_dir=WORLDS_DIR)
+    section = svc.config.section("api")
+    port = int(args.port or section.get("port") or 8787)
+    api = ApiServer(front, host="127.0.0.1", port=port)
+    if args.origin:
+        api.origins.update(origin.rstrip("/") for origin in args.origin)
+    api.start()
+    engine.recover()
+    runner = job_runner(engine)
+    runner.start(workers=2)
+    stop = threading.Event()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, lambda *_: stop.set())
+    note = " (stand-in models: no keys, nothing spent)" if args.fake_llm else ""
+    print(f"the app's API is listening on 127.0.0.1:{api.port}{note}", flush=True)
+    try:
+        while not stop.wait(1.0):
+            pass
+    finally:
+        api.stop()
+        runner.stop()
+        svc.queues.join(timeout=30)
+    return 0
+
+
 def start_api(svc: Services, engine: Engine) -> ApiServer | None:
     """The app's way in, if this game has one: `[api] port` in the config. It listens on
     this machine only; a tunnel is what carries it to the outside."""
@@ -1712,6 +1741,13 @@ def build_parser() -> argparse.ArgumentParser:
     board.add_argument("--note", default=None, help="what to say of an item that shipped")
     board.add_argument("--yes", action="store_true")
     board.set_defaults(func=cmd_board)
+
+    api = sub.add_parser("api", help="run the app's API by itself, with no Telegram bot")
+    api.add_argument("--port", type=int, default=0)
+    api.add_argument("--fake-llm", action="store_true", help="stand-in models: no keys needed")
+    api.add_argument("--origin", action="append", default=[],
+                     help="a web address allowed to call it (may be repeated)")  # fmt: skip
+    api.set_defaults(func=cmd_api)
 
     stats = sub.add_parser("stats", help="players, stories, speed, money: counts only")
     stats.add_argument("--days", type=float, default=7.0)

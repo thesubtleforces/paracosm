@@ -282,7 +282,7 @@ def test_a_story_is_played_through_the_api_from_the_shelf_to_its_ending(rig: Rig
     assert home["worlds"] == [{
         "id": DEMO_ID, "title": "The Drowned Light", "emoji": "🗼",
         "pitch": "A storm, a dark lighthouse, and a ship that cannot see the reef.",
-        "art": f"/v1/art/{DEMO_ID}/opening.jpg",
+        "art": f"/v1/art/{DEMO_ID}/opening.jpg", "data": f"c1:0:start:{DEMO_ID}",
     }]  # fmt: skip
     assert app.call("GET", home["worlds"][0]["art"], raw=True) == (200, ART)
 
@@ -319,7 +319,7 @@ def test_a_story_is_played_through_the_api_from_the_shelf_to_its_ending(rig: Rig
     # What the game said unasked after the ending is in the feed, in order.
     later = app.feed()
     card = next(t for t in later if t["reply"]["text"].startswith("🎴"))
-    assert card["id"] == "" and "https://play.example/s/s_" in card["reply"]["text"]
+    assert card["id"] == "" and "https://play.example/?s=s_" in card["reply"]["text"]
     assert app.call("GET", "/v1/home")[1]["player"]["stories_finished"] == 1
 
 

@@ -47,6 +47,9 @@ class TelegramDeliverer:
         self.events = events
         self._last_scene: dict[int, int] = {}  # chat -> the message that holds live buttons
         self._pins: dict[int, int] = {}  # chat -> the pinned quest message
+        # Where the app's table view lives, if this game has a web build: a button under
+        # a scene opens it inside Telegram.
+        self.table_url = ""
 
     # -- the deliverer interface -----------------------------------------------------------
 
@@ -120,6 +123,14 @@ class TelegramDeliverer:
                 self._delete(chat_id, int(message_id))
             return {**delivery, "chat_id": chat_id, "shown": True}
         text, markup = render_reply(reply)
+        if self.table_url and chat_id > 0 and reply.kind == "scene" and markup is not None:
+            # In a player's own chat, one more button under a scene: the map, the sheet and
+            # the quest log, opened inside Telegram. (Telegram allows this button only in a
+            # private chat with the bot.)
+            rows = [*markup["inline_keyboard"],
+                    [{"text": self.strings.t("scene.table_button"),
+                      "web_app": {"url": self.table_url}}]]  # fmt: skip
+            markup = {**markup, "inline_keyboard": rows}
         if reply.extra.get("force_reply") and chat_id < 0 and not delivery.get("shown"):
             # In a group the bot only receives replies to its own messages, so the
             # question is sent with a reply box. That cannot be done by editing.

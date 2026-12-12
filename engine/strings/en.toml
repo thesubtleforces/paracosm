@@ -88,6 +88,7 @@ unknown = "I could not match that to an item on the desk."
 empty = "The desk is clear."
 
 [scene]
+table_button = "🗺 Map, sheet and quest log"
 no_such_choice = "There is no choice {n} here just now."
 free_text = "…or do anything. Just type it."
 goal = "🎯 Goal: {goal}"

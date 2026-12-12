@@ -1,0 +1,217 @@
+import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { ReplyView } from '@/components/reply-view';
+import { Body, Busy, Button, Muted } from '@/components/ui';
+import { Colors, MaxContentWidth, Spacing } from '@/constants/theme';
+import { ApiError, type Choice, type Move, type Turn } from '@/lib/api';
+import { useSession } from '@/lib/session';
+
+const RECENT = 30; // how many turns back the screen opens with
+
+/** The goal and where things stand, from what the game last said about them. */
+export function standing(turns: Turn[], fallback: { goal: string; status: string }) {
+  let goal = fallback.goal;
+  let status = fallback.status;
+  for (const turn of turns) {
+    const reply = turn.reply;
+    if (!reply) continue;
+    if (reply.pin) goal = reply.pin.split('\n')[0].replace(/^🎯\s*/, '');
+    if (reply.status && (reply.kind === 'scene' || reply.kind === 'ending')) status = reply.status;
+    if (reply.kind === 'ending') status = '';
+  }
+  return { goal, status };
+}
+
+/** From which turn on the choices can still be taken: the last one that is not an aside. */
+export function liveFrom(turns: Turn[]): number {
+  for (let index = turns.length - 1; index >= 0; index -= 1) {
+    const reply = turns[index].reply;
+    if (reply && !reply.aside && reply.kind !== 'media' && reply.kind !== 'none') return index;
+  }
+  return 0;
+}
+
+export default function StoryScreen() {
+  const { api, inTelegram } = useSession();
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [fallback, setFallback] = useState({ goal: '', status: '' });
+  const [loaded, setLoaded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState('');
+  const [problem, setProblem] = useState('');
+  const [words, setWords] = useState('');
+  const seen = useRef(0);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+
+  const refresh = useCallback(async () => {
+    const more = await api.feed(seen.current);
+    seen.current = Math.max(seen.current, more.last_seq);
+    if (more.turns.length) {
+      setTurns((old) => {
+        const have = new Set(old.map((turn) => turn.seq));
+        return [...old, ...more.turns.filter((turn) => !have.has(turn.seq))];
+      });
+    }
+  }, [api]);
+
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      try {
+        const home = await api.home();
+        if (!live) return;
+        setFallback({ goal: home.open?.goal ?? '', status: home.open?.status ?? '' });
+        seen.current = Math.max(0, home.last_seq - RECENT);
+        await refresh();
+      } catch (error) {
+        if (live) setProblem(error instanceof Error ? error.message : 'Something went wrong.');
+      } finally {
+        if (live) setLoaded(true);
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [api, refresh]);
+
+  const act = useCallback(
+    async (move: Move) => {
+      setBusy(true);
+      setProblem('');
+      setProgress('');
+      try {
+        const turn = await api.move(move, setProgress);
+        if (turn.status === 'refused' || turn.status === 'stale') {
+          setProblem(turn.reply?.text ?? 'That could not be done.');
+        }
+        await refresh();
+        // What the game says unasked (a card after an ending, a picture) comes just after.
+        setTimeout(() => void refresh().catch(() => undefined), 1500);
+      } catch (error) {
+        setProblem(error instanceof ApiError ? error.message : 'Something went wrong.');
+      } finally {
+        setBusy(false);
+        setProgress('');
+      }
+    },
+    [api, refresh],
+  );
+
+  const now = useMemo(() => standing(turns, fallback), [turns, fallback]);
+  const live = liveFrom(turns);
+  const last = turns[turns.length - 1]?.reply;
+
+  return (
+    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
+      {now.goal ? (
+        <View style={styles.header} accessibilityRole="summary" testID="goal">
+          <Text style={styles.goal}>🎯 {now.goal}</Text>
+          {now.status ? <Text style={styles.status}>{now.status}</Text> : null}
+        </View>
+      ) : null}
+      <ScrollView
+        ref={scroll}
+        contentContainerStyle={styles.scroll}
+        keyboardShouldPersistTaps="handled"
+        onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
+        <View style={styles.column}>
+          {!loaded ? <Busy label="Finding your place" /> : null}
+          {loaded && turns.length === 0 ? (
+            <Body>No story is open yet. Choose one on the Home tab, or describe a world of your own.</Body>
+          ) : null}
+          {turns.map((turn, index) =>
+            turn.reply ? (
+              <ReplyView
+                key={turn.seq ?? index}
+                reply={turn.reply}
+                absolute={(url) => api.absolute(url)}
+                busy={busy}
+                onChoose={
+                  index >= live && !inTelegram
+                    ? (choice: Choice) => void act({ kind: 'tap', data: choice.data })
+                    : undefined
+                }
+              />
+            ) : null,
+          )}
+          {busy ? <Busy label={progress || 'The Game Master is writing'} /> : null}
+          {problem ? <Body style={styles.problem}>{problem}</Body> : null}
+        </View>
+      </ScrollView>
+      {inTelegram ? (
+        <View style={styles.composer}>
+          <Muted>The story is played in your chat with the game.</Muted>
+        </View>
+      ) : (
+        <View style={styles.composer}>
+          <View style={styles.row}>
+            <TextInput
+              accessibilityLabel="Say what you do"
+              testID="say"
+              placeholder={last?.placeholder || last?.say || 'Say what you do'}
+              placeholderTextColor={Colors.muted}
+              style={styles.input}
+              value={words}
+              onChangeText={setWords}
+              editable={!busy}
+              onSubmitEditing={() => {
+                if (words.trim()) {
+                  void act({ kind: 'text', text: words.trim() });
+                  setWords('');
+                }
+              }}
+              returnKeyType="send"
+            />
+            <Button
+              kind="accent"
+              testID="send"
+              label="Send"
+              disabled={busy || !words.trim()}
+              onPress={() => {
+                void act({ kind: 'text', text: words.trim() });
+                setWords('');
+              }}
+            />
+          </View>
+        </View>
+      )}
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: Colors.background },
+  header: {
+    backgroundColor: Colors.surface,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.line,
+    paddingVertical: Spacing.two,
+    paddingHorizontal: Spacing.three,
+    gap: 2,
+  },
+  goal: { color: Colors.accent, fontSize: 15, fontWeight: '700' },
+  status: { color: Colors.muted, fontSize: 13 },
+  scroll: { padding: Spacing.three, alignItems: 'center' },
+  column: { width: '100%', maxWidth: MaxContentWidth, gap: Spacing.three },
+  problem: { color: Colors.danger },
+  composer: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Colors.line,
+    padding: Spacing.two,
+    alignItems: 'center',
+  },
+  row: { flexDirection: 'row', gap: Spacing.two, width: '100%', maxWidth: MaxContentWidth },
+  input: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.line,
+    backgroundColor: Colors.surface,
+    color: Colors.text,
+    paddingHorizontal: Spacing.three,
+    fontSize: 16,
+  },
+});

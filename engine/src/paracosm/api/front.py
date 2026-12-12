@@ -101,7 +101,8 @@ class AppFrontend:
         self.min_version = str(section.get("min_app_version") or "")
         engine.register(PLATFORM, self.deliverer)
         if self.site:
-            engine.start_links[PLATFORM] = lambda code: f"{self.site}/s/{code}"
+            # The web build is static pages, so a start code rides in the address's query.
+            engine.start_links[PLATFORM] = lambda code: f"{self.site}/?s={code}"
         if engine.studio is not None:
             engine.studio.shows[PLATFORM] = self._show_media
 
@@ -292,8 +293,11 @@ class AppFrontend:
         worlds = []
         for world in self.engine.worlds.playable():
             has_art = self.art(world.id, ART_FILE) is not None
+            # ``data`` is what the shelf's own button for this world sends: tapping it is
+            # the player's confirmation of their age, as it is in Telegram.
+            begin = make_callback(RULES_VERSION, 0, f"start:{world.id}")
             worlds.append({"id": world.id, "title": world.title, "pitch": world.pitch,
-                           "emoji": world.emoji,
+                           "emoji": world.emoji, "data": begin,
                            "art": f"/v1/art/{world.id}/{ART_FILE}" if has_art else ""})  # fmt: skip
         daily = None
         if self.engine.daily.on():

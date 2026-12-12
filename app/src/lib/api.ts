@@ -1,0 +1,214 @@
+/**
+ * The game's API, as the app sees it. One small client: every screen goes through it.
+ *
+ * A move is made with an id the app invents. Asking again with the same id returns the
+ * same turn, so a lost connection is answered by asking again, never by playing twice.
+ */
+
+export type Choice = { key: string; label: string; emoji: string; url: string; data: string };
+
+export type Reply = {
+  kind: 'scene' | 'ending' | 'card' | 'notice' | 'sheet' | 'media' | 'none';
+  text: string;
+  dice: string;
+  status: string;
+  hint: string;
+  say: string;
+  pin: string;
+  title: string;
+  goal: string;
+  hero: string;
+  stats: string;
+  round: string;
+  aside: boolean;
+  toast: string;
+  ask: boolean;
+  placeholder: string;
+  media: string;
+  url: string;
+  choices: Choice[];
+};
+
+export type Turn = {
+  id: string;
+  seq?: number;
+  status: 'done' | 'pending' | 'stale' | 'refused';
+  at?: number;
+  progress?: string;
+  reply?: Reply;
+};
+
+export type Home = {
+  version: string;
+  player: {
+    new: boolean;
+    stories_finished: number;
+    plan: string;
+    founder: number | null;
+    linked: string[];
+  };
+  open: Summary | null;
+  worlds: { id: string; title: string; pitch: string; emoji: string; art: string; data: string }[];
+  daily: { serial: string; chapter: number; title: string; begun: boolean; finished: boolean } | null;
+  news: { title: string; kind: string; at: number }[];
+  last_seq: number;
+  words: { welcome: string; adults: string };
+};
+
+export type Summary = {
+  title: string;
+  goal: string;
+  status: string;
+  turn: number;
+  form: string;
+  place: string;
+};
+
+export type Hero = {
+  name: string;
+  concept: string;
+  hp: number;
+  hp_max: number;
+  conditions: string[];
+  stats: Record<string, number>;
+  inventory: string[];
+  mine: boolean;
+};
+
+export type TableView = {
+  story:
+    | (Summary & {
+        stakes: string;
+        saga: string;
+        chapter: {
+          n: number;
+          of: number;
+          title: string;
+          objectives: { label: string; done: number; total: number }[];
+        };
+        clock: { left: number; unit: string; until: string } | null;
+        here: string;
+        places: string[];
+        recap: string[];
+        ended: boolean;
+      })
+    | null;
+  heroes?: Hero[];
+};
+
+export type Move =
+  | { kind: 'start'; payload?: string }
+  | { kind: 'tap'; data: string }
+  | { kind: 'text'; text: string }
+  | { kind: 'command'; name: string; text?: string };
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export const APP_VERSION = '1.0.0';
+const POLL_MS = 1200;
+const POLL_TRIES = 40;
+
+export function newId(): string {
+  const bytes = new Uint8Array(12);
+  globalThis.crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export class Api {
+  token = '';
+
+  constructor(
+    readonly base: string,
+    private readonly fetcher: typeof fetch = (...args) => fetch(...args),
+    private readonly wait: (ms: number) => Promise<void> = (ms) =>
+      new Promise((resolve) => setTimeout(resolve, ms)),
+  ) {}
+
+  /** A picture's address: the game's own are relative to it, a vendor's are whole. */
+  absolute(url: string): string {
+    return url.startsWith('/') ? this.base + url : url;
+  }
+
+  private async call<T>(method: string, path: string, body?: unknown): Promise<{ status: number; body: T }> {
+    let response: Response;
+    try {
+      response = await this.fetcher(this.base + path, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          'X-App-Version': APP_VERSION,
+          ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    } catch {
+      throw new ApiError(0, 'offline', 'The game cannot be reached just now. Check your connection.');
+    }
+    let parsed: unknown = null;
+    try {
+      parsed = await response.json();
+    } catch {
+      parsed = null;
+    }
+    if (!response.ok) {
+      const failed = (parsed ?? {}) as { error?: string; message?: string };
+      throw new ApiError(response.status, failed.error ?? 'failed', failed.message ?? 'Something went wrong.');
+    }
+    return { status: response.status, body: parsed as T };
+  }
+
+  async signInDevice(install: string, source = ''): Promise<{ token: string; new: boolean }> {
+    const { body } = await this.call<{ token: string; new: boolean }>('POST', '/v1/session/device', {
+      install,
+      source,
+    });
+    this.token = body.token;
+    return body;
+  }
+
+  async signInTelegram(initData: string): Promise<{ token: string; new: boolean }> {
+    const { body } = await this.call<{ token: string; new: boolean }>('POST', '/v1/session/telegram', {
+      init_data: initData,
+    });
+    this.token = body.token;
+    return body;
+  }
+
+  async home(): Promise<Home> {
+    return (await this.call<Home>('GET', '/v1/home')).body;
+  }
+
+  async table(): Promise<TableView> {
+    return (await this.call<TableView>('GET', '/v1/table')).body;
+  }
+
+  async feed(after: number): Promise<{ turns: Turn[]; last_seq: number }> {
+    return (await this.call<{ turns: Turn[]; last_seq: number }>('GET', `/v1/feed?after=${after}`)).body;
+  }
+
+  async link(code: string): Promise<void> {
+    await this.call('POST', '/v1/link', { code });
+  }
+
+  /**
+   * Make a move and wait for its turn. While the game is still writing, it is asked again
+   * for the same id until the turn is there. ``onProgress`` hears what it says meanwhile.
+   */
+  async move(move: Move, onProgress?: (text: string) => void, id: string = newId()): Promise<Turn> {
+    let turn = (await this.call<Turn>('POST', '/v1/turns', { id, ...move })).body;
+    for (let tries = 0; turn.status === 'pending' && tries < POLL_TRIES; tries += 1) {
+      if (turn.progress && onProgress) onProgress(turn.progress);
+      await this.wait(POLL_MS);
+      turn = (await this.call<Turn>('GET', `/v1/turns/${id}`)).body;
+    }
+    return turn;
+  }
+}

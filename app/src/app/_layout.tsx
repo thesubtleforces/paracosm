@@ -1,0 +1,63 @@
+import '@/global.css';
+
+import { Slot, usePathname } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { StyleSheet, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import { BottomBar } from '@/components/bottom-bar';
+import { Consent } from '@/components/consent';
+import { Body, Busy, Button, Screen, Title } from '@/components/ui';
+import { Colors } from '@/constants/theme';
+import { SessionProvider, useSession } from '@/lib/session';
+
+/** The site's own pages are for anyone, signed in or not. */
+const OPEN_PAGES = ['/terms', '/privacy', '/support', '/content'];
+
+function Gate() {
+  const { state, problem, retry } = useSession();
+  const path = usePathname();
+  if (OPEN_PAGES.some((page) => path.startsWith(page))) return <Slot />;
+  if (state === 'loading') {
+    return (
+      <Screen>
+        <Busy label="Opening the game" />
+      </Screen>
+    );
+  }
+  if (state === 'consent') return <Consent />;
+  if (state === 'failed') {
+    return (
+      <Screen>
+        <Title>The game cannot be reached</Title>
+        <Body>{problem}</Body>
+        <Button kind="accent" label="Try again" onPress={retry} />
+      </Screen>
+    );
+  }
+  return (
+    <View style={styles.fill}>
+      <View style={styles.fill}>
+        <Slot />
+      </View>
+      <BottomBar />
+    </View>
+  );
+}
+
+export default function RootLayout() {
+  return (
+    <SafeAreaProvider>
+      <SessionProvider>
+        <View style={styles.fill}>
+          <StatusBar style="light" />
+          <Gate />
+        </View>
+      </SessionProvider>
+    </SafeAreaProvider>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1, backgroundColor: Colors.background },
+});

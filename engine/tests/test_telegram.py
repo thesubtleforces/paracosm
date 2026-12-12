@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
+from helpers import make_bench
+from paracosm.app import build_services
 from paracosm.clock import FakeClock
+from paracosm.config import load_config
 from paracosm.store.db import MainDB
 from paracosm.telegram.client import (
     Bot,
@@ -284,3 +289,28 @@ def test_a_reply_that_arrives_late_does_not_take_the_buttons_from_a_newer_scene(
     messages = tg.chats[ALICE].messages
     assert "Before." in messages[old_place].text and messages[old_place].buttons() == []
     assert len(messages[new_place].buttons()) == 1  # the scene that is current keeps its own
+
+
+def test_with_a_web_build_a_scene_in_a_private_chat_has_a_button_that_opens_the_table(
+    tmp_path: Path, home: Path, clock: FakeClock
+) -> None:
+    path = tmp_path / "paracosm.toml"
+    path.write_text('[access]\nmode = "open"\n[api]\nsite = "https://play.example"\n')
+    services = build_services(load_config(path, home=home), clock)
+    try:
+        bench = make_bench(services, confirmed=[111])
+        bench.tg.add_user(111, "Alice")
+        bench.tg.add_group(-900, "The Table")
+        bench.say(111, 111, "/start")
+        bench.tap(111, 111, 0)
+        last = bench.scenes(111)[-1].buttons()[-1]
+        assert last == {"text": "🗺 Map, sheet and quest log",
+                        "web_app": {"url": "https://play.example/table"}}  # fmt: skip
+        # The story's own choices are still the first buttons, and still work.
+        bench.tap(111, 111, 0)
+        assert bench.state(111).turn == 1
+        # Telegram allows that kind of button only in a private chat: a table has none.
+        bench.say(-900, 111, "/start")
+        assert not any("web_app" in b for m in bench.tg.bot_messages(-900) for b in m.buttons())
+    finally:
+        services.close()

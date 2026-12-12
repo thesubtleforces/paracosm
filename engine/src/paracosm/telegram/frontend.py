@@ -99,6 +99,9 @@ class TelegramFrontend:
         )
         engine.register(PLATFORM, deliverer)
         engine.shop.sellers[PLATFORM] = self.stars
+        site = str(services.config.section("api").get("site") or "").rstrip("/")
+        if site.startswith("https://"):  # Telegram opens a Mini App only over https
+            deliverer.table_url = f"{site}/table"
         username = str(self.me.get("username") or "")
         if username:
             services.db.kv_set(BOT_NAME_KEY, username)  # so that the CLI can write whole links

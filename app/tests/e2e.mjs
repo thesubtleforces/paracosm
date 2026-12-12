@@ -1,0 +1,152 @@
+// A person with a phone plays a short story in the web build, from the first screen to an
+// ending, against the real engine on stand-in models. Then the same build is opened the
+// way Telegram opens a Mini App, with data signed by the test bot's token.
+//
+// Run through scripts/e2e.sh, which starts the engine and exports the build.
+import { createHmac } from 'node:crypto';
+import { createReadStream, existsSync, mkdirSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
+import { extname, join, normalize } from 'node:path';
+
+// Playwright is this machine's own, not one of the app's packages.
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const SITE = process.env.SITE_DIR;
+const SHOTS = process.env.SHOTS_DIR;
+const TOKEN = process.env.BOT_TOKEN;
+const PORT = Number(process.env.SITE_PORT || 8090);
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
+  '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.ttf': 'font/ttf' };
+
+function serve() {
+  return createServer((request, response) => {
+    const path = decodeURIComponent(new URL(request.url, 'http://x').pathname);
+    let file = normalize(join(SITE, path));
+    if (!file.startsWith(SITE)) return response.writeHead(403).end();
+    if (path.endsWith('/')) file = join(file, 'index.html');
+    else if (!extname(file)) file += '.html'; // static pages: /story is story.html
+    if (!existsSync(file)) file = join(SITE, '+not-found.html');
+    response.writeHead(200, { 'Content-Type': TYPES[extname(file)] || 'application/octet-stream' });
+    createReadStream(file).pipe(response);
+  }).listen(PORT, '127.0.0.1');
+}
+
+function check(condition, what) {
+  if (!condition) throw new Error(`FAILED: ${what}`);
+  console.log(`  ok  ${what}`);
+}
+
+function signedInitData(userId) {
+  const fields = { auth_date: String(Math.floor(Date.now() / 1000)), query_id: 'AAE',
+    user: JSON.stringify({ id: userId, first_name: 'Test' }) };
+  const text = Object.keys(fields).sort().map((key) => `${key}=${fields[key]}`).join('\n');
+  const key = createHmac('sha256', 'WebAppData').update(TOKEN).digest();
+  fields.hash = createHmac('sha256', key).update(text).digest('hex');
+  return new URLSearchParams(fields).toString();
+}
+
+const server = serve();
+const browser = await chromium.launch();
+const failures = [];
+try {
+  if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+  const shot = async (page, name) => SHOTS && page.screenshot({ path: join(SHOTS, `${name}.png`) });
+  const base = `http://127.0.0.1:${PORT}`;
+
+  // -- a new player on a phone ----------------------------------------------------------------
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  const page = await phone.newPage();
+  page.on('pageerror', (error) => failures.push(`page error: ${error.message}`));
+  page.on('console', (message) => message.type() === 'error' && failures.push(`console: ${message.text()}`));
+  await page.goto(base + '/');
+  await page.getByText('An AI writes the story.').waitFor();
+  check(await page.getByText('Anthropic', { exact: false }).isVisible(), 'the first screen names who the words are sent to');
+  await shot(page, '1-first-run');
+  await page.getByTestId('agree').click();
+  await page.getByText('Choose a story').waitFor();
+  check(await page.getByText('The Drowned Light').first().isVisible(), 'the shelf shows the starter story');
+  await shot(page, '2-home');
+
+  await page.getByTestId('world-drowned-light').click();
+  await page.getByText('Rain comes sideways').waitFor();
+  const goal = page.getByTestId('goal');
+  check((await goal.innerText()).includes('Relight the lamp'), 'the goal is at the top of the story screen');
+  check((await goal.innerText()).includes('Chapter 1 of 3'), 'and so is where the story stands');
+  await shot(page, '3-scene-one');
+
+  // A tap, then a typed action, then taps to the ending. The goal stays in view throughout.
+  await page.getByTestId('choice-2').last().click();
+  await page.getByText('d20(').first().waitFor();
+  check(await goal.isVisible(), 'the goal is still in view after a turn');
+  await page.getByTestId('say').fill('search the stair for the keeper’s lantern');
+  await page.getByTestId('send').click();
+  await page.waitForFunction(() => document.body.innerText.split('d20(').length > 2);
+  await shot(page, '4-after-typing');
+  let ended = false;
+  for (let turn = 0; turn < 30 && !ended; turn += 1) {
+    const before = await page.locator('[data-testid^="choice-"]').count();
+    await page.getByTestId('choice-1').last().click();
+    await page.waitForFunction(
+      (count) => document.body.innerText.includes('Tell another story')
+        || document.querySelectorAll('[data-testid^="choice-"]').length !== count
+        || !document.body.innerText.includes('The Game Master is writing'),
+      before,
+    );
+    await page.waitForFunction(() => !document.body.innerText.includes('The Game Master is writing'));
+    ended = await page.getByText('Tell another story').isVisible().catch(() => false);
+  }
+  check(ended, 'the story reaches a real ending, with a way on');
+  await page.getByText('A card to pass on').waitFor({ timeout: 15000 });
+  check(true, 'the card to pass on arrives after the ending, unasked');
+  await shot(page, '5-ending');
+
+  await page.getByTestId('tab-table').click();
+  await page.getByText('Quest log').waitFor();
+  check(await page.getByText('Mira Voss').first().isVisible(), 'the table shows the hero');
+  check(await page.getByText('Map').first().isVisible(), 'and the map');
+  await shot(page, '6-table');
+
+  await page.getByTestId('tab-passport').click();
+  await page.getByText('Endings found').waitFor();
+  check(await page.getByText('The Drowned Light', { exact: false }).first().isVisible(), 'the passport holds the ending just reached');
+  await shot(page, '7-passport');
+
+  // Coming back later: the same install is the same player, with no sign-in screen.
+  await page.goto(base + '/');
+  await page.getByText('Choose a story').waitFor();
+  check(!(await page.getByText('An AI writes the story.').isVisible().catch(() => false)), 'a returning player is not asked to agree again');
+  await page.goto(base + '/terms');
+  await page.getByRole('heading').first().waitFor();
+  check((await page.locator('body').innerText()).length > 1500, 'the terms are a page of the site');
+  await phone.close();
+
+  // -- the same build, opened by Telegram as a Mini App ----------------------------------------
+  const inside = await browser.newContext({ viewport: { width: 390, height: 700 }, deviceScaleFactor: 2 });
+  const mini = await inside.newPage();
+  mini.on('pageerror', (error) => failures.push(`mini app page error: ${error.message}`));
+  await mini.goto(`${base}/#tgWebAppData=${encodeURIComponent(signedInitData(424242))}&tgWebAppVersion=9.0`);
+  await mini.getByText('In Telegram, the story is played in your chat with the game.').waitFor();
+  check(true, 'opened with data signed by the bot, it signs in as that Telegram user');
+  check(!(await mini.getByText('An AI writes the story.').isVisible().catch(() => false)), 'and does not ask them to agree again');
+  await mini.getByTestId('tab-table').click();
+  await mini.getByText('No story is open.').waitFor();
+  check(true, 'the table view opens inside Telegram');
+  await shot(mini, '8-mini-app');
+  await inside.close();
+
+  // Data that Telegram did not sign opens nothing.
+  const forged = await browser.newContext({ viewport: { width: 390, height: 700 } });
+  const bad = await forged.newPage();
+  await bad.goto(`${base}/#tgWebAppData=${encodeURIComponent('user=%7B%22id%22%3A1%7D&hash=abc')}`);
+  await bad.getByText('The game cannot be reached').waitFor();
+  check(true, 'data that Telegram did not sign signs nobody in');
+  await forged.close();
+
+  const real = failures.filter((line) => !line.includes('401') && !line.includes('Failed to load resource'));
+  check(real.length === 0, `no errors in the browser's console (${real.join(' | ') || 'none'})`);
+  console.log('\nall of it passed');
+} finally {
+  await browser.close();
+  server.close();
+}
