@@ -125,10 +125,14 @@ def test_no_roll_actions_and_impossible_ones() -> None:
 def test_time_and_trouble_risks() -> None:
     state = fresh()
     hero = state.seats[0]
+    assert state.clock is not None and (state.clock.left, state.clock.every_turns) == (3, 4)
     late = resolve(state, hero, check(risk="time"), FixedDice([3]))
     assert late.clock_ticks == 1
     apply(state, hero, late)
-    assert state.clock is not None and state.clock.left == 2
+    # One setback costs about half a step of the clock, not a whole one.
+    assert (state.clock.left, state.clock.turns_into_step) == (3, 2)
+    apply(state, hero, resolve(state, hero, check(risk="time"), FixedDice([3])))
+    assert (state.clock.left, state.clock.turns_into_step) == (2, 0)
     trouble = resolve(state, hero, check(risk="trouble"), FixedDice([8]))
     assert trouble.complication and trouble.damage_taken == 0
 

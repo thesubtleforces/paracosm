@@ -728,12 +728,14 @@ class Engine:
         line = dice_line(res, state.settings.dice_shown)
         if line:
             deliverer.progress(action, delivery, line)
+        clock_before = state.clock.left if state.clock else None
         apply(state, character, res)
         first_story = self._first_story(action)
         direction = advance(
-            state, spine, res,
-            seasoned=not first_story, more_coming=bool(state.notes.get("planning")),
+            state, spine, res, seasoned=not first_story,
+            more_coming=bool(state.notes.get("planning")), clock_before=clock_before,
         )  # fmt: skip
+        clock_moved = state.clock is not None and state.clock.left != clock_before
         try:
             draft = self._narrate(state, spine, character, res, direction, deadline, meta, action)
         except NarrationRefused:
@@ -794,7 +796,7 @@ class Engine:
                     Choice(key="new", label=self._t("ending.again"), emoji="📖"),
                 ),
             )
-        if direction.chapter_closed or res.clock_ticks or res.progressed:
+        if direction.chapter_closed or clock_moved or res.progressed:
             reply = _with(reply, pin=quest_text(state))
         journal = {
             "turn": state.turn,
@@ -899,7 +901,7 @@ class Engine:
             try:
                 return validate_scene(
                     result.data, state=state, spine=spine, character=character, res=res,
-                    mode=direction.mode,
+                    mode=direction.mode, revealed=direction.directives,
                 )  # fmt: skip
             except SceneInvalid as bad:
                 last = bad.reason

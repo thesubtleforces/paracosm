@@ -46,6 +46,7 @@ class SpineChapter:
 class FlagSpec:
     key: str
     meaning: str
+    lead: str = ""  # the choice as a button label, so that code can always put it on offer
 
 
 @dataclass
@@ -118,6 +119,11 @@ class Spine:
 
     def flag_meaning(self, key: str) -> str:
         return next((f.meaning for f in self.flags if f.key == key), "")
+
+    def flag_lead(self, key: str) -> str:
+        """The words a tracked choice is offered in."""
+        lead = next((f.lead for f in self.flags if f.key == key), "")
+        return lead or key.replace("_", " ").capitalize()
 
     def pick_ending(self, flags: dict[str, bool]) -> Ending | None:
         """The first ending whose conditions the tracked choices satisfy."""

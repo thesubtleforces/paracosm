@@ -165,6 +165,55 @@ def test_hidden_notes_and_machinery_never_reach_the_player() -> None:
         checked(in_a_choice, state, hero, res)
 
 
+def test_a_long_hidden_note_is_guarded_sentence_by_sentence() -> None:
+    """A plan's notes run to several sentences. Copying them out is a leak; describing one
+    clue the hero has just found, in the words the plan happened to use, is not."""
+    state, hero = fresh()
+    res = rolled(state, hero, 15)
+    spine = demo_spine()
+    clue = spine.chapters[0].objectives[0]
+    clue.hidden = (
+        "1) The hook was filed neatly from the inside with the tower's own file. "
+        "2) The logbook's last pages record cracks in the cornice above the square. "
+        "3) The bench drawer holds a sled harness, and the sled itself is gone from the shed, "
+        "along with a tarpaulin and three days of the ringer's bread."
+    )
+    base = scene()["narration"]
+
+    def check(extra: str, **kw: Any) -> Any:
+        data = scene(narration=f"{base} {extra}")
+        return validate_scene(data, state=state, spine=spine, character=hero, res=res, **kw)
+
+    one = "The hook was filed neatly from the inside with the tower's own file."
+    two = "The logbook's last pages record cracks in the cornice above the square."
+    long = clue.hidden.split("3) ")[1]
+    check(one)  # one clue, found and shown: fair
+    for spill in (f"{one} {two}", long, clue.hidden):
+        with pytest.raises(SceneInvalid) as leak:
+            check(spill)
+        assert leak.value.reason == "leak", spill
+    assert (
+        leak_in("it was Filed  neatly from the inside with the tower's own file", [clue.hidden])
+        is None
+    )
+    assert leak_in(f"{one} {one}", [clue.hidden]) is None  # the same sentence twice is one sentence
+
+
+def test_a_beat_the_narrator_was_told_to_play_is_not_a_leak() -> None:
+    state, hero = fresh()
+    res = rolled(state, hero, 15)
+    exit_beat = SPINE.chapters[0].exit
+    told = scene(narration=f"{scene()['narration']} {exit_beat}")
+    with pytest.raises(SceneInvalid):
+        checked(told, state, hero, res)  # unasked, it is a spoiler
+    asked = [f"This scene closes the chapter: {exit_beat}"]
+    draft = validate_scene(told, state=state, spine=SPINE, character=hero, res=res, revealed=asked)
+    assert exit_beat in draft.narration
+    spoiled = scene(narration=f"{scene()['narration']} {SPINE.truth}")
+    with pytest.raises(SceneInvalid):  # being asked for one beat does not unlock the rest
+        validate_scene(spoiled, state=state, spine=SPINE, character=hero, res=res, revealed=asked)
+
+
 def test_a_goal_advancing_choice_is_added_when_the_narrator_offers_none() -> None:
     state, hero = fresh()
     res = rolled(state, hero, 15)
@@ -176,6 +225,66 @@ def test_a_goal_advancing_choice_is_added_when_the_narrator_offers_none() -> Non
     lead = draft.choices[-1]
     assert lead.label == "Examine the lamp mechanism" and lead.objective == "lamp_faults"
     assert [c.key for c in draft.choices] == ["1", "2", "3"]
+
+
+def late_scene() -> dict[str, Any]:
+    """A well-formed scene for the demo story's last chapter."""
+    data = scene()
+    data["choices"][0]["objective"] = "lamp_lit"
+    return data
+
+
+def test_in_the_last_chapter_every_open_tracked_choice_is_on_offer() -> None:
+    state, hero = fresh()
+    res = rolled(state, hero, 15)
+    early = checked(scene(), state, hero, res)
+    assert not any(c.sets_flag for c in early.choices)  # not forced on the player early on
+
+    state.chapter = 2  # the last chapter: "relight the lamp" is open, and so is the choice
+    draft = checked(late_scene(), state, hero, res)
+    assert "flag_choice_added" in draft.repairs
+    offer = draft.choices[-1]
+    assert (offer.label, offer.sets_flag) == ("Give Brine a second chance", "spared_brine")
+    assert offer.stat is None  # taking it is a decision, not a test
+    assert any(c.objective == "lamp_lit" for c in draft.choices)  # the goal stays on offer too
+
+    full = late_scene()
+    full["choices"] = [
+        {**full["choices"][0], "label": f"Try approach number {n}",
+         "objective": "lamp_lit" if n == 0 else "none"}
+        for n in range(4)
+    ]  # fmt: skip
+    crowded = checked(full, state, hero, res)
+    assert len(crowded.choices) == 4 and crowded.choices[-1].sets_flag == "spared_brine"
+    assert crowded.choices[0].objective == "lamp_lit"  # room was made without losing the goal
+
+    marked = late_scene()
+    marked["choices"][1]["sets_flag"] = "spared_brine"
+    own = checked(marked, state, hero, res)
+    assert "flag_choice_added" not in own.repairs and len(own.choices) == 2
+
+    state.flags["spared_brine"] = True  # once settled, it is not offered again
+    settled = late_scene()
+    assert not any(c.sets_flag for c in checked(settled, state, hero, res).choices)
+
+    state.flags["spared_brine"] = False
+    decision = Check(seat="a", stat=None, difficulty=None, sets_flag="spared_brine")
+    taken = resolve(state, hero, decision, FixedDice())
+    assert taken.roll is None and taken.flag_set == "spared_brine"  # no die can undo a decision
+
+
+def test_an_ending_is_told_how_the_tracked_choices_stand() -> None:
+    state, hero = fresh()
+    state.chapter = 2
+    res = rolled(state, hero, 15)
+    request = narrator_request(state, SPINE, hero, res, ["The finale: ..."], mode="ending",
+                               budget="pilot", timeout_s=10, meta={})  # fmt: skip
+    assert "TRACKED CHOICES, AS THEY STAND" in request.user
+    assert "- spared_brine: no (the keeper was shown mercy, not handed over)" in request.user
+    assert "keep what happened" in request.user and "No cliffhanger" in request.user
+    live = narrator_request(state, SPINE, hero, res, [], budget="pilot", timeout_s=10, meta={})
+    assert "This is the last chapter. Offer one choice for each open flag" in live.user
+    assert "TRACKED CHOICES, AS THEY STAND" not in live.user
 
 
 def test_choices_are_bounded_whatever_the_model_claims() -> None:
@@ -414,6 +523,15 @@ def test_the_narrator_request_keeps_stable_text_first_and_secrets_out_of_the_tur
     assert "You are Paracosm" in doctrine.text and state.title not in doctrine.text
     assert SPINE.truth in campaign.text and "never reveal" in campaign.text
     assert campaign_block(state, SPINE).text == campaign.text  # the same every turn: cacheable
+    # Every chapter's premise is there to steer by, but only this chapter's detail.
+    assert all(chapter.premise in campaign.text for chapter in SPINE.chapters)
+    assert SPINE.chapters[0].objectives[0].hidden in campaign.text
+    assert SPINE.chapters[1].objectives[0].hidden not in campaign.text
+    state.chapter = 1
+    later = campaign_block(state, SPINE).text
+    assert SPINE.chapters[1].objectives[0].hidden in later
+    assert SPINE.chapters[0].objectives[0].hidden not in later
+    state.chapter = 0
     assert SPINE.truth not in request.user
     assert "Outcome: a clean success." in request.user and "Close the chapter now." in request.user
     assert "'lamp faults found' is now 1 of 2" in request.user
@@ -479,13 +597,49 @@ def test_every_story_ends_and_the_ending_follows_the_tracked_choices() -> None:
         assert state.turn <= total
 
 
-def test_the_clock_running_out_ends_the_story() -> None:
+def test_running_out_of_time_brings_on_the_finale_not_a_story_cut_short() -> None:
     state, hero = fresh()
     assert state.clock is not None
     state.clock.left = 1
     state.clock.every_turns = 1
+    swept = advance(state, SPINE, rolled(state, hero, 15), clock_before=1)
+    # Out of time in chapter one: no ending yet. The hero is swept to the last chapter.
+    assert swept.mode == "scene" and swept.chapter_closed and state.chapter == 2
+    assert [c.closed for c in state.chapters] == [True, True, False]
+    (told,) = swept.directives
+    assert "Time has run out: the ship reaches the reef is upon them" in told
+    assert 'last chapter, "The Light"' in told and SPINE.chapters[2].premise in told
+    assert "one last act" in told
+    assert status_line(state).endswith("no hours left until the ship reaches the reef")
+    assert state.chapters[2].turn_limit == 1
+
+    last = advance(state, SPINE, rolled(state, hero, 15, sets_flag="spared_brine"))
+    assert last.mode == "ending" and last.ending is not None and last.ending.id == "mercy"
+    assert any("Time has run out. The story ends here" in d for d in last.directives)
+    assert any(d.startswith("The finale:") for d in last.directives)
+
+
+def test_time_running_out_in_the_last_chapter_ends_the_story_there() -> None:
+    state, hero = fresh()
+    assert state.clock is not None
+    state.chapter = 2
+    state.clock.left, state.clock.every_turns = 1, 1
     direction = advance(state, SPINE, rolled(state, hero, 15))
-    assert direction.mode == "ending" and any("Time has run out" in d for d in direction.directives)
+    assert direction.mode == "ending" and direction.ending is not None
+    assert direction.ending.id == "saved"  # the default: no tracked choice was made
+
+
+def test_the_narrator_is_told_when_the_visible_clock_moves() -> None:
+    state, hero = fresh()
+    assert state.clock is not None and state.clock.every_turns == 4
+    quiet = advance(state, SPINE, rolled(state, hero, 15), clock_before=3)
+    assert not any("Time has moved on" in d for d in quiet.directives)
+    state.clock.turns_into_step = 3
+    ticked = advance(state, SPINE, rolled(state, hero, 15), clock_before=3)
+    assert (
+        "Time has moved on: it is now 2 hours until the ship reaches the reef. Show it passing."
+        in (ticked.directives)
+    )
 
 
 # -- spine and world checks ------------------------------------------------------------------------

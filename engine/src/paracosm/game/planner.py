@@ -44,6 +44,7 @@ FORM_LIMITS: dict[str, tuple[int, ...]] = {
 }
 STANDARD_ARRAY = (2, 1, 1, 0, -1)
 MAX_PROMPT = 600
+MAX_HIDDEN = 900  # room for the two or three steps of a counted objective
 _ID_RE = re.compile(r"[^a-z0-9_]+")
 
 
@@ -70,7 +71,9 @@ def fit_to_form(spine: Spine, form: str) -> Spine:
     for index, chapter in enumerate(spine.chapters):
         limit = limits[min(index, len(limits) - 1)]
         chapter.turn_limit = limit
-        room = max(1, limit - 1)
+        # A chapter asks for about half its turns in steps, so that it is usually closed by
+        # what the player does and seldom by running out of time.
+        room = max(1, (limit + 1) // 2)
         for objective in chapter.objectives:
             objective.total = max(1, min(objective.total, room))
             room = max(1, room - objective.total)
@@ -318,8 +321,8 @@ def plan_schema() -> dict[str, Any]:
                 "type": "array",
                 "items": {
                     "type": "object", "additionalProperties": False,
-                    "required": ["key", "meaning"],
-                    "properties": {"key": text, "meaning": text},
+                    "required": ["key", "meaning", "lead"],
+                    "properties": {"key": text, "meaning": text, "lead": text},
                 },
             },
             "endings": {
@@ -408,7 +411,7 @@ def plan_request(
         user="\n".join(parts),
         schema=plan_schema(),
         schema_name="plan",
-        max_tokens=2200,
+        max_tokens=3200,
         timeout_s=timeout_s,
         budget=budget,
         meta={**meta, "context": context},
@@ -524,7 +527,7 @@ def spine_from_plan(data: Any, world: World, form: str, shape: str = "") -> Spin
                     raw["objectives"][0] if raw["objectives"] else None
                 )
                 if source:
-                    objective.hidden = shorten(clean_prose(source["hidden"]), 300)
+                    objective.hidden = shorten(clean_prose(source["hidden"]), MAX_HIDDEN)
                     objective.lead = objective.lead or shorten(clean_prose(source["lead"]), 60)
             chapter = fixed
         else:
@@ -541,7 +544,7 @@ def spine_from_plan(data: Any, world: World, form: str, shape: str = "") -> Spin
                     SpineObjective(
                         id=oid, label=label, total=max(1, min(3, int(o["total"]))),
                         lead=shorten(clean_prose(o["lead"]), 60),
-                        hidden=shorten(clean_prose(o["hidden"]), 300),
+                        hidden=shorten(clean_prose(o["hidden"]), MAX_HIDDEN),
                     )
                 )  # fmt: skip
             if not objectives:
@@ -550,9 +553,9 @@ def spine_from_plan(data: Any, world: World, form: str, shape: str = "") -> Spin
                 title=shorten(clean_prose(raw["title"]), 48) or f"Chapter {index + 1}",
                 objectives=objectives,
             )
-        chapter.premise = shorten(clean_prose(raw["premise"]), 400)
-        chapter.exit = shorten(clean_prose(raw["exit"]), 300)
-        chapter.push = shorten(clean_prose(raw["push"]), 300)
+        chapter.premise = shorten(clean_prose(raw["premise"]), 500)
+        chapter.exit = shorten(clean_prose(raw["exit"]), 400)
+        chapter.push = shorten(clean_prose(raw["push"]), 400)
         chapters.append(chapter)
     if len(chapters) < wanted:
         raise PlanInvalid(f"plan: {len(chapters)} chapters where {wanted} were asked for")
@@ -561,7 +564,13 @@ def spine_from_plan(data: Any, world: World, form: str, shape: str = "") -> Spin
     for raw in data["flags"][:2]:
         key = snake(raw["key"], "")
         if key and key not in {f.key for f in flags} and key not in used:
-            flags.append(FlagSpec(key=key, meaning=shorten(clean_prose(raw["meaning"]), 160)))
+            flags.append(
+                FlagSpec(
+                    key=key,
+                    meaning=shorten(clean_prose(raw["meaning"]), 200),
+                    lead=shorten(clean_prose(raw["lead"]), 48),
+                )
+            )
     known = {f.key for f in flags}
 
     endings: list[Ending] = []
@@ -577,7 +586,7 @@ def spine_from_plan(data: Any, world: World, form: str, shape: str = "") -> Spin
                 id=snake(raw["id"], f"ending_{position}"),
                 title=title,
                 when=when,
-                sketch=shorten(clean_prose(raw["sketch"]), 400),
+                sketch=shorten(clean_prose(raw["sketch"]), 500),
             )  # fmt: skip
         )
     endings.sort(key=lambda e: len(e.when), reverse=True)  # most specific first
@@ -587,10 +596,10 @@ def spine_from_plan(data: Any, world: World, form: str, shape: str = "") -> Spin
     spine = Spine(
         goal=world.goal,
         stakes=world.stakes,
-        truth=shorten(clean_prose(data["truth"]), 600),
+        truth=shorten(clean_prose(data["truth"]), 900),
         shape=shape or data["shape"],
         chapters=chapters,
-        finale=shorten(clean_prose(data["finale"]), 400),
+        finale=shorten(clean_prose(data["finale"]), 500),
         flags=flags,
         endings=endings,
         clock=clock_spec(world),

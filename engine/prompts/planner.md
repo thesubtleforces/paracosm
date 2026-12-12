@@ -19,9 +19,13 @@ Each chapter must raise the stakes. The last chapter is where the goal is won or
 
 "finale": the confrontation or moment the story builds to.
 
-"flags": one or two choices that matter and that the story will track, each with a snake_case "key" and a "meaning". They are moral or strategic choices the player can make either way ("spared_the_thief": the thief was let go, not handed over). Never a flag for simply succeeding.
+"flags": one or two choices that matter and that the story will track, each with a snake_case "key", a "meaning" and a "lead". They are moral or strategic choices the player can make either way ("spared_the_thief": the thief was let go, not handed over). Never a flag for simply succeeding. "lead" is the choice as the player will see it on a button in the last chapter: at most 6 words, starting with a verb ("Let the thief go"). It must make sense to someone who has played that far, and give away nothing they could not know by then.
 
 "endings": two or three. Each has an "id", a "title" and a "sketch" of how it plays out. "when" lists the flag values it needs. Put the most specific ending first. The LAST ending must have an empty "when" list, so that every story can end.
+
+# Length
+
+Write tightly: the Game Master reads this plan every turn. "truth": at most 80 words. "premise", "exit", "push" and each "sketch": at most 50 words each. "hidden": at most 110 words, numbering the steps of a counted objective "1)", "2)", "3)". "finale": at most 60 words. "meaning": one sentence.
 
 # Rules
 

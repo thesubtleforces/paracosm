@@ -148,7 +148,13 @@ def demo_spine() -> Spine:
             ),
         ],
         finale="The beam finds the Marguerite a cable's length from the reef, and she turns.",
-        flags=[FlagSpec(key="spared_brine", meaning="the keeper was shown mercy, not handed over")],
+        flags=[
+            FlagSpec(
+                key="spared_brine",
+                meaning="the keeper was shown mercy, not handed over",
+                lead="Give Brine a second chance",
+            )
+        ],
         endings=[
             Ending(
                 id="mercy",

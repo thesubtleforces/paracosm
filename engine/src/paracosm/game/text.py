@@ -81,16 +81,34 @@ def _norm(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip().lower()
 
 
-def leak_in(text: str, secrets: Iterable[str], *, min_length: int = 16) -> str | None:
-    """Return the first hidden string that appears in ``text``, if any.
+_SENTENCE_END = re.compile(r"(?<=[.!?;])\s+|\n+")
+_STEP_MARK = re.compile(r"^\(?\d+[).:]\s*")  # "1) ", "2. ", "(3) " at the head of a step
+LEAK_WHOLE_NOTE = 16  # a whole hidden note this long, word for word, is a leak
+LEAK_SENTENCE = 32  # two hidden sentences this long in one scene are a leak
+LEAK_LONG_SENTENCE = 90  # and so is one hidden sentence this long
 
-    Short strings are ignored: a hidden note of a few words would match ordinary prose.
+
+def leak_in(text: str, secrets: Iterable[str], *, min_length: int = LEAK_WHOLE_NOTE) -> str | None:
+    """Return a hidden note that ``text`` gives away word for word, if any.
+
+    A scene leaks when it repeats a whole hidden note, one long hidden sentence, or two
+    hidden sentences. One short sentence in common is not a leak: a clue the hero has just
+    found may fairly be described in the words the plan used. Very short notes are
+    ignored: a few words would match ordinary prose.
     """
     haystack = _norm(text)
+    found: list[str] = []
     for secret in secrets:
-        needle = _norm(secret)
-        if len(needle) >= min_length and needle in haystack:
+        whole = _norm(secret)
+        if len(whole) >= min_length and whole in haystack:
             return secret
+        for sentence in _SENTENCE_END.split(secret):
+            needle = _STEP_MARK.sub("", _norm(sentence)).strip(" .!?;:")
+            if len(needle) < LEAK_SENTENCE or needle not in haystack:
+                continue
+            if len(needle) >= LEAK_LONG_SENTENCE or (found and needle not in found):
+                return secret
+            found.append(needle)
     return None
 
 

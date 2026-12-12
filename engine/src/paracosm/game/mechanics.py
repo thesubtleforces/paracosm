@@ -102,7 +102,7 @@ class Resolution:
     damage_dealt: int = 0
     threat_defeated: bool = False
     healed: int = 0
-    clock_ticks: int = 0
+    clock_ticks: int = 0  # setbacks that cost time (each runs the clock on by part of a step)
     progressed: str | None = None
     flag_set: str | None = None
     complication: bool = False
@@ -255,6 +255,32 @@ def tick_clock(state: CampaignState, steps: int) -> int:
     return spent
 
 
+def setback_turns(state: CampaignState) -> int:
+    """How much time one setback costs, in turns: about half a step of the visible clock.
+
+    A failed search or a rest must cost something a player can feel, at any story length,
+    without one bad roll eating a third of the story.
+    """
+    clock = state.clock
+    return 0 if clock is None else max(1, clock.every_turns // 2)
+
+
+def pass_time(state: CampaignState, turns: int) -> int:
+    """Run the clock on by this many turns' worth. Returns the visible steps it spent."""
+    clock = state.clock
+    if clock is None or turns <= 0:
+        return 0
+    clock.turns_into_step += turns
+    spent = 0
+    while clock.turns_into_step >= clock.every_turns:
+        clock.turns_into_step -= clock.every_turns
+        if tick_clock(state, 1) == 0:
+            clock.turns_into_step = 0
+            break
+        spent += 1
+    return spent
+
+
 def apply(state: CampaignState, character: Character, res: Resolution) -> None:
     """Write a resolution into the state. Safe to run again from a saved resolution only
     on a fresh copy of the pre-turn state: it is not idempotent on its own."""
@@ -305,7 +331,7 @@ def apply(state: CampaignState, character: Character, res: Resolution) -> None:
     if res.flag_set and res.flag_set in state.flags:
         state.flags[res.flag_set] = True
     state.turns_since_progress = 0 if progressed else state.turns_since_progress + 1
-    tick_clock(state, res.clock_ticks)
+    pass_time(state, res.clock_ticks * setback_turns(state))
 
 
 OUTCOME_WORDS = {

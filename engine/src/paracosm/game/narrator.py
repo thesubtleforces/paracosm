@@ -28,6 +28,7 @@ from paracosm.game.models import (
     PendingChoice,
     Threat,
 )
+from paracosm.game.pacing import chapter_count
 from paracosm.game.referee import describe_character, open_flags
 from paracosm.game.spine import Spine
 from paracosm.game.text import (
@@ -159,8 +160,10 @@ def campaign_block(state: CampaignState, spine: Spine | None) -> SystemBlock:
         lines.extend(["", "HIDDEN NOTES (never reveal; steer by them)"])
         if spine.truth:
             lines.append(f"The truth: {spine.truth}")
-        for index, chapter in enumerate(spine.chapters, start=1):
-            lines.append(f"Chapter {index}, {chapter.title}: {chapter.premise}")
+        for index, chapter in enumerate(spine.chapters):
+            lines.append(f"Chapter {index + 1}, {chapter.title}: {chapter.premise}")
+            if index != state.chapter:
+                continue  # the detail of other chapters would only tempt a spoiler
             for objective in chapter.objectives:
                 if objective.hidden:
                     lines.append(f"  - {objective.id}: {objective.hidden}")
@@ -226,7 +229,7 @@ def describe_outcome(res: Resolution, character: Character, state: CampaignState
     if res.complication and not res.damage_taken:
         lines.append("A complication: a new problem enters the scene.")
     if res.clock_ticks:
-        lines.append("Time is lost: the clock moves on.")
+        lines.append("Time is lost: this cost them precious time.")
     if res.progressed:
         objective = next(
             (o for c in state.chapters for o in c.objectives if o.id == res.progressed), None
@@ -239,6 +242,15 @@ def describe_outcome(res: Resolution, character: Character, state: CampaignState
     if res.flag_set:
         lines.append(f"Settled: {res.flag_set}.")
     return lines
+
+
+def in_last_chapter(state: CampaignState) -> bool:
+    """Whether the story stands in its final chapter (and its plan is complete)."""
+    return (
+        bool(state.chapters)
+        and state.chapter >= len(state.chapters) - 1
+        and not state.notes.get("planning")
+    )
 
 
 def narrator_request(
@@ -260,7 +272,7 @@ def narrator_request(
     threat = state.scene.threat
     parts: list[str] = []
     if chapter is not None:
-        parts.append(f'CHAPTER {state.chapter + 1} of {len(state.chapters)}: "{chapter.title}"')
+        parts.append(f'CHAPTER {state.chapter + 1} of {chapter_count(state)}: "{chapter.title}"')
     parts.append("OPEN OBJECTIVES")
     parts.extend(f"- {o.id}: {o.label} ({o.done} of {o.total})" for o in objectives)
     if not objectives:
@@ -269,6 +281,17 @@ def narrator_request(
         parts.append(f"CLOCK: {state.clock.left} {state.clock.unit} to {state.clock.until}")
     if flags and spine is not None:
         parts.append("OPEN FLAGS: " + "; ".join(f"{k} ({spine.flag_meaning(k)})" for k in flags))
+        if in_last_chapter(state) and mode != "ending":
+            parts.append(
+                "This is the last chapter. Offer one choice for each open flag, marked with "
+                "sets_flag, so that the player can settle it now."
+            )
+    if mode == "ending" and spine is not None and spine.flags:
+        parts.append("TRACKED CHOICES, AS THEY STAND")
+        parts.extend(
+            f"- {f.key}: {'yes' if state.flags.get(f.key) else 'no'} ({f.meaning})"
+            for f in spine.flags
+        )
     parts.extend(["", "STORY SO FAR", state.recap or "The story is just beginning."])
     parts.extend(
         [
@@ -291,8 +314,12 @@ def narrator_request(
         parts.extend(
             [
                 "",
-                "This is the final scene. Write the ending in 90 to 150 words, resolve the "
-                "goal, and return an empty list of choices.",
+                "This is the FINAL scene: the story ends here. In 90 to 150 words, give the "
+                "result of this last action in a sentence or two, then carry the story to its "
+                "close as the ending describes, and say plainly whether the goal was won or "
+                "lost. Stay true to the story so far: where the ending you were given clashes "
+                "with something that happened, keep what happened. Finish on a closing image. "
+                "No cliffhanger, no question, no new danger. Return an empty list of choices.",
             ]
         )
     else:
@@ -358,8 +385,13 @@ def validate_scene(
     res: Resolution,
     mode: str = "scene",
     extra_secrets: Sequence[str] = (),
+    revealed: Sequence[str] = (),
 ) -> SceneDraft:
-    """Check and bound a narrator answer. ``state`` is the state after the dice."""
+    """Check and bound a narrator answer. ``state`` is the state after the dice.
+
+    ``revealed`` is what code told the narrator to bring on stage this turn (a chapter's
+    closing beat, the finale): hidden until now, and no leak once it is asked for.
+    """
     objectives = [o.id for o in state.open_objectives()]
     flags = open_flags(state)
     try:
@@ -383,7 +415,12 @@ def validate_scene(
     journal = shorten(clean_prose(data["journal"]), 200)
     picture = shorten(clean_prose(data["picture"]), 300)
 
-    secrets = [*(spine.secrets() if spine else []), *extra_secrets]
+    asked_for = " ".join(revealed)
+    secrets = [
+        secret
+        for secret in [*(spine.secrets() if spine else []), *extra_secrets]
+        if secret not in asked_for
+    ]
     shown = [narration, location, *[str(c.get("label", "")) for c in data["choices"]]]
     for text in shown:
         leaked = leak_in(text, secrets)
@@ -430,6 +467,28 @@ def validate_scene(
             else:
                 choices.append(lead)
             repairs.append("goal_choice_added")
+        if spine is not None and in_last_chapter(state):
+            # The choices a story tracks decide its ending, so in the last chapter each one
+            # still open is always on offer. Taking it is a decision, not a test.
+            for flag in flags:
+                if any(c.sets_flag == flag for c in choices):
+                    continue
+                offer = PendingChoice(
+                    key="", label=shorten(spine.flag_lead(flag), MAX_LABEL), emoji="⚖️",
+                    stat=None, difficulty=None, risk="none", sets_flag=flag,
+                )  # fmt: skip
+                spare = next(
+                    (i for i in reversed(range(len(choices)))
+                     if not choices[i].objective and not choices[i].sets_flag),
+                    None,
+                )  # fmt: skip
+                if len(choices) < MAX_CHOICES:
+                    choices.append(offer)
+                elif spare is not None:
+                    choices[spare] = offer
+                else:
+                    continue
+                repairs.append("flag_choice_added")
         for index, choice in enumerate(choices, start=1):
             choice.key = str(index)
         if len(choices) < MIN_CHOICES:

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from paracosm.game.mechanics import Resolution, tick_clock
+from paracosm.game.mechanics import Resolution, pass_time
 from paracosm.game.models import CampaignState, Objective
 from paracosm.game.spine import Ending, Spine
 
@@ -30,16 +30,19 @@ class Direction:
     pushed: bool = False
 
 
+def chapter_count(state: CampaignState) -> int:
+    """How many chapters this story has. While the rest of a plan is still being written
+    the story's length is known even though its later chapters are not."""
+    return max(len(state.chapters), int(state.notes.get("chapters", 0)))
+
+
 def status_line(state: CampaignState) -> str:
     """The line under every scene, rendered by code:
     ``Chapter 2 of 3 · 1 of 3 bell clues · 2 days until the festival``."""
     parts: list[str] = []
     chapter = state.current_chapter()
     if chapter is not None and state.chapters:
-        # While the rest of a plan is still being written, the story's length is known
-        # even though its later chapters are not.
-        total = max(len(state.chapters), state.notes.get("chapters", 0))
-        parts.append(f"Chapter {state.chapter + 1} of {total}")
+        parts.append(f"Chapter {state.chapter + 1} of {chapter_count(state)}")
         open_now = chapter.open_objectives()
         focus = (
             open_now[0] if open_now else (chapter.objectives[-1] if chapter.objectives else None)
@@ -61,6 +64,8 @@ def objective_text(objective: Objective) -> str:
 def clock_text(state: CampaignState) -> str:
     clock = state.clock
     assert clock is not None
+    if clock.left <= 0:
+        return f"no {clock.unit} left until {clock.until}"
     unit = clock.unit[:-1] if clock.left == 1 and clock.unit.endswith("s") else clock.unit
     return f"{clock.left} {unit} until {clock.until}"
 
@@ -96,13 +101,18 @@ def advance(
     *,
     seasoned: bool = False,
     more_coming: bool = False,
+    clock_before: int | None = None,
 ) -> Direction:
     """Move the story's clockwork one turn. Call after the dice have been applied.
 
     Counts the turn, spends the clock, closes a chapter whose objectives are done or
     whose turns have run out, pushes when play has stalled, and calls the ending when the
-    last chapter closes or the clock runs out. ``more_coming`` says the story's full plan
-    has not arrived yet, so its last known chapter must not be taken for the last one.
+    last chapter closes. If the clock runs out before the last chapter, the story does
+    not stop in the middle: it is swept to the last chapter for one final act.
+
+    ``more_coming`` says the story's full plan has not arrived yet, so its last known
+    chapter must not be taken for the last one. ``clock_before`` is what the visible clock
+    read before this turn's dice, so that the narrator can be told when it has moved.
     """
     out = Direction()
     took_time = res.check.kind != "question"
@@ -115,17 +125,16 @@ def advance(
         return out
     if took_time:
         chapter.turns_used += 1
-        clock = state.clock
-        if clock is not None:
-            clock.turns_into_step += 1
-            if clock.turns_into_step >= clock.every_turns:
-                clock.turns_into_step = 0
-                tick_clock(state, 1)
+        pass_time(state, 1)
 
+    clock = state.clock
     plan = spine.chapter(state.chapter) if spine else None
     out_of_turns = chapter.turns_used >= chapter.turn_limit
-    out_of_time = state.clock is not None and state.clock.left <= 0
+    out_of_time = clock is not None and clock.left <= 0
     hero_dead = bool(state.seats) and all(seat.dead for seat in state.seats)
+    is_last = state.chapter >= len(state.chapters) - 1
+    if clock is not None and clock_before is not None and 0 < clock.left < clock_before:
+        out.directives.append(f"Time has moved on: it is now {clock_text(state)}. Show it passing.")
 
     if hero_dead:
         out.mode = "ending"
@@ -133,8 +142,7 @@ def advance(
         out.directives.append("The hero has died. This is the final scene: honour them.")
         return out
 
-    is_last_known = state.chapter >= len(state.chapters) - 1
-    if more_coming and is_last_known and not out_of_time and (chapter.complete or out_of_turns):
+    if more_coming and is_last and not out_of_time and (chapter.complete or out_of_turns):
         # The rest of this story's plan is still being written. Hold the chapter open
         # for a turn instead of ending a story that has more to come.
         chapter.turn_limit = chapter.turns_used + 1
@@ -144,11 +152,31 @@ def advance(
         )
         return out
 
+    if out_of_time and not is_last and not more_coming:
+        # Time is up with chapters still to play. Every story gets its finale: sweep the
+        # hero to the last chapter, where one final act decides how it ends.
+        assert clock is not None
+        for skipped in state.chapters[state.chapter : -1]:
+            skipped.closed = True
+        out.chapter_closed = True
+        state.chapter = len(state.chapters) - 1
+        final = state.chapters[-1]
+        final.turn_limit = final.turns_used + 1
+        final_plan = spine.chapter(state.chapter) if spine else None
+        out.directives.append(
+            f"Time has run out: {clock.until} is upon them. Sweep the story forward to its "
+            f'last chapter, "{final.title}"'
+            + (f": {final_plan.premise}" if final_plan and final_plan.premise else ".")
+            + " Say plainly what the lost time has cost. The hero has one last act: offer the "
+            "choices that will decide how this ends."
+        )
+        state.turns_since_progress = 0
+        return out
+
     if chapter.complete or out_of_turns or out_of_time:
         forced = not chapter.complete
         chapter.closed = True
         out.chapter_closed = True
-        is_last = state.chapter >= len(state.chapters) - 1
         if forced:
             # The story does not wait: what was left undone is resolved by events, at a cost.
             for objective in chapter.objectives:
@@ -160,7 +188,7 @@ def advance(
         if is_last or out_of_time:
             out.mode = "ending"
             out.ending = spine.pick_ending(state.flags) if spine else None
-            if out_of_time and not is_last:
+            if out_of_time:
                 out.directives.append("Time has run out. The story ends here, with what was done.")
             if spine and spine.finale:
                 out.directives.append(f"The finale: {spine.finale}")

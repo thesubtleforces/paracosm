@@ -20,7 +20,7 @@ from paracosm.game.models import (
     CampaignState,
     Character,
 )
-from paracosm.game.pacing import clock_text, objective_text, status_line
+from paracosm.game.pacing import chapter_count, clock_text, objective_text, status_line
 from paracosm.strings import Catalogue
 
 # Words a player may type instead of a slash command. Everything else is an action.
@@ -106,7 +106,7 @@ def quests_reply(state: CampaignState, strings: Catalogue) -> Reply:
             strings.t(
                 "quests.chapter",
                 n=state.chapter + 1,
-                total=len(state.chapters),
+                total=chapter_count(state),
                 title=chapter.title,
             )
         )

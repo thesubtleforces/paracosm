@@ -257,7 +257,8 @@ def fake_plan(request: LLMRequest) -> dict[str, Any]:
         "shape": "mystery",
         "chapters": chapters,
         "finale": "At the heart of it, the traveller must choose between justice and mercy.",
-        "flags": [{"key": "showed_mercy", "meaning": "the one responsible was forgiven"}],
+        "flags": [{"key": "showed_mercy", "meaning": "the one responsible was forgiven",
+                   "lead": "Forgive the one responsible"}],
         "endings": [
             {"id": "mercy", "title": "A Kinder Morning", "sketch": "It is mended, and forgiven.",
              "when": [{"flag": "showed_mercy", "value": True}]},

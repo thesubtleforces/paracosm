@@ -147,7 +147,7 @@ def test_a_plan_is_bounded_whatever_the_model_claims() -> None:
     wild["chapters"][1]["objectives"][0]["id"] = "first_signs"  # collides with chapter one
     wild["chapters"][2]["objectives"][0]["total"] = 50
     wild["chapters"].extend(wild["chapters"][1:] * 3)  # far too many chapters
-    wild["flags"] = [{"key": f"flag {n}", "meaning": "m"} for n in range(6)]
+    wild["flags"] = [{"key": f"flag {n}", "meaning": "m", "lead": "L" * 90} for n in range(6)]
     wild["endings"] = [
         {"id": "a", "title": "Needs an unknown choice", "sketch": "s",
          "when": [{"flag": "never_declared", "value": True}]},
@@ -160,6 +160,7 @@ def test_a_plan_is_bounded_whatever_the_model_claims() -> None:
     assert ids[0] == "first_signs" and len(set(ids)) == len(ids)
     assert all(o.total <= c.turn_limit - 1 for c in spine.chapters for o in c.objectives)
     assert [f.key for f in spine.flags] == ["flag_0", "flag_1"]
+    assert all(len(f.lead) <= 48 for f in spine.flags)  # a tracked choice must fit a button
     assert [e.id for e in spine.endings] == ["b", "end"]  # the unknown-flag ending is dropped
 
     short = plan_for(world)
