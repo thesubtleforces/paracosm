@@ -46,7 +46,8 @@ def format_reply(reply: Reply, width: int = WIDTH) -> str:
     if reply.choices:
         lines.append("")
         for index, choice in enumerate(reply.choices, start=1):
-            lines.append(f"  {index}  {choice.emoji} {choice.label}".rstrip())
+            link = f"  <{choice.url}>" if choice.url else ""
+            lines.append(f"  {index}  {choice.emoji} {choice.label}".rstrip() + link)
     if reply.free_text_hint:
         lines.append(f"  {reply.free_text_hint}")
     return "\n".join(lines)

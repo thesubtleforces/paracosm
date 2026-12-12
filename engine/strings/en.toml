@@ -50,7 +50,7 @@ thanks = "Reported. Thank you: this is how the game gets better."
 
 [support]
 ask = "What do you need help with? Type it, and a person will read it."
-ask_payment = "What went wrong with a payment? Type it, and a person will read it."
+ask_payment = "What went wrong with a payment? Type it, and a person will read it. (Telegram's own support cannot help with purchases made here. I can.)"
 received = "Got it. A person reads these and will answer you here, usually within three days."
 received_payment = "Got it. Payment questions are answered here within two days."
 from_maker = "A note from the maker of the game:\n\n{text}"
@@ -203,6 +203,7 @@ line = "{n}. {name}, {concept} ({stats})"
 too_late = "The story has begun, and it is {name}'s to finish."
 
 [table]
+resting = "The table is resting until tomorrow. Its story is saved exactly where it is."
 hello = "Paracosm is at this table: an AI Game Master for a story you play together. Send /start to choose one. I read only what is addressed to me: commands, button taps and replies to my own messages."
 welcome = "Paracosm. An AI Game Master for this table. I roll real dice, I play fair, and every story here has an ending."
 pick = "Choose a story for this table. Whoever chooses it is the host."
@@ -271,3 +272,89 @@ help = """How to play at a table:
 • /sheet, /quests, /recap and /rolls work at any time and cost no time.
 • The host can change the pace (/pace), close a round early (/next), put the story back on the shelf (/new) or delete the table (/deletetable).
 • /leave gives up your seat."""
+
+[allowance]
+# What a player is told when they reach a limit. Every number comes from the price list.
+stories = "This week's new stories are used: Visitors begin {n} a week. The next one opens {when}. A story already begun carries on as usual."
+builds = "This week's world of your own is used: Visitors build {n} a week. The next one opens {when}."
+tables = "This week's table is used: Visitors host {n} a week. The next one opens {when}. Anyone else here can host instead."
+builds_spent = "You have built all {n} worlds your plan allows in this period. It starts afresh on {date}."
+daily_cap = "That was a great deal of story for one day. It is saved exactly where you left it, and it carries on tomorrow."
+backstop = "Something is not right on my side: this account has used far more today than any plan allows. Play is paused until tomorrow while the maker looks, and your story is saved. /support reaches them."
+turns_low = "{left} turns are left in this plan period. It starts afresh on {date}."
+turns_spent = "That was the last of your plan's {n} turns for this period. Until it starts afresh on {date} you play as a Visitor: this story carries on, and new ones are short."
+premium_spent = "That was the last of this period's {n} turns with the premium Game Master. The everyday one carries the story on until {date}."
+
+[plans]
+visitor = "You are playing as a Visitor: complete short stories, {stories} new ones a week ({builds} of them a world you describe), and {tables} table a week to host."
+yours = "Your plan: {name}."
+used = "This period: {used} of {turns} turns used, {builds} worlds left to build. It starts afresh on {date}."
+used_premium = "Premium Game Master turns left: {left}."
+turns_spent = "This period's turns are used, so until {date} you play as a Visitor."
+renews = "It renews on {date} for {stars} Stars, unless you stop it."
+runs_to = "It runs to {date} and will not renew."
+pilot = "It is yours for the pilot, with thanks for playing early."
+given = "It was given to you, and runs to {date}."
+founder = "Founder No. {number}."
+closed = "Paid plans are not open yet."
+paused = "Buying is paused for the moment. Nothing is wrong with your plan or your stories."
+private_only = "Plans are personal: ask me in our private chat."
+line = "{name}: {stars} Stars every 30 days (about ${usd})"
+buy = "{name} · {stars} Stars"
+change = "Move down to {name}"
+stop = "Stop renewing"
+see = "See the plans"
+lifts_it = "A plan lifts this."
+back = "Back to the plans"
+small_print = "Plans renew every 30 days until you stop them, here or in Telegram under Settings, My Stars. What a plan allows is listed above and is its only limit. Paying means you accept the /terms. /paysupport reaches a person about any payment: Telegram's own support cannot help with purchases made here."
+pay_plan = "{name}: {stars} Stars now, then every 30 days until you stop it."
+pay_once = "{name}: {stars} Stars, once."
+pay = "Pay {stars} Stars"
+upgrade_note = "{name} starts today at its full price, and {current} stops renewing. The days left on {current} are not refunded."
+change_ask = "Move down to {name} when {current} ends on {date}? {current} will stop renewing, and that day I will send you {name}'s checkout. Nothing is charged until you pay it."
+change_yes = "Yes, {name} from then"
+change_done = "Done. {current} runs to {date} and will not renew. That day I will send you {name}'s checkout."
+stop_ask = "Stop {name} renewing? It runs to {date} either way, and your stories stay saved."
+stop_yes = "Yes, stop renewing"
+stop_done = "Renewal is off. {name} runs to {date}. To turn it back on before then: Telegram, Settings, My Stars."
+continue_lead = "Continuing a story is what a plan is for: the same hero, in a full-length story grown from how this one ended."
+
+[plans.blurb]
+# One line a plan, saying only what the game does today. The numbers come from the price list.
+resident = "Continue any story, and tell full-length ones. {turns} turns and {builds} worlds of your own every 30 days. Host tables of {table_size}."
+worldbuilder = "Everything in Resident, with the premium Game Master on {premium_turns} turns, the top writer on {top_beats} endings, a deeper plan behind each of your {builds} worlds, and tables of {table_size}."
+architect = "Everything in Worldbuilder, with the premium Game Master on {premium_turns} turns and the top writer on {top_beats} endings and behind each of your {builds} worlds."
+
+[plans.about]
+chronicle = "Your finished story as an illustrated keepsake."
+walk = "Step inside one scene of your story for about a minute."
+daypass = "A day of the Worldbuilder plan."
+
+[billing]
+# Said to a buyer at the checkout when the answer is no. Each says that nothing was charged.
+closed = "Buying is not open just now. Nothing was charged."
+out_of_date = "This checkout is out of date. Nothing was charged. /plans opens a fresh one."
+not_yours = "This checkout was made for someone else. Nothing was charged. Send me /plans to get your own."
+account_paused = "This account is paused, so it cannot buy anything just now. Nothing was charged. /support reaches a person."
+not_for_sale = "{name} is not on sale just now. Nothing was charged."
+price_changed = "The price has changed since this checkout was made. Nothing was charged. /plans opens a fresh one."
+already_paid = "This checkout has already been paid. Nothing more was charged. /plans opens a fresh one."
+no_more_one_offs = "Single purchases are closed on this account after repeated refunds. Nothing was charged. /paysupport reaches a person."
+already_have = "You already have {name}, to {date}. Nothing was charged."
+have_bigger = "Your {name} plan runs to {date} and includes all of this. Nothing was charged."
+checkout_failed = "I could not open the checkout just now. Nothing was charged. Try again in a minute."
+# Said after something happened to a player's money.
+thanks_plan = "Thank you. You are a {name} now: {stars} Stars, paid up to {date}. It renews then unless you stop it. /plans shows what you have, and /paysupport reaches a person."
+thanks_plan_founder = "Thank you. You are a {name} now, and Founder No. {number}: one of the first to back this game. {stars} Stars, paid up to {date}. It renews then, at this price for as long as you stay, unless you stop it. /plans shows what you have."
+thanks_chronicle = "Thank you: {stars} Stars for {name}. It is yours to use on any finished story."
+thanks_walk = "Thank you: {stars} Stars for {name}. It is yours to use at any finale."
+thanks_daypass = "Thank you: {stars} Stars for {name}. It starts now."
+renewed = "{name} renewed: {stars} Stars, paid up to {date}."
+renews_soon = "A reminder: {name} renews on {date} for {stars} Stars. If your Star balance is short then, the renewal fails and the plan ends, so top up beforehand. To stop it instead: /plans."
+cancelled = "Renewal of {name} is off. It runs to {date}, and your stories stay saved."
+resumed = "{name} will renew again: {stars} Stars on {date}."
+renewal_failed = "{name} could not renew: the payment did not go through, most often because the Star balance was short. You keep the plan until {date}. To carry on after that: /plans."
+ended = "{name} has ended. Your stories are saved, and you play as a Visitor now. /plans brings it back whenever you like."
+ended_change = "{name} has ended. As you asked, here is {next}. Nothing is charged unless you pay."
+refunded = "{stars} Stars have been refunded to you, and {name}, which they paid for, has ended."
+duplicate = "You were charged {stars} Stars for {name}, which you already have. That charge is being refunded now: you do not need to do anything."

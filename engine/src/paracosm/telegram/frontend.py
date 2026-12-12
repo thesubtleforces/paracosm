@@ -22,6 +22,7 @@ from paracosm.telegram.client import Bot, TelegramError, TelegramTimeout, Telegr
 from paracosm.telegram.deliver import TelegramDeliverer
 from paracosm.telegram.poller import Inbox
 from paracosm.telegram.router import Routed, route
+from paracosm.telegram.stars import Stars
 
 PLATFORM = "telegram"
 REFUSAL_REPEAT_SECONDS = 300.0  # how often a closed-door notice may repeat in one chat
@@ -69,13 +70,19 @@ class TelegramFrontend:
         self.inbox = Inbox(services.db, services.clock)
         self.me = me or bot.get_me()
         self._refused_at: dict[int, float] = {}
+        self.stars = Stars(services, bot, deliverer)
         engine.register(PLATFORM, deliverer)
+        engine.shop.sellers[PLATFORM] = self.stars
 
     # -- the desk ----------------------------------------------------------------------------
 
     def job_handlers(self) -> dict[str, Callable[[Job], None]]:
         """Background work that needs Telegram, to add to the engine's own."""
-        return {DESK_NOTIFY_JOB: self.notify_desk, DESK_DELIVER_JOB: self._deliver_job}
+        return {
+            DESK_NOTIFY_JOB: self.notify_desk,
+            DESK_DELIVER_JOB: self._deliver_job,
+            **self.stars.job_handlers(),
+        }
 
     def _deliver_job(self, job: Job) -> None:
         self.deliver_answers()
@@ -232,7 +239,15 @@ class TelegramFrontend:
             self._service(routed)
             self.inbox.done(update_id)
         elif routed.kind == "fast":
-            self._fast(routed)
+            try:
+                self._fast(routed)
+            except Exception as exc:
+                # Money is never dropped: the update stays in the inbox, is tried again at
+                # the next start, and the books are checked against Telegram's either way.
+                self.svc.events.log(
+                    "turn.failed", step="payment", error=type(exc).__name__, detail=str(exc)[:300]
+                )
+                return
             self.inbox.done(update_id)
         else:
             self._action(routed, update_id)
@@ -401,20 +416,13 @@ class TelegramFrontend:
         svc.queues.submit(table.id, hello)
 
     def _fast(self, routed: Routed) -> None:
-        """Updates that must be answered at once and never wait behind a turn."""
+        """Updates that must be answered at once and never wait behind a turn: everything
+        to do with money."""
         if routed.reason == "pre_checkout":
-            query = routed.data.get("query") or {}
-            try:
-                # Payments are built in the money milestone. Until then every checkout is
-                # refused, so nothing can be bought by accident.
-                self.bot.client.call(
-                    "answerPreCheckoutQuery",
-                    {
-                        "pre_checkout_query_id": query.get("id"),
-                        "ok": False,
-                        "error_message": self.svc.strings.t("system.maintenance"),
-                    },
-                    timeout=8.0,
-                )
-            except (TelegramError, TelegramTimeout, TelegramUnreachable):
-                pass
+            self.stars.precheckout(routed.data.get("query") or {})
+        elif routed.reason == "successful_payment" and routed.user_id is not None:
+            self.stars.payment(routed.user_id, routed.data.get("payment") or {})
+        elif routed.reason == "refunded_payment":
+            self.stars.refund(routed.data.get("payment") or {})
+        elif routed.reason == "subscription":
+            self.stars.subscription(routed.data.get("event") or {})

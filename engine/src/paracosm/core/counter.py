@@ -11,6 +11,7 @@ import json
 from typing import Any
 
 from paracosm.app import Services
+from paracosm.community.desk import DESK_NOTIFY_JOB
 from paracosm.core.actions import Action, Choice, Reply
 from paracosm.core.jobs import Job
 from paracosm.core.outcome import TurnOutcome
@@ -22,9 +23,10 @@ NOTE_KINDS = {"feedback": "feedback", "support": "support", "payment": "payment"
 COMMANDS = {"feedback": "feedback", "support": "support", "paysupport": "payment"}
 RATINGS = {"3": ("Loved it", "👍"), "2": ("It was fine", "👌"), "1": ("Not for me", "👎")}
 RATING_NOTE = "rating_note"
-DESK_NOTIFY_JOB = "desk_notify"
 FORGET_JOB = "forget"
 MAX_SCENE_IN_REPORT = 1500
+
+__all__ = ["DESK_NOTIFY_JOB", "FORGET_JOB", "Counter"]
 
 
 class Counter:
@@ -213,6 +215,9 @@ class Counter:
             svc.queues.submit(table_id, destroy).result(timeout=60)
             svc.identities.drop_table(table_id)
         svc.desk.forget_player(player_id)
+        for plan in svc.sales.subscriptions(player_id, live=True):
+            svc.sales.ask_stop(plan.id)  # a deleted account must not be charged again
+        svc.allowances.forget(player_id)
         if player.status in ("restricted", "blocked"):
             # A closed account stays closed: only a scrambled marker of the id is kept.
             reason = svc.flags.get(player_id, "restricted_for") or player.status

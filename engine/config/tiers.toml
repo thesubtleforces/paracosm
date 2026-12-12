@@ -1,0 +1,110 @@
+# Every price and every allowance. Change a number here and the game changes with it:
+# nothing in the code repeats these.
+#
+# Allowances are for one plan period of 30 days, are stated before purchase, and are the
+# only limits. There is no "unlimited" and no hidden ceiling.
+#
+# Stars prices sit on Telegram's own pack sizes: 100 Stars is $1.99, 150 is $2.99, 250 is
+# $4.99, 750 is $14.99 and 1,500 is $29.99, so one price list serves every platform.
+
+grace_days = 2            # a renewal may arrive this late before the plan is taken away
+founders = 100            # the first payers, on any platform, who keep a Founder number
+usd_per_star = 0.013      # what one Star is worth to us once Telegram has paid it out
+
+[free]
+name = "Visitor"
+form = "short"            # a free story is a complete short story; paying continues it
+new_stories_per_week = 2
+builds_per_week = 1       # build-your-own worlds, each as a short story
+host_tables_per_week = 1
+table_size = 4
+daily_cost_cap_usd = 0.10 # a backstop for one free account in one day; only errors reach it
+
+[plans.resident]
+name = "Resident"
+rank = 1
+enabled = true
+stars = 250
+usd = 4.99
+form = "full"             # full-length stories, and "continue this story"
+turns = 800
+builds = 6
+planner = "default"       # which chain of models writes a build-your-own plan
+premium_turns = 0         # turns written by the premium narrator
+top_beats = 0             # endings and epilogues written by the top writer
+pictures = 120
+consistent_characters = false
+voice = 0
+cutscenes = 0
+walks = 0
+chronicles = 0
+table_size = 4
+backstop_usd_per_day = 1.00   # above every allowance; only an error reaches it
+
+[plans.worldbuilder]
+name = "Worldbuilder"
+rank = 2
+enabled = true
+stars = 750
+usd = 14.99
+form = "full"
+turns = 800
+builds = 5
+planner = "premium"
+premium_turns = 250
+top_beats = 10
+pictures = 120
+consistent_characters = true
+voice = 30
+cutscenes = 3
+walks = 0
+chronicles = 1
+table_size = 6
+backstop_usd_per_day = 3.00   # above every allowance; only an error reaches it
+
+[plans.architect]
+name = "Architect"
+rank = 3
+enabled = false           # opens a month after first payments, with the day pass
+stars = 1500
+usd = 29.99
+form = "full"
+turns = 800
+builds = 6
+planner = "top"
+premium_turns = 350
+top_beats = 35
+pictures = 140
+consistent_characters = true
+voice = 70
+cutscenes = 10
+walks = 2
+chronicles = 2
+table_size = 6
+backstop_usd_per_day = 6.00   # above every allowance; only an error reaches it
+
+# One-off purchases. Each gives a credit that is spent when the thing is made.
+[products.chronicle]
+name = "Illustrated chronicle"
+enabled = false           # switched on with the chronicle itself
+stars = 100
+usd = 1.99
+
+[products.walk]
+name = "Step inside a scene"
+enabled = false
+stars = 250
+usd = 4.99
+
+[products.daypass]
+name = "Day pass"
+enabled = false
+stars = 150
+usd = 2.99
+hours = 24
+plan = "worldbuilder"     # what it gives for that day, within the allowances below
+turns = 60
+pictures = 40
+cutscenes = 1
+voice = 6
+table_size = 3

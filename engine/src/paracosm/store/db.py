@@ -234,7 +234,107 @@ CREATE TABLE invite_uses (
 );
 """
 
-MIGRATIONS: list[tuple[int, str]] = [(1, _V1), (2, _V2), (3, _V3), (4, _V4), (5, _V5)]
+# Version 6: money. What was ordered, what was paid, what renews, who was first, and what
+# each player has used of what their plan allows.
+#
+# A payment is known by the platform's own charge id, so the same payment told to us twice
+# (an update delivered again, or found again when the books are checked) is one row.
+_V6 = """
+CREATE TABLE orders (
+    id TEXT PRIMARY KEY,
+    player_id TEXT NOT NULL,
+    product TEXT NOT NULL,                          -- plan:resident, chronicle...
+    platform TEXT NOT NULL,                         -- telegram | apple
+    stars INTEGER NOT NULL,                         -- the price quoted when it was opened
+    status TEXT NOT NULL DEFAULT 'open',            -- open | paid
+    link TEXT,                                      -- where the buyer pays
+    created_at REAL NOT NULL,
+    paid_at REAL,
+    charge_id TEXT
+);
+CREATE INDEX orders_player ON orders(player_id, created_at);
+
+CREATE TABLE payments (
+    charge_id TEXT PRIMARY KEY,                     -- the platform's id for the charge
+    platform TEXT NOT NULL,
+    player_id TEXT,                                 -- NULL when the payer is not known here
+    external_user_id TEXT NOT NULL,                 -- who paid, on the platform (to refund)
+    product TEXT NOT NULL,
+    order_id TEXT,
+    payload TEXT NOT NULL,
+    stars INTEGER NOT NULL,
+    usd_received REAL NOT NULL DEFAULT 0,           -- what it is worth to us, estimated
+    paid_at REAL NOT NULL,
+    kind TEXT NOT NULL,                             -- first | renewal | once
+    expires_at REAL,                                -- for a plan: paid up to this moment
+    found_by TEXT NOT NULL,                         -- update | reconcile
+    refund_asked_at REAL,
+    refund_reason TEXT,
+    refunded_at REAL
+);
+CREATE INDEX payments_player ON payments(player_id, paid_at);
+CREATE INDEX payments_time ON payments(paid_at);
+
+CREATE TABLE subscriptions (
+    id TEXT PRIMARY KEY,
+    player_id TEXT NOT NULL,
+    platform TEXT NOT NULL,
+    external_user_id TEXT NOT NULL,
+    product TEXT NOT NULL,                          -- plan:resident
+    payload TEXT NOT NULL,                          -- how the platform names it to us
+    stars INTEGER NOT NULL,                         -- its price, kept for as long as it renews
+    status TEXT NOT NULL,                  -- active | cancelled | failed | ended | refunded
+    started_at REAL NOT NULL,
+    expires_at REAL NOT NULL,                       -- paid up to this moment
+    credit_days INTEGER NOT NULL DEFAULT 0,         -- days owed after an outage
+    first_charge_id TEXT NOT NULL,
+    last_charge_id TEXT NOT NULL,
+    grant_id TEXT NOT NULL,
+    change_to TEXT,                                 -- a smaller plan chosen for when this ends
+    stop_asked_at REAL,                             -- we asked the platform to stop renewing it
+    reminded_for REAL,                              -- the expiry a renewal reminder was sent for
+    updated_at REAL NOT NULL,
+    UNIQUE (platform, external_user_id, payload)
+);
+CREATE INDEX subscriptions_player ON subscriptions(player_id);
+CREATE INDEX subscriptions_live ON subscriptions(status, expires_at);
+
+CREATE TABLE founders (
+    number INTEGER PRIMARY KEY AUTOINCREMENT,
+    player_id TEXT NOT NULL UNIQUE,
+    source TEXT NOT NULL,                           -- pilot | payer
+    prices TEXT NOT NULL DEFAULT '{}',              -- the price list on the day, kept for them
+    joined_at REAL NOT NULL,
+    lock_lost_at REAL                               -- their plan lapsed: the kept prices ended
+);
+
+-- What each player has used. One row per use, keyed so that a turn replayed after a crash
+-- is counted once.
+CREATE TABLE allowance_use (
+    idem TEXT PRIMARY KEY,
+    player_id TEXT NOT NULL,
+    what TEXT NOT NULL,                             -- turns, builds, stories, tables, pictures...
+    n INTEGER NOT NULL DEFAULT 1,
+    at REAL NOT NULL
+);
+CREATE INDEX allowance_player ON allowance_use(player_id, what, at);
+
+-- Things bought one at a time and not used yet: a chronicle, a walk inside a scene.
+CREATE TABLE credits (
+    id TEXT PRIMARY KEY,                            -- the charge that bought it
+    player_id TEXT NOT NULL,
+    what TEXT NOT NULL,
+    created_at REAL NOT NULL,
+    used_at REAL,
+    used_for TEXT,
+    revoked_at REAL
+);
+CREATE INDEX credits_player ON credits(player_id, what);
+"""
+
+MIGRATIONS: list[tuple[int, str]] = [
+    (1, _V1), (2, _V2), (3, _V3), (4, _V4), (5, _V5), (6, _V6),
+]  # fmt: skip
 
 
 class MainDB(Database):

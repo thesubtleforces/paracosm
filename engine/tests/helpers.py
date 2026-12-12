@@ -152,6 +152,24 @@ class Bench:
         """A new process over the same data: new engine, new front end, same Telegram."""
         return make_bench(self.services, tg=self.tg, **engine_args)
 
+    def link(self, chat_id: int) -> str:
+        """The address of the link button on the newest message that has one."""
+        for message in reversed(self.tg.bot_messages(chat_id)):
+            for found in message.buttons():
+                if "url" in found:
+                    return str(found["url"])
+        raise AssertionError("no link button in this chat")
+
+    def tap_label(self, chat_id: int, user_id: int, label: str) -> None:
+        """Tap the newest button whose words contain ``label``."""
+        for message in reversed(self.tg.bot_messages(chat_id)):
+            for found in message.buttons():
+                if label in found["text"] and "callback_data" in found:
+                    self.tg.user_taps(chat_id, user_id, message.message_id, found["callback_data"])
+                    self.pump()
+                    return
+        raise AssertionError(f"no button says {label!r}")
+
 
 def make_bench(
     services: Services,
@@ -159,15 +177,19 @@ def make_bench(
     tg: FakeTelegram | None = None,
     allow: Sequence[int] = (),
     confirmed: Sequence[int] = (),
+    plans: bool = False,
     **engine_args: Any,
 ) -> Bench:
     """``confirmed`` are users who have already begun a story once, and so have confirmed
-    their age: tests about anything else start from there."""
+    their age: tests about anything else start from there. ``plans`` puts the price list
+    in charge of who may do what, as the running bot does."""
     tg = tg or FakeTelegram(services.clock)
     for external_id in confirmed:
         player = services.identities.player_for("telegram", external_id)
         services.identities.confirm_age(player.id, services.config.terms_version)
     engine = make_engine(services, **engine_args)
+    if plans:
+        services.entitlements.install(engine)
     sender = PacedSender(tg, services.clock)
     deliverer = TelegramDeliverer(sender, services.strings, services.events)
     frontend = TelegramFrontend(services, engine, Bot(tg), deliverer)

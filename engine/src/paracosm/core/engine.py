@@ -18,6 +18,7 @@ from typing import Any
 
 from paracosm import RULES_VERSION
 from paracosm.app import Services
+from paracosm.billing.entitlements import Refusal
 from paracosm.core.actions import Action, Choice, Deliverer, Reply, amend, parse_callback
 from paracosm.core.counter import DESK_NOTIFY_JOB, FORGET_JOB, Counter
 from paracosm.core.deadline import Deadline
@@ -34,6 +35,7 @@ from paracosm.core.outcome import (
     TurnOutcome,
 )
 from paracosm.core.party import DROP_TABLE_JOB, ROUND_JOB, Party
+from paracosm.core.shop import Shop
 from paracosm.core.stories import (
     HOLD_TURNS,
     MIN_PROMPT_WORDS,
@@ -118,12 +120,33 @@ class Engine:
         self.guard = Guard(services)
         self.counter = Counter(services)
         self.party = Party(self)
+        self.shop = Shop(self)
         self.jobs = Jobs(services.db, services.clock)
         self.deliverers: dict[str, Deliverer] = {}
-        self.spend_line = str(services.config.section("spend").get("line", "pilot"))
-        # Hooks filled in by later layers: plans decide who may continue a story.
+        # The budget line free play is booked to: the pilot's while the doors are closed,
+        # the standing free-play line once they are open.
+        closed = services.config.access_mode == "allowlist"
+        self.spend_line = str(
+            services.config.section("spend").get("line", "pilot" if closed else "free_play")
+        )
+        # The questions below are answered by the plans (``Entitlements.install``). Until
+        # they are installed, everyone plays short stories with nothing counted.
         self.may_continue: Callable[[Player | None], bool] = lambda player: True
         self.story_form: Callable[[Player | None], str] = lambda player: "short"
+        # Which budget line a player's play is booked to.
+        self.line_for: Callable[[Player | None], str] = lambda player: self.spend_line
+        # Why a player may not begin a "story", "build" a world, "host" a table or take a
+        # "turn" just now, or None when they may.
+        self.may: Callable[[Player | None, str], Refusal | None] = lambda player, what: None
+        # What something a player did counts against, and where the count is kept.
+        self.uses: Callable[[Player | None, str, str], list[tuple[str, int]]] = (
+            lambda player, what, tier: []
+        )
+        self.record_use: Callable[[str, str, int, str], None] = lambda pid, what, n, idem: None
+        # A line to add under the scene that uses up (or nearly) what a plan allows.
+        self.heads_up: Callable[[Player | None, str], tuple[str, dict[str, Any]] | None] = (
+            lambda player, tier: None
+        )
         # The takedown list: the property a world idea names that its owner has asked not
         # to be used here, or None. Asked before any model sees the idea, and again of what
         # the planner says the idea is inspired by.
@@ -453,9 +476,32 @@ class Engine:
     def _resting(self, action: Action) -> bool:
         """Whether new free stories are paused for this player. A story already begun is
         never stopped by this: only the next one waits."""
-        if not self.svc.switches.get("free_play_paused"):
+        player = self.svc.identities.get_player(action.player_id)
+        if self.is_paying(player):
             return False
-        return not self.is_paying(self.svc.identities.get_player(action.player_id))
+        if self.svc.switches.get("free_play_paused"):
+            return True
+        # The alarm that sets the switch looks every few minutes. The line itself is
+        # asked here, so that the pause begins with the very next story.
+        share = self.svc.ledger.line(self.line_for(player)).fraction
+        return share is not None and share >= 1.0
+
+    def _refusal(self, action: Action, *what: str) -> TurnOutcome | None:
+        """The words for a player who has reached a limit, or None when they have not."""
+        player = self.svc.identities.get_player(action.player_id)
+        for kind in what:
+            refusal = self.may(player, kind)
+            if refusal is not None:
+                return self.shop.refuse(action, refusal)
+        return None
+
+    def _use(self, action: Action, what: str, tier: str = "default",
+             player_id: str | None = None) -> list[dict[str, Any]]:  # fmt: skip
+        """Outbox items that count something against a player's allowances, once the
+        turn that did it has been shown."""
+        who = player_id or action.player_id
+        counted = self.uses(self.svc.identities.get_player(who), what, tier)
+        return [{"kind": "use", "player": who, "what": name, "n": n} for name, n in counted]
 
     def _confirmed(self, action: Action) -> bool:
         """Whether this player has confirmed their age under the terms now in force."""
@@ -515,6 +561,10 @@ class Engine:
             return self._lobby(self._t("lobby.world_missing"))
         if mine is None and self._resting(action):
             return TurnOutcome(Reply(kind="notice", text=self._t("access.free_play_paused")))
+        if mine is None:
+            refused = self._refusal(action, "story")
+            if refused is not None:
+                return refused
         form = self.story_form(self.svc.identities.get_player(action.player_id))
         campaign_id, state = self.stories.create(store, turn, action, world, spine, form=form)
         store.meta_set("awaiting", None)
@@ -524,7 +574,14 @@ class Engine:
             campaign_id=campaign_id,
             state=dump_state(state),
             journal={"turn": 0, "summary": f"{world.title} begins."},
-            outbox=[{"kind": "event", "name": "story.started", "props": {"world": world.id}}],
+            outbox=[
+                {
+                    "kind": "event",
+                    "name": "story.started",
+                    "props": {"world": world.id, "form": state.form},
+                },
+                *self._use(action, "story"),
+            ],  # fmt: skip
         )
 
     def _ask_for_idea(self, store: TableStore) -> TurnOutcome:
@@ -574,6 +631,12 @@ class Engine:
                 return self._blocked(store, action)
             if self._resting(action):
                 return TurnOutcome(Reply(kind="notice", text=self._t("access.free_play_paused")))
+            refused = None if continues else self._refusal(
+                action, *(("host", "build") if group else ("build",))
+            )  # fmt: skip
+            if refused is not None:
+                store.meta_set("awaiting", None)
+                return refused
             if not self._confirmed(action):
                 # They described a world without passing the shelf. Keep the idea, and ask
                 # for the one tap that confirms who may play.
@@ -586,9 +649,10 @@ class Engine:
             if group:
                 rating = cap_rating(rating, TABLE_MAX_RATING)
             meta = {"player_id": action.player_id, "table_id": action.table_id, "turn_id": turn.id}
+            line = self.line_for(player)
             try:
                 world, inspired_by = self.stories.open_from_prompt(
-                    prompt, rating=rating, spend_line=self.spend_line,
+                    prompt, rating=rating, spend_line=line,
                     world_id=f"custom-{turn.id.split('_', 1)[1][:8]}", meta=meta,
                     tier=self.tier_for(player, "planner", "opening"),
                     companions=self.party.table_size(player) - 1 if group else 0,
@@ -606,7 +670,7 @@ class Engine:
                 return self._blocked(store, action)
             brief = Brief(
                 world=world, form=form, rating=rating, inspired_by=inspired_by,
-                previously=previously, spend_line=self.spend_line, player_id=action.player_id,
+                previously=previously, spend_line=line, player_id=action.player_id,
                 continues=continues, tier=self.tier_for(player, "planner", "plan"), party=group,
             )  # fmt: skip
             campaign_id, state = self.stories.create(
@@ -637,6 +701,9 @@ class Engine:
             outbox.append(
                 {"kind": "event", "name": "story.continued", "props": {"from": brief.continues}}
             )
+        else:
+            # Carrying a story on is what a plan is for: it is not counted as a new world.
+            outbox.extend(self._use(action, "host_build" if group else "build"))
         return TurnOutcome(
             reply,
             campaign_id=campaign_id,
@@ -667,7 +734,13 @@ class Engine:
         state = load_state(campaign.state)
         if not state.ended:
             return TurnOutcome(look_reply(state, self.svc.strings))
-        if not self.may_continue(self.svc.identities.get_player(action.player_id)):
+        player = self.svc.identities.get_player(action.player_id)
+        if not self.may_continue(player):
+            if self.shop.offering(player, action.platform):
+                # The moment the fence is for: a finished story, and a wish for more of it.
+                return self.shop.offer(
+                    action, where="continue", lead=self._t("plans.continue_lead")
+                )
             return TurnOutcome(Reply(kind="notice", text=self._t("ending.continue_locked")))
         spine = Spine.from_json(campaign.spine) if campaign.spine else None
         ending = next(
@@ -725,7 +798,7 @@ class Engine:
 
     def _command(self, store: TableStore, turn: TurnRow, action: Action) -> TurnOutcome:
         name = str(action.data.get("name", "")).lower()
-        asked = self.counter.command(store, action, name)
+        asked = self.counter.command(store, action, name) or self.shop.command(action, name)
         if asked is not None:
             return asked
         if name == "new":
@@ -778,7 +851,7 @@ class Engine:
         delivery: dict[str, Any],
         key: str,
     ) -> TurnOutcome:
-        asked = self.counter.menu(store, action, key)
+        asked = self.counter.menu(store, action, key) or self.shop.menu(turn, action, key)
         if asked is not None:
             return asked
         if key.startswith("start:") or key in ("build", "surprise", "begin"):
@@ -887,6 +960,9 @@ class Engine:
         if character is None or character.dead:
             return TurnOutcome(Reply(kind="notice", text=self._t("system.no_seat")))
         strings = self.svc.strings
+        capped = self._refusal(action, "turn")
+        if capped is not None:
+            return capped  # a backstop, far above any plan's allowances
         deadline = Deadline(self.svc.clock, self.svc.config.turn_budget_seconds)
         meta = {"player_id": action.player_id, "table_id": action.table_id, "turn_id": turn.id}
 
@@ -948,8 +1024,12 @@ class Engine:
             more_coming=bool(state.notes.get("planning")), clock_before=clock_before,
         )  # fmt: skip
         clock_moved = state.clock is not None and state.clock.left != clock_before
+        player = self.svc.identities.get_player(action.player_id)
+        tier = self.tier_for(player, "narrator", direction.mode)  # "scene" or "ending"
         try:
-            draft = self._narrate(state, spine, character, res, direction, deadline, meta, action)
+            draft = self._narrate(
+                state, spine, character, res, direction, deadline, meta, action, tier
+            )
         except NarrationRefused:
             store.meta_set(HELD_ROLL, None)  # a refused move is over; it is not replayed
             return self._refused(campaign, action)
@@ -971,7 +1051,7 @@ class Engine:
         ended = direction.mode == "ending"
         state.pending = [] if ended else draft.choices
         state.pending_seq = turn.seq
-        outbox: list[dict[str, Any]] = []
+        outbox: list[dict[str, Any]] = self._use(action, "turn", tier)
         extra: dict[str, Any] = {"picture": draft.picture}
         if ended:
             state.ended = True
@@ -1000,15 +1080,24 @@ class Engine:
         if "truncated" in draft.repairs:
             self._event("turn.truncated", action)
         hint = "" if ended else self._hint(state, spine, res, bool(line), first_story)
+        warned = self.heads_up(player, tier)
+        if warned is not None:
+            # A plan's turns are running out: said once, under the scene that does it.
+            hint = self._t(warned[0], **warned[1])
         reply = scene_reply(
             state, strings, draft.narration, dice=line, hint=hint,
             kind="ending" if ended else "scene", extra=extra,
         )  # fmt: skip
         if ended:
+            onward = (
+                (Choice(key="continue", label=self._t("ending.continue"), emoji="➡️"),)
+                if self.shop.can_continue(player, action.platform)
+                else ()  # a button that leads nowhere is not shown
+            )
             reply = _with(
                 reply,
                 choices=(
-                    Choice(key="continue", label=self._t("ending.continue"), emoji="➡️"),
+                    *onward,
                     Choice(key="new", label=self._t("ending.again"), emoji="📖"),
                     *self.counter.rating_choices(),
                 ),
@@ -1137,7 +1226,8 @@ class Engine:
         tier = self.tier_for(player, "referee", "scene")
         request = referee_request(
             state, spine, character, text,
-            budget=self.spend_line, timeout_s=deadline.allow(REFEREE_SECONDS), meta=meta,
+            budget=self.line_for(player), timeout_s=deadline.allow(REFEREE_SECONDS),
+            meta={**meta, "finishing": True},  # a story already begun is carried on
         )  # fmt: skip
         last: Exception | None = None
         for skip in (0, 1):
@@ -1166,13 +1256,14 @@ class Engine:
         deadline: Deadline,
         meta: dict[str, Any],
         action: Action,
+        tier: str = "default",
     ) -> SceneDraft:
         player = self.svc.identities.get_player(action.player_id)
-        tier = self.tier_for(player, "narrator", direction.mode)  # "scene" or "ending"
         request = narrator_request(
             state, spine, character, res, direction.directives, mode=direction.mode,
-            budget=self.spend_line, timeout_s=deadline.allow(NARRATOR_SECONDS, reserve=0.5),
-            meta=meta,
+            budget=self.line_for(player),
+            timeout_s=deadline.allow(NARRATOR_SECONDS, reserve=0.5),
+            meta={**meta, "finishing": True},
         )  # fmt: skip
         last = "no answer"
         for skip in (0, 1):
@@ -1241,6 +1332,13 @@ class Engine:
                     job_id=f"{item['job']}:{idem}",
                     priority=int(item.get("priority", 5)),
                     delay=float(item.get("delay", 0.0)),
+                )
+            elif kind == "use":
+                self.record_use(
+                    str(item.get("player") or action.player_id),
+                    str(item["what"]),
+                    int(item.get("n", 1)),
+                    idem,
                 )
             elif kind == "system":
                 # The game's own next move at this table, queued behind this turn.

@@ -23,8 +23,15 @@ from paracosm.admin.alarms import NIGHTLY_KEY, Alarms
 from paracosm.admin.flags import SWITCHES
 from paracosm.admin.health import beat, check_health
 from paracosm.admin.retention import sweep as retention_sweep
-from paracosm.admin.watchdog import STALE_AFTER_SECONDS, heartbeat_age, ping_if_alive, sd_notify
-from paracosm.app import Services, build_services
+from paracosm.admin.watchdog import (
+    HEARTBEAT_KEY,
+    STALE_AFTER_SECONDS,
+    heartbeat_age,
+    ping_if_alive,
+    sd_notify,
+)
+from paracosm.app import OPENED_KEY, Services, build_services
+from paracosm.billing.sales import outage_days
 from paracosm.config import SEED_LINES, load_config
 from paracosm.core.counter import FORGET_JOB
 from paracosm.core.engine import Engine
@@ -255,14 +262,23 @@ def load_library(svc: Services) -> WorldLibrary:
     return library
 
 
-def build_engine(svc: Services, *, fake: bool, seed: int | None = None) -> Engine:
-    """The engine with its models and worlds, as the service and the terminal both use it."""
+def build_engine(
+    svc: Services, *, fake: bool, seed: int | None = None, plans: bool = True
+) -> Engine:
+    """The engine with its models and worlds, as the service and the terminal both use it.
+
+    ``plans`` puts the price list in charge of who may do what. The terminal plays without
+    it: there is nobody to charge at a terminal.
+    """
     router = build_router(svc.ledger, svc.events, fake=fake)
     library = load_library(svc)
     if not library.playable() and svc.config.env != "prod":
         library.add(demo_world(), demo_spine())  # a built-in story for development
     dice = Dice(random.Random(seed)) if seed is not None else Dice()
-    return Engine(svc, router, library, dice)
+    engine = Engine(svc, router, library, dice)
+    if plans:
+        svc.entitlements.install(engine)
+    return engine
 
 
 def cmd_desk(args: argparse.Namespace, svc: Services) -> int:
@@ -403,9 +419,11 @@ def job_runner(engine: Engine) -> JobRunner:
 
 
 def cmd_play(args: argparse.Namespace, svc: Services) -> int:
-    engine = build_engine(svc, fake=args.fake_llm, seed=args.seed)
+    engine = build_engine(svc, fake=args.fake_llm, seed=args.seed, plans=False)
     if args.line:
         engine.spend_line = args.line
+    if args.form:
+        engine.story_form = lambda player: str(args.form)
     lines = None
     if args.script is not None:
         lines = Path(args.script).read_text(encoding="utf-8").splitlines()
@@ -434,6 +452,16 @@ def cmd_run(args: argparse.Namespace, svc: Services) -> int:
         signal.signal(sig, lambda *_: stop.set())
     # The bot has now answered Telegram with a real token, from this data folder.
     svc.db.kv_set("verified:telegram", f"{svc.clock.now():.0f}")
+    if svc.config.access_mode == "open" and svc.db.kv_get(OPENED_KEY) is None:
+        # The day the doors opened: the free-play budget's launch period is counted from it.
+        svc.db.kv_set(OPENED_KEY, f"{svc.clock.now():.0f}")
+    owed = credit_for_downtime(svc)
+    if owed and svc.config.owner_telegram_id is not None:
+        deliverer.notice(
+            int(svc.config.owner_telegram_id),
+            f"The game was down long enough that every plan has been given {owed[0]} more "
+            f"day(s): {owed[1]} plans.",
+        )
     resumed = engine.recover()
     runner = job_runner(engine)
     for kind, handler in frontend.job_handlers().items():
@@ -453,6 +481,24 @@ def cmd_run(args: argparse.Namespace, svc: Services) -> int:
     return 0
 
 
+def credit_for_downtime(svc: Services) -> tuple[int, int] | None:
+    """If the bot has just come back from being down for hours, give every plan the days
+    back. Returns (days, plans credited), or None when nothing was owed."""
+    last = svc.db.kv_get(HEARTBEAT_KEY)
+    if last is None:
+        return None
+    try:
+        gap = svc.clock.now() - float(last)
+    except ValueError:
+        return None
+    hours = float(svc.config.section("billing").get("outage_hours", 4))
+    days = outage_days(gap, hours)
+    if days <= 0:
+        return None
+    plans = svc.sales.outage_credit(days, key=f"down:{float(last):.0f}")
+    return (days, plans) if plans else None
+
+
 def build_chores(svc: Services, frontend: TelegramFrontend, poller: Poller) -> Scheduler:
     """The timed chores of a running bot."""
     owner = svc.config.owner_telegram_id
@@ -462,6 +508,15 @@ def build_chores(svc: Services, frontend: TelegramFrontend, poller: Poller) -> S
             frontend.deliverer.notice(int(owner), text)
 
     alarms = Alarms(svc, tell_maker)
+
+    def check_the_books() -> None:
+        """Read Telegram's own list of payments, and make good anything the bot missed."""
+        found = frontend.stars.reconcile()
+        if found["payments"] or found["refunds"]:
+            tell_maker(
+                f"Checking the books against Telegram found {found['payments']} payment(s) and "
+                f"{found['refunds']} refund(s) the bot had not seen. They have been put right."
+            )
 
     def seat_people() -> None:
         svc.admissions.admit_waiting(room=not svc.switches.get("free_play_paused"))
@@ -478,6 +533,8 @@ def build_chores(svc: Services, frontend: TelegramFrontend, poller: Poller) -> S
     chores.every(60, "seat people from the line", seat_people)
     chores.every(300, "alarms", alarms.check)
     chores.every(3600, "sweep", sweep)
+    chores.every(3600, "plans: reminders and endings", svc.sales.sweep)
+    chores.every(86_400, "check the books against Telegram", check_the_books)
     return chores
 
 
@@ -840,6 +897,8 @@ def build_parser() -> argparse.ArgumentParser:
     play_cmd.add_argument("--fake-llm", action="store_true", help="scripted models, no network")
     play_cmd.add_argument("--seed", type=int, default=None, help="seed the dice (tests only)")
     play_cmd.add_argument("--line", default=None, help="budget line to charge model calls to")
+    play_cmd.add_argument("--form", choices=("short", "full"), default=None,
+                          help="how long a story to tell (short unless said)")  # fmt: skip
     play_cmd.set_defaults(func=cmd_play)
 
     run = sub.add_parser("run", help="run the Telegram bot")

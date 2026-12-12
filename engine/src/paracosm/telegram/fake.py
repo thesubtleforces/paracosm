@@ -20,6 +20,8 @@ from paracosm.clock import Clock, SystemClock
 from paracosm.telegram.client import TelegramError, TelegramTimeout, TelegramUnreachable
 
 MAX_TEXT = 4096
+STARS_PERIOD = 2_592_000  # the only subscription period Telegram offers: 30 days
+CHECKOUT_SECONDS = 10.0  # how long Telegram waits for an answer to "may this buyer pay?"
 _ALLOWED_TAGS = {
     "b", "strong", "i", "em", "u", "ins", "s", "strike", "del",
     "code", "pre", "a", "blockquote", "tg-spoiler", "span", "tg-emoji",
@@ -76,6 +78,29 @@ class FakeMessage:
 
 
 @dataclass
+class FakeInvoice:
+    link: str
+    title: str
+    description: str
+    payload: str
+    amount: int
+    period: int | None
+
+
+@dataclass
+class FakeCharge:
+    id: str
+    user_id: int
+    payload: str
+    amount: int
+    date: float
+    period: int | None
+    first: bool
+    expires: float | None
+    refunded: bool = False
+
+
+@dataclass
 class FakeChat:
     id: int
     type: str
@@ -116,6 +141,12 @@ class FakeTelegram:
         self._next_update_id = 1000
         self._next_callback_id = 1
         self._faults: dict[str, deque[str]] = {}
+        # Stars: what is for sale, who is at a checkout, what was charged, what renews.
+        self.invoices: dict[str, FakeInvoice] = {}
+        self.checkouts: dict[str, dict[str, Any]] = {}
+        self.charges: dict[str, FakeCharge] = {}
+        self.star_transactions: list[dict[str, Any]] = []
+        self.star_subscriptions: dict[tuple[int, str], dict[str, Any]] = {}
 
     # -- test controls -------------------------------------------------------------
 
@@ -236,6 +267,161 @@ class FakeTelegram:
         """Queue any update shape (used for payment and membership updates)."""
         with self._cond:
             return self._push(dict(body))
+
+    def lose_updates(self) -> int:
+        """Forget every update not yet collected, as Telegram does after a day."""
+        with self._cond:
+            lost, self._updates = len(self._updates), []
+            return lost
+
+    # -- Stars: what a buyer, and Telegram, can do ----------------------------------------
+
+    def pay(self, link: str, user_id: int) -> str:
+        """A buyer opens a checkout and presses Pay. Returns the id of the question the
+        bot is now asked; ``checkouts[id]`` says how it went."""
+        with self._cond:
+            invoice = self.invoices[link]
+            user = self._user(user_id)
+            query_id = f"pcq{len(self.checkouts) + 1}"
+            self.checkouts[query_id] = {
+                "link": link, "user_id": user_id, "asked_at": self.clock.now(),
+                "answered": False, "ok": None, "error": None, "charge_id": None,
+            }  # fmt: skip
+            self._push(
+                {
+                    "pre_checkout_query": {
+                        "id": query_id,
+                        "from": dict(user),
+                        "currency": "XTR",
+                        "total_amount": invoice.amount,
+                        "invoice_payload": invoice.payload,
+                    }
+                }
+            )
+            return query_id
+
+    def _charge(
+        self, user_id: int, invoice: FakeInvoice, *, first: bool, deliver: bool = True
+    ) -> FakeCharge:
+        now = self.clock.now()
+        key = (user_id, invoice.payload)
+        expires: float | None = None
+        if invoice.period:
+            running = self.star_subscriptions.get(key)
+            start = max(now, running["expires"]) if running and not first else now
+            expires = start + invoice.period
+        charge = FakeCharge(
+            id=f"ch{len(self.charges) + 1:05d}u{user_id}", user_id=user_id,
+            payload=invoice.payload, amount=invoice.amount, date=now, period=invoice.period,
+            first=first, expires=expires,
+        )  # fmt: skip
+        self.charges[charge.id] = charge
+        if invoice.period:
+            running = self.star_subscriptions.setdefault(
+                key, {"first_charge": charge.id, "canceled": False, "link": invoice.link}
+            )
+            running["expires"] = expires
+            if first:
+                running.update(first_charge=charge.id, canceled=False)
+        source: dict[str, Any] = {
+            "type": "user",
+            "transaction_type": "invoice_payment",
+            "user": dict(self._user(user_id)),
+            "invoice_payload": invoice.payload,
+        }
+        if invoice.period:
+            source["subscription_period"] = invoice.period
+        self.star_transactions.append(
+            {"id": charge.id, "amount": charge.amount, "date": int(now), "source": source}
+        )
+        if deliver:
+            payment: dict[str, Any] = {
+                "currency": "XTR",
+                "total_amount": charge.amount,
+                "invoice_payload": charge.payload,
+                "telegram_payment_charge_id": charge.id,
+                "provider_payment_charge_id": "",
+            }
+            if invoice.period:
+                payment["subscription_expiration_date"] = int(expires or 0)
+                payment["is_recurring"] = True
+                if first:
+                    payment["is_first_recurring"] = True
+            self._service_message(user_id, {"successful_payment": payment})
+        return charge
+
+    def _service_message(self, user_id: int, body: dict[str, Any]) -> None:
+        chat = self._chat(user_id)
+        stored = self._store(chat, from_bot=False, user_id=user_id, text="")
+        self._push(
+            {
+                "message": {
+                    "message_id": stored.message_id,
+                    "date": int(stored.date),
+                    "chat": self._chat_json(chat),
+                    "from": dict(self._user(user_id)),
+                    **body,
+                }
+            }
+        )
+
+    def renew(self, user_id: int, payload: str, *, deliver: bool = True) -> str:
+        """Telegram charges a plan again. With ``deliver`` off the bot is not told, as
+        when it was not running: the charge is then only in the list of transactions."""
+        with self._cond:
+            running = self.star_subscriptions[(user_id, payload)]
+            invoice = self.invoices[running["link"]]
+            return self._charge(user_id, invoice, first=False, deliver=deliver).id
+
+    def subscription_event(self, user_id: int, payload: str, state: str) -> None:
+        """A plan was cancelled ("canceled"), turned back on ("active"), or a renewal
+        failed ("failed")."""
+        with self._cond:
+            running = self.star_subscriptions.get((user_id, payload))
+            if running is not None:
+                running["canceled"] = state != "active"
+            self._push(
+                {
+                    "subscription": {
+                        "user": dict(self._user(user_id)),
+                        "invoice_payload": payload,
+                        "state": state,
+                    }
+                }
+            )
+
+    def refund_from_telegram(self, charge_id: str, *, deliver: bool = True) -> None:
+        """A payment is taken back from Telegram's side."""
+        with self._cond:
+            self._refund(self.charges[charge_id], deliver=deliver)
+
+    def _refund(self, charge: FakeCharge, *, deliver: bool = True) -> None:
+        charge.refunded = True
+        self.star_transactions.append(
+            {
+                "id": charge.id,
+                "amount": charge.amount,
+                "date": int(self.clock.now()),
+                "receiver": {
+                    "type": "user",
+                    "transaction_type": "invoice_payment",
+                    "user": dict(self._user(charge.user_id)),
+                    "invoice_payload": charge.payload,
+                },
+            }
+        )
+        if deliver:
+            self._service_message(
+                charge.user_id,
+                {
+                    "refunded_payment": {
+                        "currency": "XTR",
+                        "total_amount": charge.amount,
+                        "invoice_payload": charge.payload,
+                        "telegram_payment_charge_id": charge.id,
+                    }
+                },
+            )
 
     # -- inspection ----------------------------------------------------------------
 
@@ -400,6 +586,80 @@ class FakeTelegram:
 
     def _m_setMyCommands(self, args: dict[str, Any]) -> bool:
         return True
+
+    # -- the Bot API: Stars ----------------------------------------------------------------
+
+    def _m_createInvoiceLink(self, args: dict[str, Any]) -> str:
+        method = "createInvoiceLink"
+        title, description = str(args.get("title") or ""), str(args.get("description") or "")
+        payload, prices = str(args.get("payload") or ""), args.get("prices") or []
+        period = args.get("subscription_period")
+        if not 1 <= len(title) <= 32:
+            raise TelegramError(method, 400, "Bad Request: INVOICE_TITLE_INVALID")
+        if not 1 <= len(description) <= 255:
+            raise TelegramError(method, 400, "Bad Request: INVOICE_DESCRIPTION_INVALID")
+        if not 1 <= len(payload.encode("utf-8")) <= 128:
+            raise TelegramError(method, 400, "Bad Request: INVOICE_PAYLOAD_INVALID")
+        if args.get("currency") != "XTR" or args.get("provider_token") not in ("", None):
+            raise TelegramError(method, 400, "Bad Request: CURRENCY_INVALID")
+        if len(prices) != 1 or int(prices[0].get("amount", 0)) < 1:
+            raise TelegramError(method, 400, "Bad Request: STARS_INVOICE_INVALID")
+        amount = int(prices[0]["amount"])
+        if period is not None and (int(period) != STARS_PERIOD or amount > 10_000):
+            raise TelegramError(method, 400, "Bad Request: SUBSCRIPTION_PERIOD_INVALID")
+        link = f"https://t.me/$fake{len(self.invoices) + 1}"
+        self.invoices[link] = FakeInvoice(
+            link, title, description, payload, amount, int(period) if period else None
+        )
+        return link
+
+    def _m_answerPreCheckoutQuery(self, args: dict[str, Any]) -> bool:
+        method = "answerPreCheckoutQuery"
+        checkout = self.checkouts.get(str(args.get("pre_checkout_query_id")))
+        if checkout is None or checkout["answered"]:
+            raise TelegramError(method, 400, "Bad Request: query ID is invalid")
+        if self.clock.now() - checkout["asked_at"] > CHECKOUT_SECONDS:
+            checkout.update(answered=True, ok=False, error="too late")
+            raise TelegramError(
+                method, 400, "Bad Request: query is too old and response timeout expired"
+            )
+        ok = bool(args.get("ok"))
+        if not ok and not str(args.get("error_message") or "").strip():
+            raise TelegramError(method, 400, "Bad Request: error_message is required")
+        checkout.update(answered=True, ok=ok, error=args.get("error_message"))
+        if ok:
+            invoice = self.invoices[checkout["link"]]
+            charge = self._charge(int(checkout["user_id"]), invoice, first=True)
+            checkout["charge_id"] = charge.id
+        return True
+
+    def _m_refundStarPayment(self, args: dict[str, Any]) -> bool:
+        charge = self.charges.get(str(args.get("telegram_payment_charge_id")))
+        if charge is None or charge.user_id != int(args.get("user_id", 0)):
+            raise TelegramError("refundStarPayment", 400, "Bad Request: CHARGE_NOT_FOUND")
+        if charge.refunded:
+            raise TelegramError("refundStarPayment", 400, "Bad Request: CHARGE_ALREADY_REFUNDED")
+        self._refund(charge)
+        return True
+
+    def _m_editUserStarSubscription(self, args: dict[str, Any]) -> bool:
+        charge = self.charges.get(str(args.get("telegram_payment_charge_id")))
+        if charge is None or charge.user_id != int(args.get("user_id", 0)) or not charge.period:
+            raise TelegramError("editUserStarSubscription", 400, "Bad Request: CHARGE_NOT_FOUND")
+        running = self.star_subscriptions.get((charge.user_id, charge.payload))
+        if running is not None:
+            running["canceled"] = bool(args.get("is_canceled"))
+        return True
+
+    def _m_getStarTransactions(self, args: dict[str, Any]) -> dict[str, Any]:
+        offset, limit = int(args.get("offset") or 0), int(args.get("limit") or 100)
+        if not 1 <= limit <= 100:
+            raise TelegramError("getStarTransactions", 400, "Bad Request: LIMIT_INVALID")
+        return {"transactions": self.star_transactions[offset : offset + limit]}
+
+    def _m_getMyStarBalance(self, args: dict[str, Any]) -> dict[str, Any]:
+        taken = sum(c.amount for c in self.charges.values() if not c.refunded)
+        return {"amount": taken, "nanostar_amount": 0}
 
     # -- internals -----------------------------------------------------------------
 

@@ -34,6 +34,7 @@ from paracosm.core.outcome import (
     NarrationRefused,
     TurnOutcome,
 )
+from paracosm.core.shop import COMMANDS as SHOP_COMMANDS
 from paracosm.core.stories import HOLD_TURNS, Brief, campaign_id_for
 from paracosm.game.mechanics import Check, Resolution, apply_round, resolve_round, roll_record
 from paracosm.game.models import (
@@ -255,7 +256,7 @@ class Party:
             if action.text.strip():
                 return e.counter.command(store, action, name) or self._where(store, table)
             return self._notice("table.say_it_inline", command=name)
-        if name in ("paysupport", "deletemydata"):
+        if name in ("paysupport", "deletemydata", *SHOP_COMMANDS):
             return self._notice("table.private_only", command=name)
         if name == "new":
             return self._new(store, action, table)
@@ -436,8 +437,12 @@ class Party:
         world, spine = e.worlds.get(world_id), e.worlds.spine(world_id)
         if world is None or spine is None:
             return e._lobby(self._t("lobby.world_missing"), table=True)
-        if store.campaign(campaign_id_for(turn)) is None and e._resting(action):
-            return self._notice("access.free_play_paused")
+        if store.campaign(campaign_id_for(turn)) is None:
+            if e._resting(action):
+                return self._notice("access.free_play_paused")
+            refused = e._refusal(action, "host")
+            if refused is not None:
+                return refused
         campaign_id, state = e.stories.create(
             store, turn, action, world, spine, form="table",
             rating=cap_rating(world.rating, TABLE_MAX_RATING),
@@ -456,6 +461,7 @@ class Party:
                     "props": {"world": world.id, "form": "table"},
                 },
                 {"kind": "event", "name": "table.hosted", "props": {"world": world.id}},
+                *e._use(action, "host"),
             ],  # fmt: skip
         )
 
@@ -1117,6 +1123,12 @@ class Party:
         host = self.svc.identities.get_player(host_id) if host_id else None
         # The table plays on its host's plan, so the round is booked to the host.
         meta = {"player_id": host_id, "table_id": action.table_id, "turn_id": turn.id}
+        capped = e.may(host, "turn")
+        if capped is not None:
+            # A backstop far above what any table costs: only an error reaches it. The
+            # round keeps its moves and is told when the table is next touched.
+            e._event("turn.over_budget", action, where="backstop")
+            return self._notice("table.resting")
         deadline = Deadline(self.svc.clock, self.svc.config.turn_budget_seconds)
 
         if state.notes.get("planning") and state.notes.get("held", 0) >= HOLD_TURNS:
@@ -1191,10 +1203,11 @@ class Party:
         if state.notes.get("gentle"):
             direction.directives.append(GENTLE)
         clock_moved = state.clock is not None and state.clock.left != clock_before
+        tier = e.tier_for(host, "narrator", direction.mode)
         try:
             draft = self._narrate(
                 state, spine, acted, idle, arrived, direction, deadline, meta, action, host,
-                retrying=reuse is not None,
+                retrying=reuse is not None, tier=tier,
             )  # fmt: skip
         except NarrationRefused:
             return self._void(store, campaign, action)
@@ -1221,7 +1234,8 @@ class Party:
         state.pending = [] if ended else draft.choices
         state.pending_seq = turn.seq
         state.round = None if ended else Round(number=rnd.number + 1)
-        outbox: list[dict[str, Any]] = []
+        # A table plays on its host's plan: the round is one turn of the host's.
+        outbox: list[dict[str, Any]] = e._use(action, "turn", tier, player_id=host_id)
         extra: dict[str, Any] = {"picture": draft.picture}
         if ended:
             state.ended = True
@@ -1297,13 +1311,14 @@ class Party:
         host: Player | None,
         *,
         retrying: bool = False,
+        tier: str = "default",
     ) -> SceneDraft:
         e = self.e
-        tier = e.tier_for(host, "narrator", direction.mode)
         request = party_request(
             state, spine, acted, direction.directives, held=idle, arrived=arrived,
-            mode=direction.mode, budget=e.spend_line,
-            timeout_s=deadline.allow(NARRATOR_SECONDS, reserve=0.5), meta=meta,
+            mode=direction.mode, budget=e.line_for(host),
+            timeout_s=deadline.allow(NARRATOR_SECONDS, reserve=0.5),
+            meta={**meta, "finishing": True},
         )  # fmt: skip
         last = "no answer"
         for skip in (0, 1):

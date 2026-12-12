@@ -8,7 +8,7 @@ lines; free play is a ninth with a rolling 30-day window.
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from paracosm.clock import Clock, SystemClock
@@ -17,6 +17,9 @@ from paracosm.store.db import MainDB
 
 THRESHOLDS = (0.5, 0.8, 1.0)
 ROLLING_WINDOW_DAYS = 30
+# A standing line that is spent stops new stories. A story already begun may still be
+# finished, up to this much over the line: nobody is cut off mid-story.
+FINISH_ROOM = 0.25
 _DAY = 86_400.0
 
 
@@ -92,8 +95,15 @@ class Ledger:
         self.db = db
         self.budgets = dict(budgets or {})
         self.clock = clock or SystemClock()
+        # Lines whose limit is worked out each time it is asked for (free play follows
+        # receipts). A line named here ignores any fixed amount of the same name.
+        self.limits: dict[str, Callable[[], float | None]] = {}
 
     # -- reading -------------------------------------------------------------------
+
+    def limit_of(self, budget: str) -> float | None:
+        worked_out = self.limits.get(budget)
+        return worked_out() if worked_out is not None else self.budgets.get(budget)
 
     def window_days(self, budget: str) -> int | None:
         """Seed lines are one-time. Every other line counts a rolling 30 days."""
@@ -114,7 +124,7 @@ class Ledger:
     def line(self, budget: str) -> BudgetLine:
         return BudgetLine(
             name=budget,
-            limit=self.budgets.get(budget),
+            limit=self.limit_of(budget),
             spent=self.spent(budget, bundled=False),
             bundled=self.spent(budget, bundled=True),
             window_days=self.window_days(budget),
@@ -152,11 +162,17 @@ class Ledger:
 
     # -- spending ------------------------------------------------------------------
 
-    def check(self, budget: str, about_to_spend: float = 0.0) -> None:
-        """Raise if the line has no room for this spend. Lines without a limit always pass."""
-        limit = self.budgets.get(budget)
+    def check(self, budget: str, about_to_spend: float = 0.0, *, finishing: bool = False) -> None:
+        """Raise if the line has no room for this spend. Lines without a limit always pass.
+
+        ``finishing`` says the spend carries on a story already begun. On a standing line
+        that is allowed a little past the limit; on a one-time line the limit is the limit.
+        """
+        limit = self.limit_of(budget)
         if limit is None:
             return
+        if finishing and self.window_days(budget) is not None:
+            limit *= 1.0 + FINISH_ROOM
         used = self.spent(budget)
         if used >= limit or used + max(0.0, about_to_spend) > limit:
             raise BudgetExceeded(budget, used, limit)

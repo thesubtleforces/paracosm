@@ -13,10 +13,15 @@ import json
 from collections.abc import Callable
 from typing import Any
 
+from paracosm.admin.health import check_health
 from paracosm.app import Services
+from paracosm.billing.sales import outage_days
 from paracosm.config import SEED_LINES
 
 RESUME_BELOW = 0.9  # free play resumes once the line is back under this share of its limit
+UNWELL_CHECKS_BEFORE_STOPPING = 2  # this many bad checks in a row stop sales
+SALES_KEY = "alarm:sales_stopped"  # when an alarm stopped sales, or "0"
+UNWELL_KEY = "alarm:unwell_checks"
 NIGHTLY_KEY = "nightly:last"  # where the nightly check of the model in use leaves its verdict
 THRESHOLDS = (0.5, 0.8, 1.0)
 
@@ -50,8 +55,42 @@ class Alarms:
             return None
         return verdict
 
+    def _sales(self) -> list[str]:
+        """Nothing is sold while the game cannot be played. When it can again, sales
+        resume, and plans get back the days of a long outage."""
+        svc = self.svc
+        raised: list[str] = []
+        if not svc.switches.get("payments_enabled"):
+            return raised
+        report = check_health(svc)
+        stopped_at = svc.db.kv_get(SALES_KEY) or "0"
+        if not report["ok"]:
+            unwell = int(svc.db.kv_get(UNWELL_KEY) or 0) + 1
+            svc.db.kv_set(UNWELL_KEY, str(unwell))
+            if unwell >= UNWELL_CHECKS_BEFORE_STOPPING and not svc.switches.get("sales_stopped"):
+                svc.switches.set("sales_stopped", True, reason="the game is unwell", by="alarm")
+                svc.db.kv_set(SALES_KEY, f"{svc.clock.now():.0f}")
+                raised.append(self._raise(
+                    "sales_stopped",
+                    "⚠️ Sales are stopped until the game is well again: "
+                    + "; ".join(report["problems"])[:300],
+                ))  # fmt: skip
+            return raised
+        svc.db.kv_set(UNWELL_KEY, "0")
+        if stopped_at != "0":
+            # Only an alarm's own stop is lifted. One the maker set stays set.
+            if svc.switches.get("sales_stopped"):
+                svc.switches.set("sales_stopped", False, reason="the game is well", by="alarm")
+            svc.db.kv_set(SALES_KEY, "0")
+            hours = float(svc.config.section("billing").get("outage_hours", 4))
+            days = outage_days(svc.clock.now() - float(stopped_at), hours)
+            plans = svc.sales.outage_credit(days, key=f"stopped:{stopped_at}") if days else 0
+            credit = f" Every plan was given {days} more day(s): {plans} plans." if plans else ""
+            raised.append(self._raise("sales_resumed", "✅ Sales have resumed." + credit))
+        return raised
+
     def check(self) -> list[str]:
-        svc, raised = self.svc, []
+        svc, raised = self.svc, self._sales()
         free = svc.ledger.line("free_play")
         share = free.fraction
         paused_by_us = svc.db.kv_get("alarm:free_play_paused") == "1"

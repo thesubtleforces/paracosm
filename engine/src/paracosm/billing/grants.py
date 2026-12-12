@@ -115,6 +115,23 @@ class Grants:
         with self.db.tx() as conn:
             conn.execute("UPDATE grants SET expires_at = ? WHERE id = ?", (expires_at, grant_id))
 
+    def amend(
+        self,
+        grant_id: str,
+        *,
+        expires_at: float | None,
+        meta: Mapping[str, Any] | None = None,
+    ) -> None:
+        """Move a grant's end, and optionally replace what is noted on it. A grant that had
+        run out is in force again if its new end is in the future."""
+        with self.db.tx() as conn:
+            conn.execute("UPDATE grants SET expires_at = ? WHERE id = ?", (expires_at, grant_id))
+            if meta is not None:
+                conn.execute(
+                    "UPDATE grants SET meta = ? WHERE id = ?",
+                    (json.dumps(dict(meta), sort_keys=True), grant_id),
+                )
+
     def revoke(self, grant_id: str) -> None:
         with self.db.tx() as conn:
             conn.execute(

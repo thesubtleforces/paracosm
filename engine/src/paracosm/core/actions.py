@@ -59,6 +59,7 @@ class Choice:
     key: str
     label: str
     emoji: str = ""
+    url: str = ""  # a choice that opens a link (a checkout) and sends nothing back
 
 
 @dataclass(frozen=True)
@@ -102,7 +103,12 @@ class Reply:
             dice_line=str(raw.get("dice_line", "")),
             status_line=str(raw.get("status_line", "")),
             choices=tuple(
-                Choice(key=str(c["key"]), label=str(c["label"]), emoji=str(c.get("emoji", "")))
+                Choice(
+                    key=str(c["key"]),
+                    label=str(c["label"]),
+                    emoji=str(c.get("emoji", "")),
+                    url=str(c.get("url", "")),
+                )
                 for c in raw.get("choices", [])
             ),
             free_text_hint=str(raw.get("free_text_hint", "")),

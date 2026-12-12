@@ -3,9 +3,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 from paracosm.admin.flags import Flags, Switches
+from paracosm.billing.allowances import Allowances
+from paracosm.billing.entitlements import Entitlements
 from paracosm.billing.grants import Grants
+from paracosm.billing.plans import Catalogue as PriceList
+from paracosm.billing.plans import load_catalogue
+from paracosm.billing.sales import Sales
 from paracosm.clock import Clock, SystemClock
 from paracosm.community.desk import Desk
 from paracosm.config import Config
@@ -19,6 +25,29 @@ from paracosm.safety.policy import Blocklist
 from paracosm.store.db import MainDB
 from paracosm.store.identities import Identities
 from paracosm.strings import Catalogue
+
+FREE_LINE = "free_play"
+OPENED_KEY = "opened_at"  # when the doors first opened to everyone
+DAY_SECONDS = 86_400.0
+
+
+def free_play_budget(config: Config, db: MainDB, sales: Sales, clock: Clock) -> float:
+    """What free play may cost in any 30 days.
+
+    Until the doors have been open for the launch period it is the amount the maker set.
+    After that it is a floor plus a share of the last 30 days' receipts, so that free play
+    grows with the game and can never outrun it.
+    """
+    set_by_maker = float(config.budgets.get(FREE_LINE, 0.0))
+    rules = config.section("free_play")
+    launch_days = float(rules.get("launch_days", 90))
+    opened = db.kv_get(OPENED_KEY)
+    now = clock.now()
+    if opened is None or now - float(opened) < launch_days * DAY_SECONDS:
+        return set_by_maker
+    floor = float(rules.get("floor_usd", 10.0))
+    share = float(rules.get("share_of_receipts", 0.30))
+    return round(floor + share * sales.receipts_usd(now - 30 * DAY_SECONDS), 2)
 
 
 @dataclass
@@ -40,6 +69,10 @@ class Services:
     invites: Invites
     strings: Catalogue
     queues: TableQueues
+    catalogue: PriceList
+    allowances: Allowances
+    entitlements: Entitlements
+    sales: Sales
 
     def close(self) -> None:
         self.queues.shutdown(wait=True)
@@ -55,22 +88,36 @@ def build_services(config: Config, clock: Clock | None = None) -> Services:
     switches = Switches(db, config, events)
     limits = config.section("limits")
     admissions = Admissions(db, clk, per_day=int(limits.get("new_players_per_day", 50)))
+    ledger = Ledger(db, config.budgets, clk)
+    flags = Flags(db, {str(k): str(v) for k, v in config.section("flags").items()})
+    grants = Grants(db, clk)
+    desk = Desk(db, clk)
+    tiers = config.section("billing").get("tiers")
+    catalogue = load_catalogue(Path(str(tiers)) if tiers else None)
+    allowances = Allowances(db, clk)
+    sales = Sales(db, clk, catalogue, grants, allowances, identities, switches, flags, events, desk)
+    # Free play is an amount the maker sets, then a share of what comes in.
+    ledger.limits[FREE_LINE] = lambda: free_play_budget(config, db, sales, clk)
     return Services(
         config=config,
         clock=clk,
         db=db,
         identities=identities,
         events=events,
-        ledger=Ledger(db, config.budgets, clk),
+        ledger=ledger,
         switches=switches,
-        flags=Flags(db, {str(k): str(v) for k, v in config.section("flags").items()}),
-        grants=Grants(db, clk),
+        flags=flags,
+        grants=grants,
         gate=Gate(config, identities, switches, admissions),
         admissions=admissions,
         limiter=RateLimiter(clk, per_minute=int(limits.get("actions_per_minute", 20))),
-        desk=Desk(db, clk),
+        desk=desk,
         blocklist=Blocklist(db, clk),
         invites=Invites(db, clk),
         strings=Catalogue(),
         queues=TableQueues(workers=config.workers),
+        catalogue=catalogue,
+        allowances=allowances,
+        entitlements=Entitlements(catalogue, grants, allowances, ledger, config, clk, events),
+        sales=sales,
     )

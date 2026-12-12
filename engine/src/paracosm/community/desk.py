@@ -20,6 +20,7 @@ from paracosm.store.db import MainDB
 KINDS = ("feedback", "rating", "report", "support", "payment", "safety")
 ANSWER_WITHIN_HOURS = {"payment": 48.0, "safety": 24.0, "support": 72.0}
 MAX_NOTE = 2000
+DESK_NOTIFY_JOB = "desk_notify"  # the job that shows a new item to the maker
 KEEP_DAYS_AFTER_LAST_WORD = 365
 
 

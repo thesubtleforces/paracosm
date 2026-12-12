@@ -44,9 +44,11 @@ EVENTS: frozenset[str] = frozenset(
         "offer.shown",
         "offer.tapped",
         "purchase.started",
+        "purchase.refused",
         "purchase.completed",
         "purchase.refunded",
         "subscription.renewed",
+        "subscription.failed",
         "subscription.lapsed",
         "subscription.cancelled",
         "allowance.reached",
@@ -80,6 +82,8 @@ EVENTS: frozenset[str] = frozenset(
         "ops.switch",
         "ops.started",
         "ops.recovered_turn",
+        "ops.reconciled",
+        "ops.outage_credit",
     }
 )
 

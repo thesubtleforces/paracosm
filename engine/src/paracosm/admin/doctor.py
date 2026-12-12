@@ -40,6 +40,7 @@ PRIVATE_COMMANDS: tuple[tuple[str, str], ...] = (
     ("quests", "Your goal and where things stand"),
     ("recap", "The story so far"),
     ("rolls", "Every roll, and what was set before it"),
+    ("plans", "Your plan, and what a plan gives"),
     ("feedback", "Tell the maker one thing"),
     ("report", "Report the last scene"),
     ("support", "Ask a person for help"),
@@ -292,6 +293,43 @@ class Doctor:
             self.add(WARN, "the desk", f"{len(late)} items are past their deadline")
         else:
             self.add(PASS, "the desk", "nothing is overdue")
+        self.selling()
+
+    def selling(self) -> None:
+        """What has to be true before a stranger's money is taken."""
+        svc = self.svc
+        plans = svc.catalogue.on_sale()
+        over = [p.name for p in plans if p.backstop_usd_per_day <= 0]
+        if not plans:
+            self.add(WARN, "price list", "no plan is switched on in tiers.toml")
+        elif over:
+            self.add(WARN, "price list", f"no daily backstop set for: {', '.join(over)}")
+        else:
+            listed = ", ".join(f"{p.name} {p.stars} Stars" for p in plans)
+            self.add(PASS, "price list", listed)
+        selling = svc.switches.get("payments_enabled")
+        if not selling:
+            if svc.switches.get("offers_enabled"):
+                self.add(WARN, "offers", "are on while payments are off: nothing will be shown")
+            self.add(PASS, "payments", "off: nothing can be bought")
+            return
+        missing = []
+        if not str(svc.config.section("legal").get("seller") or "").strip():
+            missing.append("who the seller is ([legal] seller)")
+        if not str(svc.config.section("links").get("terms") or "").strip():
+            missing.append("a link to the full terms ([links] terms)")
+        if svc.db.kv_get("econ:measured") is None:
+            missing.append("`paracosm econ --measured` has never been run on real costs")
+        if missing:
+            self.add(FAIL, "payments", "on, but missing: " + "; ".join(missing))
+        else:
+            self.add(PASS, "payments", "on, with a named seller, linked terms and measured costs")
+        checked = svc.db.kv_get("stars:reconciled")
+        age = None if checked is None else (svc.clock.now() - float(checked)) / 3600
+        if age is None or age > 26:
+            self.add(WARN, "the books", "not checked against Telegram's in the last day")
+        else:
+            self.add(PASS, "the books", f"checked against Telegram's {age:.0f} hours ago")
 
     def backups(self) -> None:
         section = self.svc.config.section("backup")

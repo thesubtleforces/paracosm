@@ -8,7 +8,7 @@ from typing import Any
 
 from paracosm import RULES_VERSION
 from paracosm.core.actions import Reply, make_callback
-from paracosm.telegram.client import button, inline_keyboard
+from paracosm.telegram.client import button, inline_keyboard, url_button
 
 MAX_BUTTON_TEXT = 64
 # The two small buttons under a table's scene share one row and belong to that scene.
@@ -59,6 +59,9 @@ def render_markup(reply: Reply) -> dict[str, Any] | None:
     rating: list[dict[str, Any]] = []
     tools: list[dict[str, Any]] = []
     for choice in reply.choices:
+        if choice.url:
+            rows.append([url_button(f"{choice.emoji} {choice.label}".strip(), choice.url)])
+            continue
         if choice.key.startswith("rate:"):
             # The three ratings share one row of small buttons under the ending.
             data = make_callback(RULES_VERSION, 0, choice.key)

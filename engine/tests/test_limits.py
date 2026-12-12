@@ -252,7 +252,10 @@ def test_the_running_bot_s_chores_are_assembled_from_real_parts(services: Servic
 
     bench: Bench = make_bench(services)
     chores = build_chores(services, bench.frontend, bench.poller)
-    names = ["watchdog", "health", "seat people from the line", "alarms", "sweep"]
+    names = [
+        "watchdog", "health", "seat people from the line", "alarms", "sweep",
+        "plans: reminders and endings", "check the books against Telegram",
+    ]  # fmt: skip
     assert [c.name for c in chores.chores] == names
     assert set(chores.tick()) == set(names)
     # The health chore leaves its report beside the data, for a monitor to read.

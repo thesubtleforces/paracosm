@@ -547,7 +547,12 @@ def test_continuing_can_be_withheld(bench: Bench) -> None:
     bench.say(ALICE, ALICE, "/start")
     bench.tap(ALICE, ALICE, 0)
     play_to_the_end(bench, jobs=True)
-    bench.tap(ALICE, ALICE, 0)
+    ending = bench.last(ALICE)
+    # A button that leads nowhere is not shown.
+    assert "Continue this story" not in [b["text"].split(" ", 1)[-1] for b in ending.buttons()]
+    # An old button from before the change still gets a plain answer.
+    bench.tg.user_taps(ALICE, ALICE, ending.message_id, "c1:0:continue")
+    bench.pump()
     assert "not open yet" in bench.last(ALICE).text and bench.state_or_none(ALICE) is None
 
 

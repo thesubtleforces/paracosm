@@ -81,7 +81,10 @@ class ModelRouter:
                 timeout = deadline.allow(request.timeout_s)
                 if timeout < MIN_CALL_SECONDS:
                     break
-            self.ledger.check(request.budget, about_to_spend=DEFAULT_ESTIMATE_USD)
+            self.ledger.check(
+                request.budget, about_to_spend=DEFAULT_ESTIMATE_USD,
+                finishing=bool(meta.get("finishing")),
+            )  # fmt: skip
             turn_id = meta.get("turn_id")
             idem = f"{turn_id}:{role}:{attempt}" if turn_id else None
             try:
