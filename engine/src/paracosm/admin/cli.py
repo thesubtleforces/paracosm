@@ -11,6 +11,7 @@ import csv
 import json
 import os
 import random
+import re
 import signal
 import sys
 import threading
@@ -170,7 +171,13 @@ def cmd_invite(args: argparse.Namespace, svc: Services) -> int:
     """Invitations: links that let their holders in while the doors are closed."""
     if args.action == "new":
         invite = svc.invites.new(args.uses, args.note)
-        print(start_link(svc, invite.payload))
+        site = str(svc.config.section("api").get("site") or "").rstrip("/")
+        if site:
+            # The same invitation opens either door: the chat, or the app and the site.
+            print(f"Telegram: {start_link(svc, invite.payload)}")
+            print(f"The app:  {site}/?s={invite.payload}")
+        else:
+            print(start_link(svc, invite.payload))
         return 0
     if args.action == "revoke" and not (args.code and svc.invites.revoke(args.code)):
         print("no such invitation, or it is already revoked", file=sys.stderr)
@@ -518,6 +525,11 @@ def cmd_run(args: argparse.Namespace, svc: Services) -> int:
 def cmd_api(args: argparse.Namespace, svc: Services) -> int:
     """Run the app's API by itself, with no Telegram bot: for building and testing the app.
     With --fake-llm it needs no keys and spends nothing."""
+    if args.bot:
+        if not re.fullmatch(r"[A-Za-z0-9_]{5,32}", args.bot):
+            print("--bot takes the bot's username, without the @", file=sys.stderr)
+            return 2
+        svc.db.kv_set(BOT_NAME_KEY, args.bot)  # the running bot writes this down itself
     engine = build_engine(svc, fake=args.fake_llm, plans=not args.fake_llm)
     front = AppFrontend(svc, engine, worlds_dir=WORLDS_DIR)
     section = svc.config.section("api")
@@ -1747,6 +1759,9 @@ def build_parser() -> argparse.ArgumentParser:
     api.add_argument("--fake-llm", action="store_true", help="stand-in models: no keys needed")
     api.add_argument("--origin", action="append", default=[],
                      help="a web address allowed to call it (may be repeated)")  # fmt: skip
+    api.add_argument(
+        "--bot", default="", help="the bot's username, for the site's links, if no bot has run here"
+    )
     api.set_defaults(func=cmd_api)
 
     stats = sub.add_parser("stats", help="players, stories, speed, money: counts only")

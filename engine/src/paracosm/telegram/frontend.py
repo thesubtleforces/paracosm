@@ -100,9 +100,15 @@ class TelegramFrontend:
         engine.register(PLATFORM, deliverer)
         engine.shop.sellers[PLATFORM] = self.stars
         site = str(services.config.section("api").get("site") or "").rstrip("/")
+        username = str(self.me.get("username") or "")
         if site.startswith("https://"):  # Telegram opens a Mini App only over https
             deliverer.table_url = f"{site}/table"
-        username = str(self.me.get("username") or "")
+            if username and self.me.get("has_main_web_app"):
+                # Set in BotFather by the maker. Telegram hands the table's name to the
+                # Mini App, and the API shows that table only to someone seated at it.
+                deliverer.group_table_link = lambda table_id: (
+                    f"https://t.me/{username}?startapp={table_id}"
+                )
         if username:
             services.db.kv_set(BOT_NAME_KEY, username)  # so that the CLI can write whole links
             # A link that opens this bot with a start code, and Telegram's own "share"

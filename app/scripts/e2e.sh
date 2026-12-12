@@ -12,7 +12,7 @@ printf '[access]\nmode = "open"\n[api]\nsite = "http://127.0.0.1:%s"\n' "$site_p
 # `exec`, so that the process started here is the engine itself and stopping it stops it.
 ( cd "$here/../engine" && PYTHONPATH=src PARACOSM_BOT_TOKEN="$token" exec python3 -m paracosm \
     --config "$work/paracosm.toml" --home "$work/data" api --fake-llm --port "$api_port" \
-    --origin "http://127.0.0.1:$site_port" > "$work/api.log" 2>&1 ) &
+    --origin "http://127.0.0.1:$site_port" --bot paracosm_test_bot > "$work/api.log" 2>&1 ) &
 api_pid=$!
 trap 'kill "$api_pid" 2>/dev/null || true; wait "$api_pid" 2>/dev/null || true; rm -rf "$work"' EXIT
 for _ in $(seq 1 60); do
@@ -30,4 +30,5 @@ if [ "${SKIP_EXPORT:-}" != "1" ]; then
     npx expo export --platform web > "$work/export.log" 2>&1 || { tail -30 "$work/export.log"; exit 1; }
 fi
 SITE_DIR="$here/dist" SITE_PORT="$site_port" BOT_TOKEN="$token" SHOTS_DIR="${SHOTS_DIR:-}" \
+  ENGINE_DIR="$here/../engine" GAME_CONFIG="$work/paracosm.toml" GAME_HOME="$work/data" \
   node tests/e2e.mjs

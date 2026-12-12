@@ -1,9 +1,10 @@
 """The HTTP face of the app's API.
 
 It listens on this machine only. The one way in from outside is a tunnel that ends here,
-so the box has no open port. Every route but the health check and the two sign-ins needs
-a session token. Requests are small, answers are JSON, and anything unexpected is refused
-with a plain reason and no detail about the inside of the game.
+so the box has no open port. Every route needs a session token but four: the health check,
+the site's front-page facts, a world's opening picture, and the two ways to sign in.
+Requests are small, answers are JSON, and anything unexpected is refused with a plain
+reason and no detail about the inside of the game.
 
 It is built on the standard library alone, like the rest of the engine: there is nothing
 to install.
@@ -168,6 +169,8 @@ class ApiServer:
         query = {key: values[0] for key, values in parse_qs(url.query).items()}
         if what == "health" and method == "GET":
             return 200, {"ok": True, "version": __version__, "min_app_version": front.min_version}
+        if what == "site" and method == "GET":
+            return 200, front.site_info()
         if what == "art" and method == "GET":
             found = front.art(first, second)
             if found is None:
@@ -190,7 +193,7 @@ class ApiServer:
         if what == "home" and method == "GET":
             return 200, front.home(session)
         if what == "table" and method == "GET":
-            return 200, front.table_view(session)
+            return 200, front.table_view(session, query.get("at", ""))
         if what == "feed" and method == "GET":
             after = int(query.get("after", "0")) if query.get("after", "0").isdigit() else 0
             return 200, front.feed(session, after)

@@ -74,7 +74,8 @@ story from your own description; `/new` puts the current story back on the shelf
 | `reconcile` | Check the books against Telegram's own list of Star transactions (the bot also does this at every start and daily) |
 | `grant`, `founder` | Give a plan without a payment, or see what a player holds; the Founders, and adding the pilot players |
 | `fixtures` | Record real answers from real services for the tests |
-| `allow`, `switch` | Who may play while the doors are closed; the launch switches |
+| `allow`, `invite`, `switch` | Who may play while the doors are closed; links that let their holders in, through the chat or the app; the launch switches |
+| `api` | Run the app's API by itself, with no Telegram bot: for building and testing the app (`--fake-llm` needs no keys) |
 | `doctor` | Check everything that should be true before strangers play; `--live` also reads the bot's own settings from Telegram |
 | `health` | Is the running bot all right? Exits 0 or 1, for a watchdog |
 | `backup`, `restore` | Make, check, encrypt and ship backups; `backup drill` proves one can be restored |
@@ -204,6 +205,12 @@ data/        created on first run; never committed
   signed data, turns fetched by an id the app makes (so a lost connection or a crash is
   answered by asking again), a feed, and a table view. It is off until a port is set, and
   listens on the machine only.
+- The app (`docs/design/APP.md`, in `app/`): one Expo project. Its web build is the table
+  view inside Telegram (a button under each scene in a private chat, a link in a group
+  once the bot has a main Mini App), and the site: a front page that says where the game
+  can be played, and the terms, privacy, content and support pages. Outside Telegram it
+  is the whole game for one player, which is what the iPhone build will be. It ships
+  closed to new installs without an invitation.
 - A Telegram front end, tested against a stand-in Telegram, in process and over HTTP
   against the installed service. It has not yet been run against the real Telegram: that
   is the maker's first run of the one command above.
@@ -213,7 +220,8 @@ data/        created on first run; never committed
   middle of turns, model outages and Telegram timeouts injected, nothing was shown in the
   wrong chat, lost, doubled or left blank.
 
-Not built yet: the app, and what follows it in `docs/`. Payments have been tested against a
+Not built yet: the iPhone build's purchases, sign-in and store kit, and what follows them
+in `docs/`. Payments have been tested against a
 stand-in Telegram only: the payment test (`paracosm paytest on`) puts every kind of
 purchase and refund to the real one for 1 Star each, and comes before the switch is turned
 on.

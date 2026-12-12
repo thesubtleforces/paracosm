@@ -9,6 +9,7 @@ never a missing scene and never a second copy of one.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -48,8 +49,10 @@ class TelegramDeliverer:
         self._last_scene: dict[int, int] = {}  # chat -> the message that holds live buttons
         self._pins: dict[int, int] = {}  # chat -> the pinned quest message
         # Where the app's table view lives, if this game has a web build: a button under
-        # a scene opens it inside Telegram.
+        # a scene opens it inside Telegram. In a group that button is a link to the bot's
+        # main Mini App, which names the table; it exists only if the bot has one.
         self.table_url = ""
+        self.group_table_link: Callable[[str], str] | None = None
 
     # -- the deliverer interface -----------------------------------------------------------
 
@@ -123,14 +126,18 @@ class TelegramDeliverer:
                 self._delete(chat_id, int(message_id))
             return {**delivery, "chat_id": chat_id, "shown": True}
         text, markup = render_reply(reply)
-        if self.table_url and chat_id > 0 and reply.kind == "scene" and markup is not None:
-            # In a player's own chat, one more button under a scene: the map, the sheet and
-            # the quest log, opened inside Telegram. (Telegram allows this button only in a
-            # private chat with the bot.)
-            rows = [*markup["inline_keyboard"],
-                    [{"text": self.strings.t("scene.table_button"),
-                      "web_app": {"url": self.table_url}}]]  # fmt: skip
-            markup = {**markup, "inline_keyboard": rows}
+        if reply.kind == "scene" and markup is not None:
+            # One more button under a scene: the map, the sheet and the quest log, opened
+            # inside Telegram. Telegram allows a Mini App button only in a private chat with
+            # the bot, so a group gets a link that opens the bot's main Mini App at its table.
+            table_button: dict[str, Any] | None = None
+            if chat_id > 0 and self.table_url:
+                table_button = {"web_app": {"url": self.table_url}}
+            elif chat_id < 0 and self.group_table_link is not None:
+                table_button = {"url": self.group_table_link(action.table_id)}
+            if table_button is not None:
+                table_button["text"] = self.strings.t("scene.table_button")
+                markup = {**markup, "inline_keyboard": [*markup["inline_keyboard"], [table_button]]}
         if reply.extra.get("force_reply") and chat_id < 0 and not delivery.get("shown"):
             # In a group the bot only receives replies to its own messages, so the
             # question is sent with a reply box. That cannot be done by editing.

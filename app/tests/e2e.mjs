@@ -1,8 +1,11 @@
-// A person with a phone plays a short story in the web build, from the first screen to an
-// ending, against the real engine on stand-in models. Then the same build is opened the
-// way Telegram opens a Mini App, with data signed by the test bot's token.
+// The web build in a real browser, against the real engine on stand-in models. A visitor
+// finds the front page while the app is not open to everyone; an invited one gets in. Then
+// the maker opens the app, and a person with a phone plays a short story from the first
+// screen to an ending. Last, the same build is opened the way Telegram opens a Mini App,
+// with data signed by the test bot's token.
 //
 // Run through scripts/e2e.sh, which starts the engine and exports the build.
+import { execFileSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
 import { createReadStream, existsSync, mkdirSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -32,6 +35,15 @@ function serve() {
   }).listen(PORT, '127.0.0.1');
 }
 
+/** One of the maker's own commands, run against the same game the API is serving. */
+function maker(...words) {
+  return execFileSync(
+    'python3',
+    ['-m', 'paracosm', '--config', process.env.GAME_CONFIG, '--home', process.env.GAME_HOME, ...words],
+    { cwd: process.env.ENGINE_DIR, env: { ...process.env, PYTHONPATH: 'src' }, encoding: 'utf8' },
+  );
+}
+
 function check(condition, what) {
   if (!condition) throw new Error(`FAILED: ${what}`);
   console.log(`  ok  ${what}`);
@@ -54,7 +66,45 @@ try {
   const shot = async (page, name) => SHOTS && page.screenshot({ path: join(SHOTS, `${name}.png`) });
   const base = `http://127.0.0.1:${PORT}`;
 
-  // -- a new player on a phone ----------------------------------------------------------------
+  // -- a visitor, while the app is not open to everyone ---------------------------------------
+  const passing = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  await passing.route('https://t.me/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: 'Telegram' }));
+  const visitor = await passing.newPage();
+  visitor.on('pageerror', (error) => failures.push(`front page error: ${error.message}`));
+  await visitor.goto(base + '/');
+  await visitor.getByTestId('play-telegram').waitFor();
+  check(!(await visitor.getByTestId('agree').isVisible().catch(() => false)), 'where the app is not open yet, a visitor gets the front page and is asked nothing');
+  check(await visitor.evaluate(() => window.localStorage.length === 0), 'and nothing is kept on their device');
+  await shot(visitor, '0-front-page');
+  const [telegram] = await Promise.all([passing.waitForEvent('page'), visitor.getByTestId('play-telegram').click()]);
+  await telegram.waitForURL('https://t.me/**');
+  check(telegram.url() === 'https://t.me/paracosm_test_bot', 'its button leads to the game in Telegram');
+  await visitor.getByText('Terms', { exact: true }).click();
+  await visitor.waitForURL('**/terms');
+  await visitor.waitForFunction(() => document.body.innerText.length > 1500);
+  check(true, 'the terms are a page of the site, for anyone');
+  await passing.close();
+
+  // -- an invited one -------------------------------------------------------------------------
+  const invitation = maker('invite', 'new').split('\n').find((line) => line.startsWith('The app:')).split(/\s+/).pop();
+  check(invitation.startsWith(`${base}/?s=inv-`), 'an invitation is a link to the site');
+  const invited = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  const guest = await invited.newPage();
+  await guest.goto(invitation);
+  await guest.getByTestId('agree').click();
+  await guest.getByText('Choose a story').waitFor();
+  check(true, 'the invitation lets its holder in, through the same first screen');
+  await invited.close();
+  const late = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const second = await late.newPage();
+  await second.goto(invitation);
+  await second.getByTestId('agree').click();
+  await second.getByTestId('landing-note').waitFor();
+  check((await second.getByTestId('landing-note').innerText()).includes('already been used'), 'and nobody else: the next person with that link is told it has been used');
+  await late.close();
+
+  // -- the maker opens the app, and a new player comes on a phone -----------------------------
+  maker('switch', 'app_devices', 'on');
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
   const page = await phone.newPage();
   page.on('pageerror', (error) => failures.push(`page error: ${error.message}`));
@@ -116,9 +166,6 @@ try {
   await page.goto(base + '/');
   await page.getByText('Choose a story').waitFor();
   check(!(await page.getByText('An AI writes the story.').isVisible().catch(() => false)), 'a returning player is not asked to agree again');
-  await page.goto(base + '/terms');
-  await page.getByRole('heading').first().waitFor();
-  check((await page.locator('body').innerText()).length > 1500, 'the terms are a page of the site');
   await phone.close();
 
   // -- the same build, opened by Telegram as a Mini App ----------------------------------------

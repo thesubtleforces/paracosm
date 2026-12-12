@@ -26,9 +26,11 @@ from paracosm.core.engine import Engine
 from paracosm.game.models import CampaignState, dump_state, load_state
 from paracosm.game.pacing import chapter_count, status_line
 from paracosm.game.saga import place
+from paracosm.ids import TABLE, is_id
 from paracosm.safety.invites import PREFIX as INVITE_PREFIX
 from paracosm.store.identities import Player, TableRef
 from paracosm.store.tables import TableStore, TurnRow
+from paracosm.telegram.frontend import BOT_NAME_KEY
 
 PLATFORM = "app"
 WAIT_SECONDS = 25.0  # how long a request waits for its turn before saying "still coming"
@@ -121,9 +123,25 @@ class AppFrontend:
             raise Refused(400, "bad_install", "the app must show its own secret to sign in")
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", source or "x"):
             source = ""
-        player = self.svc.identities.player_for(PLATFORM, external, source=source or None)
-        if source.startswith(INVITE_PREFIX) and self.svc.invites.redeem(source, player.id):
-            self.svc.identities.allow(PLATFORM, external, note=f"invited ({source})")
+        ids = self.svc.identities
+        invited = source.startswith(INVITE_PREFIX)
+        # Until the maker opens the app to everyone, a new install needs an invitation. A
+        # browser cannot prove it is one device and not a thousand, so this door ships shut.
+        known = ids.find_player(PLATFORM, external) is not None
+        by_invitation = not known and not self.svc.switches.get("app_devices")
+        if by_invitation and not (invited and self.svc.invites.good(source)):
+            raise Refused(
+                403, "devices_closed",
+                "that invitation has been used, or has ended" if invited
+                else "the app is not open to new players yet",
+            )  # fmt: skip
+        player = ids.player_for(PLATFORM, external, source=source or None)
+        if invited and self.svc.invites.redeem(source, player.id):
+            ids.allow(PLATFORM, external, note=f"invited ({source})")
+        elif by_invitation:
+            # Someone else used the invitation's last place in the same moment.
+            ids.forget_player(player.id)
+            raise Refused(403, "devices_closed", "that invitation has been used, or has ended")
         return self._signed_in(player, PLATFORM, external)
 
     def sign_in_telegram(self, init_data: str) -> dict[str, Any]:
@@ -133,6 +151,17 @@ class AppFrontend:
             raise Refused(401, "bad_telegram_data", "that did not come from Telegram, or is old")
         player = self.svc.identities.player_for("telegram", str(user["id"]))
         return self._signed_in(player, "telegram", str(user["id"]))
+
+    def site_info(self) -> dict[str, Any]:
+        """What the site's front page says to anyone: where the game can be played."""
+        section = self.svc.config.section("api")
+        bot = self.svc.db.kv_get(BOT_NAME_KEY) or ""
+        return {
+            "version": __version__,
+            "telegram": f"https://t.me/{bot}" if bot else "",
+            "ios": str(section.get("ios_url") or ""),
+            "devices": self.svc.switches.get("app_devices"),
+        }
 
     def session(self, token: str) -> Session:
         found = self.sessions.find(token)
@@ -335,11 +364,29 @@ class AppFrontend:
             return None, last
         return load_state(campaign.state), last
 
-    def table_view(self, session: Session) -> dict[str, Any]:
+    def _group_table(self, session: Session, player: Player, at: str) -> TableRef:
+        """A group's table, for someone seated at it. Anyone else is told there is no
+        such table, whether or not there is."""
+        table = self.svc.identities.get_table(at) if is_id(at, TABLE) else None
+        state, _ = self._state(table)
+        seated = state is not None and state.seat_of(player.id) is not None
+        if table is None or table.kind != "group" or session.platform != table.platform:
+            seated = False
+        if not seated:
+            raise Refused(404, "not_found", "there is no such table for you")
+        assert table is not None
+        return table
+
+    def table_view(self, session: Session, at: str = "") -> dict[str, Any]:
         """The story's standing, as the map, the sheet, the bag and the quest log show it.
-        Only what a player is meant to see: nothing of the plan behind it."""
+        Only what a player is meant to see: nothing of the plan behind it. ``at`` names a
+        group's table, for a player opening it from that group's chat."""
         player = self._player(session)
-        state, _ = self._state(self._table(session, player, create=False))
+        if at:
+            table: TableRef | None = self._group_table(session, player, at)
+        else:
+            table = self._table(session, player, create=False)
+        state, _ = self._state(table)
         if state is None:
             return {"story": None}
         chapter = state.current_chapter()
@@ -367,6 +414,7 @@ class AppFrontend:
                 "places": list(state.places),
                 "recap": [line for line in state.recap.split("\n") if line.strip()],
                 "ended": state.ended,
+                "party": state.party,
             },
             "heroes": [
                 {"name": s.name, "concept": s.concept, "hp": s.hp, "hp_max": s.hp_max,

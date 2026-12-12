@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ReplyView } from '@/components/reply-view';
 import { Body, Busy, Button, Muted } from '@/components/ui';
 import { Colors, MaxContentWidth, Spacing } from '@/constants/theme';
-import { ApiError, type Choice, type Move, type Turn } from '@/lib/api';
+import { ApiError, type Choice, type Move, type Reply, type Turn } from '@/lib/api';
 import { useSession } from '@/lib/session';
 
 const RECENT = 30; // how many turns back the screen opens with
@@ -41,6 +41,10 @@ export default function StoryScreen() {
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState('');
   const [problem, setProblem] = useState('');
+  // What the game says that is not a turn of the story: a refusal, a limit reached, an
+  // offer. It is not in the feed, so it is shown under it, with its buttons, until the
+  // next move.
+  const [aside, setAside] = useState<Reply | null>(null);
   const [words, setWords] = useState('');
   const seen = useRef(0);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -83,9 +87,7 @@ export default function StoryScreen() {
       setProgress('');
       try {
         const turn = await api.move(move, setProgress);
-        if (turn.status === 'refused' || turn.status === 'stale') {
-          setProblem(turn.reply?.text ?? 'That could not be done.');
-        }
+        setAside(turn.seq === undefined && turn.reply && turn.reply.kind !== 'none' ? turn.reply : null);
         await refresh();
         // What the game says unasked (a card after an ending, a picture) comes just after.
         setTimeout(() => void refresh().catch(() => undefined), 1500);
@@ -136,6 +138,16 @@ export default function StoryScreen() {
               />
             ) : null,
           )}
+          {aside ? (
+            <View testID="aside">
+              <ReplyView
+                reply={aside}
+                absolute={(url) => api.absolute(url)}
+                busy={busy}
+                onChoose={inTelegram ? undefined : (choice: Choice) => void act({ kind: 'tap', data: choice.data })}
+              />
+            </View>
+          ) : null}
           {busy ? <Busy label={progress || 'The Game Master is writing'} /> : null}
           {problem ? <Body style={styles.problem}>{problem}</Body> : null}
         </View>

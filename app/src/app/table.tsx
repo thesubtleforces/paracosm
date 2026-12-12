@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { Body, Busy, Card, Muted, Screen, Title } from '@/components/ui';
 import { Colors, Spacing } from '@/constants/theme';
-import type { TableView } from '@/lib/api';
+import { ApiError, type TableView } from '@/lib/api';
 import { useSession } from '@/lib/session';
 
 function signed(value: number): string {
@@ -11,20 +11,28 @@ function signed(value: number): string {
 }
 
 export default function TableScreen() {
-  const { api } = useSession();
+  const { api, table } = useSession();
   const [view, setView] = useState<TableView | null>(null);
   const [problem, setProblem] = useState('');
 
   useEffect(() => {
     let live = true;
     api
-      .table()
+      .table(table)
       .then((found) => live && setView(found))
-      .catch((error: unknown) => live && setProblem(error instanceof Error ? error.message : 'Something went wrong.'));
+      .catch((error: unknown) => {
+        if (!live) return;
+        if (table && error instanceof ApiError && error.status === 404) {
+          // A group's table is shown to the players seated at it, and to nobody else.
+          setProblem('This table is for the players seated at it. Take a seat in the group’s chat, then open this again.');
+        } else {
+          setProblem(error instanceof Error ? error.message : 'Something went wrong.');
+        }
+      });
     return () => {
       live = false;
     };
-  }, [api]);
+  }, [api, table]);
 
   if (!view) return <Screen>{problem ? <Body>{problem}</Body> : <Busy label="Unrolling the map" />}</Screen>;
   const story = view.story;
@@ -106,6 +114,12 @@ export default function TableScreen() {
             <Muted key={index}>{line}</Muted>
           ))}
         </Card>
+      ) : null}
+      {table ? (
+        <Muted testID="group-note">
+          This is your group’s table. It is played in the group’s chat, and your own stories are
+          in your chat with the game.
+        </Muted>
       ) : null}
     </Screen>
   );

@@ -39,7 +39,7 @@ export function useAsk() {
     },
     [api],
   );
-  return { reply, busy, problem, ask };
+  return { reply, busy, problem, ask, clear: () => setReply(null) };
 }
 
 export function CardView({ command, text }: { command: string; text?: string }) {

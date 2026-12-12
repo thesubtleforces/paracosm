@@ -2,54 +2,71 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
+import { useAsk } from '@/components/card-screen';
+import { ReplyView } from '@/components/reply-view';
 import { Body, Busy, Button, Card, Muted, Screen, Title } from '@/components/ui';
 import { Colors, Spacing } from '@/constants/theme';
-import type { Home, Move } from '@/lib/api';
+import type { Choice, Home } from '@/lib/api';
 import { useSession } from '@/lib/session';
 
 export default function HomeScreen() {
   const { api, inTelegram, takeCode } = useSession();
   const [home, setHome] = useState<Home | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState('');
+  const [failed, setFailed] = useState('');
   const [idea, setIdea] = useState('');
+  // Beginning a story is a question put to the game. If a story begins, the story screen
+  // takes over. Anything else the game says (the doors are closed, a place in the line, a
+  // choice of length, an allowance used up) is its answer, and is shown here.
+  const { reply, busy, problem, ask: begin, clear } = useAsk();
 
-  const begin = useCallback(
-    async (move: Move) => {
-      setBusy(true);
-      setProblem('');
-      try {
-        await api.move(move);
-        router.navigate('/story');
-      } catch (error) {
-        setProblem(error instanceof Error ? error.message : 'Something went wrong.');
-      } finally {
-        setBusy(false);
-      }
-    },
-    [api],
-  );
+  const load = useCallback(async () => {
+    const found = await api.home();
+    setHome(found);
+    return found;
+  }, [api]);
 
   useEffect(() => {
     let live = true;
     (async () => {
       try {
-        const found = await api.home();
+        await load();
         if (!live) return;
-        setHome(found);
         const code = inTelegram ? '' : takeCode();
         // Opened from a card someone passed on: go straight to what it opens.
         if (code) void begin({ kind: 'start', payload: code });
       } catch (error) {
-        if (live) setProblem(error instanceof Error ? error.message : 'Something went wrong.');
+        if (live) setFailed(error instanceof Error ? error.message : 'Something went wrong.');
       }
     })();
     return () => {
       live = false;
     };
-  }, [api, begin, inTelegram, takeCode]);
+  }, [load, begin, inTelegram, takeCode]);
 
-  if (!home) return <Screen>{problem ? <Body>{problem}</Body> : <Busy label="Looking at the shelf" />}</Screen>;
+  if (!home) return <Screen>{failed ? <Body>{failed}</Body> : <Busy label="Looking at the shelf" />}</Screen>;
+  if (reply) {
+    return (
+      <Screen>
+        <Title>Paracosm</Title>
+        <ReplyView
+          reply={reply}
+          absolute={(url) => api.absolute(url)}
+          busy={busy}
+          onChoose={(choice: Choice) => void begin({ kind: 'tap', data: choice.data })}
+        />
+        {problem ? <Body style={styles.problem}>{problem}</Body> : null}
+        {busy ? <Busy label="Opening it" /> : null}
+        <Button
+          testID="back-to-shelf"
+          label="Back to the shelf"
+          onPress={() => {
+            clear();
+            void load().catch(() => undefined);
+          }}
+        />
+      </Screen>
+    );
+  }
   return (
     <Screen>
       <Title>Paracosm</Title>

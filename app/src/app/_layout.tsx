@@ -5,8 +5,10 @@ import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import TableScreen from '@/app/table';
 import { BottomBar } from '@/components/bottom-bar';
 import { Consent } from '@/components/consent';
+import { Landing } from '@/components/landing';
 import { Body, Busy, Button, Screen, Title } from '@/components/ui';
 import { Colors } from '@/constants/theme';
 import { SessionProvider, useSession } from '@/lib/session';
@@ -15,7 +17,7 @@ import { SessionProvider, useSession } from '@/lib/session';
 const OPEN_PAGES = ['/terms', '/privacy', '/support', '/content'];
 
 function Gate() {
-  const { state, problem, retry } = useSession();
+  const { state, problem, retry, inTelegram, table } = useSession();
   const path = usePathname();
   if (OPEN_PAGES.some((page) => path.startsWith(page))) return <Slot />;
   if (state === 'loading') {
@@ -25,6 +27,7 @@ function Gate() {
       </Screen>
     );
   }
+  if (state === 'landing') return <Landing />;
   if (state === 'consent') return <Consent />;
   if (state === 'failed') {
     return (
@@ -35,6 +38,8 @@ function Gate() {
       </Screen>
     );
   }
+  // Opened from a group's chat: that group's table, and nothing else.
+  if (inTelegram && table) return <TableScreen />;
   return (
     <View style={styles.fill}>
       <View style={styles.fill}>

@@ -43,6 +43,7 @@
     "web": "expo start --web",
     "ios": "expo start --ios",
     "android": "expo start --android",
+    "try": "bash scripts/try.sh",
     "legal": "node scripts/legal.mjs",
     "typecheck": "tsc --noEmit",
     "test": "jest",

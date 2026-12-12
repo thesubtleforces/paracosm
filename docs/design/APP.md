@@ -1,0 +1,142 @@
+# The app
+
+One Expo project, `app/`, makes three builds from the same screens.
+
+| Build | What it is | State |
+| --- | --- | --- |
+| Web | Telegram's table view (a Mini App), the site's front page, and its terms, privacy, content and support pages | Built and tested here in a browser |
+| iPhone | The whole game for one player. The public launch | The screens are these. Purchases, Sign in with Apple, notifications and the store kit are the next milestone |
+| Android | The same app | Configured, not released |
+
+The app holds no rules. It talks to the game only through the API
+([API.md](API.md)), and most of what it shows is the game's own answer drawn on a screen:
+the passport, the board, the plans and the shelf are the same words the game says in
+Telegram. A rule changed in the engine changes in the app without a new build.
+
+## Screens
+
+Five places are always one tap away, in a bar at the bottom.
+
+| Place | What is there |
+| --- | --- |
+| Home | The story in progress, with its goal. Today's Daily. The starter worlds, each with its picture: one tap confirms the player is an adult and begins Scene 1. A box to describe a world of your own |
+| Story | The goal and where the story stands, fixed at the top and never scrolled away. Scenes with their dice. Choices as buttons. A box to say what you do instead. Only the newest scene's choices can be taken |
+| Table | The quest log (goal, stakes, chapter, objectives, the clock), the map (every place the story has been, and where it is now), each hero's sheet and bag, and the story so far |
+| Passport | Endings found and what each hero kept |
+| More | Community (who makes this, the board, the news, and a note to the maker), Plans, Settings (you, your stories, joining a Telegram account, deleting your account, signing out) |
+
+The site's own pages (`/terms`, `/privacy`, `/content`, `/support`) open for anyone,
+signed in or not. Their text is generated from `docs/legal/` at build time
+(`npm run legal`), so the app and the repository cannot disagree.
+
+## The first screen
+
+Before anything of the player's is sent anywhere, one screen says that an AI writes the
+story, names who their words are sent to (Anthropic, the model hosts reached through
+OpenRouter, and fal for pictures and voice), says the game is for adults, and takes
+agreement and age in one tap. Until that tap the app has asked the game one question
+that carries nothing of the visitor's: where the game can be played.
+
+## Who gets in
+
+| Opened | What happens |
+| --- | --- |
+| In a browser, while the app is not open to everyone | The front page: what the game is, a button to the bot in Telegram, a button to the App Store once there is an address. Nothing is asked and nothing is kept on the device |
+| With an invitation in the address (`/?s=inv-…`) | The first screen, then the game. The invitation lets one install in |
+| In a browser or on a phone, once the maker has opened the app | The first screen, then the game |
+| Inside Telegram, from the button under a scene in a private chat | The player's own table view. They are signed in by Telegram's signed data and are not asked to agree again: they did, in the chat. The app shows the story and plays nothing; play stays in the chat |
+| Inside Telegram, from the link under a scene in a group | That group's table and nothing else, for a player seated at it. Anyone else is told to take a seat first |
+
+The app is opened to everyone with one command, `paracosm switch app_devices on`. It ships
+off because nothing yet proves that an install is one device and not a script; the reasons
+are in [API.md](API.md).
+
+**The link in groups** needs the bot to have a main Mini App, which only the maker can set,
+in BotFather (Bot Settings, Configure Mini App, with the site's address). The game reads
+whether it is set from Telegram at each start, and shows the link only if it is. Telegram
+does not allow the private chat's kind of button in a group.
+
+## Signing in, and what is kept on the device
+
+- **An install's own secret.** Made the first time the app runs: 32 random bytes. On a
+  phone it lives in the keychain; in a browser, in local storage. The game keeps only a
+  hash of it. There is no password and no email.
+- **A session token**, kept beside it, good for 30 days and replaced without a word when
+  the game no longer knows it.
+- **That the player agreed.**
+
+Nothing else is kept: no story text, no analytics, no advertising id. Signing out forgets
+the token. Deleting the account is in Settings and is done by the game, not the app.
+
+## What the game says that is not a scene
+
+The game does not always answer with a scene. The doors may be closed, there may be a
+line, a plan may offer a choice of length first, an allowance may be used up. Whatever it
+says is shown where the player is, in the game's own words and with its own buttons: on
+Home in place of the shelf, with a way back; on the Story screen under the story. The app
+never guesses that a story began.
+
+## A move
+
+Every move carries an id the app invents. If the connection drops, or the game is
+restarted in the middle of the turn, the app asks again with the same id and is given the
+same turn: a move is never played twice and never lost. While the game is still writing,
+the app shows what the game says it is doing ("rolling", "the Game Master is writing").
+
+## Where things are
+
+```
+app/
+  src/app/         the screens, one file each (expo-router)
+  src/components/  the first screen, the front page, a reply drawn, the bottom bar
+  src/lib/         api.ts (the one client), session.tsx (who is playing), store.ts
+                   (what is kept on the device), telegram.ts (what Telegram hands over)
+  src/content/     the legal pages, generated from docs/legal/
+  assets/images/   the icons, drawn by scripts/icons.mjs
+  scripts/         e2e.sh (the browser test), legal.mjs, icons.mjs
+  tests/           component tests, and the browser test
+```
+
+## What has been checked, and how to run it
+
+From `app/`, after `npm install`:
+
+| Command | What it shows |
+| --- | --- |
+| `npm test` | 26 component tests: the client (a move by id, asking again, refusals), the first screen and every way of getting in, the front page, beginning a story from the shelf and what is shown when the game says no or asks something first, the story screen's goal header, the table screen for a private chat and for a group |
+| `npm run typecheck` | The TypeScript compiles |
+| `npm run e2e` | Starts the engine on stand-in models (no keys, nothing spent), exports the web build, and drives it in a real browser at phone size: 23 checks |
+
+The browser test, in order: a visitor finds the front page, is asked nothing, and its
+button leads to the bot; an invitation lets its holder in and nobody after them; the
+maker opens the app; a new player reads the first screen, picks a story, sees the goal on
+top, taps, types an action, plays to a real ending, and is handed a card to pass on; the
+table shows their hero and the map; the passport holds the ending; coming back, they are
+not asked to agree again; the same build opened with data signed by a test bot's token
+signs in as that Telegram user and shows the table view; data Telegram did not sign signs
+nobody in; and the browser's console stayed clean.
+
+To look at it yourself: `npm run try` in `app/`. One command starts a game of its own on
+stand-in models and the app beside it, and Ctrl-C stops both.
+
+## What has not been checked
+
+- **A real phone.** The keychain, haptics, the keyboard over the input, the safe areas of
+  a real iPhone: none of that runs in a browser. It is the device list of the next
+  milestone.
+- **The real Telegram.** Opening as a Mini App was tested with data signed the way
+  Telegram documents, against a stand-in. Whether the button under a scene opens it, and
+  whether the group link hands over the table's name, wait on the maker's bot.
+- **Hosting.** The export is plain static files (`app/dist/`). Putting them on Cloudflare
+  Pages and the API behind a tunnel is in the launch kit.
+
+## Not built
+
+- Purchases in the app, restoring them, Sign in with Apple, a device check, the store's
+  age signal, notifications, dice haptics and sound. All of that is the iPhone milestone.
+- Typing an invitation into the iPhone app. Today an invitation is a link to the site.
+- Playing a group table in the app. Tables are played in Telegram; the app shows them.
+- Playing the Telegram chat's own story from inside the Mini App.
+- A front page with pictures. It says what the game is and where to play it, in words.
+- Translations. Every line the game says comes from one catalogue in the engine; the
+  app's own few lines are in its screens.

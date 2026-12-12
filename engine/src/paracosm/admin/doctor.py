@@ -299,6 +299,18 @@ class Doctor:
                      "is not set: links on cards and the web build will not work")  # fmt: skip
         else:
             self.add(PASS, "app", f"the API listens on this machine only, port {port}")
+        if self.svc.switches.get("app_devices"):
+            self.add(
+                WARN, "app",
+                "open to any install or browser: who may play is the doors' business, but "
+                "nothing yet proves that an install is one device and not a script",
+            )  # fmt: skip
+        else:
+            self.add(
+                PASS, "app",
+                "new installs need an invitation; inside Telegram it is each player's own "
+                "table view (`paracosm switch app_devices on` opens it to everyone)",
+            )  # fmt: skip
 
     def models(self) -> None:
         if self.routes is None:

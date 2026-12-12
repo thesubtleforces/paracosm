@@ -1,12 +1,15 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Text } from 'react-native';
+import { Linking, Text } from 'react-native';
 
 import { Consent } from '@/components/consent';
-import { Api } from '@/lib/api';
+import { Landing } from '@/components/landing';
+import type { Api } from '@/lib/api';
 import { SessionProvider, useSession } from '@/lib/session';
 
+import { game } from './support';
+
 const mockKept = new Map<string, string>();
-const mockTelegram = { initData: '', startCode: '' };
+const mockTelegram = { initData: '', startCode: '', startParam: '' };
 const SECRET = 'f'.repeat(64);
 
 jest.mock('@/lib/store', () => ({
@@ -22,6 +25,7 @@ jest.mock('@/lib/store', () => ({
 jest.mock('@/lib/telegram', () => ({
   telegramInitData: () => mockTelegram.initData,
   startCode: () => mockTelegram.startCode,
+  startParam: () => mockTelegram.startParam,
 }));
 jest.mock('expo-router', () => ({ router: { navigate: jest.fn() } }));
 jest.mock('react-native-safe-area-context', () => {
@@ -29,31 +33,11 @@ jest.mock('react-native-safe-area-context', () => {
   return { SafeAreaView: View };
 });
 
-type Call = { url: string; method: string; body: Record<string, unknown> | undefined; auth: string };
-
-/** A game that answers by route, and remembers what it was asked. */
-function game(answers: Record<string, { status: number; body: unknown }[]>) {
-  const calls: Call[] = [];
-  const fetcher = (async (url: string, init: RequestInit) => {
-    const method = init.method ?? 'GET';
-    const headers = init.headers as Record<string, string>;
-    calls.push({
-      url,
-      method,
-      body: init.body ? JSON.parse(String(init.body)) : undefined,
-      auth: headers.Authorization ?? '',
-    });
-    const answer = answers[`${method} ${url.replace('http://game', '')}`]?.shift();
-    if (!answer) throw new TypeError('no connection');
-    return { ok: answer.status < 400, status: answer.status, json: async () => answer.body } as Response;
-  }) as unknown as typeof fetch;
-  return { api: new Api('http://game', fetcher), calls };
-}
-
 function Probe() {
-  const { state, inTelegram, problem, code } = useSession();
+  const { state, inTelegram, problem, code, table } = useSession();
   if (state === 'consent') return <Consent />;
-  const said = [state, inTelegram ? 'in telegram' : '', state === 'ready' ? code : '', problem];
+  if (state === 'landing') return <Landing />;
+  const said = [state, inTelegram ? 'in telegram' : '', table, state === 'ready' ? code : '', problem];
   return <Text testID="state">{said.filter(Boolean).join(' | ')}</Text>;
 }
 
@@ -65,17 +49,23 @@ async function open(api: Api) {
   );
 }
 
+const OPEN = { status: 200, body: { version: '0.1.0', telegram: 'https://t.me/the_bot', ios: '', devices: true } };
+const SHUT = { status: 200, body: { ...OPEN.body, devices: false } };
+
 beforeEach(() => {
   mockKept.clear();
   mockTelegram.initData = '';
   mockTelegram.startCode = '';
+  mockTelegram.startParam = '';
 });
 
-test('before the player agrees, nothing is sent anywhere, and the first screen names who their words go to', async () => {
-  const { api, calls } = game({});
+test('before the player agrees, nothing of theirs is sent anywhere, and the first screen names who their words go to', async () => {
+  const { api, calls } = game({ 'GET /v1/site': [OPEN] });
   await open(api);
   await waitFor(() => screen.getByTestId('agree'));
-  expect(calls).toEqual([]);
+  // All that has been asked is where the game can be played: no secret, no session, no words.
+  expect(calls).toEqual([{ url: 'http://game/v1/site', method: 'GET', body: undefined, auth: '' }]);
+  expect(mockKept.size).toBe(0);
   expect(screen.getByText('An AI writes the story.')).toBeTruthy();
   expect(screen.getByText(/Anthropic/)).toBeTruthy();
   expect(screen.getByText(/OpenRouter/)).toBeTruthy();
@@ -86,16 +76,59 @@ test('before the player agrees, nothing is sent anywhere, and the first screen n
 test('one tap agrees, and this install signs in with a secret of its own and the code it was opened with', async () => {
   mockTelegram.startCode = 's_card123';
   const { api, calls } = game({
+    'GET /v1/site': [OPEN],
     'POST /v1/session/device': [{ status: 200, body: { token: 'tok-1', new: true } }],
   });
   await open(api);
   await fireEvent.press(await waitFor(() => screen.getByTestId('agree')));
   await waitFor(() => expect(screen.getByTestId('state').props.children).toBe('ready | s_card123'));
-  expect(calls).toHaveLength(1);
-  expect(calls[0].body).toEqual({ install: SECRET, source: 's_card123' });
+  expect(calls).toHaveLength(2);
+  expect(calls[1].body).toEqual({ install: SECRET, source: 's_card123' });
   expect(mockKept.get('paracosm.agreed')).toBe('1');
   expect(mockKept.get('paracosm.token')).toBe('tok-1');
   expect(api.token).toBe('tok-1');
+});
+
+test('where the app is not open yet, a visitor gets the front page: where to play, and nothing asked of them', async () => {
+  const opened = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  const { api, calls } = game({ 'GET /v1/site': [SHUT] });
+  await open(api);
+  await fireEvent.press(await waitFor(() => screen.getByTestId('play-telegram')));
+  expect(opened).toHaveBeenCalledWith('https://t.me/the_bot');
+  expect(screen.queryByTestId('agree')).toBeNull();
+  expect(screen.queryByTestId('get-iphone')).toBeNull(); // no App Store address has been set
+  expect(screen.getByText('An AI writes the story. This game is for adults.')).toBeTruthy();
+  expect(calls.map((call) => call.url)).toEqual(['http://game/v1/site']); // nobody was signed in
+  expect(mockKept.size).toBe(0);
+  opened.mockRestore();
+});
+
+test('an invitation in the address opens the first screen even where the app is not open yet', async () => {
+  mockTelegram.startCode = 'inv-abc123';
+  const { api, calls } = game({
+    'GET /v1/site': [SHUT],
+    'POST /v1/session/device': [{ status: 200, body: { token: 'tok-guest', new: true } }],
+  });
+  await open(api);
+  await fireEvent.press(await waitFor(() => screen.getByTestId('agree')));
+  await waitFor(() => expect(screen.getByTestId('state').props.children).toBe('ready | inv-abc123'));
+  expect(calls[1].body).toEqual({ install: SECRET, source: 'inv-abc123' });
+});
+
+test('an invitation that has been used leads back to the front page, with the reason', async () => {
+  mockTelegram.startCode = 'inv-used';
+  const refusal = { error: 'devices_closed', message: 'that invitation has been used, or has ended' };
+  const { api } = game({
+    'GET /v1/site': [SHUT, SHUT],
+    'POST /v1/session/device': [{ status: 403, body: refusal }],
+  });
+  await open(api);
+  await fireEvent.press(await waitFor(() => screen.getByTestId('agree')));
+  await waitFor(() => screen.getByTestId('play-telegram'));
+  expect(screen.getByTestId('landing-note').props.children).toBe(
+    'That invitation has already been used, or has ended.',
+  );
+  expect(mockKept.has('paracosm.token')).toBe(false);
 });
 
 test('a player who comes back is not asked again and is not signed in a second time', async () => {
@@ -133,10 +166,22 @@ test("inside Telegram, Telegram's signed data signs the player in and no agreeme
   });
   await open(api);
   await waitFor(() => expect(screen.getByTestId('state').props.children).toBe('ready | in telegram'));
-  expect(calls).toHaveLength(1);
+  expect(calls).toHaveLength(1); // not even the front page's question: Telegram is the way in
   expect(calls[0].body).toEqual({ init_data: mockTelegram.initData });
   expect(mockKept.has('paracosm.token')).toBe(false); // a Telegram session is not kept on the device
   expect(mockKept.has('paracosm.install')).toBe(false);
+});
+
+test("opened from a group's chat, the app knows which table it was opened at", async () => {
+  mockTelegram.initData = 'query_id=1&user=%7B%22id%22%3A42%7D&start_param=tb_0123456789abcdef&hash=abc';
+  mockTelegram.startParam = 'tb_0123456789abcdef';
+  const { api } = game({
+    'POST /v1/session/telegram': [{ status: 200, body: { token: 'tok-tg', new: false } }],
+  });
+  await open(api);
+  await waitFor(() =>
+    expect(screen.getByTestId('state').props.children).toBe('ready | in telegram | tb_0123456789abcdef'),
+  );
 });
 
 test('when the game cannot be reached, the player is told so in plain words', async () => {

@@ -23,6 +23,7 @@ from paracosm.telegram.fake import FakeTelegram
 from paracosm.telegram.poller import Inbox, Poller
 from paracosm.telegram.router import MAX_TEXT_IN, route
 from paracosm.telegram.sender import PacedSender
+from test_party import open_table, press
 
 ALICE, BOB = 111, 222
 GROUP = -5001
@@ -314,3 +315,38 @@ def test_with_a_web_build_a_scene_in_a_private_chat_has_a_button_that_opens_the_
         assert not any("web_app" in b for m in bench.tg.bot_messages(-900) for b in m.buttons())
     finally:
         services.close()
+
+
+def test_a_groups_scene_links_to_its_table_only_if_the_bot_has_a_main_mini_app(
+    tmp_path: Path, home: Path, clock: FakeClock
+) -> None:
+    path = tmp_path / "paracosm.toml"
+    path.write_text('[access]\nmode = "open"\n[api]\nsite = "https://play.example"\n')
+    for has_one in (False, True):
+        services = build_services(load_config(path, home=home / str(has_one)), clock)
+        try:
+            tg = FakeTelegram(clock)
+            if has_one:
+                tg.me["has_main_web_app"] = True  # set by the maker, in BotFather
+            bench = make_bench(services, tg=tg, confirmed=[111])
+            bench.tg.add_user(111, "Alice")
+            bench.tg.add_group(-900, "The Table")
+            open_table(bench, host=111, chat=-900)
+            press(bench, 111, "Begin the story", -900)
+            buttons = bench.scenes(-900)[-1].buttons()
+            links = [b for b in buttons if "url" in b]
+            assert not any("web_app" in b for b in buttons)
+            if not has_one:
+                assert links == []
+                continue
+            table = services.identities.find_table("telegram", -900)
+            assert table is not None
+            link = f"https://t.me/paracosm_test_bot?startapp={table.id}"
+            assert links == [{"text": "🗺 Map, sheet and quest log", "url": link}]
+            # The table's own choices are still there and still work: with one player
+            # seated, their move is the whole round.
+            press(bench, 111, "Climb to the lamp room", -900)
+            assert bench.state(-900).turn == 1 and len(bench.scenes(-900)) == 2
+            assert [b for b in bench.scenes(-900)[-1].buttons() if "url" in b] == links
+        finally:
+            services.close()

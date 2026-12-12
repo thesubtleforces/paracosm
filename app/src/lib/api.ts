@@ -91,10 +91,14 @@ export type TableView = {
         places: string[];
         recap: string[];
         ended: boolean;
+        party: boolean;
       })
     | null;
   heroes?: Hero[];
 };
+
+/** What the site's front page is told, signed in or not: where the game can be played. */
+export type Site = { version: string; telegram: string; ios: string; devices: boolean };
 
 export type Move =
   | { kind: 'start'; payload?: string }
@@ -186,8 +190,14 @@ export class Api {
     return (await this.call<Home>('GET', '/v1/home')).body;
   }
 
-  async table(): Promise<TableView> {
-    return (await this.call<TableView>('GET', '/v1/table')).body;
+  async site(): Promise<Site> {
+    return (await this.call<Site>('GET', '/v1/site')).body;
+  }
+
+  /** The player's own table, or a group's (``at``) if they are seated at it. */
+  async table(at = ''): Promise<TableView> {
+    const where = at ? `?at=${encodeURIComponent(at)}` : '';
+    return (await this.call<TableView>('GET', `/v1/table${where}`)).body;
   }
 
   async feed(after: number): Promise<{ turns: Turn[]; last_seq: number }> {

@@ -19,6 +19,7 @@ port = 8787                             # on this machine only
 site = "https://play.example"           # where the web build lives; used in links on cards
 origins = ["https://play.example"]      # the web addresses allowed to call the API
 min_app_version = "1.0.0"               # an older app is told to update
+ios_url = ""                            # the App Store address, once there is one
 ```
 
 It listens on `127.0.0.1`. The one way in from outside is a tunnel that ends there, so the
@@ -39,6 +40,17 @@ There are no passwords.
 A session token is random, lasts 30 days, and is stored only as its hash: a copy of the
 database signs nobody in. Deleting an account ends its sessions.
 
+**The device door ships shut.** A browser cannot prove that it is one device and not a
+thousand, and nothing yet proves it for a phone either. So until the maker opens the app
+(`paracosm switch app_devices on`), a new install may sign in only with an invitation
+that is still good. `paracosm invite new` prints the same invitation as two links, one for
+the chat and one for the app and the site. An install that already plays here is never
+shut out by the door closing. Telegram's own sign-in is not affected: inside Telegram the
+web build is each player's table view from the first day.
+
+Who may *play* is a separate matter and stays the doors' business (`[access] mode`, the
+waiting line, the daily number of new players), for the app as for Telegram.
+
 **Joining accounts.** The app's account is folded into the Telegram one: its sign-ins, its
 table, what it bought, its plan, its passport and its keepsakes become the Telegram
 account's, and the seats it held in its own stories are rewritten. The cost ledger and the
@@ -47,11 +59,12 @@ another. Stories stay where they were begun: the app's on the app, the chat's in
 
 ## Routes
 
-Everything is JSON. Every route but the first four needs `Authorization: Bearer <token>`.
+Everything is JSON. Every route but the first five needs `Authorization: Bearer <token>`.
 
 | Route | What it does |
 | --- | --- |
 | `GET /v1/health` | Whether it is up, its version, and the oldest app it will talk to |
+| `GET /v1/site` | What the site's front page says to anyone: the bot's address, the App Store address, and whether the app is open to new installs |
 | `GET /v1/art/<world>/opening.jpg` | A starter world's own picture. Nothing else is served as a file |
 | `POST /v1/session/device` `{install, source}` | Sign in as a device. `source` is the start code that brought them, as after `/start` |
 | `POST /v1/session/telegram` `{init_data}` | Sign in from inside Telegram |
@@ -61,6 +74,7 @@ Everything is JSON. Every route but the first four needs `Authorization: Bearer 
 | `GET /v1/turns/<id>` | The same turn again, by the id the app gave it |
 | `GET /v1/feed?after=<seq>` | The table's turns in order after the last one the app has |
 | `GET /v1/table` | The story's standing: quest log, sheet, bag, places |
+| `GET /v1/table?at=<table>` | The same for a group's table, for a Telegram player seated at it. Anyone else is told there is no such table, in the same words as when there is none |
 | `POST /v1/link` `{code}` | Join this app account to a Telegram account |
 
 A move is one of four kinds: `start` (with an optional `payload`), `tap` (with the `data`
@@ -129,6 +143,12 @@ reached. The table view is built from the same state the player's own commands r
   token, missing its signature or more than a day old names nobody.
 - A code joins an app account to a Telegram one, once, and the app's story is still
   playable afterwards.
+- With the device door shut, a new install is refused and no account is made for it; an
+  invitation lets one install in and stays spent; an install that already plays is not
+  shut out.
+- A group's table is shown to the two players seated at it, each with their own hero
+  marked, and to nobody else: not to a Telegram user with no seat, not to an app install,
+  not for a made-up name.
 
 That last concurrency test found a real fault. When several new players asked for a seat
 in the same instant, as app installs can, all but one were put in the waiting line
@@ -140,8 +160,10 @@ although the day had seats left. Asking for a seat is now one step.
   only. The tests above cover the app's path at a smaller size and with crashes.
 - **Purchases.** Apple's purchases arrive with the iPhone build.
 - **Sign in with Apple, and Apple's device check.** They arrive with the iPhone build.
+  Until a device can be checked, `paracosm doctor` warns while the device door is open.
 - **Keeping pictures.** A picture in the feed is the vendor's own link, which the vendor
   deletes after a day. Art worth keeping needs a store of our own.
 - **Bringing a Telegram story into the app.** Joining accounts moves the plan and the
   passport. A story stays where it was begun; `/saves` gives a copy of it as text.
-- **A group table in the app.** Tables are Telegram's.
+- **Playing a group table in the app.** Tables are played in Telegram. The app shows a
+  group's table (quest log, map, every hero) to the players seated at it.

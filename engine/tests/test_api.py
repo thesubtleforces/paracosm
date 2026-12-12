@@ -18,6 +18,7 @@ from urllib.parse import urlencode
 import pytest
 
 from helpers import Bench, FixedDice, make_bench
+from paracosm.admin.cli import main
 from paracosm.api.front import AppFrontend
 from paracosm.api.server import ApiServer, version_tuple
 from paracosm.api.sessions import Sessions, device_id, telegram_user
@@ -27,6 +28,7 @@ from paracosm.config import load_config
 from paracosm.game.demo import DEMO_ID
 from paracosm.game.models import load_state
 from paracosm.store.tables import TableStore
+from test_party import CARA, GROUP, begin, seat_users, table_library
 
 ALICE, BOB = 111, 222
 TOKEN = "123456:TEST-token-for-the-mini-app"
@@ -151,6 +153,7 @@ def svc(
     path = tmp_path / "paracosm.toml"
     path.write_text(config_text())
     services = build_services(load_config(path, home=home), clock)
+    services.switches.set("app_devices", True)  # the app is open, as it is after its launch
     yield services
     services.close()
 
@@ -213,6 +216,79 @@ def test_a_device_signs_in_with_its_own_secret_and_is_the_same_player_next_time(
     assert app.call("GET", "/v1/home")[0] == 401
 
 
+def test_until_the_maker_opens_the_app_a_new_install_needs_an_invitation(
+    rig: Rig, clock: FakeClock
+) -> None:
+    svc = rig.svc
+    regular = rig.client()
+    regular.sign_in()
+    svc.switches.set("app_devices", False)
+    identities = svc.db.scalar("SELECT COUNT(*) FROM identities")
+
+    def knock(app: Client, source: str = "") -> tuple[int, Any]:
+        clock.advance(20)  # unhurried: this is not about how many sign-ins a minute
+        body = {"install": app.install, "source": source}
+        return app.call("POST", "/v1/session/device", body)
+
+    stranger = rig.client()
+    status, body = knock(stranger)
+    assert status == 403 and body["error"] == "devices_closed"
+    nobodys = knock(stranger, "inv-0000000000")  # an invitation nobody made
+    assert nobodys[0] == 403 and "invitation" in nobodys[1]["message"]
+    assert "invitation" not in body["message"]
+    assert knock(stranger, "s_some_card")[0] == 403  # a card passed on is not an invitation
+    assert svc.db.scalar("SELECT COUNT(*) FROM identities") == identities  # and nobody was made
+    assert rig.client().call("GET", "/v1/site")[1]["devices"] is False
+
+    # Someone who already plays here is not shut out by the door closing.
+    assert knock(regular)[0] == 200
+
+    # An invitation lets one new install in, and that install stays in.
+    invite = svc.invites.new(uses=1, note="a tester")
+    guest = rig.client()
+    assert knock(guest, f"inv-{invite.code}")[0] == 200
+    assert svc.identities.is_allowed("app", [device_id(guest.install) or ""])
+    assert knock(guest)[0] == 200 and knock(guest, f"inv-{invite.code}")[0] == 200
+    # Its one place is taken: the next stranger with the same link is refused.
+    assert knock(stranger, f"inv-{invite.code}")[0] == 403
+    again = svc.invites.new(uses=1)
+    svc.invites.revoke(again.code)
+    assert knock(stranger, f"inv-{again.code}")[0] == 403
+
+    svc.switches.set("app_devices", True)
+    assert knock(stranger)[0] == 200
+
+
+def test_an_invitation_is_one_code_with_a_link_for_each_door(
+    tmp_path: Path, home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "paracosm.toml"
+    path.write_text(config_text())
+    assert main(["--config", str(path), "--home", str(home), "invite", "new"]) == 0
+    telegram, app = capsys.readouterr().out.splitlines()
+    code = app.rsplit("=", 1)[1]
+    assert app == f"The app:  https://play.example/?s={code}" and code.startswith("inv-")
+    assert telegram.startswith("Telegram: ") and f"?start={code}" in telegram
+    services = build_services(load_config(path, home=home), FakeClock())
+    rig = Rig(services, tmp_path)
+    try:
+        # The app's door is shut, as it ships, and the link opens it for its holder.
+        stranger = rig.client()
+        assert stranger.call("POST", "/v1/session/device", {"install": stranger.install})[0] == 403
+        rig.client().sign_in(source=code)
+    finally:
+        rig.api.stop()
+        services.close()
+
+
+def test_the_sites_front_page_is_told_where_the_game_can_be_played(rig: Rig) -> None:
+    visitor = rig.client()
+    status, facts = visitor.call("GET", "/v1/site")
+    assert status == 200
+    assert facts == {"version": "0.1.0", "telegram": "https://t.me/paracosm_test_bot",
+                     "ios": "", "devices": True}  # fmt: skip
+
+
 def test_too_many_sign_ins_from_one_address_are_refused(rig: Rig) -> None:
     statuses = []
     for _ in range(8):
@@ -230,6 +306,7 @@ def test_an_app_too_old_is_told_to_update_and_nothing_else(tmp_path: Path, home:
     path = tmp_path / "paracosm.toml"
     path.write_text(config_text('min_app_version = "1.2.0"\n'))
     services = build_services(load_config(path, home=home), FakeClock())
+    services.switches.set("app_devices", True)
     rig = Rig(services, tmp_path)
     try:
         old = rig.client(version="1.1.9")
@@ -394,6 +471,7 @@ def test_while_the_doors_are_closed_the_app_is_refused_in_the_games_own_words(
     path = tmp_path / "paracosm.toml"
     path.write_text('[access]\nmode = "allowlist"\n')
     services = build_services(load_config(path, home=home), FakeClock())
+    services.switches.set("app_devices", True)
     rig = Rig(services, tmp_path)
     try:
         app = rig.client()
@@ -510,6 +588,59 @@ def test_inside_telegram_the_app_shows_the_chats_own_story_and_plays_nothing(
     refused = mini.call("POST", "/v1/turns", {"id": "a" * 12, "kind": "start"})
     assert refused[0] == 403 and refused[1]["error"] == "play_in_chat"
     assert mini.call("POST", "/v1/session/telegram", {"init_data": "hash=abc"})[0] == 401
+
+
+def test_a_groups_table_is_shown_to_those_seated_at_it_and_to_nobody_else(
+    svc: Services, tmp_path: Path, clock: FakeClock
+) -> None:
+    rig = Rig(svc, tmp_path, worlds=table_library())
+    try:
+        bench = rig.bench
+        seat_users(bench)
+        begin(bench, BOB)  # Alice hosts, Bob takes the second hero, and the story begins
+        table = svc.identities.find_table("telegram", GROUP)
+        assert table is not None
+
+        def mini(user: int) -> Client:
+            clock.advance(20)  # unhurried: this is not about how many sign-ins a minute
+            app = rig.client()
+            status, body = app.call(
+                "POST", "/v1/session/telegram", {"init_data": signed(user, clock=clock)}
+            )
+            assert status == 200
+            app.token = body["token"]
+            return app
+
+        alice, bob = mini(ALICE), mini(BOB)
+        status, view = alice.call("GET", f"/v1/table?at={table.id}")
+        assert status == 200
+        assert view["story"]["title"] == "The Drowned Light" and view["story"]["party"] is True
+        assert len(view["heroes"]) == 2
+        state = bench.state(GROUP)
+        hers = state.seat_of(svc.identities.player_for("telegram", ALICE).id)
+        assert hers is not None
+        assert [h["name"] for h in view["heroes"] if h["mine"]] == [hers.name]
+        his = [h["name"] for h in bob.call("GET", f"/v1/table?at={table.id}")[1]["heroes"]
+               if h["mine"]]  # fmt: skip
+        assert his == ["Tobias Kell"]
+        # Her own chat with the game has no story, and the group's is not shown as hers.
+        assert alice.call("GET", "/v1/table")[1] == {"story": None}
+
+        # Someone in no seat is told there is no such table, in the same words as for a
+        # table that does not exist. So is an app install, and so is a made-up name.
+        bench.tg.add_user(CARA, "Cara")
+        bench.say(CARA, CARA, "/start")
+        cara = mini(CARA)
+        outsider = cara.call("GET", f"/v1/table?at={table.id}")
+        nowhere = cara.call("GET", "/v1/table?at=tb_0000000000000000")
+        assert outsider[0] == 404 and outsider == nowhere
+        install = rig.client()
+        install.sign_in()
+        assert install.call("GET", f"/v1/table?at={table.id}") == outsider
+        for bad in ("..%2F..%2Fetc", "tb_", "x" * 80, GROUP):
+            assert alice.call("GET", f"/v1/table?at={bad}")[0] == 404
+    finally:
+        rig.api.stop()
 
 
 # -- joining the app to a Telegram account -------------------------------------------------------

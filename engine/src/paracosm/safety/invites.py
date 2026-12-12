@@ -72,6 +72,15 @@ class Invites:
             conn.execute("UPDATE invites SET uses_left = uses_left - 1 WHERE code = ?", (code,))
         return True
 
+    def good(self, payload: str) -> bool:
+        """Whether an invitation could still let someone new in. Nothing is spent."""
+        if not payload.startswith(PREFIX):
+            return False
+        row = self.db.query_one(
+            "SELECT uses_left, revoked_at FROM invites WHERE code = ?", (payload[len(PREFIX) :],)
+        )
+        return row is not None and row["revoked_at"] is None and int(row["uses_left"]) > 0
+
     def revoke(self, code: str) -> bool:
         code = code[len(PREFIX) :] if code.startswith(PREFIX) else code
         with self.db.tx() as conn:

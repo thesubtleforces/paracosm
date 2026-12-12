@@ -75,3 +75,20 @@ test("the game's own pictures are relative to it, and a vendor's are whole", () 
   expect(api.absolute('/v1/art/silent-bell/opening.jpg')).toBe('http://game/v1/art/silent-bell/opening.jpg');
   expect(api.absolute('https://files.example/a.jpg')).toBe('https://files.example/a.jpg');
 });
+
+test("a group's table is asked for by name, and the player's own by none", async () => {
+  const { fetcher, calls } = fakeFetch([
+    { status: 200, body: { story: null } },
+    { status: 200, body: { story: null } },
+    { status: 200, body: { version: '0.1.0', telegram: '', ios: '', devices: false } },
+  ]);
+  const api = new Api('http://game', fetcher);
+  await api.table();
+  await api.table('tb_0123456789abcdef');
+  expect((await api.site()).devices).toBe(false);
+  expect(calls.map((call) => call.url)).toEqual([
+    'http://game/v1/table',
+    'http://game/v1/table?at=tb_0123456789abcdef',
+    'http://game/v1/site',
+  ]);
+});
