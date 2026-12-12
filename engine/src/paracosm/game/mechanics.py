@@ -12,7 +12,9 @@ natural 1 fails with a complication; advantage and disadvantage cancel one for o
 
 from __future__ import annotations
 
+import copy
 import random
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -281,9 +283,8 @@ def pass_time(state: CampaignState, turns: int) -> int:
     return spent
 
 
-def apply(state: CampaignState, character: Character, res: Resolution) -> None:
-    """Write a resolution into the state. Safe to run again from a saved resolution only
-    on a fresh copy of the pre-turn state: it is not idempotent on its own."""
+def _apply_personal(state: CampaignState, character: Character, res: Resolution) -> None:
+    """What a resolution does to the one who acted, and to the threat they fought."""
     check = res.check
     if res.roll is not None:
         tally = state.tally
@@ -322,16 +323,58 @@ def apply(state: CampaignState, character: Character, res: Resolution) -> None:
         ):
             character.conditions.append("wounded")
 
-    progressed = False
-    if res.progressed:
-        objective = state.objective(res.progressed)
-        if objective is not None:
-            objective.done = min(objective.total, objective.done + 1)
-            progressed = True
-    if res.flag_set and res.flag_set in state.flags:
-        state.flags[res.flag_set] = True
-    state.turns_since_progress = 0 if progressed else state.turns_since_progress + 1
-    pass_time(state, res.clock_ticks * setback_turns(state))
+
+def _apply_story(state: CampaignState, resolutions: Sequence[Resolution]) -> None:
+    """What one turn of the story does to the story: progress, tracked choices, time.
+
+    However many characters acted, an objective moves one step in a turn and a setback
+    costs its time once. A round at a table is one beat of the story, not four.
+    """
+    stepped: set[str] = set()
+    for res in resolutions:
+        if res.progressed and res.progressed not in stepped:
+            objective = state.objective(res.progressed)
+            if objective is not None:
+                objective.done = min(objective.total, objective.done + 1)
+                stepped.add(res.progressed)
+        if res.flag_set and res.flag_set in state.flags:
+            state.flags[res.flag_set] = True
+    state.turns_since_progress = 0 if stepped else state.turns_since_progress + 1
+    ticks = max((res.clock_ticks for res in resolutions), default=0)
+    pass_time(state, ticks * setback_turns(state))
+
+
+def apply(state: CampaignState, character: Character, res: Resolution) -> None:
+    """Write a resolution into the state. Safe to run again from a saved resolution only
+    on a fresh copy of the pre-turn state: it is not idempotent on its own."""
+    _apply_personal(state, character, res)
+    _apply_story(state, [res])
+
+
+def resolve_round(
+    state: CampaignState, moves: Sequence[tuple[Character, Check]], dice: Dice
+) -> list[Resolution]:
+    """Roll for every move of a round at a table, in the order given. Changes nothing.
+
+    Each move is rolled against the scene as the moves before it left it, so the second
+    blow lands on a threat the first has already hurt.
+    """
+    scratch = copy.deepcopy(state)
+    out: list[Resolution] = []
+    for character, check in moves:
+        actor = scratch.seat(character.seat)
+        assert actor is not None, "a move from a seat that is not at the table"
+        res = resolve(scratch, actor, check, dice)
+        _apply_personal(scratch, actor, res)
+        out.append(res)
+    return out
+
+
+def apply_round(state: CampaignState, results: Sequence[tuple[Character, Resolution]]) -> None:
+    """Write a whole round into the state, in the order it was rolled."""
+    for character, res in results:
+        _apply_personal(state, character, res)
+    _apply_story(state, [res for _, res in results])
 
 
 OUTCOME_WORDS = {

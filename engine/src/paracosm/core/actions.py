@@ -69,7 +69,7 @@ class Reply:
     status line and choices; a notice is a plain message.
     """
 
-    kind: str  # scene | notice | card | ending
+    kind: str  # scene | notice | card | ending | sheet | none (nothing to show)
     text: str
     dice_line: str = ""
     status_line: str = ""
@@ -113,6 +113,13 @@ class Reply:
         )
 
 
+def amend(reply: Reply, **changes: Any) -> Reply:
+    """A copy of a reply with some of its parts replaced."""
+    data = reply.to_json()
+    data.update({k: ([asdict(c) for c in v] if k == "choices" else v) for k, v in changes.items()})
+    return Reply.from_json(data)
+
+
 class Deliverer(Protocol):
     """A platform's way of putting a turn in front of the player.
 
@@ -136,6 +143,12 @@ class Deliverer(Protocol):
 
     def stale(self, action: Action) -> None:
         """Tell the player a button they tapped belongs to a moment that has passed."""
+        ...
+
+    def origin(self, external_id: str) -> Mapping[str, Any]:
+        """Where a reply goes when the game itself acts at a table (a round's time is up)
+        and no player's message is there to answer. ``external_id`` is the platform's own
+        id for the table."""
         ...
 
 

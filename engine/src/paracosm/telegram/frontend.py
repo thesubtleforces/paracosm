@@ -91,16 +91,30 @@ class TelegramFrontend:
     def deliver_answers(self) -> int:
         """Send every answer the maker has written to the player it is for."""
         sent = 0
+        ids = self.svc.identities
         for reply in self.svc.desk.undelivered():
-            table = self.svc.identities.get_table(reply.item.table_id or "")
+            table = ids.get_table(reply.item.table_id or "")
             if table is None or table.platform != PLATFORM:
                 continue  # another front end's player, or a table that is gone
+            chats = [int(table.external_id)]
+            if table.kind == "group":
+                # An answer is for the player who asked, not for their whole table: it goes
+                # to their own chat with the bot if they have one.
+                own = next(
+                    (ext for platform, ext in ids.identities_of(reply.item.player_id or "")
+                     if platform == PLATFORM),
+                    None,
+                )  # fmt: skip
+                if own is not None:
+                    chats.insert(0, int(own))
 
-            def send(reply_id: int = reply.id, chat: int = int(table.external_id),
+            def send(reply_id: int = reply.id, chats: list[int] = chats,
                      text: str = reply.text) -> bool:  # fmt: skip
                 note = self.svc.strings.t("support.from_maker", text=text)
-                if self.deliverer.notice(chat, note) is not None:
-                    self.svc.desk.mark_delivered(reply_id)
+                for chat in chats:
+                    if self.deliverer.notice(chat, note) is not None:
+                        self.svc.desk.mark_delivered(reply_id)
+                        break
                 return True
 
             # Behind whatever that table is doing, so a note never lands inside a scene.
@@ -140,6 +154,12 @@ class TelegramFrontend:
             return False
         self.inbox.done(update_id)
         return True
+
+    def wanted(self, update: dict[str, Any]) -> bool:
+        """Whether an update is for the bot at all. A group's own talk is not, and the
+        poller is told so before the update is written anywhere."""
+        routed = route(update, bot_id=int(self.me["id"]), bot_username=str(self.me["username"]))
+        return routed.kind != "drop"
 
     def on_update(self, update: dict[str, Any]) -> None:
         update_id = int(update["update_id"])
@@ -281,6 +301,32 @@ class TelegramFrontend:
     def _service(self, routed: Routed) -> None:
         if routed.reason == "migrate":
             self.svc.identities.migrate_table(PLATFORM, routed.data["old"], routed.data["new"])
+        elif routed.reason == "membership":
+            self._added_to_group(routed)
+
+    def _added_to_group(self, routed: Routed) -> None:
+        """Say hello, once, when the bot is added to a group it is allowed to play in."""
+        chat_id = routed.chat_id
+        if chat_id is None or not routed.is_group:
+            return
+        if routed.data.get("status") not in ("member", "administrator"):
+            return
+        svc = self.svc
+        invited = svc.config.access_mode != "allowlist" or svc.identities.is_allowed(
+            PLATFORM, [x for x in (chat_id, routed.user_id) if x is not None]
+        )
+        if not invited or svc.switches.get("maintenance"):
+            return  # a closed door says nothing at all
+        if svc.db.kv_get(f"hello:{chat_id}"):
+            return
+        svc.db.kv_set(f"hello:{chat_id}", "1")
+        table = svc.identities.table_for(PLATFORM, chat_id, "group")
+
+        def hello() -> bool:
+            self.deliverer.notice(int(chat_id), svc.strings.t("table.hello"))
+            return True
+
+        svc.queues.submit(table.id, hello)
 
     def _fast(self, routed: Routed) -> None:
         """Updates that must be answered at once and never wait behind a turn."""

@@ -60,6 +60,7 @@ EVENTS: frozenset[str] = frozenset(
         "safety.crisis",
         "safety.minor",
         "safety.restricted",
+        "safety.x_card",
         # media
         "media.requested",
         "media.delivered",
@@ -70,6 +71,8 @@ EVENTS: frozenset[str] = frozenset(
         "share.start_code_used",
         "table.hosted",
         "table.joined",
+        "table.left",
+        "table.deleted",
         # operations
         "budget.threshold",
         "budget.exhausted",

@@ -85,6 +85,7 @@ class Poller:
         long_poll_seconds: int = 25,
         allowed_updates: Sequence[str] = DEFAULT_ALLOWED_UPDATES,
         on_beat: Callable[[], None] | None = None,
+        wanted: Callable[[dict[str, Any]], bool] | None = None,
     ) -> None:
         self.bot = bot
         self.db = db
@@ -94,6 +95,9 @@ class Poller:
         self.long_poll_seconds = long_poll_seconds
         self.allowed_updates = tuple(allowed_updates)
         self.on_beat = on_beat
+        # Says whether an update is for the bot at all. One that is not (a group's own
+        # talk, when Telegram sends it anyway) is never written anywhere, inbox included.
+        self.wanted = wanted
 
     def offset(self) -> int:
         return int(self.db.kv_get(OFFSET_KEY, "0") or 0)
@@ -115,9 +119,11 @@ class Poller:
         fresh: list[dict[str, Any]] = []
         for update in updates:
             update_id = int(update["update_id"])
+            offset = max(offset, update_id + 1)
+            if self.wanted is not None and not self.wanted(update):
+                continue
             if self.inbox.put(update_id, update):
                 fresh.append(update)
-            offset = max(offset, update_id + 1)
         # Receipt is confirmed (the offset moves) only after every update is in the inbox.
         self.db.kv_set(OFFSET_KEY, str(offset))
         self.db.kv_set(HEARTBEAT_KEY, repr(self.clock.now()))

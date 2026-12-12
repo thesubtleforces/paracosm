@@ -104,11 +104,17 @@ def fake_narrator(request: LLMRequest) -> dict[str, Any]:
     turn = int(ctx.get("turn", 0))
     title = str(ctx.get("title", "the story"))
     echo = str(ctx.get("echo", "none"))
+    actors = list(ctx.get("actors") or [])
     lead = {
         "success": "It works.",
         "failure": "It does not work, and the cost is yours to carry.",
         "none": "You take it in.",
     }[echo]
+    if actors:
+        # A round at a table: one beat for each character who moved, by name.
+        beats = {"success": "{name} makes it work.", "failure": "{name} comes off worse.",
+                 "none": "{name} takes it in."}  # fmt: skip
+        lead = " ".join(beats[str(a["echo"])].format(name=a["name"]) for a in actors)
     body = _SCENES[turn % len(_SCENES)]
     if ctx.get("mode") == "ending":
         narration = (
@@ -138,7 +144,7 @@ def fake_narrator(request: LLMRequest) -> dict[str, Any]:
                  "stat": "presence", "difficulty": "routine", "risk": "trouble",
                  "objective": "none", "sets_flag": flags[0], "attack": False}
             )  # fmt: skip
-    return {
+    scene = {
         "outcome_echo": echo,
         "narration": narration,
         "location": str(ctx.get("location") or "the same place"),
@@ -150,6 +156,11 @@ def fake_narrator(request: LLMRequest) -> dict[str, Any]:
         "item_used": "",
         "picture": "",
     }
+    if actors:
+        del scene["outcome_echo"]
+        scene["outcomes"] = [{"who": a["name"], "result": a["echo"]} for a in actors]
+        scene["item_who"] = "none"
+    return scene
 
 
 def fake_opening(request: LLMRequest) -> dict[str, Any]:
@@ -159,7 +170,27 @@ def fake_opening(request: LLMRequest) -> dict[str, Any]:
     title = " ".join(w.capitalize() for w in words[:4]) or "An Untitled Story"
     named = next((w for w in words if w.istitle() and len(w) > 3), "")
     inspired = named if "like" in prompt.lower().split() else ""
+    others = [
+        ("Bram Hollis", "a carter who knows every road", "might"),
+        ("Sela Quill", "a clerk with a locksmith's hands", "agility"),
+        ("Odo Marsh", "a preacher nobody quite believes", "presence"),
+        ("Wren Tully", "a hedge-witch's runaway apprentice", "spirit"),
+        ("Jory Pike", "a poacher gone honest", "wits"),
+    ]
+    companions = [
+        {
+            "name": name,
+            "concept": concept,
+            "look": f"{concept}, travel-stained and wary",
+            "items": ["a pack", "a waterskin", "a keepsake"],
+            "stats": {s: (2 if s == best else 0) for s in
+                      ("might", "agility", "wits", "presence", "spirit")},
+        }
+        for name, concept, best in others[: int(ctx.get("companions") or 0)]
+    ]  # fmt: skip
+    extra = {"companions": companions} if companions else {}
     return {
+        **extra,
         "title": title,
         "pitch": prompt[:150],
         "tone": "wry adventure",

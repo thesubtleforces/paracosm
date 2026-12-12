@@ -43,8 +43,16 @@ OUTCOMES: tuple[str, ...] = (
 SUCCESSES = frozenset({"critical", "strong", "success"})
 
 RATINGS: tuple[str, ...] = ("PG", "PG-13", "R")
-FORMS: tuple[str, ...] = ("short", "full", "feature", "epic", "infinite")
+FORMS: tuple[str, ...] = ("short", "full", "table", "feature", "epic", "infinite")
 CONDITIONS: tuple[str, ...] = ("wounded", "dazed", "pinned", "frightened", "scarred")
+
+
+def cap_rating(rating: str, ceiling: str) -> str:
+    """The milder of a rating and a ceiling."""
+    if rating not in RATINGS:
+        return ceiling
+    return rating if RATINGS.index(rating) <= RATINGS.index(ceiling) else ceiling
+
 
 THREAT_TIERS: dict[str, dict[str, int]] = {
     "mook": {"defense": 10, "hp": 4, "die": 4},
@@ -54,6 +62,15 @@ THREAT_TIERS: dict[str, dict[str, int]] = {
 
 MAX_INVENTORY = 12
 MAX_ITEM_NAME = 40
+
+# A table of several players. A round closes this long after its first move, or at once
+# when everyone present has moved.
+PACES: dict[str, float] = {"live": 90.0, "relaxed": 900.0, "post": 86_400.0}
+DEFAULT_PACE = "relaxed"
+SEAT_LETTERS = "abcdef"
+MAX_SEATS = len(SEAT_LETTERS)
+AWAY_AFTER = 2  # rounds in a row without a move before the table stops waiting for a seat
+TABLE_MAX_RATING = "PG-13"  # a group can hold people who never asked for an R-rated story
 
 
 @dataclass
@@ -69,6 +86,7 @@ class Character:
     inventory: list[str] = field(default_factory=list)
     look: str = ""  # fixed visual description, used only in art prompts
     dead: bool = False
+    held: int = 0  # at a table: rounds in a row this seat has let pass without a move
 
     def modifier(self, stat: str) -> int:
         return int(self.stats.get(stat, 0))
@@ -144,6 +162,29 @@ class Scene:
     summary: str = ""  # one or two sentences: where things stand right now
     last_narration: str = ""
     threat: Threat | None = None
+    softened: bool = False  # someone at the table asked for this beat to be toned down
+
+
+@dataclass
+class Declaration:
+    """One player's move for the round, with its check committed when it was declared."""
+
+    seat: str
+    label: str  # what the table is shown: the choice, or the referee's reading of typed words
+    check: dict[str, Any] = field(default_factory=dict)
+    at: float = 0.0
+
+
+@dataclass
+class Round:
+    """A round at a table of several players: everyone declares, then it resolves once."""
+
+    number: int = 1
+    take: int = 0  # raised when a round is thrown out and asked for again
+    declared: list[Declaration] = field(default_factory=list)
+    opened_at: float = 0.0  # when the first move came in; 0 while nobody has moved
+    closes_at: float = 0.0
+    arrived: list[str] = field(default_factory=list)  # seats that joined since the last scene
 
 
 @dataclass
@@ -162,6 +203,7 @@ class Settings:
     dice_shown: bool = True
     permadeath: bool = False
     pictures: str = "normal"  # off | fewer | normal | more
+    pace: str = DEFAULT_PACE  # at a table: live | relaxed | post
 
 
 @dataclass
@@ -191,8 +233,33 @@ class CampaignState:
     tally: Tally = field(default_factory=Tally)
     ended: bool = False
     ending_id: str | None = None
+    party: bool = False  # a table of several players, played in rounds
+    round: Round | None = None
 
     # -- lookups -------------------------------------------------------------------
+
+    def seat(self, letter: str) -> Character | None:
+        for seat in self.seats:
+            if seat.seat == letter:
+                return seat
+        return None
+
+    def players(self) -> list[Character]:
+        """The characters someone is playing and who are still alive."""
+        return [seat for seat in self.seats if seat.player_id and not seat.dead]
+
+    def present(self) -> list[Character]:
+        """The players a round waits for: those who have moved lately."""
+        return [seat for seat in self.players() if seat.held < AWAY_AFTER]
+
+    def declared(self, letter: str) -> Declaration | None:
+        if self.round is None:
+            return None
+        return next((d for d in self.round.declared if d.seat == letter), None)
+
+    def waiting(self) -> list[Character]:
+        """The present players who have not moved yet this round."""
+        return [seat for seat in self.present() if self.declared(seat.seat) is None]
 
     def seat_of(self, player_id: str) -> Character | None:
         for seat in self.seats:

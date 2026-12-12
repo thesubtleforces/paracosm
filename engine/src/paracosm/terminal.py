@@ -77,6 +77,9 @@ class TerminalDeliverer:
     def stale(self, action: Action) -> None:
         self.out.write("\n(That moment has passed.)\n")
 
+    def origin(self, external_id: str) -> dict[str, Any]:
+        return {}
+
 
 class TerminalSession:
     """One local player at one local table."""

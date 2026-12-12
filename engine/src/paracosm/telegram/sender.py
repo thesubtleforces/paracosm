@@ -27,6 +27,14 @@ from paracosm.telegram.client import (
 MAX_FLOOD_WAIT = 60.0
 
 
+class PacingBusy(Exception):
+    """A call that could wait was not made: its turn was further off than it would wait."""
+
+    def __init__(self, method: str) -> None:
+        super().__init__(f"{method}: skipped, the chat is busy")
+        self.method = method
+
+
 class PacedSender:
     def __init__(
         self,
@@ -47,8 +55,12 @@ class PacedSender:
         self._group_sent: dict[int, deque[float]] = {}
         self._global_sent: deque[float] = deque()
 
-    def _reserve(self, chat_id: int | None) -> float:
-        """Claim the next free slot and return how long to wait for it."""
+    def _reserve(self, chat_id: int | None, max_wait: float | None = None) -> float | None:
+        """Claim the next free slot and return how long to wait for it.
+
+        With ``max_wait``, a slot further off than that is not claimed at all, and the
+        answer is None: the caller would sooner skip the call than hold anything up.
+        """
         with self._lock:
             now = self.clock.monotonic()
             at = now
@@ -56,17 +68,21 @@ class PacedSender:
                 self._global_sent.popleft()
             if len(self._global_sent) >= self.global_per_second:
                 at = max(at, self._global_sent[0] + 1.0)
+            sent: deque[float] | None = None
             if chat_id is not None:
                 at = max(at, self._chat_next.get(chat_id, 0.0))
                 if chat_id < 0:
                     sent = self._group_sent.setdefault(chat_id, deque())
-                    while sent and sent[0] <= at - 60.0:
-                        sent.popleft()
-                    if len(sent) >= self.group_per_minute:
-                        at = max(at, sent[0] + 60.0)
-                        while sent and sent[0] <= at - 60.0:
-                            sent.popleft()
-                    sent.append(at)
+                    recent = [t for t in sent if t > at - 60.0]
+                    if len(recent) >= self.group_per_minute:
+                        at = max(at, recent[-self.group_per_minute] + 60.0)
+            if max_wait is not None and at - now > max_wait:
+                return None
+            if sent is not None:
+                while sent and sent[0] <= at - 60.0:
+                    sent.popleft()
+                sent.append(at)
+            if chat_id is not None:
                 self._chat_next[chat_id] = at + self.chat_interval
             self._global_sent.append(at)
             return max(0.0, at - now)
@@ -81,18 +97,24 @@ class PacedSender:
         paced: bool = True,
         attempts: int = 3,
         timeout: float = 15.0,
+        max_wait: float | None = None,
     ) -> Any:
         """Call the Bot API with pacing.
 
         ``repeatable`` says the call may be sent again after a timeout without harm.
         Calls that were certainly not applied (a refusal for flooding, an unreachable
-        host) are always retried.
+        host) are always retried. ``max_wait`` is for calls the player can do without (the
+        dice reveal, a line that says who has moved): if the chat's next free slot is
+        further off than that, the call is skipped and ``PacingBusy`` is raised.
         """
         tries = 0
         while True:
             tries += 1
             if paced:
-                self.clock.sleep(self._reserve(chat_id))
+                wait = self._reserve(chat_id, max_wait)
+                if wait is None:
+                    raise PacingBusy(method)
+                self.clock.sleep(wait)
             try:
                 return self.client.call(method, params, timeout=timeout)
             except TelegramError as exc:

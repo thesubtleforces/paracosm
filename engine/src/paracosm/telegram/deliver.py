@@ -16,9 +16,11 @@ from paracosm.events import EventLog
 from paracosm.strings import Catalogue
 from paracosm.telegram.client import TelegramError, TelegramTimeout, TelegramUnreachable
 from paracosm.telegram.render import esc, render_reply
-from paracosm.telegram.sender import PacedSender
+from paracosm.telegram.sender import PacedSender, PacingBusy
 
-_SOFT_ERRORS = (TelegramError, TelegramTimeout, TelegramUnreachable)
+_SOFT_ERRORS = (TelegramError, TelegramTimeout, TelegramUnreachable, PacingBusy)
+REVEAL_WAIT = 2.0  # the dice reveal is a flourish: it never holds the scene back
+LIGHT_WAIT = 1.5  # nor does a line that only says who has moved
 
 
 class TelegramDeliverer:
@@ -33,9 +35,16 @@ class TelegramDeliverer:
 
     # -- the deliverer interface -----------------------------------------------------------
 
+    def origin(self, external_id: str) -> dict[str, Any]:
+        return {"chat_id": int(external_id)}
+
     def begin(self, action: Action, delivery: dict[str, Any]) -> dict[str, Any]:
         chat_id = int(action.origin["chat_id"])
         delivery = {**delivery, "chat_id": chat_id}
+        if delivery.get("quiet"):
+            # Answered in place by finish(): a word on the button, or an edit. Nothing is
+            # sent now, so there is no placeholder to take back.
+            return delivery
         callback_id = action.origin.get("callback_id")
         if callback_id and not delivery.get("acked"):
             try:
@@ -47,14 +56,22 @@ class TelegramDeliverer:
                 pass  # the tap is still handled; only the spinner on the button lingers
             delivery["acked"] = True
         if not delivery.get("message_id"):
+            params: dict[str, Any] = {
+                "chat_id": chat_id,
+                "text": self.strings.t("system.working"),
+                "disable_notification": True,
+            }
+            if chat_id < 0 and not callback_id and action.origin.get("message_id"):
+                # In a group, answer the message that asked, so the table can see whose
+                # words the reply belongs to.
+                params["reply_parameters"] = {
+                    "message_id": action.origin["message_id"],
+                    "allow_sending_without_reply": True,
+                }
             try:
                 message = self.sender.call(
                     "sendMessage",
-                    {
-                        "chat_id": chat_id,
-                        "text": self.strings.t("system.working"),
-                        "disable_notification": True,
-                    },
+                    params,
                     chat_id=chat_id,
                     repeatable=True,  # a second placeholder is harmless; a second scene is not
                 )
@@ -68,7 +85,10 @@ class TelegramDeliverer:
         if not message_id:
             return
         try:
-            self._edit(int(delivery["chat_id"]), int(message_id), f"<i>{esc(text)}</i>", None)
+            self._edit(
+                int(delivery["chat_id"]), int(message_id), f"<i>{esc(text)}</i>", None,
+                max_wait=REVEAL_WAIT,
+            )  # fmt: skip
         except _SOFT_ERRORS:
             pass  # the reveal is a flourish; the scene still arrives
 
@@ -76,8 +96,15 @@ class TelegramDeliverer:
         self, action: Action, seq: int, delivery: dict[str, Any], reply: Reply
     ) -> dict[str, Any]:
         chat_id = int(delivery.get("chat_id") or action.origin["chat_id"])
-        text, markup = render_reply(reply)
+        if delivery.get("quiet"):
+            return self._finish_quiet(action, chat_id, delivery, reply)
         message_id = delivery.get("message_id")
+        if reply.kind == "none":
+            # Nothing to show after all: take the placeholder away again.
+            if message_id:
+                self._delete(chat_id, int(message_id))
+            return {**delivery, "chat_id": chat_id, "shown": True}
+        text, markup = render_reply(reply)
         if reply.extra.get("force_reply") and chat_id < 0 and not delivery.get("shown"):
             # In a group the bot only receives replies to its own messages, so the
             # question is sent with a reply box. That cannot be done by editing.
@@ -108,7 +135,10 @@ class TelegramDeliverer:
                 raise
             message_id = int(message["message_id"])
         delivery = {**delivery, "chat_id": chat_id, "message_id": int(message_id), "shown": True}
-        self._retire_old_buttons(chat_id, int(message_id), bool(reply.choices))
+        # A card beside the story (who is at the table, "report this scene?") leaves the
+        # scene's own buttons alone.
+        if not reply.extra.get("aside"):
+            self._retire_old_buttons(chat_id, int(message_id), bool(reply.choices))
         if reply.pin:
             self._update_pin(chat_id, reply.pin)
         return delivery
@@ -133,14 +163,69 @@ class TelegramDeliverer:
         message = self.sender.call("sendMessage", params, chat_id=chat_id)
         placeholder = delivery.get("message_id")
         if placeholder:
-            try:
-                self.sender.call(
-                    "deleteMessage", {"chat_id": chat_id, "message_id": placeholder},
-                    chat_id=chat_id, repeatable=True,
-                )  # fmt: skip
-            except _SOFT_ERRORS:
-                pass
+            self._delete(chat_id, int(placeholder))
         return {**delivery, "message_id": int(message["message_id"]), "shown": True}
+
+    def _finish_quiet(
+        self, action: Action, chat_id: int, delivery: dict[str, Any], reply: Reply
+    ) -> dict[str, Any]:
+        """Answer a tap in place: a word on the button, the message it sits on edited, or
+        a reply box opened for that player. Every part is safe to do again."""
+        callback_id = action.origin.get("callback_id")
+        if callback_id and not delivery.get("acked"):
+            params: dict[str, Any] = {"callback_query_id": callback_id}
+            toast = str(reply.extra.get("toast") or "")
+            if toast:
+                params["text"] = toast[:200]
+            try:
+                self.sender.call("answerCallbackQuery", params, paced=False, timeout=8.0)
+            except _SOFT_ERRORS:
+                pass  # the tap is still handled; only the word on the button is lost
+        target = action.origin.get("message_id")
+        if reply.extra.get("edit_origin") and target:
+            text, markup = render_reply(reply)
+            try:
+                # A line that only says who has moved can be skipped when the chat is busy.
+                # Anything else (a seat taken, a moment softened) is put in place.
+                wait = LIGHT_WAIT if reply.extra.get("light") else None
+                self._edit(chat_id, int(target), text, markup, max_wait=wait)
+            except PacingBusy:
+                pass
+            except TelegramError as exc:
+                if not (exc.message_gone or exc.blocked_by_user):
+                    raise
+        if reply.extra.get("ask"):
+            self._ask_player(action, chat_id, reply)
+        return {**delivery, "chat_id": chat_id, "acked": True, "shown": True}
+
+    def _ask_player(self, action: Action, chat_id: int, reply: Reply) -> None:
+        """Ask one player a question with a reply box. In a group the bot is sent only
+        replies to its own messages, so this is how a move in a player's own words gets in."""
+        name = esc(str(reply.extra.get("mention") or ""))
+        user_id = action.origin.get("user_id")
+        who = f'<a href="tg://user?id={int(user_id)}">{name}</a>, ' if user_id and name else ""
+        markup: dict[str, Any] = {"force_reply": True, "selective": True}
+        if reply.extra.get("placeholder"):
+            markup["input_field_placeholder"] = str(reply.extra["placeholder"])[:64]
+        try:
+            self.sender.call(
+                "sendMessage",
+                {"chat_id": chat_id, "text": who + esc(reply.text), "parse_mode": "HTML",
+                 "reply_markup": markup},
+                chat_id=chat_id,
+                repeatable=True,  # a second copy of the question does no harm
+            )  # fmt: skip
+        except _SOFT_ERRORS:
+            pass  # a reply to the scene itself works just as well
+
+    def _delete(self, chat_id: int, message_id: int) -> None:
+        try:
+            self.sender.call(
+                "deleteMessage", {"chat_id": chat_id, "message_id": message_id},
+                chat_id=chat_id, repeatable=True,
+            )  # fmt: skip
+        except _SOFT_ERRORS:
+            pass
 
     def stale(self, action: Action) -> None:
         callback_id = action.origin.get("callback_id")
@@ -176,7 +261,13 @@ class TelegramDeliverer:
     # -- internals ---------------------------------------------------------------------------
 
     def _edit(
-        self, chat_id: int, message_id: int, text: str, markup: dict[str, Any] | None
+        self,
+        chat_id: int,
+        message_id: int,
+        text: str,
+        markup: dict[str, Any] | None,
+        *,
+        max_wait: float | None = None,
     ) -> None:
         params: dict[str, Any] = {
             "chat_id": chat_id,
@@ -188,7 +279,14 @@ class TelegramDeliverer:
         if markup is not None:
             params["reply_markup"] = markup
         try:
-            self.sender.call("editMessageText", params, chat_id=chat_id, repeatable=True)
+            if max_wait is None:
+                self.sender.call("editMessageText", params, chat_id=chat_id, repeatable=True)
+            else:
+                # A call that may be skipped is not worth waiting long for either.
+                self.sender.call(
+                    "editMessageText", params, chat_id=chat_id, attempts=1, timeout=5.0,
+                    max_wait=max_wait,
+                )  # fmt: skip
         except TelegramError as exc:
             if not exc.not_modified:  # "not modified" means an earlier attempt already landed
                 raise

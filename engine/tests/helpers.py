@@ -171,7 +171,9 @@ def make_bench(
     sender = PacedSender(tg, services.clock)
     deliverer = TelegramDeliverer(sender, services.strings, services.events)
     frontend = TelegramFrontend(services, engine, Bot(tg), deliverer)
-    poller = Poller(Bot(tg), services.db, frontend.on_update, clock=services.clock)
+    poller = Poller(
+        Bot(tg), services.db, frontend.on_update, clock=services.clock, wanted=frontend.wanted
+    )
     for external_id in allow:
         services.identities.allow("telegram", external_id)
     return Bench(services, tg, engine, frontend, poller)

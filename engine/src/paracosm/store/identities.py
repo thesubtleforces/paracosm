@@ -225,6 +225,17 @@ class Identities:
         with self.db.tx() as conn:
             conn.execute("DELETE FROM game_tables WHERE id = ?", (table_id,))
 
+    def set_host(self, table_id: str, player_id: str | None) -> None:
+        """Say who hosts a table. At a group table the host is whoever opened its story."""
+        with self.db.tx() as conn:
+            conn.execute(
+                "UPDATE game_tables SET host_player_id = ? WHERE id = ?", (player_id, table_id)
+            )
+
+    def group_tables(self) -> list[TableRef]:
+        rows = self.db.query("SELECT * FROM game_tables WHERE kind = 'group' ORDER BY created_at")
+        return [_table(row) for row in rows]
+
     # -- accounts that were closed, and must stay closed ---------------------------
 
     def _marker(self, platform: str, external_id: str) -> str:

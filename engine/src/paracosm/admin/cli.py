@@ -356,7 +356,7 @@ def cmd_run(args: argparse.Namespace, svc: Services) -> int:
     frontend = TelegramFrontend(svc, engine, bot, deliverer)
     poller = Poller(
         bot, svc.db, frontend.on_update, clock=svc.clock,
-        long_poll_seconds=svc.config.long_poll_seconds,
+        long_poll_seconds=svc.config.long_poll_seconds, wanted=frontend.wanted,
     )  # fmt: skip
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):

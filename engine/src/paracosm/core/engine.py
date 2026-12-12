@@ -11,18 +11,29 @@ without an answer, and never answers twice.
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
 from concurrent.futures import Future
 from typing import Any
 
 from paracosm import RULES_VERSION
 from paracosm.app import Services
-from paracosm.core.actions import Action, Choice, Deliverer, Reply, parse_callback
+from paracosm.core.actions import Action, Choice, Deliverer, Reply, amend, parse_callback
 from paracosm.core.counter import DESK_NOTIFY_JOB, FORGET_JOB, Counter
 from paracosm.core.deadline import Deadline
 from paracosm.core.guard import Guard
 from paracosm.core.jobs import Job, Jobs
-from paracosm.core.outcome import TurnOutcome
+from paracosm.core.outcome import (
+    HELD_ROLL,
+    NARRATOR_SECONDS,
+    PENDING_PROMPT,
+    REFEREE_SECONDS,
+    DeliveryPending,
+    NarrationFailed,
+    NarrationRefused,
+    TurnOutcome,
+)
+from paracosm.core.party import DROP_TABLE_JOB, ROUND_JOB, Party
 from paracosm.core.stories import (
     HOLD_TURNS,
     MIN_PROMPT_WORDS,
@@ -36,8 +47,10 @@ from paracosm.core.stories import (
 from paracosm.game.mechanics import Check, Dice, Resolution, apply, resolve, roll_record
 from paracosm.game.models import (
     STATS,
+    TABLE_MAX_RATING,
     CampaignState,
     Character,
+    cap_rating,
     dump_state,
     from_json,
     load_state,
@@ -74,11 +87,9 @@ from paracosm.ids import TURN, new_id
 from paracosm.llm.base import LLMError
 from paracosm.llm.costs import BudgetExceeded
 from paracosm.llm.roles import ModelRouter
-from paracosm.store.identities import Player
+from paracosm.store.identities import Player, TableRef
 from paracosm.store.tables import CampaignRow, TableStore, TurnRow, tables_root
 
-REFEREE_SECONDS = 6.0
-NARRATOR_SECONDS = 16.0
 COMMAND_VERBS = {
     "look", "sheet", "stats", "inventory", "inv", "quests", "quest", "journal", "recap",
     "story", "rolls", "help",
@@ -86,20 +97,7 @@ COMMAND_VERBS = {
 BUILD_COMMANDS = {"build", "emulate"}  # /emulate is kept from the classic edition
 
 
-class NarrationRefused(Exception):
-    """The narrator declined. The turn ends with a redirect; no other model is asked."""
-
-
-class NarrationFailed(Exception):
-    """No usable scene inside the time budget. The player is asked to tap again."""
-
-
-class DeliveryPending(Exception):
-    """The reply is saved but could not be delivered yet. It will be delivered later."""
-
-
-HELD_ROLL = "held_roll"  # table note: the turn whose dice are waiting to be narrated
-PENDING_PROMPT = "pending_prompt"  # table note: a world idea waiting for its player to confirm
+__all__ = ["DeliveryPending", "Engine", "NarrationFailed", "NarrationRefused"]
 
 
 class Engine:
@@ -117,6 +115,7 @@ class Engine:
         self.stories = StoryMaker(services, models)
         self.guard = Guard(services)
         self.counter = Counter(services)
+        self.party = Party(self)
         self.jobs = Jobs(services.db, services.clock)
         self.deliverers: dict[str, Deliverer] = {}
         self.spend_line = str(services.config.section("spend").get("line", "pilot"))
@@ -144,11 +143,43 @@ class Engine:
         (telling the maker about a new item on the desk needs a way to reach them)."""
         return {
             PLAN_JOB: self.stories.plan_job,
-            FORGET_JOB: self.counter.forget_job,
+            FORGET_JOB: self._forget_job,
             DESK_NOTIFY_JOB: lambda job: None,
+            ROUND_JOB: self.party.round_job,
+            DROP_TABLE_JOB: self.party.drop_table_job,
         }
 
+    def _forget_job(self, job: Job) -> None:
+        """Delete a player's data: their seats at shared tables first, then everything
+        that is theirs alone."""
+        self.party.forget(str(job.payload["player_id"]))
+        self.counter.forget_job(job)
+
+    def table_of(self, action: Action) -> TableRef | None:
+        return self.svc.identities.get_table(action.table_id)
+
     # -- entry points --------------------------------------------------------------------
+
+    def system_action(
+        self, table_id: str, name: str, *, key: str, data: dict[str, Any] | None = None
+    ) -> Future[bool] | None:
+        """Have the game itself act at a table (a round's time is up), through the same
+        queue and the same turn steps as anything a player does. ``key`` names the
+        occasion: asking twice for the same one acts once."""
+        table = self.svc.identities.get_table(table_id)
+        if table is None or table.platform not in self.deliverers:
+            return None
+        action = Action(
+            id=f"sys:{key}",
+            platform=table.platform,
+            player_id=table.host_player_id or "",
+            table_id=table.id,
+            kind="system",
+            data={"name": name, **(data or {})},
+            received_at=self.svc.clock.now(),
+            origin=dict(self.deliverers[table.platform].origin(table.external_id)),
+        )
+        return self.submit(action)
 
     def submit(self, action: Action, on_done: Callable[[], None] | None = None) -> Future[bool]:
         """Queue an action behind everything already queued for its table."""
@@ -226,6 +257,10 @@ class Engine:
             return
         delivery = dict(turn.delivery)
         if turn.phase in ("accepted", "rolled"):
+            if self.party.quiet(store, action):
+                # Answered in place (a word on the button, an edited message), or not at
+                # all: decided before anything is sent, so nothing is sent to take back.
+                delivery["quiet"] = True
             delivery = deliverer.begin(action, delivery)
             store.set_delivery(turn.id, delivery)
             self.checkpoint("begun")
@@ -240,6 +275,8 @@ class Engine:
                 # player's next move, by any button or any words, finishes this one.
                 store.meta_set(HELD_ROLL, str(turn.seq))
                 outcome = self._try_again(turn)
+                # Nobody may be watching a table when its round closes: try again unasked.
+                outcome.outbox.extend(self.party.retry_later(action))
             self.checkpoint("played")
             store.commit_turn(
                 turn.id,
@@ -288,6 +325,11 @@ class Engine:
         )
         if finding is not None:
             return TurnOutcome(self.guard.answer(action, finding))
+        if action.kind == "system":
+            return self.party.system(store, turn, action, deliverer, delivery)
+        table = self.table_of(action)
+        if table is not None and table.kind == "group":
+            return self.party.play(store, turn, action, deliverer, delivery, table)
         if action.kind == "tap":
             self.counter.tapped(store)
         if action.kind == "start":
@@ -313,15 +355,18 @@ class Engine:
 
     # -- the shelf ---------------------------------------------------------------------------
 
-    def _lobby(self, lead: str = "") -> TurnOutcome:
+    def _lobby(self, lead: str = "", *, table: bool = False) -> TurnOutcome:
+        """The shelf of stories. ``table`` words it for a group, where whoever picks hosts."""
         worlds = self.worlds.playable()
-        lines = [lead] if lead else [self._t("lobby.welcome")]
+        lines = [lead] if lead else [self._t("table.welcome" if table else "lobby.welcome")]
         if worlds:
             lines.append("")
             lines.extend(
                 self._t("lobby.card", emoji=w.emoji, title=w.title, pitch=w.pitch) for w in worlds
             )
-        lines.extend(["", self._t("lobby.adults"), self._t("lobby.pick")])
+        lines.extend(
+            ["", self._t("lobby.adults"), self._t("table.pick" if table else "lobby.pick")]
+        )
         choices = [Choice(key=f"start:{w.id}", label=w.title, emoji=w.emoji) for w in worlds]
         choices.append(Choice(key="build", label=self._t("build.button"), emoji="✨"))
         choices.append(Choice(key="surprise", label=self._t("build.surprise"), emoji="🎲"))
@@ -478,6 +523,8 @@ class Engine:
         campaign_id = campaign_id_for(turn)
         existing = store.campaign(campaign_id)
         stored = store.meta_get(f"brief:{campaign_id}")
+        table = self.table_of(action)
+        group = table is not None and table.kind == "group"
         if existing is not None and stored is not None:
             # This turn already built its world before a restart. Use it: the opening is
             # not paid for twice, and the turn still shows Scene 1 and queues the plan.
@@ -487,7 +534,8 @@ class Engine:
             if self._open_story(store) is not None:
                 return self._where_things_stand(store)
             if form is None:
-                form = self.story_form(self.svc.identities.get_player(action.player_id))
+                player = self.svc.identities.get_player(action.player_id)
+                form = "table" if group else self.story_form(player)
             if len(prompt.split()) < MIN_PROMPT_WORDS:
                 store.meta_set("awaiting", "world_prompt")
                 return TurnOutcome(Reply(kind="notice", text=self._t("build.too_short")))
@@ -505,12 +553,15 @@ class Engine:
             store.meta_set(PENDING_PROMPT, None)
             player = self.svc.identities.get_player(action.player_id)
             rating = player.rating_pref if player else "PG-13"
+            if group:
+                rating = cap_rating(rating, TABLE_MAX_RATING)
             meta = {"player_id": action.player_id, "table_id": action.table_id, "turn_id": turn.id}
             try:
                 world, inspired_by = self.stories.open_from_prompt(
                     prompt, rating=rating, spend_line=self.spend_line,
                     world_id=f"custom-{turn.id.split('_', 1)[1][:8]}", meta=meta,
                     tier=self.tier_for(player, "planner", "opening"),
+                    companions=self.party.table_size(player) - 1 if group else 0,
                 )  # fmt: skip
             except BuildRefused:
                 self._event("turn.refused", action, where="world_prompt")
@@ -523,14 +574,18 @@ class Engine:
             brief = Brief(
                 world=world, form=form, rating=rating, inspired_by=inspired_by,
                 previously=previously, spend_line=self.spend_line, player_id=action.player_id,
-                continues=continues, tier=self.tier_for(player, "planner", "plan"),
+                continues=continues, tier=self.tier_for(player, "planner", "plan"), party=group,
             )  # fmt: skip
             campaign_id, state = self.stories.create(
                 store, turn, action, world, partial_spine(world, form),
                 form=form, rating=rating, brief=brief, hero=hero,
             )  # fmt: skip
         store.meta_set("awaiting", None)
-        reply = self._opening_reply(state, world, action)
+        if table is not None and group:
+            # At a table the story waits for its players to take their seats.
+            reply = self.party.opened(state, world, table, action)
+        else:
+            reply = self._opening_reply(state, world, action)
         outbox: list[dict[str, Any]] = [
             {
                 "kind": "event",
@@ -543,6 +598,8 @@ class Engine:
             },
             {"kind": "job", "job": PLAN_JOB, "payload": {"campaign_id": campaign_id}},
         ]
+        if group:
+            outbox.append({"kind": "event", "name": "table.hosted", "props": {"world": "custom"}})
         if brief.continues:
             outbox.append(
                 {"kind": "event", "name": "story.continued", "props": {"from": brief.continues}}
@@ -842,8 +899,7 @@ class Engine:
         self.checkpoint("rolled")
 
         line = dice_line(res, state.settings.dice_shown)
-        if line:
-            deliverer.progress(action, delivery, line)
+        revealed = self.reveal(deliverer, action, delivery, line)
         clock_before = state.clock.left if state.clock else None
         apply(state, character, res)
         first_story = self._first_story(action)
@@ -857,6 +913,8 @@ class Engine:
         except NarrationRefused:
             store.meta_set(HELD_ROLL, None)  # a refused move is over; it is not replayed
             return self._refused(campaign, action)
+        finally:
+            revealed()
 
         if draft.location:
             state.scene.location = draft.location
@@ -934,6 +992,27 @@ class Engine:
             outbox=outbox,
             status="ended" if ended else None,
         )
+
+    def reveal(
+        self, deliverer: Deliverer, action: Action, delivery: dict[str, Any], line: str
+    ) -> Callable[[], None]:
+        """Show the dice while the scene is being written, without holding the writing up.
+
+        Returns a function to call before anything else is shown for this turn: it waits
+        until the reveal is out of the way, so that it can never land on top of the scene.
+        """
+        if not line:
+            return lambda: None
+
+        def show() -> None:
+            try:
+                deliverer.progress(action, delivery, line)
+            except Exception:  # a flourish: the scene carries the dice line either way
+                pass
+
+        thread = threading.Thread(target=show, name="reveal", daemon=True)
+        thread.start()
+        return thread.join
 
     def _held_roll(self, store: TableStore, state: CampaignState) -> dict[str, Any] | None:
         """Dice cast against the scene on show whose scene was never written.
@@ -1102,18 +1181,27 @@ class Engine:
                     payload=dict(item.get("payload") or {}),
                     job_id=f"{item['job']}:{idem}",
                     priority=int(item.get("priority", 5)),
+                    delay=float(item.get("delay", 0.0)),
                 )
+            elif kind == "system":
+                # The game's own next move at this table, queued behind this turn.
+                self.system_action(
+                    action.table_id, str(item["name"]), key=str(item["key"]),
+                    data=dict(item.get("data") or {}),
+                )  # fmt: skip
             elif kind == "story_ended":
                 fresh = self.svc.events.log(
                     "story.ended", player_id=action.player_id, table_id=action.table_id,
                     idem=idem, **props,
                 )  # fmt: skip
+                # At a table everyone seated finished the story, not only its host.
+                finished = [str(p) for p in item.get("players") or [action.player_id] if p]
                 if fresh:
                     with self.svc.db.tx() as conn:
-                        conn.execute(
+                        conn.executemany(
                             "UPDATE players SET stories_finished = stories_finished + 1 "
                             "WHERE id = ?",
-                            (action.player_id,),
+                            [(player_id,) for player_id in finished],
                         )
 
     # -- helpers ---------------------------------------------------------------------------
@@ -1140,7 +1228,4 @@ class Engine:
         )
 
 
-def _with(reply: Reply, **changes: Any) -> Reply:
-    data = reply.to_json()
-    data.update({k: ([vars(c) for c in v] if k == "choices" else v) for k, v in changes.items()})
-    return Reply.from_json(data)
+_with = amend

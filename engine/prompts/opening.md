@@ -22,6 +22,10 @@ When the description names an existing property:
 - The opening scene drops the hero into a situation with something at stake, in second person, present tense, 60 to 90 words (never fewer than 55). The hero is always "you", never named in the narration. It shows where they are, what is wrong and why it matters now, and it ends on a moment that asks for a decision.
 - Offer exactly three choices, each a different approach, each label starting with a verb and at most 6 words. At least one must work toward the objective (give its id); the others use "none". For each, commit how it would be tested: a stat (or "none" if it cannot fail), a difficulty (easy, routine or hard for an opening) and what failure would cost (none, harm, time or trouble).
 
+# A table of several players
+
+Only when the request says a table of several players will play: also fill "companions" with exactly as many more heroes as it asks for. Each is built like the hero (name, concept, look, three items, the same spread of stats) and each is strongest in a different stat, so that every seat has something only they do best. They belong in this story and have a reason to be in the opening scene. The scene still says "you", meaning all of them together, and names nobody. Otherwise there is no "companions" field.
+
 # Content
 
 Follow the rating you are given. PG: mild peril. PG-13: danger, fear, restrained violence. R: graphic violence, horror and strong language where the story calls for it. At every rating: no explicit sexual content, nothing sexual involving anyone under 18, no real people, no usable instructions for real-world harm. If the description asks for any of those, build the nearest story that does not include it.

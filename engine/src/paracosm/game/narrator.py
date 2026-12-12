@@ -49,6 +49,10 @@ WORDS_TARGET = (60, 90)
 WORDS_MAX = 110
 WORDS_MIN = 20
 ENDING_WORDS_MAX = 170
+# A round at a table has several characters to give a beat to, so it runs longer.
+PARTY_WORDS_TARGET = (80, 130)
+PARTY_WORDS_MAX = 170
+PARTY_ENDING_WORDS_MAX = 230
 MAX_CHOICES = 4
 MIN_CHOICES = 2
 MAX_LABEL = 60
@@ -73,9 +77,20 @@ class SceneDraft:
     item_used: str | None = None
     picture: str = ""
     repairs: list[str] = field(default_factory=list)
+    item_seat: str | None = None  # at a table: whose pack the items are about
 
 
-def narrator_schema(objective_ids: Sequence[str], flag_keys: Sequence[str]) -> dict[str, Any]:
+# One character's move in a round at a table, and what the dice made of it.
+Acted = tuple[Character, Resolution]
+
+
+def narrator_schema(
+    objective_ids: Sequence[str],
+    flag_keys: Sequence[str],
+    actors: Sequence[str] | None = None,
+) -> dict[str, Any]:
+    """The shape of a scene. ``actors`` are the characters who moved in a round at a table:
+    the narrator then repeats back one outcome for each of them, not one for the turn."""
     choice = {
         "type": "object",
         "additionalProperties": False,
@@ -100,41 +115,53 @@ def narrator_schema(objective_ids: Sequence[str], flag_keys: Sequence[str]) -> d
             "attack": {"type": "boolean"},
         },
     }
+    properties: dict[str, Any] = {
+        "outcome_echo": {"type": "string", "enum": ["success", "failure", "none"]},
+        "narration": {"type": "string", "maxLength": 6000},
+        "location": {"type": "string", "maxLength": 400},
+        "situation": {"type": "string", "maxLength": 1200},
+        "journal": {"type": "string", "maxLength": 1200},
+        "choices": {"type": "array", "maxItems": 8, "items": choice},
+        "threat": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["name", "tier"],
+            "properties": {
+                "name": {"type": "string", "maxLength": 400},
+                "tier": {"type": "string", "enum": ["none", *THREAT_TIERS]},
+            },
+        },
+        "item_gained": {"type": "string", "maxLength": 400},
+        "item_used": {"type": "string", "maxLength": 400},
+        "picture": {"type": "string", "maxLength": 1200},
+    }
+    required = list(properties)
+    if actors is not None:
+        del properties["outcome_echo"]
+        outcomes = {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["who", "result"],
+                "properties": {
+                    "who": {"type": "string", "enum": list(actors)},
+                    "result": {"type": "string", "enum": ["success", "failure", "none"]},
+                },
+            },
+        }
+        properties = {
+            "outcomes": outcomes,
+            **properties,
+            "item_who": {"type": "string", "enum": [*actors, "none"]},
+        }
+        required = list(properties)
     return {
         "type": "object",
         "additionalProperties": False,
-        "required": [
-            "outcome_echo",
-            "narration",
-            "location",
-            "situation",
-            "journal",
-            "choices",
-            "threat",
-            "item_gained",
-            "item_used",
-            "picture",
-        ],  # fmt: skip
-        "properties": {
-            "outcome_echo": {"type": "string", "enum": ["success", "failure", "none"]},
-            "narration": {"type": "string", "maxLength": 6000},
-            "location": {"type": "string", "maxLength": 400},
-            "situation": {"type": "string", "maxLength": 1200},
-            "journal": {"type": "string", "maxLength": 1200},
-            "choices": {"type": "array", "maxItems": 8, "items": choice},
-            "threat": {
-                "type": "object",
-                "additionalProperties": False,
-                "required": ["name", "tier"],
-                "properties": {
-                    "name": {"type": "string", "maxLength": 400},
-                    "tier": {"type": "string", "enum": ["none", *THREAT_TIERS]},
-                },
-            },
-            "item_gained": {"type": "string", "maxLength": 400},
-            "item_used": {"type": "string", "maxLength": 400},
-            "picture": {"type": "string", "maxLength": 1200},
-        },
+        "required": required,
+        "properties": properties,
     }
 
 
@@ -177,8 +204,14 @@ def campaign_block(state: CampaignState, spine: Spine | None) -> SystemBlock:
     return SystemBlock("\n".join(lines), cache=True)
 
 
-def describe_outcome(res: Resolution, character: Character, state: CampaignState) -> list[str]:
-    """Plain statements of what the dice decided, for the narrator to dramatise."""
+def describe_outcome(
+    res: Resolution, character: Character, state: CampaignState, *, shared: bool = True
+) -> list[str]:
+    """Plain statements of what the dice decided, for the narrator to dramatise.
+
+    ``shared`` is False for one character among several in a round: what the round did to
+    the story as a whole (progress, lost time) is then said once, for all of them.
+    """
     check = res.check
     lines = [f"Action: {check.intent or 'the chosen option'}"]
     if check.kind == "question":
@@ -229,6 +262,10 @@ def describe_outcome(res: Resolution, character: Character, state: CampaignState
             )
     if res.complication and not res.damage_taken:
         lines.append("A complication: a new problem enters the scene.")
+    if not shared:
+        if res.flag_set:
+            lines.append(f"Settled: {res.flag_set}.")
+        return lines
     if res.clock_ticks:
         lines.append("Time is lost: this cost them precious time.")
     if res.progressed:
@@ -358,6 +395,173 @@ def narrator_request(
     )
 
 
+def describe_round(
+    acted: Sequence[Acted],
+    state: CampaignState,
+    *,
+    held: Sequence[Character] = (),
+    arrived: Sequence[Character] = (),
+) -> list[str]:
+    """What a whole round decided, character by character, then for the story."""
+    lines: list[str] = []
+    for index, (character, res) in enumerate(acted, start=1):
+        lines.append(f"{index}. {character.name}")
+        lines.extend(f"   {line}" for line in describe_outcome(res, character, state, shared=False))
+    for character in held:
+        lines.append(
+            f"{character.name} did not act this round: they hang back and keep watch. "
+            "Nothing happens to them."
+        )
+    for character in arrived:
+        lines.append(
+            f"{character.name} has only now joined the others: bring them into the scene "
+            "with a reason to be there."
+        )
+    earned: dict[str, list[str]] = {}
+    for character, res in acted:
+        if res.progressed:
+            earned.setdefault(res.progressed, []).append(character.name)
+    for objective_id, names in earned.items():
+        objective = next(
+            (o for c in state.chapters for o in c.objectives if o.id == objective_id), None
+        )
+        if objective is not None:
+            lines.append(
+                f"Progress this round: '{objective.label}' is now {objective.done} of "
+                f"{objective.total}, earned by {' and '.join(names)}. Show the step that earned it."
+            )
+    if any(res.clock_ticks for _, res in acted):
+        lines.append("Time is lost: this round cost them precious time.")
+    return lines
+
+
+def party_request(
+    state: CampaignState,
+    spine: Spine | None,
+    acted: Sequence[Acted],
+    directives: Sequence[str],
+    *,
+    held: Sequence[Character] = (),
+    arrived: Sequence[Character] = (),
+    mode: str = "scene",
+    budget: str,
+    timeout_s: float,
+    meta: Mapping[str, Any],
+) -> LLMRequest:
+    """Build the narrator call for a round at a table: several characters, one scene.
+
+    ``state`` is the state after the round's dice were applied.
+    """
+    objectives = state.open_objectives()
+    flags = open_flags(state)
+    chapter = state.current_chapter()
+    threat = state.scene.threat
+    names = [character.name for character, _ in acted]
+    parts: list[str] = []
+    if mode == "ending":
+        parts.extend(["THIS IS THE FINAL SCENE: THE STORY ENDS HERE.", ""])
+    if chapter is not None:
+        parts.append(f'CHAPTER {state.chapter + 1} of {chapter_count(state)}: "{chapter.title}"')
+    parts.append("OPEN OBJECTIVES")
+    parts.extend(f"- {o.id}: {o.label} ({o.done} of {o.total})" for o in objectives)
+    if not objectives:
+        parts.append("- none")
+    if state.clock is not None:
+        parts.append(f"CLOCK: {state.clock.left} {state.clock.unit} to {state.clock.until}")
+    if flags and spine is not None:
+        parts.append("OPEN FLAGS: " + "; ".join(f"{k} ({spine.flag_meaning(k)})" for k in flags))
+        if in_last_chapter(state) and mode != "ending":
+            parts.append(
+                "This is the last chapter. Offer one choice for each open flag, marked with "
+                "sets_flag, so that the table can settle it now."
+            )
+    if mode == "ending" and spine is not None and spine.flags:
+        parts.append("TRACKED CHOICES, AS THEY STAND")
+        parts.extend(
+            f"- {f.key}: {'yes' if state.flags.get(f.key) else 'no'} ({f.meaning})"
+            for f in spine.flags
+        )
+    parts.extend(["", "STORY SO FAR", state.recap or "The story is just beginning."])
+    parts.extend(
+        [
+            "",
+            "SCENE BEFORE THIS ROUND",
+            f"Location: {state.scene.location or 'unknown'}",
+            f"Situation: {state.scene.summary or 'the opening'}",
+            f"Threat present: {threat.name} ({threat.tier})" if threat else "Threat present: none",
+            "",
+            "THE PARTY (several players share this scene: write in the third person and call "
+            'each character by name; never "you")',
+        ]
+    )
+    for character in state.players():
+        sheet = describe_character(character).split("\n")
+        parts.extend(f"  {line}" if i else f"- {line}" for i, line in enumerate(sheet))
+    parts.extend(
+        [
+            "",
+            "WHAT JUST HAPPENED THIS ROUND (decided by the engine; do not change any of it)",
+            *describe_round(acted, state, held=held, arrived=arrived),
+        ]
+    )
+    if directives:
+        parts.extend(["", "DIRECTION", *[f"- {d}" for d in directives]])
+    listed = ", ".join(names)
+    if mode == "ending":
+        parts.extend(
+            [
+                "",
+                "Write the ending now, in 120 to 190 words, in three movements:",
+                "1. Briefly, the result of each action above, in that order.",
+                "2. What follows, through to the close the DIRECTION describes. Time may pass. "
+                "Leave no doubt whether the goal was achieved: show it in the story's own "
+                "terms, never announce it.",
+                "3. A last image that has the whole party in it. The story is over, and nothing "
+                "is left for anyone to decide.",
+                "Stay true to the story so far: where the ending you were given clashes with "
+                "something that happened, keep what happened. No cliffhanger, no question, no "
+                "new danger, no invitation to choose. Return an empty list of choices.",
+            ]
+        )
+    else:
+        parts.extend(
+            [
+                "",
+                f"Write the next scene for the whole table, in {PARTY_WORDS_TARGET[0]} to "
+                f"{PARTY_WORDS_TARGET[1]} words. Give each character who acted one clear beat, "
+                "in the order above and true to their outcome. End on a moment that asks the "
+                "party for a decision, and offer choices that suit different characters.",
+            ]
+        )
+    parts.append(
+        f'In "outcomes", list each of {listed} once with the result you were given for them: '
+        "success, failure or none."
+    )
+    context = {
+        "mode": mode,
+        "party": True,
+        "actors": [{"name": c.name, "echo": res.echo} for c, res in acted],
+        "objective_ids": [o.id for o in objectives],
+        "flag_keys": flags,
+        "threat": bool(threat),
+        "title": state.title,
+        "location": state.scene.location,
+        "turn": state.turn,
+        "intent": "; ".join(f"{c.name}: {res.check.intent}" for c, res in acted),
+    }
+    return LLMRequest(
+        role="narrator",
+        system=(narrator_doctrine(), campaign_block(state, spine)),
+        user="\n".join(parts),
+        schema=narrator_schema([o.id for o in objectives], flags, actors=names),
+        schema_name="scene",
+        max_tokens=1700 if mode == "ending" else 1400,
+        timeout_s=timeout_s,
+        budget=budget,
+        meta={**meta, "context": context},
+    )
+
+
 def _clean_choice(raw: Mapping[str, Any], key: str, objectives: set[str], flags: set[str],
                   threat_present: bool) -> PendingChoice | None:  # fmt: skip
     label = shorten(clean_prose(str(raw.get("label", ""))), MAX_LABEL)
@@ -396,24 +600,38 @@ def validate_scene(
     extra_secrets: Sequence[str] = (),
     revealed: Sequence[str] = (),
     lenient: bool = False,
+    party: Sequence[Acted] | None = None,
 ) -> SceneDraft:
     """Check and bound a narrator answer. ``state`` is the state after the dice.
 
     ``revealed`` is what code told the narrator to bring on stage this turn (a chapter's
     closing beat, the finale): hidden until now, and no leak once it is asked for.
+    ``party`` is given for a round at a table: every character who acted, with their
+    outcome. ``character`` and ``res`` are then not read.
     """
     objectives = [o.id for o in state.open_objectives()]
     flags = open_flags(state)
+    actors = None if party is None else [c.name for c, _ in party]
     try:
-        validate(data, narrator_schema(objectives, flags))
+        validate(data, narrator_schema(objectives, flags, actors=actors))
     except SchemaError as exc:
         raise SceneInvalid("schema", str(exc)) from exc
-    if data["outcome_echo"] != res.echo:
-        raise SceneInvalid("echo", f"told {res.echo}, wrote {data['outcome_echo']}")
+    if party is None:
+        if data["outcome_echo"] != res.echo:
+            raise SceneInvalid("echo", f"told {res.echo}, wrote {data['outcome_echo']}")
+    else:
+        told = {c.name: r.echo for c, r in party}
+        wrote = {str(o["who"]): str(o["result"]) for o in data["outcomes"]}
+        if wrote != told:
+            wrong = sorted(n for n in told if wrote.get(n) != told[n])
+            raise SceneInvalid("echo", "outcome not repeated for " + ", ".join(wrong))
 
     repairs: list[str] = []
     narration = clean_prose(data["narration"])
-    limit = ENDING_WORDS_MAX if mode == "ending" else WORDS_MAX
+    if party is None:
+        limit = ENDING_WORDS_MAX if mode == "ending" else WORDS_MAX
+    else:
+        limit = PARTY_ENDING_WORDS_MAX if mode == "ending" else PARTY_WORDS_MAX
     narration, cut = truncate_words(narration, limit)
     if cut:
         repairs.append("truncated")
@@ -507,34 +725,51 @@ def validate_scene(
         if len(choices) < MIN_CHOICES:
             raise SceneInvalid("too_few_choices", str(len(choices)))
 
-    # Items: at most one gained, and only on a success that was rolled for.
+    # Items: at most one gained, and only on a success that was rolled for. At a table
+    # the narrator says whose pack it is, and only that character's own roll can earn it.
+    owner: Character | None = character
+    owner_res: Resolution | None = res
+    if party is not None:
+        named = next(((c, r) for c, r in party if c.name == data["item_who"]), None)
+        owner, owner_res = named if named is not None else (None, None)
     item_gained: str | None = None
     wanted = shorten(clean_prose(data["item_gained"]), MAX_ITEM_NAME)
     if wanted:
-        owned = {i.lower() for i in character.inventory}
-        earned = res.roll is not None and res.success
-        if earned and wanted.lower() not in owned and len(character.inventory) < MAX_INVENTORY:
+        earned = owner_res is not None and owner_res.roll is not None and owner_res.success
+        owned = {i.lower() for i in owner.inventory} if owner is not None else set()
+        if (
+            owner is not None
+            and earned
+            and wanted.lower() not in owned
+            and len(owner.inventory) < MAX_INVENTORY
+        ):
             item_gained = wanted
         else:
             repairs.append("item_refused")
     item_used: str | None = None
     used = clean_prose(data["item_used"]).lower()
-    if used:
-        item_used = next((i for i in character.inventory if i.lower() == used), None)
+    if used and owner is not None:
+        item_used = next((i for i in owner.inventory if i.lower() == used), None)
 
     return SceneDraft(
         narration=narration, location=location, situation=situation, journal=journal,
         choices=choices, threat=threat, item_gained=item_gained, item_used=item_used,
         picture=picture, repairs=repairs,
+        item_seat=owner.seat if party is not None and owner is not None else None,
     )  # fmt: skip
 
 
-def dice_line(res: Resolution, shown: bool) -> str:
-    """The roll, shown honestly: the die, the modifier, the total and what it was against."""
+def dice_line(res: Resolution, shown: bool, who: str = "") -> str:
+    """The roll, shown honestly: the die, the modifier, the total and what it was against.
+
+    ``who`` names the character at a table, where several roll in one round.
+    """
     if res.roll is None or not shown:
         return ""
     roll, check = res.roll, res.check
     stat = (check.stat or "").capitalize()
+    if who:
+        stat = f"{who}, {stat}"
     if len(roll.dice) == 2:
         die = f"d20({roll.dice[0]}, {roll.dice[1]} → {roll.kept})"
     else:

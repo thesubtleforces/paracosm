@@ -77,7 +77,11 @@ class Counter:
                 Choice(key="report:with", label=self._t("report.with_scene"), emoji="📎"),
                 Choice(key="report:without", label=self._t("report.without"), emoji="✉️"),
             )
-            return TurnOutcome(Reply(kind="card", text=self._t("report.ask"), choices=choices))
+            # Asked beside the story: the scene keeps its buttons while this is answered.
+            return TurnOutcome(
+                Reply(kind="card", text=self._t("report.ask"), choices=choices,
+                      extra={"aside": True})
+            )  # fmt: skip
         if name in ("terms", "privacy"):
             link = str(self.svc.config.section("links").get(name, "")).strip()
             text = self._t(f"legal.{name}")

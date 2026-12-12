@@ -69,6 +69,7 @@ class Brief:
     player_id: str = ""
     continues: str = ""  # the campaign this story carries on from, if any
     tier: str = "default"  # which chain of planner models this player's plan gets
+    party: bool = False  # a table of several players plays this story together
 
     def dump(self) -> str:
         return json.dumps(to_json(self), ensure_ascii=False)
@@ -166,13 +167,17 @@ class StoryMaker:
 
     def open_from_prompt(
         self, prompt: str, *, rating: str, spend_line: str, world_id: str, meta: dict[str, Any],
-        tier: str = "default",
+        tier: str = "default", companions: int = 0,
     ) -> tuple[World, str]:  # fmt: skip
-        """One quick call that turns a description into a playable opening."""
+        """One quick call that turns a description into a playable opening.
+
+        ``companions`` is how many more heroes to ask for, when a table will play it.
+        """
         deadline = Deadline(self.svc.clock, self.opening_seconds)
         request = opening_request(
             prompt, rating=rating, budget=spend_line,
             timeout_s=deadline.allow(self.opening_seconds, reserve=1.0), meta=meta,
+            companions=companions,
         )  # fmt: skip
         last = "no answer"
         for skip in (0, 1):
@@ -185,7 +190,9 @@ class StoryMaker:
             if result.refused:
                 raise BuildRefused()
             try:
-                return world_from_opening(result.data, rating=rating, world_id=world_id)
+                return world_from_opening(
+                    result.data, rating=rating, world_id=world_id, companions=companions
+                )
             except PlanInvalid as bad:
                 last = str(bad)
                 self.svc.events.log("turn.invalid_output", role="opening", why=last[:200])
@@ -218,7 +225,7 @@ class StoryMaker:
         request = plan_request(
             brief.world, form=brief.form, rating=brief.rating, budget=brief.spend_line,
             timeout_s=deadline.allow(self.plan_seconds), inspired_by=brief.inspired_by,
-            previously=brief.previously,
+            previously=brief.previously, party=brief.party,
             meta={"table_id": job.table_id, "player_id": brief.player_id,
                   "turn_id": f"{job.id}:{job.attempts}"},
         )  # fmt: skip

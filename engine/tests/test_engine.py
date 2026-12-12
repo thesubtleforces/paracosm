@@ -570,10 +570,10 @@ def test_only_what_is_addressed_to_the_bot_reaches_a_group_table(services: Servi
     answered = len(tg.bot_messages(GROUP))
     bench.say(GROUP, BOB, "did anyone watch the match? CANARY-TABLE-TALK")
     assert len(tg.bot_messages(GROUP)) == answered
-    with bench.store(GROUP) as store:
-        raw = (store.folder / "table.db").read_bytes()
-    assert b"CANARY-TABLE-TALK" not in raw
-    assert b"CANARY-TABLE-TALK" not in (services.config.home / "main.db").read_bytes()
+    # Not in any file the engine keeps: databases, their write-ahead logs, anything.
+    home = services.config.home
+    on_disk = b"".join(p.read_bytes() for p in sorted(home.rglob("*")) if p.is_file())
+    assert b"CANARY-TABLE-TALK" not in on_disk
 
 
 # -- commands that code answers --------------------------------------------------------------

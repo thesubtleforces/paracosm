@@ -11,6 +11,8 @@ from paracosm.core.actions import Reply, make_callback
 from paracosm.telegram.client import button, inline_keyboard
 
 MAX_BUTTON_TEXT = 64
+# The two small buttons under a table's scene share one row and belong to that scene.
+TOOL_KEYS = ("t:say", "t:x")
 
 
 def esc(text: str) -> str:
@@ -34,6 +36,8 @@ def render_text(reply: Reply) -> str:
             parts.append(f"<i>{esc(reply.status_line)}</i>")
         if reply.kind == "ending" and extra.get("stats"):
             parts.append(esc(extra["stats"]))
+        if reply.kind == "scene" and extra.get("round_line"):
+            parts.append(esc(extra["round_line"]))
     elif reply.kind == "sheet":
         parts.append(f"<pre>{esc(reply.text)}</pre>")
     else:
@@ -53,11 +57,16 @@ def render_markup(reply: Reply) -> dict[str, Any] | None:
     seq = int(reply.extra.get("choice_seq") or 0)
     rows = []
     rating: list[dict[str, Any]] = []
+    tools: list[dict[str, Any]] = []
     for choice in reply.choices:
         if choice.key.startswith("rate:"):
             # The three ratings share one row of small buttons under the ending.
             data = make_callback(RULES_VERSION, 0, choice.key)
             rating.append(button(choice.emoji or choice.label, data))
+            continue
+        if choice.key in TOOL_KEYS:
+            data = make_callback(RULES_VERSION, seq, choice.key)
+            tools.append(button(f"{choice.emoji} {choice.label}".strip(), data))
             continue
         scene_choice = choice.key.isdigit()
         label = f"{choice.emoji} {choice.label}".strip()
@@ -66,6 +75,8 @@ def render_markup(reply: Reply) -> dict[str, Any] | None:
             text = text[: MAX_BUTTON_TEXT - 1].rstrip() + "…"
         data = make_callback(RULES_VERSION, seq if scene_choice else 0, choice.key)
         rows.append([button(text, data)])
+    if tools:
+        rows.append(tools)
     if rating:
         rows.append(rating)
     return inline_keyboard(rows)
