@@ -345,14 +345,24 @@ def plan_schema() -> dict[str, Any]:
 
 
 def describe_world(world: World) -> str:
-    hero = world.cast[0]
     lines = [
         f"Title: {world.title}",
         f"Tone: {world.tone or 'adventurous'}",
         f"Goal: {world.goal}",
         f"Stakes: {world.stakes}",
-        f"Hero: {hero.name}, {hero.concept}. Carries: {', '.join(hero.inventory) or 'nothing'}.",
     ]
+    if len(world.cast) == 1:
+        hero = world.cast[0]
+        lines.append(
+            f"Hero: {hero.name}, {hero.concept}. Carries: {', '.join(hero.inventory) or 'nothing'}."
+        )
+    else:
+        # A starter world is played by many people as different heroes.
+        lines.append(
+            "The player will be ONE of these heroes. The plan must work for any of them and "
+            "must not depend on who they are or what they carry:"
+        )
+        lines.extend(f"  - {hero.name}, {hero.concept}" for hero in world.cast)
     if world.clock:
         lines.append(f"Clock: {world.clock.get('steps', 4)} {world.clock.get('unit', 'hours')} "
                      f"until {world.clock.get('until', 'time runs out')}")  # fmt: skip
@@ -369,7 +379,7 @@ def describe_world(world: World) -> str:
 
 def plan_request(
     world: World, *, form: str, rating: str, budget: str, timeout_s: float,
-    meta: Mapping[str, Any], inspired_by: str = "", previously: str = "",
+    meta: Mapping[str, Any], inspired_by: str = "", previously: str = "", shape: str = "",
 ) -> LLMRequest:  # fmt: skip
     limits = chapter_limits(form)
     system = (PROMPTS_DIR / "planner.md").read_text(encoding="utf-8")
@@ -378,6 +388,8 @@ def plan_request(
         f"Chapters to plan: {len(limits)} (they will run about "
         f"{', '.join(str(n) for n in limits)} turns)",
     ]
+    if shape:
+        parts.append(f"Shape (fixed): {shape}")
     if inspired_by:
         parts.append(f"Inspired by: {inspired_by} (riff; never transcribe)")
     if previously:
@@ -493,7 +505,7 @@ def fallback_spine(world: World, form: str) -> Spine:
     return fit_to_form(spine, form)
 
 
-def spine_from_plan(data: Any, world: World, form: str) -> Spine:
+def spine_from_plan(data: Any, world: World, form: str, shape: str = "") -> Spine:
     """Bound and check a model's plan. The opening it was given stays exactly as it was."""
     try:
         validate(data, plan_schema())
@@ -576,7 +588,7 @@ def spine_from_plan(data: Any, world: World, form: str) -> Spine:
         goal=world.goal,
         stakes=world.stakes,
         truth=shorten(clean_prose(data["truth"]), 600),
-        shape=data["shape"],
+        shape=shape or data["shape"],
         chapters=chapters,
         finale=shorten(clean_prose(data["finale"]), 400),
         flags=flags,

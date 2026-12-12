@@ -1,0 +1,84 @@
+id = "six-lights-below"
+title = "Six Lights Below"
+emoji = "🌊"
+shape = "rescue"
+rating = "PG-13"
+pitch = "A research habitat lies broken on the sea floor. Six lights on your board mean six people still alive."
+goal = "Bring the six crew of Tethys Nine to the surface before the habitat's hull fails."
+stakes = "Six lives, eight hundred metres down."
+tone = "claustrophobic deep-sea rescue thriller, quiet courage under pressure"
+style = "cinematic deep-sea illustration, black water, cold teal lamp beams, small warm lights"
+
+[clock]
+unit = "hours"
+until = "the hull fails"
+steps = 4
+
+[first_chapter]
+title = "The Descent"
+
+[[first_chapter.objectives]]
+id = "crew_reached"
+label = "crew reached"
+total = 2
+lead = "Ping the hull with sonar"
+
+[opening]
+location = "Aboard the rescue sub, outside Tethys Nine"
+situation = "A seaquake has crushed one arm of the Tethys Nine habitat. Six crew are alive inside. The docking collar is half buried, and someone is knocking on the hull."
+picture = "A small rescue submarine with bright lamps approaching a damaged undersea habitat tilted on a dark ridge, one section crushed, silt drifting in the beams."
+narration = """
+At eight hundred metres the sea is black, and your rescue sub's lamps reach just far enough to show you what the quake did: Tethys Nine lies canted on the ridge, one arm of the habitat crushed like a tin. On your board, six small lights mean six heartbeats inside. One is flickering. The docking collar is half buried in silt, and from somewhere in the hull comes a slow, deliberate knocking.
+"""
+
+[[opening.choices]]
+label = "Dock at the half-buried collar"
+emoji = "🛟"
+stat = "agility"
+difficulty = "routine"
+risk = "harm"
+objective = "crew_reached"
+
+[[opening.choices]]
+label = "Answer the knocking in hull-code"
+emoji = "📡"
+stat = "wits"
+difficulty = "routine"
+risk = "time"
+objective = "crew_reached"
+
+[[opening.choices]]
+label = "Sweep the lamps along the crushed arm"
+emoji = "🔦"
+
+[[cast]]
+name = "Halima Okoro"
+concept = "a rescue pilot with a hundred deep dives"
+look = "a composed woman in an orange flight suit, headset pushed back, grey at her temples"
+hp = 9
+inventory = ["pilot's multitool", "emergency beacon"]
+stats = { agility = 2, spirit = 1, wits = 1, presence = 0, might = -1 }
+
+[[cast]]
+name = "Teo Vasque"
+concept = "a saturation diver built like a bulkhead"
+look = "a broad man in a scuffed dive suit, a cutting torch slung at his hip, an old burn on one cheek"
+hp = 12
+inventory = ["cutting torch", "dive knife"]
+stats = { might = 2, spirit = 1, agility = 1, wits = 0, presence = -1 }
+
+[[cast]]
+name = "Ingrid Sol"
+concept = "the engineer who designed the habitat"
+look = "a narrow, intent woman in a thermal jacket, a tablet of schematics hugged to her chest"
+hp = 9
+inventory = ["habitat schematics", "override key"]
+stats = { wits = 2, presence = 1, spirit = 1, agility = 0, might = -1 }
+
+[[cast]]
+name = "Jonah Reyes"
+concept = "a medic on his first deep call"
+look = "a young man in a medic's blue jumpsuit, a trauma kit strapped across his chest, jaw set"
+hp = 10
+inventory = ["trauma kit", "oxygen candles"]
+stats = { spirit = 2, presence = 1, wits = 1, might = 0, agility = -1 }

@@ -1,0 +1,84 @@
+id = "karrow-ford"
+title = "The Bridge at Karrow Ford"
+emoji = "🛡"
+shape = "siege"
+rating = "PG-13"
+pitch = "Twelve tired soldiers, one old bridge, and a mercenary army that means to cross it tonight."
+goal = "Hold the bridge at Karrow Ford until the relief column arrives at dawn."
+stakes = "The valley's winter grain, and everyone who starves without it."
+tone = "gritty low-fantasy last stand, grim humour, hard choices"
+style = "painterly dark fantasy, torchlight orange on wet stone, river mist"
+
+[clock]
+unit = "hours"
+until = "dawn and the relief column"
+steps = 4
+
+[first_chapter]
+title = "Before the Storm"
+
+[[first_chapter.objectives]]
+id = "defences"
+label = "defences readied"
+total = 2
+lead = "Inspect the portcullis chains"
+
+[opening]
+location = "The gatehouse on the bridge at Karrow Ford"
+situation = "The Red Company is camped across the river and will attack tonight. The garrison is twelve soldiers with a cracked portcullis. Relief is promised by dawn."
+picture = "A stone gatehouse on an old bridge at dusk, a handful of soldiers on the wall, hundreds of campfires across a dark river."
+narration = """
+Across the Karrow the campfires of the Red Company are being lit, one by one, more than you can count before you stop wanting to. The old bridge is the only crossing for thirty miles, and tonight its gatehouse is yours: twelve tired soldiers, a cracked portcullis, and a horn nobody has blown in years. The relief column is promised by dawn. On the far bank a drum begins, slow and patient.
+"""
+
+[[opening.choices]]
+label = "Shore up the cracked portcullis"
+emoji = "🔨"
+stat = "might"
+difficulty = "routine"
+risk = "time"
+objective = "defences"
+
+[[opening.choices]]
+label = "Rally the twelve with a plan"
+emoji = "📣"
+stat = "presence"
+difficulty = "routine"
+risk = "trouble"
+objective = "defences"
+
+[[opening.choices]]
+label = "Climb up and count their fires"
+emoji = "🔭"
+
+[[cast]]
+name = "Brenna Holt"
+concept = "a sergeant with twenty years on the wall"
+look = "a scarred, square-shouldered woman in dented mail, grey braid, a voice that carries"
+hp = 12
+inventory = ["notched longsword", "signal horn"]
+stats = { might = 2, presence = 1, spirit = 1, wits = 0, agility = -1 }
+
+[[cast]]
+name = "Quill"
+concept = "the garrison's clerk and reluctant engineer"
+look = "a thin, ink-stained man in an oversized helmet, a surveyor's chain looped at his belt"
+hp = 9
+inventory = ["surveyor's chain", "pot of pitch"]
+stats = { wits = 2, agility = 1, spirit = 1, presence = 0, might = -1 }
+
+[[cast]]
+name = "Anwen"
+concept = "a wandering field surgeon"
+look = "a steady-eyed woman in a travel-stained grey cloak, sleeves rolled, a satchel that clinks"
+hp = 10
+inventory = ["surgeon's satchel", "flask of spirits"]
+stats = { spirit = 2, wits = 1, presence = 1, might = 0, agility = -1 }
+
+[[cast]]
+name = "Rook"
+concept = "a poacher pressed into service"
+look = "a lean, quiet figure in mismatched leathers, a hunting bow, eyes on the exits"
+hp = 11
+inventory = ["hunting bow", "coil of snare wire"]
+stats = { agility = 2, wits = 1, might = 1, spirit = 0, presence = -1 }

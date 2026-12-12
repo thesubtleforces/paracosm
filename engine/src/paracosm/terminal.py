@@ -14,6 +14,8 @@ from paracosm import RULES_VERSION
 from paracosm.app import Services
 from paracosm.core.actions import Action, Reply, make_callback
 from paracosm.core.engine import Engine
+from paracosm.game.models import CampaignState, load_state
+from paracosm.store.tables import TableStore
 
 PLATFORM = "terminal"
 WIDTH = 84
@@ -128,6 +130,12 @@ class TerminalSession:
 
     def ended(self) -> bool:
         return self.deliverer.last is not None and self.deliverer.last.kind == "ending"
+
+    def state(self) -> CampaignState | None:
+        """This table's current story, finished or not."""
+        with TableStore(self.svc.config.home, self.table.id, self.svc.clock) as store:
+            campaign = store.campaign()
+            return None if campaign is None else load_state(campaign.state)
 
 
 def play(

@@ -7,7 +7,9 @@ kept beside the player data, never in the repository.
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -24,11 +26,14 @@ from paracosm.game.models import (
     Scene,
     Settings,
     Tally,
+    to_json,
 )
-from paracosm.game.spine import Spine, check_spine
+from paracosm.game.spine import SHAPES, Spine, SpineError, check_spine
 from paracosm.game.text import shorten
 
 WORLD_ID_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789-"
+PLAN_FILE = "spine.json"
+PLAN_META_FILE = "plan-meta.json"
 
 
 class WorldError(ValueError):
@@ -120,6 +125,8 @@ def world_from_toml(raw: dict[str, Any]) -> World:
     rating = str(raw.get("rating", "PG-13"))
     if rating not in RATINGS:
         raise WorldError(f"world {world_id} has an unknown rating")
+    if str(raw.get("shape", "mystery")) not in SHAPES:
+        raise WorldError(f"world {world_id} has an unknown shape")
     opening_raw = raw.get("opening") or {}
     if not str(opening_raw.get("narration", "")).strip():
         raise WorldError(f"world {world_id} needs an opening scene")
@@ -162,20 +169,97 @@ def world_from_toml(raw: dict[str, Any]) -> World:
     )
 
 
+def brief_digest(world: World) -> str:
+    """A fingerprint of a world's public brief, to notice when it changes under its plan."""
+    text = json.dumps(to_json(world), sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def plan_mismatch(world: World, spine: Spine) -> str | None:
+    """Why this plan cannot be used with this brief, or None if it can."""
+    try:
+        check_spine(spine)
+    except SpineError as exc:
+        return f"the plan is not playable: {exc}"
+    planned = [o.id for o in spine.chapters[0].objectives]
+    wanted = [str(o.get("id")) for o in world.first_objectives]
+    if planned != wanted:
+        return f"the plan opens with {planned} but the brief opens with {wanted}"
+    return None
+
+
+def write_plan(
+    spines_dir: Path, world: World, spine: Spine, *, model: str, scripted: bool, planned_at: str
+) -> Path:
+    """Store a world's hidden plan in the data folder, never in the repository."""
+    why = plan_mismatch(world, spine)
+    if why is not None:
+        raise WorldError(f"world {world.id}: {why}")
+    folder = spines_dir / world.id
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / PLAN_FILE
+    tmp = folder / (PLAN_FILE + ".tmp")
+    tmp.write_text(json.dumps(spine.to_json(), ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, path)
+    meta = {
+        "model": model,
+        "scripted": scripted,
+        "planned_at": planned_at,
+        "brief": brief_digest(world),
+    }
+    (folder / PLAN_META_FILE).write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    return path
+
+
+def read_plan_meta(spines_dir: Path, world_id: str) -> dict[str, Any]:
+    path = spines_dir / world_id / PLAN_META_FILE
+    if not path.exists():
+        return {}
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:
+        return {}
+    return raw if isinstance(raw, dict) else {}
+
+
+def read_plan(
+    spines_dir: Path, world: World, *, allow_scripted: bool = True
+) -> tuple[Spine | None, str]:
+    """A world's stored plan, or None and the reason it cannot be used."""
+    path = spines_dir / world.id / PLAN_FILE
+    if not path.exists():
+        return None, "no plan yet"
+    try:
+        spine = Spine.from_json(json.loads(path.read_text(encoding="utf-8")))
+    except (ValueError, TypeError, KeyError) as exc:
+        return None, f"the plan file cannot be read: {type(exc).__name__}"
+    why = plan_mismatch(world, spine)
+    if why is not None:
+        return None, why
+    if read_plan_meta(spines_dir, world.id).get("scripted") and not allow_scripted:
+        return None, "the plan is a scripted stand-in, for development only"
+    return spine, ""
+
+
 class WorldLibrary:
     """Starter worlds and their hidden plans."""
 
     def __init__(self) -> None:
         self._worlds: dict[str, World] = {}
         self._spines: dict[str, Spine] = {}
+        self.problems: dict[str, str] = {}  # world id -> why it cannot be played yet
 
     def add(self, world: World, spine: Spine | None = None) -> None:
         self._worlds[world.id] = world
+        self._spines.pop(world.id, None)
         if spine is not None:
             check_spine(spine)
             self._spines[world.id] = spine
+            self.problems.pop(world.id, None)
 
-    def load(self, briefs_dir: Path, spines_dir: Path | None = None) -> int:
+    def load(
+        self, briefs_dir: Path, spines_dir: Path | None = None, *, allow_scripted: bool = True
+    ) -> int:
         """Load every world brief, and its hidden plan where one has been generated."""
         count = 0
         if not briefs_dir.is_dir():
@@ -183,12 +267,14 @@ class WorldLibrary:
         for path in sorted(briefs_dir.glob("*/world.toml")):
             with open(path, "rb") as fh:
                 world = world_from_toml(tomllib.load(fh))
-            spine: Spine | None = None
+            if world.id != path.parent.name:
+                raise WorldError(f"{path}: a world's id must match its folder name")
+            spine, why = None, "no plan yet"
             if spines_dir is not None:
-                spine_path = spines_dir / world.id / "spine.json"
-                if spine_path.exists():
-                    spine = Spine.from_json(json.loads(spine_path.read_text(encoding="utf-8")))
+                spine, why = read_plan(spines_dir, world, allow_scripted=allow_scripted)
             self.add(world, spine)
+            if spine is None:
+                self.problems[world.id] = why
             count += 1
         return count
 

@@ -1,0 +1,84 @@
+id = "silent-bell"
+title = "The Silent Bell"
+emoji = "🔔"
+shape = "mystery"
+rating = "PG-13"
+pitch = "A mountain town's great bell has been silenced three days before the festival that depends on it."
+goal = "Find the Thaw Bell's stolen clapper and ring the bell before the festival."
+stakes = "The festival that feeds Varnholt through winter, and the old promise that the bell keeps the snow asleep."
+tone = "cosy alpine folk mystery with a cold edge"
+style = "storybook gouache, alpine blues and lantern gold, soft snowlight"
+
+[clock]
+unit = "days"
+until = "the Thaw Festival"
+steps = 3
+
+[first_chapter]
+title = "The Empty Tower"
+
+[[first_chapter.objectives]]
+id = "bell_clues"
+label = "bell clues"
+total = 3
+lead = "Search the ringer's bench"
+
+[opening]
+location = "The bell tower of Varnholt"
+situation = "The Thaw Bell's clapper has been cut away and taken. The ringer is nowhere to be seen, and the festival is three days off."
+picture = "Inside a timber bell tower in a snowy mountain town, a great bronze bell hanging with no clapper, meltwater dripping, festival lanterns in the square far below."
+narration = """
+Snowmelt drips from the eaves of Varnholt's bell tower, and above you the great Thaw Bell hangs mute. Someone has taken its clapper: the iron hook is bare, and bright where a file bit through. On the ringer's bench a cup of pine tea has gone cold. Down in the square they are already hanging festival lanterns. In three days the whole valley will stand beneath those slopes, waiting for a bell that cannot ring.
+"""
+
+[[opening.choices]]
+label = "Examine the filed hook"
+emoji = "🔍"
+stat = "wits"
+difficulty = "routine"
+risk = "time"
+objective = "bell_clues"
+
+[[opening.choices]]
+label = "Ask the lantern-hangers what they saw"
+emoji = "🗣"
+stat = "presence"
+difficulty = "routine"
+risk = "trouble"
+objective = "bell_clues"
+
+[[opening.choices]]
+label = "Read the ringer's logbook"
+emoji = "📖"
+
+[[cast]]
+name = "Ilse Brandt"
+concept = "the bell-ringer's apprentice"
+look = "a slight young woman in a wool coat too big for her, rope-callused hands, a tuning fork on a cord"
+hp = 9
+inventory = ["tuning fork", "tower key"]
+stats = { wits = 2, agility = 1, spirit = 1, presence = 0, might = -1 }
+
+[[cast]]
+name = "Matthias Roth"
+concept = "a retired avalanche warden"
+look = "a weathered man with a frost-white beard, a limp, and a warden's red sash gone pink with age"
+hp = 11
+inventory = ["snow probe", "brass whistle"]
+stats = { spirit = 2, might = 1, wits = 1, presence = 0, agility = -1 }
+
+[[cast]]
+name = "Dova Kesh"
+concept = "a travelling tinker"
+look = "a quick, sharp-eyed woman hung about with pans and tools, a patched coat of many pockets"
+hp = 10
+inventory = ["roll of files and picks", "pack of oddments"]
+stats = { agility = 2, presence = 1, wits = 1, might = 0, spirit = -1 }
+
+[[cast]]
+name = "Per Aldane"
+concept = "the valley's only constable"
+look = "a broad, tidy man in a green uniform coat, a lantern at his belt, snow on his boots"
+hp = 11
+inventory = ["constable's badge", "storm lantern"]
+stats = { presence = 2, might = 1, spirit = 1, wits = 0, agility = -1 }

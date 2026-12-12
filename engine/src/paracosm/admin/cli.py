@@ -25,7 +25,7 @@ from paracosm.core.jobs import JobRunner
 from paracosm.core.stories import PLAN_JOB
 from paracosm.game.demo import demo_spine, demo_world
 from paracosm.game.mechanics import Dice
-from paracosm.game.worlds import WorldLibrary
+from paracosm.game.worlds import WorldLibrary, brief_digest, read_plan_meta
 from paracosm.llm.costs import BudgetLine
 from paracosm.llm.registry import build_router
 from paracosm.paths import WORLDS_DIR
@@ -139,15 +139,57 @@ def cmd_fixtures(args: argparse.Namespace, svc: Services) -> int:
     return 1 if failed else 0
 
 
+def load_library(svc: Services) -> WorldLibrary:
+    """The starter worlds, each with its hidden plan if one has been written."""
+    library = WorldLibrary()
+    # A scripted stand-in plan is for development: a live game never plays one.
+    library.load(WORLDS_DIR, svc.config.home / "worlds", allow_scripted=svc.config.env != "prod")
+    return library
+
+
 def build_engine(svc: Services, *, fake: bool, seed: int | None = None) -> Engine:
     """The engine with its models and worlds, as the service and the terminal both use it."""
     router = build_router(svc.ledger, svc.events, fake=fake)
-    library = WorldLibrary()
-    library.load(WORLDS_DIR, svc.config.home / "worlds")
+    library = load_library(svc)
     if not library.playable() and svc.config.env != "prod":
         library.add(demo_world(), demo_spine())  # a built-in story for development
     dice = Dice(random.Random(seed)) if seed is not None else Dice()
     return Engine(svc, router, library, dice)
+
+
+def cmd_worlds(args: argparse.Namespace, svc: Services) -> int:
+    from paracosm.tools.worldbuild import build_plans
+
+    library = load_library(svc)
+    spines_dir = svc.config.home / "worlds"
+    failed = False
+    if args.action == "build":
+        router = build_router(svc.ledger, svc.events, fake=args.fake_llm)
+        try:
+            results = build_plans(
+                router, library, spines_dir, svc.clock, only=args.ids, force=args.force,
+                line=args.line, tier=args.tier, scripted=args.fake_llm,
+            )  # fmt: skip
+        except KeyError as unknown:
+            print(str(unknown).strip("'\""), file=sys.stderr)
+            return 2
+        failed = any(r.status == "failed" for r in results)
+        library = load_library(svc)
+    print(f"{'world':<20} {'shape':<8} {'heroes':>6}  plan")
+    for world in library.all():
+        if library.spine(world.id) is None:
+            status = "NOT PLAYABLE: " + library.problems.get(world.id, "no plan yet")
+        else:
+            meta = read_plan_meta(spines_dir, world.id)
+            status = f"ready ({meta.get('model', 'unknown model')}, {meta.get('planned_at', '?')})"
+            if meta.get("scripted"):
+                status += " SCRIPTED: development only"
+            elif meta.get("brief") not in (None, brief_digest(world)):
+                status += " (the brief has changed since: consider --force)"
+        print(f"{world.id:<20} {world.shape:<8} {len(world.cast):>6}  {status}")
+    if not library.all():
+        print(f"no worlds found in {WORLDS_DIR}")
+    return 1 if failed else 0
 
 
 def job_runner(engine: Engine) -> JobRunner:
@@ -236,6 +278,15 @@ def build_parser() -> argparse.ArgumentParser:
     fixtures.add_argument("--models", nargs="*", default=None, help="OpenRouter model ids")
     fixtures.add_argument("--timeout", type=float, default=60.0)
     fixtures.set_defaults(func=cmd_fixtures)
+
+    worlds = sub.add_parser("worlds", help="list the starter worlds or write their hidden plans")
+    worlds.add_argument("action", nargs="?", choices=["list", "build"], default="list")
+    worlds.add_argument("ids", nargs="*", help="only these worlds (default: all)")
+    worlds.add_argument("--force", action="store_true", help="replace plans that already exist")
+    worlds.add_argument("--fake-llm", action="store_true", help="scripted plans, no network")
+    worlds.add_argument("--line", default="starter_content", help="budget line to charge")
+    worlds.add_argument("--tier", default="top", help="which planner models to use")
+    worlds.set_defaults(func=cmd_worlds)
 
     play_cmd = sub.add_parser("play", help="play a story in this terminal")
     play_cmd.add_argument("--world", default=None, help="start this world directly")
