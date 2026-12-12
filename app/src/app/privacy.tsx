@@ -1,6 +1,6 @@
-import { Page } from '@/components/page';
+import { LegalPage } from '@/components/legal-page';
 import { privacy } from '@/content/legal';
 
 export default function PrivacyPage() {
-  return <Page markdown={privacy} />;
+  return <LegalPage name="privacy" shipped={privacy} />;
 }

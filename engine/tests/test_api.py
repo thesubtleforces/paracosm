@@ -285,8 +285,18 @@ def test_the_sites_front_page_is_told_where_the_game_can_be_played(rig: Rig) -> 
     visitor = rig.client()
     status, facts = visitor.call("GET", "/v1/site")
     assert status == 200
+    legal = facts.pop("legal")
     assert facts == {"version": "0.1.0", "telegram": "https://t.me/paracosm_test_bot",
                      "ios": "", "devices": True}  # fmt: skip
+    # What fills the blanks in the app's own pages of terms and notices.
+    assert legal["seller"] == "the maker of Paracosm" and legal["version"] == "draft-1"
+    assert legal["draft"] is True and legal["contact"] == "/support in the game"
+    status, terms = visitor.call("GET", "/v1/legal/terms")
+    assert status == 200 and terms["title"] == "Paracosm terms of use" and terms["draft"] is True
+    assert "offered by the maker of Paracosm" in terms["markdown"] and "{{" not in terms["markdown"]
+    assert visitor.call("GET", "/v1/legal/privacy")[1]["markdown"].startswith("# Paracosm privacy")
+    assert visitor.call("GET", "/v1/legal/secrets")[0] == 404
+    assert visitor.call("GET", "/v1/legal/..%2Fterms")[0] == 404
 
 
 def test_too_many_sign_ins_from_one_address_are_refused(rig: Rig) -> None:

@@ -95,6 +95,12 @@ window_days = 28
   how = "paracosm set legal.terms_version <a date, or any word that is not a draft>"
 
   [[step.gate]]
+  id = "contact"
+  check = "contact"
+  say = "The terms and the privacy notice give an address to write to"
+  how = "paracosm set legal.contact <an address that is not your own>"
+
+  [[step.gate]]
   id = "maker"
   check = "maker"
   say = "/about says who makes the game"

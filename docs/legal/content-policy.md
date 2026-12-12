@@ -49,7 +49,7 @@ move again in other words and the story carries on.
 You can describe any world you like, including "something like" a film, show, book or game.
 The Game Master tells a new story in that spirit, with its own plot and its own characters. It
 does not reproduce anyone's text, scenes or characters. If you own the rights to a work and
-believe a story here copies it, write to [CONTACT ADDRESS]; see the takedown section of the
+believe a story here copies it, write to {{contact}}; see the rights holders section of the
 terms.
 
 ## Reporting a problem

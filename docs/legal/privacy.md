@@ -1,9 +1,8 @@
 # Paracosm privacy notice
 
-> **Draft for the owner's approval.** Not legal advice. Items marked **[VERIFY]** must be
-> checked against the vendor's current terms before this is published, and the seller's name and
-> address must be filled in. The table below is the engine's data map: it has to stay true as
-> the engine changes.
+> **Draft for the owner's approval.** Not legal advice. The tables below are the engine's
+> data map: they have to stay true as the engine changes. What each claim about another
+> company rests on, and when it was last checked, is in `docs/legal/README.md`.
 
 ## The short version
 
@@ -15,16 +14,18 @@
 
 ## Who is responsible
 
-[SELLER NAME], [SELLER ADDRESS]. Contact: [PRIVACY ADDRESS].
+{{seller}}, {{address}}. Contact: {{privacy_contact}}.
 
 ## What is kept, and why
 
 | What | Why | Kept for |
 | --- | --- | --- |
-| Your Telegram user id, or an app device id, and the display name you use | To know which stories are yours | Until you delete your account |
+| Your Telegram user id and the display name you use there. In the app: a random id worked out from a secret that stays on your device, and nothing else about the device | To know which stories are yours | Until you delete your account |
+| In the app: a scrambled copy of your sign-in token (the token itself stays on your device), with when it was made and last used | So that you stay signed in | 30 days from when it was made, or until you sign out or delete your account |
+| A code to join the app to your Telegram account, if you ask for one | To make the two one account | Ten minutes, or until it is used |
 | What you type or tap to the game, and the scenes it writes back | To run the story and let you come back to it | Until you delete the story or your account |
 | Your confirmation that you are 18 or over, and which version of the terms you accepted | We are required to ask | Until you delete your account |
-| Purchases: what was bought, when, the payment platform's reference, and the platform account that paid | To give you what you paid for, to refund you, and for tax records | Seven years **[VERIFY with an accountant]** |
+| Purchases: what was bought, when, the payment platform's reference, and the platform account that paid | To give you what you paid for, to refund you, and for tax records | Seven years |
 | A count of your turns and what they cost us, under a random id | To enforce plan limits and understand our costs | Kept; cannot be tied back to you after deletion |
 | Events such as "a story started" or "a story ended", under the same random id | To see where players get stuck | 13 months |
 | Messages you send through `/feedback`, `/report` or `/support` | To answer you | 12 months after the last reply |
@@ -44,16 +45,26 @@ to its own messages. It does not read, store or process the rest of the conversa
 | Company | What it receives | Why |
 | --- | --- | --- |
 | Telegram | Everything you send the bot, as with any Telegram bot | It is the chat platform |
-| Anthropic (Claude models) | The text of the current scene and your action, with no name or account id | To write the next scene. Not used to train models; deleted within 30 days **[VERIFY]** |
-| OpenRouter, and the model hosts it routes to | The same text, for stories that use other models | To write the next scene. Requests are sent only to hosts that state they do not retain or train on them **[VERIFY the host list in use]** |
-| fal (pictures, clips and voice), when those features are on | One sentence describing the scene, the written look of the characters in it, and, if you asked for scenes to be read aloud, the scene's words. Never your name, your account id or the name of a character | To make a picture, a short clip or a voice note. fal is told to delete what it makes after one day **[VERIFY against fal's current terms]** |
-| Apple, and RevenueCat (iPhone app only) | That a purchase was made, under an app-specific id | To process purchases and restore them |
+| Anthropic (Claude models) | The text of the current scene and your action, with no name or account id | To write the next scene. Anthropic's terms for this service say it does not train its models on the text, and that it deletes it within 30 days. Text that its automated checks flag as breaking its usage rules can be kept longer |
+| OpenRouter, and the model hosts it routes to | The same text, for stories that use other models | To write the next scene. OpenRouter says it does not store the text of requests. The game tells it to use only hosts that neither keep the text nor train on it |
+| fal (pictures, clips and voice), when those features are on | One sentence describing the scene, the written look of the characters in it, and, if you asked for scenes to be read aloud, the scene's words. Never your name, your account id or the name of a character | To make a picture, a short clip or a voice note. fal is told to keep no copy of the request, and to delete what it made after one day |
+| Apple, and RevenueCat (iPhone app only) | That a purchase was made, under an id made for purchases | To process purchases and restore them |
+| Cloudflare (the app and the website only) | Everything the app or the site sends and receives passes through it, encrypted on the way | It carries the connection between your device and our server |
 | Our hosting provider | Encrypted data at rest | To run the service |
 
 We do not send your Telegram id, your display name or your payment details to any AI company.
 Character names you invent are part of the story text and are sent.
 
+## What the app keeps on your device
+
+Three things: a random secret that stands for this install, a sign-in token, and the fact
+that you agreed to the terms. On an iPhone they are in the keychain; in a browser, in the
+browser's own storage for the site. The app holds no story text, no advertising id and no
+analytics. Deleting your account from the app removes all three.
+
 ## Your choices
+
+Each of these is a command in Telegram. In the app the same things are under Settings.
 
 - **See your data:** `/me` shows what the game holds about you, and `/passport` the stories
   you have finished; ask through `/support` for a full copy.
@@ -67,7 +78,7 @@ Character names you invent are part of the story text and are sent.
   that paid, so that a payment can still be refunded. Cost counts remain under a random id
   that is removed from those records, so it can no longer be tied to you. Backups age out
   within 30 days.
-- **Object or ask a question:** [PRIVACY ADDRESS].
+- **Object or ask a question:** {{privacy_contact}}.
 
 If you live in the EU, the UK or California you have rights of access, correction, deletion
 and portability, and the right to complain to your regulator. We rely on the contract with you

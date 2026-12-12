@@ -1,6 +1,6 @@
-import { Page } from '@/components/page';
+import { LegalPage } from '@/components/legal-page';
 import { content } from '@/content/legal';
 
 export default function ContentPage() {
-  return <Page markdown={content} />;
+  return <LegalPage name="content" shipped={content} />;
 }

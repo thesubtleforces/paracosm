@@ -1,14 +1,15 @@
 # Paracosm terms of use
 
-> **Draft for the owner's approval.** Not legal advice, and not yet in force. It needs the
-> seller's name, address and governing law filled in, and an hour with a lawyer before it is
-> published. It is written in plain language on purpose.
+> **Draft for the owner's approval.** Not legal advice, and not yet in force. It needs an
+> hour with a lawyer before it is published. It is written in plain language on purpose.
+> The seller's name, address, contact and governing law are settings, not edits to this
+> file: see `docs/legal/README.md`.
 
-Last updated: [DATE]. Version: draft-1.
+Last updated: {{updated}}. Version: {{version}}.
 
 ## 1. What this is
 
-Paracosm is a text adventure game run by an AI Game Master, offered by [SELLER NAME]
+Paracosm is a text adventure game run by an AI Game Master, offered by {{seller}}
 ("we"). By starting a story you agree to these terms, to the content policy and to the privacy
 notice.
 
@@ -68,7 +69,7 @@ for more than four hours, active plans are extended by a day.
 ## 8. Rights holders
 
 If you believe a story generated here infringes your copyright or trade mark, write to
-[CONTACT ADDRESS] with: who you are, the work you own, what in the game you object to, and a
+{{contact}} with: who you are, the work you own, what in the game you object to, and a
 statement that you are entitled to act. We will stop the game building new stories on that
 property, tell affected players, and answer you.
 
@@ -81,7 +82,8 @@ rights as a consumer.
 
 ## 10. Ending
 
-You can stop at any time and delete your data with `/deletemydata`. We can end the service, or
+You can stop at any time and delete your data with `/deletemydata`, or in the app under
+Settings. We can end the service, or
 your access to it, with notice where that is practical. If we end the service we refund the
 unused part of any plan.
 
@@ -92,5 +94,6 @@ the new version before you continue.
 
 ## 12. Law and contact
 
-These terms are governed by the law of [STATE/COUNTRY]. Contact: [CONTACT ADDRESS]. In the
-bot: `/support`, and `/paysupport` for anything about a payment.
+These terms are governed by the law of {{law}}. Contact: {{contact}}. In the bot:
+`/support`, and `/paysupport` for anything about a payment. In the app: More, then
+Community.

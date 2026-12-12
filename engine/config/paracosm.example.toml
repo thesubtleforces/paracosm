@@ -50,6 +50,11 @@ outage_hours = 4         # down for longer than this, every plan gets the days b
 [legal]
 terms_version = "draft-1"   # change it when the terms change: players are asked again
 seller = ""                 # who sells the plans; payments cannot be switched on without it
+address = ""                # the seller's address, as the privacy notice gives it
+contact = ""                # where players and rights holders can write: not your own address
+privacy_contact = ""        # for privacy questions, if it is a different address
+law = ""                    # whose law governs the terms, e.g. "the State of Michigan"
+updated = ""                # the date the terms were last changed, as players read it
 
 [maker]                  # who makes the game, as players see it in /about. All optional
 name = ""                # how you sign: /about, and the notes players asked for

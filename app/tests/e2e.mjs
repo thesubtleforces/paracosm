@@ -83,6 +83,9 @@ try {
   await visitor.waitForURL('**/terms');
   await visitor.waitForFunction(() => document.body.innerText.length > 1500);
   check(true, 'the terms are a page of the site, for anyone');
+  await visitor.getByText('This is a draft. It is not yet in force.').waitFor();
+  const termsText = await visitor.locator('body').innerText();
+  check(!termsText.includes('{{') && !termsText.includes('Draft for the owner'), "they are the game's own copy: every blank filled, and no note to the owner");
   await passing.close();
 
   // -- an invited one -------------------------------------------------------------------------

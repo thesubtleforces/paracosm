@@ -89,6 +89,9 @@ class Fal:
             "X-Fal-Object-Lifecycle-Preference": json.dumps(
                 {"expiration_duration_seconds": int(expire_seconds)}
             ),
+            # And it keeps no copy of what was asked or answered. Left unsaid, the vendor
+            # keeps both for 90 days, for a history page nobody here reads.
+            "X-Fal-Store-IO": "0",
             "X-Fal-Queue-Priority": "low" if low_priority else "normal",
         }
         ticket = self._ask(

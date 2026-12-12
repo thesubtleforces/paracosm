@@ -20,6 +20,7 @@ from typing import Any
 from paracosm import RULES_VERSION, __version__
 from paracosm.api.sessions import Session, Sessions, device_id, telegram_user
 from paracosm.app import Services
+from paracosm.community import legal
 from paracosm.core.actions import Action, Reply, make_callback
 from paracosm.core.commons import MEDIA
 from paracosm.core.engine import Engine
@@ -161,7 +162,19 @@ class AppFrontend:
             "telegram": f"https://t.me/{bot}" if bot else "",
             "ios": str(section.get("ios_url") or ""),
             "devices": self.svc.switches.get("app_devices"),
+            # What fills the blanks in the terms and notices, so that the app's pages
+            # read as the chat's file does.
+            "legal": {**legal.facts(self.svc.config), "draft": legal.is_draft(self.svc.config)},
         }
+
+    def legal_text(self, name: str) -> dict[str, Any]:
+        """One of the terms and notices, as the chat's file has it, for the app's pages."""
+        words = legal.markdown(name, self.svc.config)
+        if words is None:
+            raise Refused(404, "not_found", "there is no such document")
+        return {"name": name, "title": legal.title(words), "markdown": words,
+                "version": self.svc.config.terms_version,
+                "draft": legal.is_draft(self.svc.config)}  # fmt: skip
 
     def session(self, token: str) -> Session:
         found = self.sessions.find(token)

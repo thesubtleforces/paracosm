@@ -1,8 +1,9 @@
 """The HTTP face of the app's API.
 
 It listens on this machine only. The one way in from outside is a tunnel that ends here,
-so the box has no open port. Every route needs a session token but four: the health check,
-the site's front-page facts, a world's opening picture, and the two ways to sign in.
+so the box has no open port. Every route needs a session token but five: the health check,
+the site's front-page facts, the terms and notices, a world's opening picture, and the two
+ways to sign in.
 Requests are small, answers are JSON, and anything unexpected is refused with a plain
 reason and no detail about the inside of the game.
 
@@ -171,6 +172,8 @@ class ApiServer:
             return 200, {"ok": True, "version": __version__, "min_app_version": front.min_version}
         if what == "site" and method == "GET":
             return 200, front.site_info()
+        if what == "legal" and method == "GET":
+            return 200, front.legal_text(first)
         if what == "art" and method == "GET":
             found = front.art(first, second)
             if found is None:

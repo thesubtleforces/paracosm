@@ -25,6 +25,7 @@ export function Page({ markdown }: { markdown: string }) {
     if (!line.trim()) flush();
     else if (line.startsWith('# ')) (flush(), blocks.push({ kind: 'h1', text: plain(line.slice(2)) }));
     else if (line.startsWith('#')) (flush(), blocks.push({ kind: 'h2', text: plain(line.replace(/^#+\s*/, '')) }));
+    else if (line.startsWith('>')) (flush(), blocks.push({ kind: 'p', text: plain(line.replace(/^>\s*/, '')) }));
     else if (/^\|\s*-/.test(line)) flush();
     else if (line.startsWith('|')) {
       flush();

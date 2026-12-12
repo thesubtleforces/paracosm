@@ -60,6 +60,7 @@ export default function SettingsScreen() {
         <Button label="Terms" onPress={() => router.navigate('/terms')} />
         <Button label="Privacy" onPress={() => router.navigate('/privacy')} />
         <Button label="What stories may hold" onPress={() => router.navigate('/content')} />
+        <Button label="Refunds" onPress={() => router.navigate('/refunds')} />
         <Button label="Help and contact" onPress={() => router.navigate('/support')} />
       </Card>
 

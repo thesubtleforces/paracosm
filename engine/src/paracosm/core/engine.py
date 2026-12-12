@@ -20,9 +20,10 @@ from typing import Any
 from paracosm import RULES_VERSION
 from paracosm.app import Services
 from paracosm.billing.entitlements import Refusal
+from paracosm.community import legal
 from paracosm.core.actions import Action, Choice, Deliverer, Reply, amend, parse_callback
 from paracosm.core.commons import MEDIA, SAY, SHARE, Commons
-from paracosm.core.counter import DESK_NOTIFY_JOB, FORGET_JOB, Counter
+from paracosm.core.counter import DESK_NOTIFY_JOB, FORGET_JOB, LEGAL_JOB, Counter
 from paracosm.core.daily import DAILY, DailyRoom
 from paracosm.core.deadline import Deadline
 from paracosm.core.guard import Guard
@@ -202,6 +203,7 @@ class Engine:
         self.share_links: dict[str, Callable[[str, str], str]] = {}
         # How each platform hands over a file: (chat, file name, its bytes, a caption).
         self.documents: dict[str, Callable[[str, str, bytes, str], bool]] = {}
+        self.counter.sends_files = lambda platform: platform in self.documents
         # Test hook: called with a step name at each point a crash could happen.
         self.checkpoint: Callable[[str], None] = lambda step: None
         self._acting = threading.local()
@@ -216,12 +218,26 @@ class Engine:
             PLAN_JOB: self.stories.plan_job,
             FACTIONS_JOB: self.stories.factions_job,
             FORGET_JOB: self._forget_job,
+            LEGAL_JOB: self._legal_job,
             DESK_NOTIFY_JOB: lambda job: None,
             ROUND_JOB: self.party.round_job,
             DROP_TABLE_JOB: self.party.drop_table_job,
             EXPORT_JOB: self.shelf.export_job,
             **self.extra_jobs,
         }
+
+    def _legal_job(self, job: Job) -> None:
+        """Hand over the terms or one of the notices, whole, as a file in the chat."""
+        payload = job.payload
+        send = self.documents.get(str(payload.get("platform") or ""))
+        chat, doc = str(payload.get("chat") or ""), str(payload.get("doc") or "")
+        words = legal.markdown(doc, self.svc.config)
+        if send is None or not chat or words is None:
+            return
+        caption = self.svc.strings.t(
+            "legal.caption", title=legal.title(words), version=self.svc.config.terms_version
+        )
+        send(chat, legal.file_name(doc), legal.plain(words).encode("utf-8"), caption)
 
     def _forget_job(self, job: Job) -> None:
         """Delete a player's data: their seats at shared tables first, then everything

@@ -8,10 +8,12 @@ in words from the text catalogue.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from typing import Any
 
 from paracosm.api.sessions import Sessions
 from paracosm.app import Services
+from paracosm.community import legal
 from paracosm.community.desk import DESK_NOTIFY_JOB
 from paracosm.community.jam import Jam
 from paracosm.community.loop import away_until, day_name
@@ -27,14 +29,18 @@ COMMANDS = {"feedback": "feedback", "support": "support", "paysupport": "payment
 RATINGS = {"3": ("Loved it", "👍"), "2": ("It was fine", "👌"), "1": ("Not for me", "👎")}
 RATING_NOTE = "rating_note"
 FORGET_JOB = "forget"
+LEGAL_JOB = "legal_file"  # send one of the terms and notices, whole, as a file
+LEGAL_UNDER = {"terms": ("terms", "content", "refunds"), "privacy": ("privacy",)}
 MAX_SCENE_IN_REPORT = 1500
 
-__all__ = ["DESK_NOTIFY_JOB", "FORGET_JOB", "Counter"]
+__all__ = ["DESK_NOTIFY_JOB", "FORGET_JOB", "LEGAL_JOB", "Counter"]
 
 
 class Counter:
     def __init__(self, services: Services) -> None:
         self.svc = services
+        # Whether a file can be handed to a player on a platform. The engine says.
+        self.sends_files: Callable[[str], bool] = lambda platform: False
 
     def _t(self, key: str, /, **values: Any) -> str:
         return self.svc.strings.t(key, **values)
@@ -107,7 +113,19 @@ class Counter:
             text = self._t(f"legal.{name}")
             if link:
                 text += "\n\n" + self._t("legal.full_text", link=link)
-            return TurnOutcome(Reply(kind="notice", text=text))
+            # In a player's own chat the whole text is one tap away, as a file. Nothing
+            # needs to be published anywhere for a player to read all of it.
+            table = self.svc.identities.get_table(action.table_id)
+            alone = table is not None and table.kind == "private"
+            files = tuple(
+                Choice(key=f"legal:{doc}", label=self._t(f"legal.doc_{doc}"), emoji="📄")
+                for doc in LEGAL_UNDER[name]
+                if alone and self.sends_files(action.platform)
+                and legal.markdown(doc, self.svc.config) is not None
+            )  # fmt: skip
+            if not files:
+                return TurnOutcome(Reply(kind="notice", text=text))
+            return TurnOutcome(Reply(kind="card", text=text, choices=files, extra={"aside": True}))
         if name == "deletemydata":
             choices = (
                 Choice(key="delete:yes", label=self._t("delete.yes"), emoji="🗑"),
@@ -170,6 +188,18 @@ class Counter:
             return self._rate(store, action, key.split(":", 1)[1])
         if key in ("report:with", "report:without"):
             return self._report(store, action, with_scene=key == "report:with")
+        if key.startswith("legal:") and key.split(":", 1)[1] in legal.DOCS:
+            if not self.sends_files(action.platform):
+                return None
+            outcome = TurnOutcome(
+                Reply(kind="notice", text=self._t("legal.sending"), extra={"aside": True})
+            )
+            outcome.outbox.append({
+                "kind": "job", "job": LEGAL_JOB, "priority": 4,
+                "payload": {"doc": key.split(":", 1)[1], "platform": action.platform,
+                            "chat": str(action.origin.get("chat_id") or "")},
+            })  # fmt: skip
+            return outcome
         if key == "delete:no":
             return self._notice("delete.kept")
         if key == "delete:yes":

@@ -14,7 +14,7 @@ import { Colors } from '@/constants/theme';
 import { SessionProvider, useSession } from '@/lib/session';
 
 /** The site's own pages are for anyone, signed in or not. */
-const OPEN_PAGES = ['/terms', '/privacy', '/support', '/content'];
+const OPEN_PAGES = ['/terms', '/privacy', '/support', '/content', '/refunds'];
 
 function Gate() {
   const { state, problem, retry, inTelegram, table } = useSession();

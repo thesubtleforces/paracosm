@@ -46,4 +46,4 @@ Cancelling never deletes your stories. To delete your data, use `/deletemydata`.
 
 ## Contact
 
-`/paysupport` in the bot, or [SUPPORT ADDRESS].
+`/paysupport` in the bot, or {{contact}}.

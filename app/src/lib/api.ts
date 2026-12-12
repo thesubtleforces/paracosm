@@ -100,6 +100,9 @@ export type TableView = {
 /** What the site's front page is told, signed in or not: where the game can be played. */
 export type Site = { version: string; telegram: string; ios: string; devices: boolean };
 
+/** One of the terms and notices, with the seller's own details filled in by the game. */
+export type LegalText = { name: string; title: string; markdown: string; version: string; draft: boolean };
+
 export type Move =
   | { kind: 'start'; payload?: string }
   | { kind: 'tap'; data: string }
@@ -192,6 +195,10 @@ export class Api {
 
   async site(): Promise<Site> {
     return (await this.call<Site>('GET', '/v1/site')).body;
+  }
+
+  async legal(name: string): Promise<LegalText> {
+    return (await this.call<LegalText>('GET', `/v1/legal/${encodeURIComponent(name)}`)).body;
   }
 
   /** The player's own table, or a group's (``at``) if they are seated at it. */

@@ -95,6 +95,7 @@ def test_a_picture_is_asked_for_waited_for_and_fetched(clock: FakeClock) -> None
     assert first["headers"]["Authorization"] == "Key secret-key"
     lifecycle = json.loads(first["headers"]["X-Fal-Object-Lifecycle-Preference"])
     assert lifecycle == {"expiration_duration_seconds": 3600}  # the vendor deletes it after
+    assert first["headers"]["X-Fal-Store-IO"] == "0"  # and keeps no copy of the request
     assert [s["method"] for s in vendor.sent] == ["POST", "GET", "GET", "GET", "GET", "GET"]
     assert clock.slept and not vendor.script  # it waited between looks, and asked no more
 

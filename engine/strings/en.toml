@@ -71,6 +71,12 @@ privacy = """Your privacy, in short:
 • In a group, the game reads only what is addressed to it.
 • /deletemydata deletes your stories and your account."""
 full_text = "The full text: {link}"
+doc_terms = "The terms, in full"
+doc_privacy = "The privacy notice, in full"
+doc_content = "What stories may hold"
+doc_refunds = "Refunds"
+sending = "Sending it to you as a file."
+caption = "{title}. Version {version}."
 
 [delete]
 ask = "This deletes your stories and your account for good. It cannot be undone."

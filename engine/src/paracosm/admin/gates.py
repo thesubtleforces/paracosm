@@ -249,6 +249,9 @@ def _check(svc: Services, gate: Gate, sight: Sight) -> Result:
     if what == "maker":
         name = str(cfg.section("maker").get("name") or "").strip()
         return yes(name) if name else no("no name is set")
+    if what == "contact":
+        address = str(cfg.section("legal").get("contact") or "").strip()
+        return yes(address) if address else no("no address is set")
     if what == "seller":
         name = str(cfg.section("legal").get("seller") or "").strip()
         return yes(name) if name else no("no seller is set")
