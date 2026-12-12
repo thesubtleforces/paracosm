@@ -207,9 +207,13 @@ class Sales:
         flags: Flags,
         events: EventLog,
         desk: Desk,
+        *,
+        only_buyer: tuple[str, str] | None = None,
     ) -> None:
         self.db = db
         self.clock = clock
+        # Set only during the payment test: the one account (platform, id) that may buy.
+        self.only_buyer = only_buyer
         self.catalogue = catalogue
         self.grants = grants
         self.allowances = allowances
@@ -222,8 +226,22 @@ class Sales:
 
     # -- reading -------------------------------------------------------------------------------
 
+    @property
+    def testing(self) -> bool:
+        """The payment test is on: every price is 1 Star and one account may buy."""
+        return self.only_buyer is not None
+
+    def may_buy(self, player_id: str | None) -> bool:
+        """Outside the payment test, anyone the shop is open to. During it, the maker."""
+        if self.only_buyer is None:
+            return True
+        platform, external_id = self.only_buyer
+        buyer = self.identities.find_player(platform, external_id) if external_id else None
+        return buyer is not None and player_id is not None and buyer.id == player_id
+
     def open_for_business(self) -> bool:
-        return self.switches.get("payments_enabled") and not self.switches.get("sales_stopped")
+        selling = self.testing or self.switches.get("payments_enabled")
+        return selling and not self.switches.get("sales_stopped")
 
     def order(self, order_id: str) -> Order | None:
         row = self.db.query_one("SELECT * FROM orders WHERE id = ?", (order_id,))
@@ -399,7 +417,7 @@ class Sales:
     ) -> Order:
         """Write down that a player wants to buy something, at the price it has for them
         now. Asking again with the same ``order_id`` returns the same order."""
-        if not self.catalogue.on_sale_now(product):
+        if not self.catalogue.on_sale_now(product) or not self.may_buy(player_id):
             raise NotForSale(product)
         price = self.price_for(player_id, product)
         assert price is not None
@@ -446,23 +464,27 @@ class Sales:
     def _check(
         self, platform: str, external_user_id: str, payload: str, stars: int, currency: str
     ) -> Answer:
-        if not self.open_for_business():
-            return Answer(False, "billing.closed")
+        # While the shop is closed, "closed" is the answer to everything but a renewal.
+        closed = not self.open_for_business()
         parsed = parse_payload(payload)
         order = self.order(parsed[0]) if parsed else None
         if parsed is None or order is None or order.product != parsed[1] or currency != "XTR":
-            return Answer(False, "billing.out_of_date")
+            return Answer(False, "billing.closed" if closed else "billing.out_of_date")
         payer = self.identities.find_player(platform, external_user_id)
         if payer is None or payer.id != order.player_id:
-            return Answer(False, "billing.not_yours")
+            return Answer(False, "billing.closed" if closed else "billing.not_yours")
         if payer.status != "active":
-            return Answer(False, "billing.account_paused")
+            return Answer(False, "billing.closed" if closed else "billing.account_paused")
         product = order.product
         name = self.catalogue.name(product)
         held = self.subscription_by_payload(platform, external_user_id, payload)
         if held is not None and held.live:
-            # A renewal of a plan they have: it keeps the price it was bought at.
+            # A renewal of a plan they have. It keeps the price it was bought at, and it
+            # goes through even while new sales are stopped: refusing it would end a plan
+            # its holder did nothing to lose.
             return Answer(True) if stars == held.stars else Answer(False, "billing.out_of_date")
+        if closed or not self.may_buy(payer.id):
+            return Answer(False, "billing.closed")
         if not self.catalogue.on_sale_now(product):
             return Answer(False, "billing.not_for_sale", {"name": name})
         if stars != order.stars or stars != self.price_for(payer.id, product):
@@ -671,7 +693,8 @@ class Sales:
                     f"given back: paracosm refund {smaller.last_charge_id}",
                     charge=smaller.last_charge_id,
                 )
-        founder = self.enrol_founder(player_id, "payer")
+        # A 1-Star test purchase earns no Founder number, and locks no price.
+        founder = None if self.testing else self.enrol_founder(player_id, "payer")
         self.events.log(
             "purchase.completed", player_id=player_id, product=plan.id, stars=stars,
             kind="upgrade" if smaller is not None else "first", platform=platform,
@@ -830,7 +853,7 @@ class Sales:
                     self.allowances.revoke_credit(charge_id)
                 else:
                     self.grants.revoke(f"pay:{charge_id}")
-            if player_id and payment.kind != "duplicate":
+            if player_id and payment.kind != "duplicate" and not self.testing:
                 count = int(self.flags.get(player_id, REFUNDS_FLAG) or 0) + 1
                 conn.execute(
                     "INSERT INTO player_flags (player_id, flag, value) VALUES (?, ?, ?) "

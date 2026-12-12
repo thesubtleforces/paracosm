@@ -34,6 +34,10 @@ Paracosm: one command that puts the game on this machine and starts it.
   bash start.sh --cheap       write the starter stories with the everyday model
                               (about a cent instead of about a dollar)
   bash start.sh --update      fetch the newest version first
+  bash start.sh --test-payments
+                              put every price at 1 Star, for you alone, so that buying
+                              and refunding can be tried for real: then send /paytest
+                              to your bot
   bash start.sh --python /path/to/python3     use this Python, not the system's
 
 The first run asks for two things: a bot token from @BotFather and an OpenRouter key.
@@ -54,6 +58,7 @@ main() {
       --dry-run)     DRY=1; PASS+=("--dry-run") ;;
       --foreground)  FOREGROUND=1; PASS+=("--foreground") ;;
       --cheap)       PASS+=("--cheap") ;;
+      --test-payments) PASS+=("--test-payments") ;;
       --update)      UPDATE=1 ;;
       --source)      shift; SOURCE="${1:-}" ;;
       --python)      shift; PARACOSM_PYTHON="${1:-}" ;;

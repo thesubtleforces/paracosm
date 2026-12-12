@@ -73,7 +73,12 @@ Telegram says it cannot control that.
 ## Still to be seen on a real bot
 
 The payment code is tested against a fake Telegram built from the pages above. These are the
-things the pages do not settle, to be checked with a 1-Star subscription on the staging bot:
+things the pages do not settle. The payment test (`paracosm paytest on`, then `/paytest` in
+the maker's chat with the test bot) puts each of them to Telegram itself for 1 Star and
+writes down what came back; `paracosm report` carries the answers. Questions 2, 4 and 5 are
+answered in the five minutes the test takes. Questions 1 and 3 need a renewal, so the test
+ends by leaving one 1-Star plan running, and the game goes on writing down the shape of
+every payment message for as long as it is not a production game.
 
 1. Does a renewal send a `pre_checkout_query`? The code says yes to one for a plan the buyer
    holds, and tells a renewal from a second purchase by `is_first_recurring` on the charge.

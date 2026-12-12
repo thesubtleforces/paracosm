@@ -7,7 +7,7 @@ dollars; each platform's own code turns one of them into a purchase.
 from __future__ import annotations
 
 import tomllib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -127,6 +127,16 @@ class Catalogue:
     def on_sale(self) -> list[Plan]:
         """The plans a player can buy today, cheapest first."""
         return sorted((p for p in self.plans.values() if p.enabled), key=lambda p: p.rank)
+
+
+def at_test_prices(catalogue: Catalogue) -> Catalogue:
+    """The same price list with everything on sale for 1 Star: for proving, with the
+    maker's own Stars, that every kind of purchase and refund really works."""
+    return replace(
+        catalogue,
+        plans={k: replace(p, stars=1, enabled=True) for k, p in catalogue.plans.items()},
+        products={k: replace(p, stars=1, enabled=True) for k, p in catalogue.products.items()},
+    )
 
 
 def _whole(raw: dict[str, Any], key: str, where: str, default: int = 0) -> int:

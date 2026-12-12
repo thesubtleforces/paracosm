@@ -26,6 +26,7 @@ it. What it does, step by step, is in `deploy/README.md`.
 | ` -s -- --dry-run` | Says what it would do, and changes nothing |
 | ` -s -- --cheap` | Writes the starter stories with the everyday model: about a cent, not about $1 |
 | ` -s -- --foreground` | Runs in the terminal instead of as a service |
+| ` -s -- --test-payments` | Puts every price at 1 Star, for you alone, so that buying and refunding can be tried for real. Then send `/paytest` to the bot |
 
 Afterwards the short command `paracosm` does everything else, with no flags or paths to
 remember: `paracosm status`, `paracosm logs`, `paracosm budget`, `paracosm report` (a

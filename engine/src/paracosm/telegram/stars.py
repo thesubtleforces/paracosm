@@ -16,6 +16,7 @@ What it does:
 from __future__ import annotations
 
 import hashlib
+import time
 from collections.abc import Callable, Mapping
 from typing import Any
 
@@ -55,14 +56,38 @@ _NETWORK = (TelegramTimeout, TelegramUnreachable)
 
 
 class Stars:
-    def __init__(self, services: Services, bot: Bot, deliverer: TelegramDeliverer) -> None:
+    def __init__(
+        self,
+        services: Services,
+        bot: Bot,
+        deliverer: TelegramDeliverer,
+        recorder: Any = None,
+    ) -> None:
         self.svc = services
         self.bot = bot
         self.deliverer = deliverer
         self.sales = services.sales
+        # Outside production, the shape of every call below is written down, so that what
+        # Telegram really answers can be compared with what this module expects.
+        self.recorder = recorder
 
     def _call(self, method: str, params: Mapping[str, Any], timeout: float = 15.0) -> Any:
-        return self.bot.client.call(method, params, timeout=timeout)
+        if self.recorder is None:
+            return self.bot.client.call(method, params, timeout=timeout)
+        began = time.monotonic()
+        try:
+            result = self.bot.client.call(method, params, timeout=timeout)
+        except TelegramError as exc:
+            self._record(method, params, began, error=exc)
+            raise
+        self._record(method, params, began, result=result)
+        return result
+
+    def _record(self, method: str, params: Mapping[str, Any], began: float, **what: Any) -> None:
+        try:
+            self.recorder.call(method, params, ms=(time.monotonic() - began) * 1000.0, **what)
+        except Exception as exc:  # a note that cannot be written never costs a payment
+            self.svc.events.log("turn.failed", step="paytest", error=type(exc).__name__)
 
     # -- opening a checkout --------------------------------------------------------------------
 

@@ -175,15 +175,36 @@ Offers and payments are two switches, and both ship off. `docs/design/PRICING.md
 is sold and what the game does with each thing Telegram can tell it. Before turning them on:
 
 1. Name the seller (`[legal] seller`) and link the full terms (`[links] terms`).
-2. Buy and refund each product once on the staging bot, with a staging price list at 1 Star
-   (`[billing] tiers = "/etc/paracosm/tiers-staging.toml"`).
+2. Buy and refund each product once on the test bot, for 1 Star each: the payment test,
+   below.
 3. Run `paracosm econ --measured` on the pilot's real costs. It says whether a typical month
    keeps enough, and `doctor` fails payments that are on without it.
 4. Enrol the pilot players as Founders: `paracosm founder pilots --yes`.
 5. `paracosm doctor --live`, then `paracosm switch payments_enabled on`. Turn
    `offers_enabled` on when plans should also be shown at an ending and at a weekly limit.
 
-After that the bot looks after itself: it answers checkouts, reminds buyers three days
+### The payment test
+
+Everything about Stars here was written from Telegram's documentation and tried against a
+stand-in. The payment test is how it is tried against Telegram itself, with a few of your
+own Stars, most of which come back:
+
+```sh
+paracosm paytest on        # or add  -s -- --test-payments  to the line that set the game up
+```
+
+Every price becomes 1 Star and nobody but you can buy. In Telegram, send `/paytest` to the
+bot and follow its five steps: buy a plan, try to pay the same checkout twice, have it
+refunded, buy a plan that the bot stops and you then stop, buy a one-off, and leave one
+1-Star plan running so that its renewal in 30 days is seen. Each step says what Telegram
+did. `paracosm report` then prints the findings and the shape of every payment message
+Telegram sent, with no ids in it, to paste back to whoever is building the game.
+`paracosm paytest off` puts the real prices back.
+
+It does not run on a game whose `env` is `"production"`, it makes nobody a Founder, and
+the shop's own switches stay off throughout.
+
+After the switches are on, the bot looks after itself: it answers checkouts, reminds buyers three days
 before a renewal, ends plans that were not renewed, refunds a charge for something already
 held, checks its books against Telegram's every day, and stops selling while it is unwell.
 Payment questions land on the desk with a two-day deadline. Everything else about money is

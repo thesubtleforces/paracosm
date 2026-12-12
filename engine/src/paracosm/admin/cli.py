@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import random
 import signal
 import sys
@@ -44,7 +45,7 @@ from paracosm.game.worlds import WorldLibrary, brief_digest, read_plan_meta
 from paracosm.llm.costs import BudgetLine
 from paracosm.llm.registry import build_router, load_router_config
 from paracosm.paths import WORLDS_DIR
-from paracosm.telegram.client import Bot, BotAPI
+from paracosm.telegram.client import DEFAULT_ALLOWED_UPDATES, Bot, BotAPI
 from paracosm.telegram.deliver import TelegramDeliverer
 from paracosm.telegram.frontend import TelegramFrontend
 from paracosm.telegram.poller import Poller
@@ -447,6 +448,9 @@ def cmd_run(args: argparse.Namespace, svc: Services) -> int:
     poller = Poller(
         bot, svc.db, frontend.on_update, clock=svc.clock,
         long_poll_seconds=svc.config.long_poll_seconds, wanted=frontend.wanted,
+        # During the payment test every kind of update is asked for (an empty list means
+        # that to Telegram), in case money is spoken of under a name not yet known here.
+        allowed_updates=() if svc.sales.testing else DEFAULT_ALLOWED_UPDATES,
     )  # fmt: skip
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
@@ -1051,7 +1055,39 @@ def setup(args: argparse.Namespace) -> int:
         layout, Console(), system, source=args.source, python=args.python or sys.executable,
         cheap=args.cheap, dry_run=args.dry_run, foreground=args.foreground,
         fake_llm=args.fake_llm, telegram_api=args.telegram_api or "",
+        test_payments=args.test_payments,
     ).go()  # fmt: skip
+
+
+def cmd_paytest(args: argparse.Namespace, svc: Services) -> int:
+    """The payment test: every price 1 Star, the maker the only buyer, and what Telegram
+    really sends written down. Switched here; walked through with /paytest in Telegram."""
+    from paracosm.telegram.paytest import PaymentRecorder, findings, report_lines
+
+    if args.action in ("on", "off"):
+        if args.action == "on" and svc.config.env == "production":
+            print("The payment test does not run in production.", file=sys.stderr)
+            return 2
+        if args.action == "on" and svc.config.owner_telegram_id is None:
+            print("There is no owner in the settings, so nobody could buy.", file=sys.stderr)
+            return 2
+        svc.switches.set("payment_test", args.action == "on", reason="paracosm paytest", by="cli")
+        if args.action == "on":
+            print("The payment test is on: every price is 1 Star and only you can buy.")
+            print("It takes effect when the game restarts. Then send /paytest to your bot.")
+        else:
+            print("The payment test is off. The real prices are back when the game restarts.")
+        return 0
+    if args.action == "export":
+        print(json.dumps(PaymentRecorder(svc).records(), indent=1, sort_keys=True))
+        return 0
+    on = svc.switches.get("payment_test")
+    print(f"The payment test is {'ON' if on else 'off'}.")
+    if on and not svc.sales.testing:
+        print("(It is switched on in production, where it does nothing.)")
+    lines = report_lines(svc, shapes=False)[1:]
+    print("\n".join(lines) if findings(svc) else "Nothing has been found yet.")
+    return 0
 
 
 def cmd_report(args: argparse.Namespace, svc: Services) -> int:
@@ -1238,6 +1274,16 @@ def build_parser() -> argparse.ArgumentParser:
     setting_up.add_argument("--foreground", action="store_true", help="run in this terminal")
     setting_up.add_argument("--fake-llm", action="store_true", help=argparse.SUPPRESS)
     setting_up.add_argument("--telegram-api", default=None, help=argparse.SUPPRESS)
+    setting_up.add_argument(
+        "--test-payments",
+        action="store_true",
+        help="every price 1 Star, only you can buy: then send /paytest to the bot",
+    )
+
+    paytest = sub.add_parser("paytest", help="the payment test: 1-Star prices, maker only")
+    paytest.add_argument("action", nargs="?", choices=["status", "on", "off", "export"],
+                         default="status")  # fmt: skip
+    paytest.set_defaults(func=cmd_paytest)
 
     report = sub.add_parser("report", help="how the game is doing here, safe to paste")
     report.add_argument("--offline", action="store_true", help="do not ask Telegram anything")

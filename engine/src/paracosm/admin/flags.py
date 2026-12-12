@@ -22,6 +22,7 @@ SWITCHES: dict[str, str] = {
     "sales_stopped": "New purchases are refused (trips on its own in an outage).",
     "free_play_paused": "Free players cannot start new stories (trips on a spend alarm).",
     "media_paused": "No generated pictures, clips or voice (trips on a spend alarm).",
+    "payment_test": "Every price is 1 Star and only the maker can buy. Ignored in production.",
 }
 
 _TRUE = "1"

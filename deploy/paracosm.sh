@@ -23,6 +23,8 @@ paracosm doctor     check everything that should be true
 paracosm budget     what has been spent
 paracosm desk       what players have told you
 paracosm invite     links that let friends in
+paracosm paytest on    every price 1 Star, for you alone; then /paytest in Telegram
+paracosm paytest off   the real prices back
 paracosm help       every other command
 WORDS
 }
@@ -63,6 +65,20 @@ case "${1:-}" in
     shift
     exec bash "$APP/start.sh" --update "$@"
     ;;
+  paytest)
+    # Switching the payment test takes effect when the game starts, so it is restarted.
+    "$0" payment-test "${2:-status}" || exit $?
+    case "${2:-}" in
+      on|off)
+        if [ -n "$SERVICE" ]; then
+          as_admin systemctl restart "$SERVICE" && echo "The game has been restarted."
+        else
+          echo "Stop the game (Ctrl+C in its window) and start it again."
+        fi
+        ;;
+    esac
+    exit 0
+    ;;
 esac
 
 # Everything else is one of the engine's own commands. It runs as the service's user, so
@@ -82,6 +98,10 @@ fi
 if [ "$1" = help ]; then  # every one of the engine's own commands
   shift
   set -- --help "$@"
+fi
+if [ "$1" = payment-test ]; then
+  shift
+  set -- paytest "$@"
 fi
 export PYTHONPATH="$APP/engine/src" PARACOSM_ROOT="$APP/engine" PARACOSM_CONFIG="$CONFIG"
 cd "$APP/engine" || exit 1

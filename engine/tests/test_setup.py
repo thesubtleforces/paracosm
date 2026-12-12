@@ -613,6 +613,34 @@ def test_cheap_writes_the_starter_stories_with_the_everyday_model(
     assert "about a cent" in machine.console.text
 
 
+def test_the_payment_test_can_be_switched_on_as_the_game_is_set_up(machine: Machine) -> None:
+    assert machine.first_run(test_payments=True) == 0
+
+    svc = build_services(load_config(machine.layout.config))
+    try:
+        assert svc.sales.testing  # in force from the first start
+        assert svc.catalogue.price("plan:worldbuilder") == 1
+        assert not svc.switches.get("payments_enabled")  # and the shop itself stays shut
+    finally:
+        svc.close()
+    said = machine.console.text
+    assert "every price is 1 Star, and only you can buy" in said
+    assert "send /paytest to your bot" in said and "paytest off" in said
+
+
+def test_a_dry_run_says_when_the_payment_test_would_be_switched_on(server: Machine) -> None:
+    assert server.run([], dry_run=True, test_payments=True) == 0
+    assert "would switch the payment test on" in server.console.text
+    assert not (server.tmp / "root").exists()
+
+
+def test_the_short_command_restarts_the_game_when_the_payment_test_is_switched() -> None:
+    words = (REPO / "deploy" / "paracosm.sh").read_text()
+    switch = words[words.index("  paytest)") : words.index("esac", words.index("  paytest)"))]
+    assert "payment-test" in switch and 'systemctl restart "$SERVICE"' in switch
+    assert "paracosm paytest on" in words
+
+
 def run_script(*args: str, stdin: str = "", env: Mapping[str, str] | None = None) -> Any:
     clean = {k: v for k, v in os.environ.items() if k not in (BOT_TOKEN, MODEL_KEY)}
     return subprocess.run(

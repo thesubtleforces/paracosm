@@ -5,10 +5,13 @@
 can all be pointed at it with ``[telegram] api_base``, so everything except Telegram
 itself is the real thing: the processes, the files, the users and the permissions.
 
-Whoever drives the test plays the people. Four addresses under ``/standin/`` do that:
+Whoever drives the test plays the people. The addresses under ``/standin/`` do that:
 
     POST /standin/say       {"user": 4242, "text": "/start", "name": "Ada"}
     POST /standin/tap       {"user": 4242, "index": 0}
+    POST /standin/label     {"user": 4242, "label": "Next"}       tap a button by its words
+    POST /standin/pay       {"user": 4242}                        press Pay on the newest checkout
+    POST /standin/subscription  {"user": 4242, "state": "canceled"}
     POST /standin/fail      {"method": "getUpdates", "mode": "conflict", "times": 3}
     GET  /standin/chat?chat=4242      what the bot has said there, with its buttons
 
@@ -81,7 +84,7 @@ class StandIn:
                 if path.startswith("/standin/"):
                     try:
                         self._answer(200, standin.control(path.rsplit("/", 1)[1], args))
-                    except (AssertionError, KeyError, ValueError) as exc:
+                    except (AssertionError, KeyError, ValueError, StopIteration) as exc:
                         self._answer(400, {"ok": False, "description": str(exc)[:200]})
                     return
                 parts = path.strip("/").split("/")
@@ -137,6 +140,31 @@ class StandIn:
         if what == "tap":
             user = int(args["user"])
             tg.tap_button(int(args.get("chat") or user), user, int(args.get("index") or 0))
+            return {"ok": True}
+        if what == "label":
+            user = int(args["user"])
+            chat = int(args.get("chat") or user)
+            for message in reversed(tg.bot_messages(chat)):
+                for found in message.buttons():
+                    if str(args["label"]) in found.get("text", "") and "callback_data" in found:
+                        tg.user_taps(chat, user, message.message_id, found["callback_data"])
+                        return {"ok": True}
+            raise ValueError(f"no button says {args['label']!r}")
+        if what == "pay":
+            # Press Pay on the newest checkout link in the chat, or on the one given.
+            user = int(args["user"])
+            link = str(args.get("link") or "")
+            for message in reversed(tg.bot_messages(int(args.get("chat") or user))):
+                if link:
+                    break
+                link = next((b["url"] for b in message.buttons() if "url" in b), "")
+            if not link:
+                raise ValueError("no checkout link in this chat")
+            return {"ok": True, "query": tg.pay(link, user), "link": link}
+        if what == "subscription":
+            user = int(args["user"])
+            payload = next(p for (who, p) in reversed(list(tg.star_subscriptions)) if who == user)
+            tg.subscription_event(user, payload, str(args.get("state") or "canceled"))
             return {"ok": True}
         if what == "fail":
             tg.fail_next(str(args["method"]), str(args["mode"]), int(args.get("times") or 1))

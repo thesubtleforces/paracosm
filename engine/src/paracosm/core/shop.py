@@ -52,13 +52,16 @@ class Shop:
 
     # -- what may be shown ---------------------------------------------------------------------
 
-    def open(self, platform: str) -> bool:
-        """Whether anything can be bought here, now."""
-        return platform in self.sellers and self.svc.sales.open_for_business()
+    def open(self, platform: str, player: Player | None = None) -> bool:
+        """Whether anything can be bought here, now, by this player."""
+        sales = self.svc.sales
+        if platform not in self.sellers or not sales.open_for_business():
+            return False
+        return not sales.testing or (player is not None and sales.may_buy(player.id))
 
     def offering(self, player: Player | None, platform: str) -> bool:
         """Whether plans may be put in front of this player unasked."""
-        if player is None or player.status != "active" or not self.open(platform):
+        if player is None or player.status != "active" or not self.open(platform, player):
             return False
         if not self.svc.switches.get("offers_enabled"):
             return False
@@ -174,10 +177,12 @@ class Shop:
         lines = [lead, ""] if lead else []
         lines.extend(self._standing_lines(player, standing))
         choices: list[Choice] = []
-        if not self.open(action.platform):
+        if not self.open(action.platform, player):
             key = "plans.paused" if svc.switches.get("payments_enabled") else "plans.closed"
             lines.extend(["", self._t(key)])
             return TurnOutcome(Reply(kind="card", text="\n".join(lines), extra={"aside": True}))
+        if svc.sales.testing:
+            lines.extend(["", self._t("plans.test")])
         current = svc.sales.current(player.id, IN_THE_WAY)
         mine = svc.catalogue.plan(current.product) if current else None
         rank = mine.rank if mine else 0
@@ -215,7 +220,7 @@ class Shop:
         player = svc.identities.get_player(action.player_id)
         if player is None or not self._private(action):
             return self._notice("plans.private_only")
-        if not self.open(action.platform):
+        if not self.open(action.platform, player):
             return self._notice("billing.closed")
         if player.status != "active":
             return self._notice("billing.account_paused")

@@ -209,6 +209,7 @@ class Setup:
         dry_run: bool = False,
         foreground: bool = False,
         fake_llm: bool = False,
+        test_payments: bool = False,
         telegram_api: str = "",
         telegram: Callable[[str], TelegramClient] | None = None,
         http: Callable[..., tuple[int, dict[str, str], Any]] = request_json,
@@ -223,6 +224,7 @@ class Setup:
         self.dry_run = dry_run
         self.foreground = foreground
         self.fake_llm = fake_llm
+        self.test_payments = test_payments
         # Where Telegram is. Only ever set to try the whole of this against a stand-in.
         self.telegram_api = telegram_api.rstrip("/")
         self.telegram = telegram or (
@@ -284,6 +286,8 @@ class Setup:
             self._step("writing the settings", lambda: self.settings(owner))
             self._step("writing the starter stories", self.stories)
             self._step("checking everything", lambda: self.checkup(keys))
+            if self.test_payments:
+                self._step("switching the payment test on", self.payment_test)
             return int(self._step("starting the game", lambda: self.launch(keys)) or 0)
         except SetupStopped as stop:
             self.say(str(stop))
@@ -339,6 +343,11 @@ class Setup:
             f"ask for a bot token and an OpenRouter key, check them, and save them in {lay.keys}",
             "wait for your first message to the bot, to learn who the owner is",
             f"write the settings to {lay.config}",
+            *(
+                ["switch the payment test on: every price 1 Star, only you can buy"]
+                if self.test_payments
+                else []
+            ),
             "write the six starter stories' hidden plans"
             + (" with the everyday model" if self.cheap else " with the top writer (about $1)"),
             "run the doctor and set the bot's command menu",
@@ -695,6 +704,19 @@ class Setup:
             "\nChecked: everything the game needs is in place" + (extra if notes else "") + "."
         )
 
+    # -- 6b. the payment test, when asked for --------------------------------------------------
+
+    def payment_test(self) -> None:
+        """Every price 1 Star, and only the owner can buy. The game reads the switch when
+        it starts, which is the next thing that happens."""
+        svc = self._services()
+        try:
+            if svc.config.env == "production":
+                raise SetupStopped("The payment test does not run on a production game.")
+            svc.switches.set("payment_test", True, reason="start.sh --test-payments", by="setup")
+        finally:
+            svc.close()
+
     # -- 7. start ------------------------------------------------------------------------------
 
     def _write_command(self) -> None:
@@ -796,6 +818,13 @@ class Setup:
                 f"\nStarting Paracosm as @{name} in this window."
                 + (answered if self.first_time else "")
                 + "\nIt runs until you press Ctrl+C or close the window.\n"
+            )
+        if self.test_payments:
+            self.say(
+                "The payment test is on: every price is 1 Star, and only you can buy.\n"
+                "In Telegram, send /paytest to your bot and follow its five steps. You need\n"
+                "a few Stars in your Telegram account (Settings, My Stars).\n"
+                f"When you are done:  {command} paytest off\n"
             )
         self.say(f"  {command} report    a short report to paste back to Claude")
         self.say("  /invite            in Telegram, sent to your bot: a link that lets a friend in")

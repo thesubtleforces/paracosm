@@ -201,4 +201,9 @@ def build_report(
             out.append(
                 f"  {row['kind']:<10} {int(row['n'])}, of which refunded {int(row['back'] or 0)}"
             )
+    from paracosm.telegram.paytest import report_lines
+
+    money = report_lines(svc)
+    if money:
+        out.extend(["", *money])
     return scrub("\n".join(out))

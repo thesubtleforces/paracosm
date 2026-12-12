@@ -307,6 +307,19 @@ class Doctor:
         else:
             listed = ", ".join(f"{p.name} {p.stars} Stars" for p in plans)
             self.add(PASS, "price list", listed)
+        if svc.switches.get("payment_test") and svc.config.env == "production":
+            self.add(
+                FAIL, "payment test",
+                "the payment test is switched on in production, where it does nothing. "
+                "Switch it off: paracosm paytest off",
+            )  # fmt: skip
+        if svc.sales.testing:
+            self.add(
+                WARN, "payments",
+                "PAYMENT TEST: every price is 1 Star and only the maker can buy. "
+                "`paracosm paytest off` puts the real prices back",
+            )  # fmt: skip
+            return
         selling = svc.switches.get("payments_enabled")
         if not selling:
             if svc.switches.get("offers_enabled"):

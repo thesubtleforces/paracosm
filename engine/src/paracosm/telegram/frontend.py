@@ -20,6 +20,7 @@ from paracosm.core.jobs import Job
 from paracosm.safety.invites import PREFIX as INVITE_PREFIX
 from paracosm.telegram.client import Bot, TelegramError, TelegramTimeout, TelegramUnreachable
 from paracosm.telegram.deliver import TelegramDeliverer
+from paracosm.telegram.paytest import TAP_PREFIX, PaymentRecorder, PaymentTest
 from paracosm.telegram.poller import Inbox
 from paracosm.telegram.router import Routed, route
 from paracosm.telegram.stars import Stars
@@ -70,7 +71,15 @@ class TelegramFrontend:
         self.inbox = Inbox(services.db, services.clock)
         self.me = me or bot.get_me()
         self._refused_at: dict[int, float] = {}
-        self.stars = Stars(services, bot, deliverer)
+        # Outside production the shape of what Telegram says about money is written down,
+        # and the maker can run the payment test from their own chat.
+        self.recorder = PaymentRecorder(services) if services.config.env != "production" else None
+        self.stars = Stars(services, bot, deliverer, self.recorder)
+        self.paytest = (
+            PaymentTest(services, self.stars, deliverer.notice, self.recorder)
+            if self.recorder is not None
+            else None
+        )
         engine.register(PLATFORM, deliverer)
         engine.shop.sellers[PLATFORM] = self.stars
 
@@ -139,6 +148,11 @@ class TelegramFrontend:
         chat_id = int(routed.chat_id or 0)
         strings, desk = self.svc.strings, self.svc.desk
         name = str(routed.data.get("name", "")).lower() if routed.action_kind == "command" else ""
+        tapped = str(routed.data.get("data", "")) if routed.action_kind == "tap" else ""
+        if not routed.is_group and (name == "paytest" or tapped.startswith(TAP_PREFIX)):
+            self._payment_test(routed, name, tapped)
+            self.inbox.done(update_id)
+            return True
         if routed.is_group:
             if name != "allowhere":
                 return False  # in a group the maker is a player like any other
@@ -178,8 +192,36 @@ class TelegramFrontend:
     def wanted(self, update: dict[str, Any]) -> bool:
         """Whether an update is for the bot at all. A group's own talk is not, and the
         poller is told so before the update is written anywhere."""
+        recorder = self.recorder
+        if recorder is not None:
+            # Seen here because here every update passes exactly once, wanted or not.
+            self._guarded(lambda: recorder.update(update, everything=self.svc.sales.testing))
         routed = route(update, bot_id=int(self.me["id"]), bot_username=str(self.me["username"]))
         return routed.kind != "drop"
+
+    def _guarded(self, work: Callable[[], Any]) -> None:
+        """The payment test watches; nothing it does may ever cost a turn or a payment."""
+        try:
+            work()
+        except Exception as exc:
+            self.svc.events.log(
+                "turn.failed", step="paytest", error=type(exc).__name__, detail=str(exc)[:200]
+            )
+
+    def _payment_test(self, routed: Routed, name: str, tapped: str) -> None:
+        test = self.paytest
+        callback_id = routed.data.get("callback_id")
+        if callback_id:
+            try:
+                self.bot.answer_callback(str(callback_id))
+            except (TelegramError, TelegramTimeout, TelegramUnreachable):
+                pass
+        if test is None:
+            self.deliverer.notice(int(routed.chat_id or 0), "There is no payment test here.")
+        elif name == "paytest":
+            self._guarded(lambda: test.command(routed.text.strip()))
+        else:
+            self._guarded(lambda: test.tapped(tapped[len(TAP_PREFIX) :]))
 
     def _owner_command(self, name: str, arg: str) -> str:
         """What the maker can do from their own chat. None of it deletes anything: deleting
@@ -429,7 +471,11 @@ class TelegramFrontend:
         if routed.reason == "pre_checkout":
             self.stars.precheckout(routed.data.get("query") or {})
         elif routed.reason == "successful_payment" and routed.user_id is not None:
-            self.stars.payment(routed.user_id, routed.data.get("payment") or {})
+            payment = routed.data.get("payment") or {}
+            self.stars.payment(routed.user_id, payment)
+            test, user = self.paytest, routed.user_id
+            if test is not None and self.svc.sales.testing:
+                self._guarded(lambda: test.paid(user, payment))
         elif routed.reason == "refunded_payment":
             self.stars.refund(routed.data.get("payment") or {})
         elif routed.reason == "subscription":

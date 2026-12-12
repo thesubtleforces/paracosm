@@ -10,7 +10,7 @@ from paracosm.billing.allowances import Allowances
 from paracosm.billing.entitlements import Entitlements
 from paracosm.billing.grants import Grants
 from paracosm.billing.plans import Catalogue as PriceList
-from paracosm.billing.plans import load_catalogue
+from paracosm.billing.plans import at_test_prices, load_catalogue
 from paracosm.billing.sales import Sales
 from paracosm.clock import Clock, SystemClock
 from paracosm.community.desk import Desk
@@ -95,7 +95,16 @@ def build_services(config: Config, clock: Clock | None = None) -> Services:
     tiers = config.section("billing").get("tiers")
     catalogue = load_catalogue(Path(str(tiers)) if tiers else None)
     allowances = Allowances(db, clk)
-    sales = Sales(db, clk, catalogue, grants, allowances, identities, switches, flags, events, desk)
+    # The payment test: 1-Star prices, and the maker as the only buyer. It is decided once,
+    # at start, so that a price never changes under a checkout; and never in production.
+    only_buyer: tuple[str, str] | None = None
+    if config.env != "production" and switches.get("payment_test"):
+        catalogue = at_test_prices(catalogue)
+        only_buyer = ("telegram", str(config.owner_telegram_id or ""))
+    sales = Sales(
+        db, clk, catalogue, grants, allowances, identities, switches, flags, events, desk,
+        only_buyer=only_buyer,
+    )  # fmt: skip
     # Free play is an amount the maker sets, then a share of what comes in.
     ledger.limits[FREE_LINE] = lambda: free_play_budget(config, db, sales, clk)
     return Services(
