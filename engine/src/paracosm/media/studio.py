@@ -121,6 +121,9 @@ class Studio:
         asked for a picture, so the pace holds across restarts."""
         if self.svc.switches.get("media_paused"):
             return []
+        table = self.svc.identities.get_table(action.table_id)
+        if table is None or table.platform not in self.shows:
+            return []  # a terminal, say: nothing made there could be shown
         payer = self._payer(action)
         common = {"campaign": campaign_id, "seq": seq, "player": payer, "beat": beat}
         items: list[dict[str, Any]] = []

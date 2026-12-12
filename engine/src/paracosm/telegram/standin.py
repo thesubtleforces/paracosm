@@ -25,14 +25,45 @@ from __future__ import annotations
 import argparse
 import json
 import threading
+from email.parser import BytesParser
+from email.policy import default as default_policy
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-from paracosm.telegram.client import TelegramError, TelegramTimeout, TelegramUnreachable
+from paracosm.telegram.client import (
+    TelegramError,
+    TelegramTimeout,
+    TelegramUnreachable,
+    Upload,
+)
 from paracosm.telegram.fake import FakeTelegram
 
 LONG_POLL_CAP = 2.0  # real seconds a long poll may wait here
+
+
+def read_form(raw: bytes, content_type: str) -> dict[str, Any]:
+    """A multipart/form-data body, read by the standard library's own MIME parser: a file
+    becomes an ``Upload``, and a field that is JSON becomes what it says."""
+    head = f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n".encode()
+    message = BytesParser(policy=default_policy).parsebytes(head + raw)
+    found: dict[str, Any] = {}
+    for part in message.iter_parts():
+        name = part.get_param("name", header="content-disposition")
+        if not isinstance(name, str):
+            continue
+        data = part.get_payload(decode=True)
+        payload = data if isinstance(data, bytes) else b""
+        filename = part.get_filename()
+        if filename:
+            found[name] = Upload(filename, payload, part.get_content_type())
+            continue
+        text = payload.decode("utf-8", "replace")
+        try:
+            found[name] = json.loads(text)
+        except ValueError:
+            found[name] = text
+    return found
 
 
 class StandIn:
@@ -64,8 +95,12 @@ class StandIn:
                 length = int(self.headers.get("Content-Length") or 0)
                 if not length:
                     return {}
+                raw = self.rfile.read(length)
+                kind = self.headers.get("Content-Type") or ""
+                if kind.startswith("multipart/form-data"):
+                    return read_form(raw, kind)
                 try:
-                    found = json.loads(self.rfile.read(length))
+                    found = json.loads(raw)
                 except ValueError:
                     return {}
                 return found if isinstance(found, dict) else {}
@@ -175,7 +210,11 @@ class StandIn:
         tg = self.telegram
         return {
             "messages": [
-                {"text": m.text, "buttons": [b.get("text", "") for b in m.buttons()]}
+                {
+                    "text": m.text,
+                    "buttons": [b.get("text", "") for b in m.buttons()],
+                    "media": m.media,
+                }
                 for m in tg.bot_messages(chat)
             ],
             "waiting": tg.pending_updates(),

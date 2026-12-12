@@ -548,6 +548,53 @@ def test_a_file_is_sent_to_telegram_as_a_form_upload() -> None:
     assert b'{"inline_keyboard": []}' in body
 
 
+def test_an_upload_reaches_a_real_web_server_whole() -> None:
+    """The real client, a real HTTP request, and a MIME parser that is not ours."""
+    from paracosm.telegram.client import BotAPI
+    from paracosm.telegram.standin import StandIn
+
+    token = "7000001:AAEmedia_test_token_that_is_long_enough_01234"
+    standin = StandIn(token=token).start()
+    try:
+        standin.telegram.add_user(5, "Ada")
+        client = BotAPI(token, standin.base)
+        picture = Upload("opening.jpg", STARTER_BYTES + bytes(range(256)) * 40, "image/jpeg")
+        sent = client.call(
+            "sendPhoto",
+            {"chat_id": 5, "photo": picture, "caption": "A <b>bell</b> & a hook",
+             "parse_mode": "HTML"},
+        )  # fmt: skip
+        file_id = sent["photo"][-1]["file_id"]
+        (message,) = standin.telegram.bot_messages(5)
+        assert message.media == "photo:upload:opening.jpg" and "bell" in message.text
+        assert client.call("sendPhoto", {"chat_id": 5, "photo": file_id})["photo"]
+    finally:
+        standin.stop()
+
+
+def test_a_form_upload_is_read_back_byte_for_byte_by_a_standard_parser() -> None:
+    from paracosm.telegram.standin import read_form
+
+    data = bytes(range(256)) * 3 + b"\r\n--not-a-boundary\r\n"
+    body, content_type = _form(
+        {"chat_id": -100123, "photo": Upload("a b.jpg", data, "image/jpeg"),
+         "caption": "caf\u00e9 \u2014 two\nlines", "reply_markup": {"inline_keyboard": [[]]}}
+    )  # fmt: skip
+    read = read_form(body, content_type)
+    assert read["chat_id"] == -100123 and read["caption"] == "caf\u00e9 \u2014 two\nlines"
+    assert read["reply_markup"] == {"inline_keyboard": [[]]}
+    assert read["photo"] == Upload("a b.jpg", data, "image/jpeg")
+
+
+def test_nothing_is_made_for_a_table_nobody_here_can_show_it_to(table: Table) -> None:
+    table.plan(ALICE, "resident")
+    table.studio.shows.clear()  # as at a terminal
+    table.begin(ALICE)
+    table.bench.say(ALICE, ALICE, "ooc: more pictures")
+    table.bench.tap(ALICE, ALICE, 0)
+    assert table.media(ALICE) == [] and table.rows() == [] and not table.vendor.sent
+
+
 def test_the_three_jobs_are_the_engines_to_run(table: Table) -> None:
     handlers = table.bench.engine.job_handlers()
     assert {PICTURE_JOB, CLIP_JOB, VOICE_JOB} <= set(handlers)
