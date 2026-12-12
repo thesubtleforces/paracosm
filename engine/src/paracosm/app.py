@@ -14,6 +14,7 @@ from paracosm.events import EventLog
 from paracosm.llm.costs import Ledger
 from paracosm.safety.gate import Gate
 from paracosm.safety.limits import Admissions, RateLimiter
+from paracosm.safety.policy import Blocklist
 from paracosm.store.db import MainDB
 from paracosm.store.identities import Identities
 from paracosm.strings import Catalogue
@@ -34,6 +35,7 @@ class Services:
     admissions: Admissions
     limiter: RateLimiter
     desk: Desk
+    blocklist: Blocklist
     strings: Catalogue
     queues: TableQueues
 
@@ -65,6 +67,7 @@ def build_services(config: Config, clock: Clock | None = None) -> Services:
         admissions=admissions,
         limiter=RateLimiter(clk, per_minute=int(limits.get("actions_per_minute", 20))),
         desk=Desk(db, clk),
+        blocklist=Blocklist(db, clk),
         strings=Catalogue(),
         queues=TableQueues(workers=config.workers),
     )

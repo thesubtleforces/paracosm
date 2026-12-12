@@ -17,19 +17,25 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from paracosm import __version__
+from paracosm.admin import backup as backups
+from paracosm.admin import doctor as doctoring
 from paracosm.admin.alarms import Alarms
 from paracosm.admin.flags import SWITCHES
-from paracosm.admin.watchdog import ping_if_alive, sd_notify
+from paracosm.admin.health import beat, check_health
+from paracosm.admin.retention import sweep as retention_sweep
+from paracosm.admin.watchdog import STALE_AFTER_SECONDS, heartbeat_age, ping_if_alive, sd_notify
 from paracosm.app import Services, build_services
 from paracosm.config import SEED_LINES, load_config
+from paracosm.core.counter import FORGET_JOB
 from paracosm.core.engine import Engine
 from paracosm.core.jobs import JobRunner
+from paracosm.core.party import DROP_TABLE_JOB
 from paracosm.core.scheduler import Scheduler
 from paracosm.game.demo import demo_spine, demo_world
 from paracosm.game.mechanics import Dice
 from paracosm.game.worlds import WorldLibrary, brief_digest, read_plan_meta
 from paracosm.llm.costs import BudgetLine
-from paracosm.llm.registry import build_router
+from paracosm.llm.registry import build_router, load_router_config
 from paracosm.paths import WORLDS_DIR
 from paracosm.telegram.client import Bot, BotAPI
 from paracosm.telegram.deliver import TelegramDeliverer
@@ -361,6 +367,8 @@ def cmd_run(args: argparse.Namespace, svc: Services) -> int:
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
+    # The bot has now answered Telegram with a real token, from this data folder.
+    svc.db.kv_set("verified:telegram", f"{svc.clock.now():.0f}")
     resumed = engine.recover()
     runner = job_runner(engine)
     for kind, handler in frontend.job_handlers().items():
@@ -397,13 +405,268 @@ def build_chores(svc: Services, frontend: TelegramFrontend, poller: Poller) -> S
     def sweep() -> None:
         poller.inbox.prune()
         svc.desk.purge_old()
+        retention_sweep(svc.db, svc.clock, backup_dir(svc))
 
     chores = Scheduler(svc.clock, svc.events)
     chores.every(10, "watchdog", lambda: ping_if_alive(svc.db, svc.clock))
+    chores.every(60, "health", lambda: beat(svc))
     chores.every(60, "seat people from the line", seat_people)
     chores.every(300, "alarms", alarms.check)
     chores.every(3600, "sweep", sweep)
     return chores
+
+
+def backup_dir(svc: Services) -> Path | None:
+    folder = str(svc.config.section("backup").get("dir") or "").strip()
+    return Path(folder) if folder else None
+
+
+def cmd_backup(args: argparse.Namespace, svc: Services) -> int:
+    """Make, check, list and prune backups. ``drill`` proves that one can be restored."""
+    dest = Path(args.to) if args.to else backup_dir(svc)
+    if dest is None:
+        print("say where: --to <folder>, or set [backup] dir in the config", file=sys.stderr)
+        return 2
+    section = svc.config.section("backup")
+    try:
+        if args.action == "make":
+            print(backups.make_backup(svc.config.home, dest, svc.clock))
+            return 0
+        if args.action == "nightly":
+            recipient = str(section.get("age_recipient") or "").strip()
+            if not recipient and svc.config.env == "prod":
+                print("backup: no [backup] age_recipient is set; refusing to keep an "
+                      "unencrypted backup of a live game", file=sys.stderr)  # fmt: skip
+                return 1
+            kept = backups.nightly(
+                svc.config.home, dest, svc.clock, recipient=recipient,
+                ship_command=[str(part) for part in section.get("ship") or []],
+                age=str(section.get("age_binary") or "age"),
+            )  # fmt: skip
+            print(kept)
+            return 0
+        if args.action == "list":
+            for archive in backups.list_backups(dest):
+                print(f"{archive.name}  {archive.stat().st_size:>12,} bytes")
+            return 0
+        if args.action == "prune":
+            for archive in backups.prune_backups(dest, svc.clock):
+                print(f"removed {archive.name}")
+            return 0
+        if args.action == "verify":
+            archives = [Path(args.archive)] if args.archive else backups.list_backups(dest)[:1]
+            if not archives:
+                print(f"no backup in {dest}", file=sys.stderr)
+                return 1
+            report = backups.verify_backup(archives[0])
+            print(backups.describe(report), end="")
+            return 0 if report.ok else 1
+        # drill: make one now, unpack it somewhere else, and compare it with the live game.
+        archive = backups.make_backup(svc.config.home, dest, svc.clock)
+        report = backups.verify_backup(archive)
+        print(backups.describe(report), end="")
+        live = backups.live_counts(svc.config.home)
+        # A game that is being played moves on a little while its backup is checked.
+        slack = {"turns": 5, "ledger_rows": 5}
+        behind = {
+            name: (now, report.counts.get(name, 0))
+            for name, now in live.items()
+            if report.counts.get(name, 0) < now - slack.get(name, 0)
+        }
+        for name, (now, then) in behind.items():
+            print(f"  PROBLEM: the game has {now} {name} and the backup has {then}")
+        ok = report.ok and not behind
+        print("restore drill passed" if ok else "restore drill FAILED")
+        return 0 if ok else 1
+    except backups.BackupError as exc:
+        print(f"backup: {exc}", file=sys.stderr)
+        return 1
+
+
+def restore(archive: Path, home: Path, *, force: bool = False) -> int:
+    """Put a backup in place as the data folder. The bot must not be running on it.
+
+    This runs before anything opens the data folder: opening it would create an empty
+    game there, and a restore never overwrites a game unasked.
+    """
+    if (home / "main.db").exists() and not force:
+        import sqlite3
+        import time
+
+        conn = sqlite3.connect(home / "main.db")
+        try:
+            row = conn.execute("SELECT value FROM kv WHERE key = 'telegram:last_poll'").fetchone()
+        except sqlite3.Error:
+            row = None
+        finally:
+            conn.close()
+        try:
+            polled = float(row[0]) if row else None
+        except ValueError:
+            polled = None
+        if polled is not None and 0 <= time.time() - polled < STALE_AFTER_SECONDS:
+            print("the bot is running on this data folder: stop it first", file=sys.stderr)
+            return 1
+    try:
+        report = backups.restore_backup(archive, home, force=force)
+    except backups.BackupError as exc:
+        print(f"restore: {exc}", file=sys.stderr)
+        return 1
+    print(backups.describe(report), end="")
+    print(f"restored into {home}. Start the bot: it picks up any turn caught half-way.")
+    return 0
+
+
+def cmd_doctor(args: argparse.Namespace, svc: Services) -> int:
+    bot_call = None
+    if args.live and svc.config.bot_token:
+        client = BotAPI(svc.config.bot_token, svc.config.telegram_api_base)
+        bot_call = lambda method, params: client.call(method, params, timeout=10.0)  # noqa: E731
+    elif args.live:
+        print("--live needs PARACOSM_BOT_TOKEN", file=sys.stderr)
+    doctor = doctoring.Doctor(
+        svc, load_library(svc), bot_call=bot_call, routes=load_router_config()
+    )
+    checks = doctor.run(fix_commands=args.fix_commands)
+    print(doctoring.render(checks))
+    return doctoring.exit_code(checks, strict=args.strict)
+
+
+def cmd_health(args: argparse.Namespace, svc: Services) -> int:
+    import json
+
+    report = check_health(svc)
+    if args.json:
+        print(json.dumps(report, sort_keys=True))
+    else:
+        print("ok" if report["ok"] else "NOT OK: " + "; ".join(report["problems"]))
+    return 0 if report["ok"] else 1
+
+
+def cmd_retention(args: argparse.Namespace, svc: Services) -> int:
+    swept = retention_sweep(svc.db, svc.clock, backup_dir(svc))
+    print(
+        f"deleted {swept.operational} operational records, {swept.funnel} old events, "
+        f"{swept.jobs} finished jobs and {swept.backups} old backups"
+    )
+    return 0
+
+
+def cmd_takedown(args: argparse.Namespace, svc: Services) -> int:
+    """The properties whose owners have asked that they not be used here."""
+    if args.action in ("add", "remove") and not args.name:
+        print('usage: paracosm takedown add|remove "<name>" [--alias NAME ...]', file=sys.stderr)
+        return 2
+    if args.action == "add":
+        try:
+            svc.blocklist.add(args.name, tuple(args.alias or ()), args.note or "")
+        except ValueError as exc:
+            print(f"takedown: {exc}", file=sys.stderr)
+            return 2
+    elif args.action == "remove" and not svc.blocklist.remove(args.name):
+        print("no such name on the list", file=sys.stderr)
+        return 1
+    for blocked in svc.blocklist.all():
+        also = [t for t in blocked.terms if t != blocked.name.lower()]
+        print(f"{blocked.name}" + (f"  (also: {', '.join(also)})" if also else "")
+              + (f"  {blocked.note}" if blocked.note else ""))  # fmt: skip
+    if not svc.blocklist.all():
+        print("The takedown list is empty.")
+    return 0
+
+
+def _run_or_queue(svc: Services, kind: str, payload: dict[str, str], table_id: str | None) -> str:
+    """Do a destructive job through the engine's own job, never around it.
+
+    If the bot is running on this data folder, the job is left for it: the bot does it
+    behind whatever the table is doing. If not, it is done here and now.
+    """
+    engine = build_engine(svc, fake=True)
+    engine.jobs.add(kind, table_id=table_id, payload=payload)
+    age = heartbeat_age(svc.db, svc.clock)
+    if age is not None and age < STALE_AFTER_SECONDS:
+        return "queued: the running bot will do it within a few seconds"
+    job_runner(engine).run_due()
+    svc.queues.join(timeout=60)
+    return "done"
+
+
+def _find_player(svc: Services, who: str, platform: str) -> str | None:
+    if who.startswith("pl_"):
+        return who if svc.identities.get_player(who) is not None else None
+    player = svc.identities.find_player(platform, who)
+    return player.id if player else None
+
+
+def cmd_player(args: argparse.Namespace, svc: Services) -> int:
+    """Look at one account, pause it, lift a pause, close it for good, or delete its data."""
+    player_id = _find_player(svc, args.who, args.platform)
+    player = svc.identities.get_player(player_id) if player_id else None
+    if player is None or player_id is None:
+        print("no such player", file=sys.stderr)
+        return 1
+    if args.action in ("block", "forget") and not args.yes:
+        print(f"{args.action} cannot be undone: add --yes to go ahead", file=sys.stderr)
+        return 2
+    if args.action == "restrict":
+        svc.identities.set_status(player_id, "restricted")
+        svc.flags.set(player_id, "restricted_for", args.reason or "owner")
+        svc.events.log("safety.restricted", player_id=player_id, reason=args.reason or "owner")
+    elif args.action == "unrestrict":
+        svc.identities.set_status(player_id, "active")
+        svc.flags.set(player_id, "hardline_strikes", "0")
+        svc.flags.set(player_id, "restricted_for", "")
+    elif args.action == "block":
+        svc.identities.set_status(player_id, "blocked")
+        svc.events.log("safety.restricted", player_id=player_id, reason="blocked by the owner")
+    elif args.action == "forget":
+        print(_run_or_queue(svc, FORGET_JOB, {"player_id": player_id}, None))
+        return 0
+    player = svc.identities.get_player(player_id)
+    assert player is not None
+    spent = svc.db.scalar(
+        "SELECT COALESCE(SUM(cost_usd), 0) FROM usage_ledger WHERE player_id = ?", (player_id,)
+    )
+    confirmed = f"yes, terms {player.terms_version}" if player.age_confirmed else "no"
+    print(f"{player.id}  status {player.status}")
+    print(f"  18+ confirmed: {confirmed}; rating {player.rating_pref}; "
+          f"stories finished {player.stories_finished}")  # fmt: skip
+    print(f"  cost so far ${float(spent or 0):.4f}; tables of their own: "
+          f"{len(svc.identities.private_tables_of(player_id))}")  # fmt: skip
+    why = svc.flags.get(player_id, "restricted_for")
+    if why:
+        print(f"  restricted for: {why}")
+    return 0
+
+
+def cmd_table(args: argparse.Namespace, svc: Services) -> int:
+    """List the group tables, look at one table, or delete everything one has played."""
+    from paracosm.game.models import load_state
+    from paracosm.store.tables import TableStore
+
+    if args.action == "list":
+        for group in svc.identities.group_tables():
+            print(f"{group.id}  {group.platform}  host {group.host_player_id or '-'}")
+        return 0
+    table = svc.identities.get_table(args.table or "")
+    if table is None:
+        print("no such table", file=sys.stderr)
+        return 1
+    if args.action == "drop":
+        if not args.yes:
+            print("drop deletes every story this table has played: add --yes", file=sys.stderr)
+            return 2
+        print(_run_or_queue(svc, DROP_TABLE_JOB, {"table_id": table.id}, table.id))
+        return 0
+    print(f"{table.id}  {table.platform} {table.kind}  host {table.host_player_id or '-'}")
+    if TableStore.exists(svc.config.home, table.id):
+        with TableStore(svc.config.home, table.id, svc.clock) as store:
+            for campaign in store.campaigns():
+                state = load_state(campaign.state)
+                seats = len([s for s in state.seats if s.player_id])
+                print(f"  {campaign.id}  {campaign.status:<8} {state.title}  "
+                      f"turn {state.turn}, {seats} seated")  # fmt: skip
+    return 0
 
 
 def cmd_version(args: argparse.Namespace, svc: Services) -> int:
@@ -489,6 +752,53 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--fake-llm", action="store_true", help="scripted models, no network")
     run.set_defaults(func=cmd_run)
 
+    backup = sub.add_parser("backup", help="make, check, list or prune backups")
+    backup.add_argument(
+        "action", nargs="?", default="make",
+        choices=["make", "nightly", "verify", "drill", "list", "prune"],
+    )  # fmt: skip
+    backup.add_argument("archive", nargs="?", help="an archive to verify (default: the newest)")
+    backup.add_argument("--to", default=None, help="the folder backups are kept in")
+    backup.set_defaults(func=cmd_backup)
+
+    restoring = sub.add_parser("restore", help="put a backup in place as the data folder")
+    restoring.add_argument("archive")
+    restoring.add_argument("--force", action="store_true", help="move a game that is there aside")
+
+    doctor = sub.add_parser("doctor", help="check everything that should be true before play")
+    doctor.add_argument("--live", action="store_true", help="also read the bot's own settings")
+    doctor.add_argument("--fix-commands", action="store_true", help="set the bot's command menu")
+    doctor.add_argument("--strict", action="store_true", help="a warning fails too")
+    doctor.set_defaults(func=cmd_doctor)
+
+    health = sub.add_parser("health", help="is the running bot all right? exits 0 or 1")
+    health.add_argument("--json", action="store_true")
+    health.set_defaults(func=cmd_health)
+
+    retention = sub.add_parser("retention", help="delete what the privacy policy says is deleted")
+    retention.set_defaults(func=cmd_retention)
+
+    takedown = sub.add_parser("takedown", help="properties their owners have asked us not to use")
+    takedown.add_argument("action", nargs="?", choices=["list", "add", "remove"], default="list")
+    takedown.add_argument("name", nargs="?")
+    takedown.add_argument("--alias", action="append", help="another name it goes by")
+    takedown.add_argument("--note", default="")
+    takedown.set_defaults(func=cmd_takedown)
+
+    player = sub.add_parser("player", help="look at an account, pause it, close it, delete it")
+    player.add_argument("action", choices=["show", "restrict", "unrestrict", "block", "forget"])
+    player.add_argument("who", help="a player id (pl_...) or their id on the platform")
+    player.add_argument("--platform", default="telegram")
+    player.add_argument("--reason", default="")
+    player.add_argument("--yes", action="store_true", help="confirm something that is permanent")
+    player.set_defaults(func=cmd_player)
+
+    table = sub.add_parser("table", help="list group tables, look at one, or delete one")
+    table.add_argument("action", nargs="?", choices=["list", "show", "drop"], default="list")
+    table.add_argument("table", nargs="?", help="a table id (tb_...)")
+    table.add_argument("--yes", action="store_true", help="confirm a deletion")
+    table.set_defaults(func=cmd_table)
+
     version = sub.add_parser("version", help="print the engine and schema version")
     version.set_defaults(func=cmd_version)
     return parser
@@ -501,6 +811,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if wants_id and not args.external_id:
         parser.error("allow add/remove needs an id")
     config = load_config(args.config, home=args.home)
+    if args.command == "restore":
+        return restore(Path(args.archive), Path(config.home), force=args.force)
     services = build_services(config)
     try:
         func: Command = args.func

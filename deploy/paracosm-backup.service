@@ -1,0 +1,20 @@
+# One backup: made, read back, encrypted to a key this machine does not hold, shipped off
+# the box, and old ones pruned. Run by paracosm-backup.timer. Settings: [backup] in the config.
+
+[Unit]
+Description=Paracosm nightly backup
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=paracosm
+Group=paracosm
+WorkingDirectory=/opt/paracosm/engine
+Environment=PARACOSM_CONFIG=/etc/paracosm/paracosm.toml
+ExecStart=/opt/paracosm/venv/bin/python -m paracosm backup nightly
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/srv/paracosm /srv/paracosm-backups
+PrivateTmp=true
+UMask=0077

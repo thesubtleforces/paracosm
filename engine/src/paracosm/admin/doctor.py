@@ -1,0 +1,442 @@
+"""``paracosm doctor``: everything that should be true before strangers play, checked.
+
+Each line is PASS, WARN or FAIL with one sentence that says what to do. A FAIL means do
+not open the doors. With ``--live`` the bot's own settings are read from Telegram, since
+the two that matter most (privacy mode, and no topics in private chats) are set in
+BotFather and cannot be seen from this machine any other way.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import sqlite3
+import sys
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from paracosm.admin.backup import list_backups, made_at
+from paracosm.admin.watchdog import heartbeat_age
+from paracosm.app import Services
+from paracosm.config import SEED_LINES
+from paracosm.game.worlds import WorldLibrary
+from paracosm.store.db import MIGRATIONS
+
+PASS, WARN, FAIL = "PASS", "WARN", "FAIL"
+ENCRYPTED_FILESYSTEMS = ("ecryptfs", "fuse.gocryptfs", "fuse.encfs", "fuse.cryfs")
+MIN_FREE_BYTES = 1 << 30
+BACKUP_STALE_HOURS = 26
+
+# The commands Telegram shows in its menu, by where the bot is being talked to.
+PRIVATE_COMMANDS: tuple[tuple[str, str], ...] = (
+    ("start", "Open the shelf of stories"),
+    ("new", "Put this story aside and choose another"),
+    ("build", "Describe a world and play it"),
+    ("help", "How to play"),
+    ("sheet", "Your character"),
+    ("quests", "Your goal and where things stand"),
+    ("recap", "The story so far"),
+    ("rolls", "Every roll, and what was set before it"),
+    ("feedback", "Tell the maker one thing"),
+    ("report", "Report the last scene"),
+    ("support", "Ask a person for help"),
+    ("paysupport", "A question about a payment"),
+    ("terms", "The terms, in short"),
+    ("privacy", "What is kept, and why"),
+    ("deletemydata", "Delete your stories and your account"),
+)
+GROUP_COMMANDS: tuple[tuple[str, str], ...] = (
+    ("start", "Open the shelf of stories for this table"),
+    ("join", "Take a seat"),
+    ("leave", "Give up your seat"),
+    ("table", "Who is playing, and the pace"),
+    ("look", "The scene again"),
+    ("sheet", "Your character"),
+    ("quests", "The goal and where things stand"),
+    ("recap", "The story so far"),
+    ("rolls", "Every roll, and what was set before it"),
+    ("pace", "Host: live, relaxed or post"),
+    ("next", "Host: close the round now"),
+    ("new", "Host: put this story aside"),
+    ("deletetable", "Host: delete this table's stories"),
+    ("report", "Report the last scene"),
+    ("help", "How to play at a table"),
+    ("terms", "The terms, in short"),
+    ("privacy", "What is kept, and why"),
+)
+
+
+@dataclass(frozen=True)
+class Check:
+    status: str
+    name: str
+    detail: str
+
+
+def mount_of(path: Path, mounts: str | None = None) -> tuple[str, str, str] | None:
+    """The (device, mount point, filesystem) a path lives on, from the kernel's table."""
+    if mounts is None:
+        try:
+            mounts = Path("/proc/mounts").read_text()
+        except OSError:
+            return None
+    target = str(path.resolve())
+    best: tuple[str, str, str] | None = None
+    for line in mounts.splitlines():
+        parts = line.split()
+        if len(parts) < 3:
+            continue
+        device, point, kind = parts[0], parts[1].replace("\\040", " "), parts[2]
+        inside = target == point or target.startswith(point.rstrip("/") + "/")
+        if inside and (best is None or len(point) > len(best[1])):
+            best = (device, point, kind)
+    return best
+
+
+def looks_encrypted(mount: tuple[str, str, str] | None) -> bool:
+    if mount is None:
+        return False
+    device, _, kind = mount
+    return device.startswith("/dev/mapper/") or kind in ENCRYPTED_FILESYSTEMS
+
+
+def _integrity(path: Path) -> str:
+    conn = sqlite3.connect(path)
+    try:
+        return str(conn.execute("PRAGMA integrity_check").fetchone()[0])
+    except sqlite3.Error as exc:
+        return str(exc)
+    finally:
+        conn.close()
+
+
+class Doctor:
+    def __init__(
+        self,
+        svc: Services,
+        library: WorldLibrary | None = None,
+        *,
+        env: Mapping[str, str] | None = None,
+        bot_call: Callable[[str, dict[str, Any] | None], Any] | None = None,
+        routes: Mapping[str, Any] | None = None,
+    ) -> None:
+        self.svc = svc
+        self.library = library
+        self.env = os.environ if env is None else env
+        self.bot_call = bot_call  # None: the bot's own settings are not looked at
+        self.routes = routes  # the loaded models.toml, when the caller has it
+        self.checks: list[Check] = []
+
+    def add(self, status: str, name: str, detail: str) -> None:
+        self.checks.append(Check(status, name, detail))
+
+    @property
+    def prod(self) -> bool:
+        return self.svc.config.env == "prod"
+
+    def _serious(self) -> str:
+        """How bad a missing safeguard is: it stops a launch, and only nags in development."""
+        return FAIL if self.prod else WARN
+
+    # -- the checks ------------------------------------------------------------------------
+
+    def storage(self) -> None:
+        home = Path(self.svc.config.home)
+        try:
+            probe = home / ".doctor-probe"
+            probe.write_text("ok")
+            probe.unlink()
+            self.add(PASS, "data folder", f"{home} is writable")
+        except OSError as exc:
+            self.add(FAIL, "data folder", f"{home} cannot be written to: {exc}")
+        free = shutil.disk_usage(home).free
+        if free < MIN_FREE_BYTES:
+            self.add(WARN, "disk space", f"only {free / (1 << 20):.0f} MB free under {home}")
+        else:
+            self.add(PASS, "disk space", f"{free / (1 << 30):.1f} GB free")
+        asserted = bool(self.svc.config.section("storage").get("encrypted"))
+        mount = mount_of(home)
+        if looks_encrypted(mount):
+            self.add(PASS, "encryption at rest", f"{home} is on an encrypted volume")
+        elif asserted:
+            self.add(PASS, "encryption at rest", "the config says the volume is encrypted")
+        else:
+            self.add(
+                self._serious(), "encryption at rest",
+                f"{home} does not look like an encrypted volume. Telegram requires player data "
+                "to be encrypted at rest. Put it on one, or set [storage] encrypted = true if "
+                "the disk is encrypted in a way that cannot be seen from here.",
+            )  # fmt: skip
+
+    def databases(self) -> None:
+        home = Path(self.svc.config.home)
+        latest = max(version for version, _ in MIGRATIONS)
+        version = self.svc.db.schema_version()
+        if version == latest:
+            self.add(PASS, "database schema", f"version {version}")
+        else:
+            self.add(FAIL, "database schema", f"version {version}, expected {latest}")
+        result = _integrity(home / "main.db")
+        self.add(PASS if result == "ok" else FAIL, "main database", result)
+        tables = sorted((home / "tables").glob("*/table.db")) if (home / "tables").is_dir() else []
+        broken = [t.parent.name for t in tables[:200] if _integrity(t) != "ok"]
+        if broken:
+            self.add(FAIL, "table databases", f"{len(broken)} damaged: {', '.join(broken[:5])}")
+        else:
+            checked = min(len(tables), 200)
+            self.add(PASS, "table databases", f"{checked} of {len(tables)} checked, all whole")
+
+    def settings(self) -> None:
+        cfg = self.svc.config
+        if cfg.owner_telegram_id is None:
+            self.add(
+                self._serious(), "owner",
+                "no owner_telegram_id is set: the desk has nobody to tell, and alarms go nowhere",
+            )  # fmt: skip
+        else:
+            self.add(PASS, "owner", "set")
+        if cfg.terms_version.startswith("draft"):
+            status = FAIL if cfg.access_mode == "open" else WARN
+            self.add(
+                status, "terms",
+                f"players accept terms version \"{cfg.terms_version}\". Approve the terms and "
+                "set [legal] terms_version before the doors open.",
+            )  # fmt: skip
+        else:
+            self.add(PASS, "terms", f"version {cfg.terms_version}")
+        links = cfg.section("links")
+        missing = [name for name in ("terms", "privacy") if not str(links.get(name, "")).strip()]
+        if missing:
+            self.add(
+                WARN, "links",
+                f"no [links] {' or '.join(missing)}: /terms and /privacy show only the summary",
+            )  # fmt: skip
+        else:
+            self.add(PASS, "links", "terms and privacy link to their full text")
+        if cfg.access_mode == "open":
+            self.add(WARN, "doors", "open: anyone on Telegram can play")
+        else:
+            invited = len(self.svc.identities.allowlist())
+            self.add(PASS, "doors", f"closed, with {invited} on the allowlist")
+        for name, on in self.svc.switches.all().items():
+            if on and name in ("maintenance", "free_play_paused", "sales_stopped", "media_paused"):
+                self.add(WARN, f"switch {name}", "is on")
+
+    def secrets(self) -> None:
+        """Whether each secret is present. Their values are never read out."""
+        if self.env.get("PARACOSM_BOT_TOKEN"):
+            self.add(PASS, "bot token", "present")
+        else:
+            self.add(self._serious(), "bot token", "PARACOSM_BOT_TOKEN is not set")
+        have_openrouter = bool(self.env.get("OPENROUTER_API_KEY"))
+        have_anthropic = bool(self.env.get("ANTHROPIC_API_KEY"))
+        if have_openrouter or have_anthropic:
+            which = [n for n, ok in (("OpenRouter", have_openrouter),
+                                     ("Anthropic", have_anthropic)) if ok]  # fmt: skip
+            self.add(PASS, "model keys", " and ".join(which))
+        else:
+            self.add(
+                self._serious(), "model keys",
+                "neither OPENROUTER_API_KEY nor ANTHROPIC_API_KEY is set: only the scripted "
+                "stand-in models can run",
+            )  # fmt: skip
+
+    def models(self) -> None:
+        if self.routes is None:
+            return
+        known = set(self.routes.get("models", {}))
+        problems = []
+        for role, tiers in self.routes.get("roles", {}).items():
+            for tier, chain in tiers.items():
+                if not chain:
+                    problems.append(f"{role}/{tier} has no model")
+                problems.extend(f"{role}/{tier} names unknown model {m}" for m in chain
+                                if m not in known)  # fmt: skip
+                if len(chain) == 1 and tier == "default":
+                    problems.append(f"{role}/{tier} has no second model for an outage")
+        if problems:
+            self.add(FAIL, "model routes", "; ".join(problems))
+        else:
+            self.add(PASS, "model routes", "every role has a model and a fallback")
+
+    def worlds(self) -> None:
+        if self.library is None:
+            return
+        playable = self.library.playable()
+        problems = dict(getattr(self.library, "problems", {}) or {})
+        if problems:
+            names = ", ".join(sorted(problems))
+            # In development the built-in demonstration story stands in for them.
+            self.add(
+                FAIL if (not playable and self.prod) else WARN, "starter worlds",
+                f"{len(playable)} can be played; not ready: {names}. Run `paracosm worlds build`.",
+            )  # fmt: skip
+        elif not playable:
+            self.add(self._serious(), "starter worlds", "none: run `paracosm worlds build`")
+        else:
+            self.add(PASS, "starter worlds", f"{len(playable)} ready, each with its hidden plan")
+
+    def money_and_desk(self) -> None:
+        spent = [
+            n for n in (*SEED_LINES, "free_play") if (self.svc.ledger.line(n).fraction or 0) >= 1
+        ]
+        if spent:
+            self.add(WARN, "budget lines", f"spent: {', '.join(spent)}")
+        else:
+            self.add(PASS, "budget lines", "none is spent")
+        late = self.svc.desk.overdue()
+        if late:
+            self.add(WARN, "the desk", f"{len(late)} items are past their deadline")
+        else:
+            self.add(PASS, "the desk", "nothing is overdue")
+
+    def backups(self) -> None:
+        section = self.svc.config.section("backup")
+        folder = str(section.get("dir") or "").strip()
+        if not folder:
+            self.add(
+                self._serious(), "backups",
+                "no [backup] dir is set, so nothing is backed up. Set it and enable the backup timer.",
+            )  # fmt: skip
+            return
+        archives = list_backups(Path(folder))
+        when = made_at(archives[0]) if archives else None
+        if when is None:
+            self.add(self._serious(), "backups", f"no backup has been made in {folder}")
+            return
+        hours = (self.svc.clock.now() - when) / 3600
+        if hours > BACKUP_STALE_HOURS:
+            self.add(self._serious(), "backups", f"the newest is {hours:.0f} hours old")
+        else:
+            self.add(PASS, "backups", f"{len(archives)} kept, the newest {hours:.0f} hours old")
+        if not str(section.get("age_recipient") or "").strip():
+            self.add(
+                self._serious(), "backup encryption",
+                "no [backup] age_recipient: backups leave this machine unencrypted, or not at all",
+            )  # fmt: skip
+        else:
+            self.add(PASS, "backup encryption", "encrypted to a key this machine does not hold")
+
+    def never_verified(self) -> None:
+        """What has not yet met the real service from this installation."""
+        untested = []
+        if not self.svc.db.kv_get("verified:telegram"):
+            untested.append("Telegram (the bot has never run here with a real token)")
+        real = int(self.svc.db.scalar(
+            "SELECT COUNT(*) FROM usage_ledger WHERE kind = 'llm' AND ok = 1 AND model != 'fake'"
+        ) or 0)  # fmt: skip
+        if real == 0:
+            untested.append("the models (no real call is in the ledger)")
+        media = int(self.svc.db.scalar(
+            "SELECT COUNT(*) FROM usage_ledger WHERE kind IN ('image', 'video', 'voice', 'walk')"
+        ) or 0)  # fmt: skip
+        if media == 0:
+            untested.append("pictures, clips and voice")
+        if untested:
+            self.add(WARN, "never run for real", "; ".join(untested))
+        else:
+            self.add(PASS, "never run for real", "every outside service has answered at least once")
+
+    def running(self) -> None:
+        age = heartbeat_age(self.svc.db, self.svc.clock)
+        if age is None:
+            self.add(WARN, "heartbeat", "the bot has never polled from this data folder")
+        elif age > 120:
+            self.add(WARN, "heartbeat", f"the bot last polled {age:.0f} seconds ago: not running")
+        else:
+            self.add(PASS, "heartbeat", f"polled {age:.0f} seconds ago")
+
+    def bot(self, fix_commands: bool = False) -> None:
+        """The bot's settings as Telegram has them. Needs the token and the network."""
+        if self.bot_call is None:
+            return
+        try:
+            me = self.bot_call("getMe", None)
+            hook = self.bot_call("getWebhookInfo", None)
+        except Exception as exc:  # the doctor reports; it does not fall over
+            self.add(FAIL, "bot settings", f"Telegram could not be asked: {type(exc).__name__}")
+            return
+        if me.get("can_read_all_group_messages"):
+            self.add(
+                FAIL, "group privacy",
+                "privacy mode is OFF: Telegram sends the bot every message in its groups. Turn "
+                "it on in BotFather (Bot Settings, Group Privacy), then remove the bot from "
+                "each group and add it again. The engine drops such messages unread, but it "
+                "should never be sent them.",
+            )  # fmt: skip
+        else:
+            self.add(PASS, "group privacy", "on: the bot is sent only what is addressed to it")
+        if me.get("can_join_groups") is False:
+            self.add(WARN, "groups", "the bot cannot be added to groups, so there are no tables")
+        if me.get("has_topics_enabled"):
+            self.add(
+                FAIL, "private topics",
+                "topics are enabled in private chats, which adds a 15% fee to every Stars "
+                "purchase. Turn them off in BotFather.",
+            )  # fmt: skip
+        if str(hook.get("url") or ""):
+            self.add(
+                FAIL, "webhook",
+                "a webhook is set, so long polling will get nothing. Remove it (deleteWebhook).",
+            )  # fmt: skip
+        else:
+            self.add(PASS, "webhook", "none: the bot is free to poll")
+        self._commands(fix_commands)
+
+    def _commands(self, fix: bool) -> None:
+        assert self.bot_call is not None
+        scopes: Sequence[tuple[str, tuple[tuple[str, str], ...]]] = (
+            ("all_private_chats", PRIVATE_COMMANDS),
+            ("all_group_chats", GROUP_COMMANDS),
+        )
+        stale = []
+        for scope, wanted in scopes:
+            want = [{"command": name, "description": text} for name, text in wanted]
+            try:
+                have = self.bot_call("getMyCommands", {"scope": {"type": scope}})
+                if have != want and fix:
+                    self.bot_call("setMyCommands", {"scope": {"type": scope}, "commands": want})
+                elif have != want:
+                    stale.append(scope)
+            except Exception:
+                stale.append(scope)
+        if stale:
+            self.add(
+                WARN, "command menu",
+                f"out of date for {', '.join(stale)}: run `paracosm doctor --live --fix-commands`",
+            )  # fmt: skip
+        else:
+            self.add(PASS, "command menu", "matches what the game answers to")
+
+    # -- all of it ---------------------------------------------------------------------------
+
+    def run(self, *, fix_commands: bool = False) -> list[Check]:
+        self.add(PASS, "python", sys.version.split()[0])
+        for step in (
+            self.storage, self.databases, self.settings, self.secrets, self.models, self.worlds,
+            self.money_and_desk, self.backups, self.never_verified, self.running,
+        ):  # fmt: skip
+            step()
+        self.bot(fix_commands)
+        return self.checks
+
+
+def render(checks: Sequence[Check]) -> str:
+    lines = [f"{c.status:<5} {c.name}: {c.detail}" for c in checks]
+    fails = sum(1 for c in checks if c.status == FAIL)
+    warns = sum(1 for c in checks if c.status == WARN)
+    verdict = (
+        "do not open the doors"
+        if fails
+        else ("fit to run" if not warns else "fit to run, with things to look at")
+    )
+    lines.append(f"\n{fails} failed, {warns} to look at: {verdict}.")
+    return "\n".join(lines)
+
+
+def exit_code(checks: Sequence[Check], strict: bool = False) -> int:
+    if any(c.status == FAIL for c in checks):
+        return 1
+    return 1 if strict and any(c.status == WARN for c in checks) else 0

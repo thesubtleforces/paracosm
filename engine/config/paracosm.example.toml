@@ -37,4 +37,23 @@ nightly = 6
 reserve = 16
 free_play = 50           # a rolling 30 days; the eight lines above are the one-time seed
 
+[legal]
+terms_version = "draft-1"   # change it when the terms change: players are asked again
+
+[links]                  # where /terms and /privacy point for the full text
+terms = ""
+privacy = ""
+
+[storage]
+encrypted = false        # say true if the disk is encrypted in a way `doctor` cannot see
+
+[backup]
+dir = ""                 # where backups are kept on this machine, e.g. /srv/paracosm-backups
+age_recipient = ""       # an age public key (age1...). Its private key is kept somewhere else
+ship = []                # the command that copies a backup off this machine, for example
+                         # ["rsync", "-a", "{file}", "backup@otherbox:/srv/paracosm-backups/"]
+
+[ops]
+heartbeat_url = ""       # a dead man's switch: called once a minute while all is well
+
 [flags]                  # default feature flags; per-player values live in the database

@@ -252,6 +252,11 @@ def test_the_running_bot_s_chores_are_assembled_from_real_parts(services: Servic
 
     bench: Bench = make_bench(services)
     chores = build_chores(services, bench.frontend, bench.poller)
-    assert [c.name for c in chores.chores] == ["watchdog", "seat people from the line", "alarms",
-                                               "sweep"]  # fmt: skip
-    assert set(chores.tick()) == {"watchdog", "seat people from the line", "alarms", "sweep"}
+    names = ["watchdog", "health", "seat people from the line", "alarms", "sweep"]
+    assert [c.name for c in chores.chores] == names
+    assert set(chores.tick()) == set(names)
+    # The health chore leaves its report beside the data, for a monitor to read.
+    import json
+
+    report = json.loads((services.config.home / "health.json").read_text())
+    assert report["ok"] is False and "never polled" in report["problems"][0]

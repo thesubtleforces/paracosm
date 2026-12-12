@@ -10,6 +10,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
+from paracosm.admin.health import check_health
 from paracosm.app import Services
 from paracosm.community.desk import DeskItem
 from paracosm.core.actions import Action, parse_callback
@@ -24,6 +25,7 @@ from paracosm.telegram.router import Routed, route
 PLATFORM = "telegram"
 REFUSAL_REPEAT_SECONDS = 300.0  # how often a closed-door notice may repeat in one chat
 DESK_DELIVER_JOB = "desk_deliver"
+OWNER_COMMANDS = ("status", "pause", "resume", "maintenance")
 # What a paused account may still do: ask for help, read the rules, and delete its data.
 OPEN_TO_RESTRICTED = ("support", "paysupport", "terms", "privacy", "deletemydata", "help")
 
@@ -143,6 +145,8 @@ class TelegramFrontend:
             self.deliverer.notice(
                 chat_id, f"Closed {item.id}." if item else strings.t("desk.unknown")
             )
+        elif name in OWNER_COMMANDS:
+            self.deliverer.notice(chat_id, self._owner_command(name, routed.text.strip().lower()))
         elif routed.action_kind == "typed" and routed.data.get("reply_to_message_id"):
             item = desk.by_ref(f"{PLATFORM}:{routed.data['reply_to_message_id']}")
             if item is None:
@@ -160,6 +164,41 @@ class TelegramFrontend:
         poller is told so before the update is written anywhere."""
         routed = route(update, bot_id=int(self.me["id"]), bot_username=str(self.me["username"]))
         return routed.kind != "drop"
+
+    def _owner_command(self, name: str, arg: str) -> str:
+        """What the maker can do from their own chat. None of it deletes anything: deleting
+        a player's data, dropping a table and blocking for good are command-line only."""
+        svc = self.svc
+        if name == "pause":
+            svc.switches.set("free_play_paused", True, reason="the maker paused it", by="owner")
+            # Remembered as the maker's own pause, so that no alarm lifts it.
+            svc.db.kv_set("alarm:free_play_paused", "0")
+            return "New free stories are paused. Stories already begun carry on. /resume lifts it."
+        if name == "resume":
+            svc.switches.set("free_play_paused", False, reason="the maker resumed it", by="owner")
+            svc.db.kv_set("alarm:free_play_paused", "0")
+            return "Free play has resumed."
+        if name == "maintenance":
+            if arg not in ("on", "off"):
+                state = "on" if svc.switches.get("maintenance") else "off"
+                return f"Maintenance is {state}. /maintenance on or /maintenance off changes it."
+            svc.switches.set("maintenance", arg == "on", reason="the maker", by="owner")
+            return (
+                "Maintenance is on: players are told the Game Master has stepped away."
+                if arg == "on" else "Maintenance is off: the table is open again."
+            )  # fmt: skip
+        report = check_health(svc)
+        seed, free = svc.ledger.seed_total(), svc.ledger.line("free_play")
+        lines = [
+            "All is well." if report["ok"] else "⚠️ " + "; ".join(report["problems"]),
+            f"Waiting for an answer: {report['waiting']}. Waiting in line: "
+            f"{svc.admissions.waiting()}. Open desk items: {len(svc.desk.items())}.",
+            f"Seed budget: ${seed.used:.2f} of ${seed.limit or 0:.2f}. "
+            f"Free play: ${free.used:.2f} of ${free.limit or 0:.2f}.",
+        ]
+        if report["switches_on"]:
+            lines.append("Switches on: " + ", ".join(report["switches_on"]))
+        return "\n".join(lines)
 
     def on_update(self, update: dict[str, Any]) -> None:
         update_id = int(update["update_id"])

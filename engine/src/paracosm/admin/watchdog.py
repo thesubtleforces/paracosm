@@ -15,6 +15,7 @@ from paracosm.store.db import MainDB
 
 HEARTBEAT_KEY = "telegram:last_poll"
 STALE_AFTER_SECONDS = 120.0
+FUTURE_TOLERANCE_SECONDS = 5.0
 
 
 def sd_notify(message: str) -> bool:
@@ -37,9 +38,14 @@ def heartbeat_age(db: MainDB, clock: Clock) -> float | None:
     """Seconds since the game last asked the platform for updates, or None if never."""
     value = db.kv_get(HEARTBEAT_KEY)
     try:
-        return None if value is None else max(0.0, clock.now() - float(value))
+        age = None if value is None else clock.now() - float(value)
     except ValueError:
         return None
+    if age is None or age < -FUTURE_TOLERANCE_SECONDS:
+        # A heartbeat stamped in the future is not a sign of life. A live loop overwrites
+        # it within seconds; only a stuck one leaves it standing after the clock was set back.
+        return None
+    return max(0.0, age)
 
 
 def ping_if_alive(db: MainDB, clock: Clock) -> bool:

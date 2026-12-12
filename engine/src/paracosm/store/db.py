@@ -195,7 +195,29 @@ CREATE TABLE waitlist (
 CREATE INDEX waitlist_waiting ON waitlist(joined_at) WHERE admitted_at IS NULL;
 """
 
-MIGRATIONS: list[tuple[int, str]] = [(1, _V1), (2, _V2), (3, _V3)]
+# Version 4: what the privacy policy promises to delete, and what a rights holder asks
+# not to be used.
+#
+# Events stay append-only, with one door: a retention pass names a cutoff, and only rows
+# older than it may go, in the same transaction that names it. The cost ledger has no door.
+_V4 = """
+CREATE TABLE retention_pass (
+    cutoff REAL NOT NULL
+);
+DROP TRIGGER events_no_delete;
+CREATE TRIGGER events_no_delete BEFORE DELETE ON events
+WHEN NOT EXISTS (SELECT 1 FROM retention_pass WHERE OLD.ts < cutoff)
+BEGIN SELECT RAISE(ABORT, 'events is append-only'); END;
+
+CREATE TABLE blocked_properties (
+    name TEXT PRIMARY KEY,                          -- as the rights holder names it
+    terms TEXT NOT NULL,                            -- JSON list of lower-case names to match
+    note TEXT,
+    added_at REAL NOT NULL
+);
+"""
+
+MIGRATIONS: list[tuple[int, str]] = [(1, _V1), (2, _V2), (3, _V3), (4, _V4)]
 
 
 class MainDB(Database):

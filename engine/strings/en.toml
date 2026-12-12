@@ -180,6 +180,7 @@ dice = "That die was real, and its difficulty was set before it was rolled. ROLL
 button = "Build your own world"
 surprise = "Surprise me"
 ask = "Describe the world or story you want, in a sentence or two. It can be your own idea, or something like a film, show, book or game you love."
+blocked = "I can't build on that one: its owner has asked that it not be used here. Describe a world of your own, or one in the spirit of something else, and I'll build it."
 placeholder = "A heist on a floating casino…"
 too_short = "Give me a little more to go on: a place, a person, a problem."
 refused = "That is one story I will not build. Try a different idea."

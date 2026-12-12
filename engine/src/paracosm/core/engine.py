@@ -119,11 +119,13 @@ class Engine:
         self.jobs = Jobs(services.db, services.clock)
         self.deliverers: dict[str, Deliverer] = {}
         self.spend_line = str(services.config.section("spend").get("line", "pilot"))
-        # Hooks filled in by later layers: plans decide who may continue a story, and the
-        # content policy may refuse a world idea before any model sees it.
+        # Hooks filled in by later layers: plans decide who may continue a story.
         self.may_continue: Callable[[Player | None], bool] = lambda player: True
         self.story_form: Callable[[Player | None], str] = lambda player: "short"
-        self.check_world_prompt: Callable[[str], str | None] = lambda prompt: None
+        # The takedown list: the property a world idea names that its owner has asked not
+        # to be used here, or None. Asked before any model sees the idea, and again of what
+        # the planner says the idea is inspired by.
+        self.check_world_prompt: Callable[[str], str | None] = services.blocklist.match
         # Whether a player is on a paid plan. Plans decide this once they exist.
         self.is_paying: Callable[[Player | None], bool] = lambda player: False
         # Which chain of models a player gets for a role ("referee", "narrator", "planner")
@@ -540,8 +542,7 @@ class Engine:
                 store.meta_set("awaiting", "world_prompt")
                 return TurnOutcome(Reply(kind="notice", text=self._t("build.too_short")))
             if self.check_world_prompt(prompt) is not None:
-                self._event("safety.hardline", action, where="world_prompt")
-                return TurnOutcome(Reply(kind="notice", text=self._t("build.refused")))
+                return self._blocked(store, action)
             if self._resting(action):
                 return TurnOutcome(Reply(kind="notice", text=self._t("access.free_play_paused")))
             if not self._confirmed(action):
@@ -571,6 +572,9 @@ class Engine:
                 self._event("turn.over_budget", action, where="opening", why=str(failed)[:200])
                 store.meta_set("awaiting", "world_prompt")
                 return TurnOutcome(Reply(kind="notice", text=self._t("build.failed")))
+            if inspired_by and self.check_world_prompt(inspired_by) is not None:
+                # Described without naming it, and the planner recognised it all the same.
+                return self._blocked(store, action)
             brief = Brief(
                 world=world, form=form, rating=rating, inspired_by=inspired_by,
                 previously=previously, spend_line=self.spend_line, player_id=action.player_id,
@@ -611,6 +615,13 @@ class Engine:
             journal={"turn": 0, "summary": f"{world.title} begins."},
             outbox=outbox,
         )
+
+    def _blocked(self, store: TableStore, action: Action) -> TurnOutcome:
+        """The idea names a property on the takedown list. Nothing is built from it."""
+        self._event("turn.refused", action, where="takedown")
+        store.meta_set(PENDING_PROMPT, None)
+        store.meta_set("awaiting", "world_prompt")
+        return TurnOutcome(Reply(kind="notice", text=self._t("build.blocked")))
 
     def _surprise(self, store: TableStore, turn: TurnRow, action: Action) -> TurnOutcome:
         strings = self.svc.strings
