@@ -26,6 +26,8 @@ export type Reply = {
   placeholder: string;
   media: string;
   url: string;
+  /** One of the app's own screens that says this better than a card can: "plans". */
+  open: string;
   choices: Choice[];
 };
 
@@ -95,6 +97,22 @@ export type TableView = {
       })
     | null;
   heroes?: Hero[];
+};
+
+/** What the Plans screen is told: where the player stands, and what there is to buy. */
+export type PlansView = {
+  selling: boolean;
+  may_buy_plan: boolean;
+  sandbox: boolean;
+  /** The name this player buys under at the store, and the store's public key for the app. */
+  store_user: string;
+  sdk_key: string;
+  held: { plan: string; name: string; source: string; platform: string; state: string; date: string } | null;
+  lines: string[];
+  plans: { id: string; key: string; name: string; rank: number; usd: number; apple: string; blurb: string }[];
+  extras: { id: string; name: string; usd: number; apple: string; about: string }[];
+  manage: string;
+  words: string;
 };
 
 /** What the site's front page is told, signed in or not: where the game can be played. */
@@ -213,6 +231,15 @@ export class Api {
 
   async link(code: string): Promise<void> {
     await this.call('POST', '/v1/link', { code });
+  }
+
+  async plans(): Promise<PlansView> {
+    return (await this.call<PlansView>('GET', '/v1/plans')).body;
+  }
+
+  /** Something was bought or restored: the game asks the store now, and says where things stand. */
+  async storeSync(): Promise<PlansView> {
+    return (await this.call<PlansView>('POST', '/v1/store/sync', {})).body;
   }
 
   /**

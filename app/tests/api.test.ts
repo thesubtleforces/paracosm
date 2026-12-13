@@ -25,7 +25,7 @@ const scene: Turn = {
   reply: {
     kind: 'scene', text: 'Rain.', dice: '', status: '', hint: '', say: '', pin: '', title: '', goal: '',
     hero: '', stats: '', round: '', aside: false, toast: '', ask: false, placeholder: '', media: '',
-    url: '', choices: [],
+    url: '', open: '', choices: [],
   },
 };
 

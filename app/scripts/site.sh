@@ -31,6 +31,12 @@ fi
 rm -f "$log"
 # Expo's own list of every route: a developer's page, and nothing a visitor needs.
 rm -f "$out/_sitemap.html"
+# The store's own code is for the iPhone build alone (src/lib/purchases.native.ts). If any
+# of it is in these pages, something imported it from the wrong place.
+if grep -rlE "RNPurchases|react-native-purchases|purchaseStoreProduct" "$out" > /dev/null 2>&1; then
+  echo "The web build contains the store's purchase code. It must not: see src/lib/purchases.ts." >&2
+  exit 1
+fi
 
 if [ "$check" = 1 ]; then
   if diff -r "$out" "$kept" > /dev/null 2>&1; then

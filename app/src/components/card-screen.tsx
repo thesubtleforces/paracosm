@@ -30,6 +30,10 @@ export function useAsk() {
           router.navigate('/story'); // a story began or went on: that is the story screen's
           return;
         }
+        if (turn.reply?.open === 'plans') {
+          router.navigate('/plans'); // the plans have a screen of their own
+          return;
+        }
         if (turn.reply) setReply(turn.reply);
       } catch (error) {
         setProblem(error instanceof Error ? error.message : 'Something went wrong.');

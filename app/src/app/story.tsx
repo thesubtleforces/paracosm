@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -87,6 +88,10 @@ export default function StoryScreen() {
       setProgress('');
       try {
         const turn = await api.move(move, setProgress);
+        if (turn.reply?.open === 'plans') {
+          router.navigate('/plans'); // the plans have a screen of their own
+          return;
+        }
         setAside(turn.seq === undefined && turn.reply && turn.reply.kind !== 'none' ? turn.reply : null);
         await refresh();
         // What the game says unasked (a card after an ending, a picture) comes just after.

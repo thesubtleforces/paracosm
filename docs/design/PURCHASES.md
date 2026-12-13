@@ -94,10 +94,36 @@ Deleting an account asks the provider to delete what it holds on the buyer too. 
 not cancel an Apple subscription: only the buyer can, and the app says so before they
 delete.
 
+## The Plans screen
+
+`app/src/app/plans.tsx`. What a plan gives comes from the game (`GET /v1/plans`). What it
+costs comes from the store, in the store's own words, and a thing the store has no price
+for is not offered. The screen carries what Apple asks to be beside a subscription: its
+name, its price and length, the sentence saying it renews until cancelled and where to
+cancel, links to the terms and the privacy notice, and "Restore purchases".
+
+After a purchase or a restore the app decides nothing. It asks the game to look
+(`POST /v1/store/sync`) and shows what the game says. If the game cannot reach the
+provider, the buyer is told their purchase is safe and will show shortly, and the game
+asks again by itself.
+
+The store's own code is in one file, `app/src/lib/purchases.native.ts`, which only the
+iPhone build includes. The web build has `purchases.ts` in its place, which can buy
+nothing, and `app/scripts/site.sh` fails if any of the store's code is found in the
+pages it makes. Inside Telegram and in a browser the screen shows where the player
+stands and says where a plan is bought.
+
+Its tests (`app/tests/plans.test.tsx`) stand in for the store: prices and what each plan
+gives; buying, then asking the game; closing the store's sheet; the store unreachable; a
+refused purchase; restoring; a plan held through Telegram; nothing on sale; and a product
+the store has no price for.
+
 ## Switching it on
 
 Its own switch, off: `paracosm switch apple_payments on`. `paracosm doctor` has a line,
-"app purchases", that says whether the game can ask and whether it is told.
+"app purchases", that says whether the game can ask and whether it is told. The app is
+handed the provider's public key by the game (`paracosm set apple.sdk_key appl_...`), so
+one build of the app serves wherever the game lives.
 
 ## What the tests show
 

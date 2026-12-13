@@ -207,7 +207,10 @@ def svc(
 ) -> Iterator[Services]:
     monkeypatch.setenv("PARACOSM_BOT_TOKEN", TOKEN)
     path = tmp_path / "paracosm.toml"
-    path.write_text('[access]\nmode = "open"\n[api]\nsite = "https://play.example"\npages = ""\n')
+    path.write_text(
+        '[access]\nmode = "open"\n[api]\nsite = "https://play.example"\npages = ""\n'
+        '[apple]\nsdk_key = "appl_the_public_key"\n'
+    )
     services = build_services(load_config(path, home=home), clock)
     services.switches.set("app_devices", True)
     yield services
@@ -237,6 +240,11 @@ def test_the_plans_screen_is_told_what_there_is_and_the_name_to_buy_under(shop: 
     assert told["held"] is None and "Visitor" in told["lines"][0]
     assert "renews every month through your Apple ID" in told["words"]
     assert told["manage"] == "https://apps.apple.com/account/subscriptions"
+    assert told["sdk_key"] == "appl_the_public_key"  # public: every copy of the app is handed it
+    # Asked for its plans card, the game sends the app to that screen instead of selling there.
+    made = shop.app.turn("command", name="plans")["reply"]
+    assert made["open"] == "plans" and made["choices"] == []
+    assert "Plans have a screen of their own here" in made["text"]
 
 
 def test_nothing_is_sold_in_the_app_until_its_own_switch_and_key_say_so(
@@ -247,6 +255,7 @@ def test_nothing_is_sold_in_the_app_until_its_own_switch_and_key_say_so(
         svc.switches.set("apple_payments", False)
         closed = shop.plans()
         assert not closed["selling"] and closed["plans"] == [] and closed["store_user"] == ""
+        assert closed["sdk_key"] == ""
         assert closed["words"] == "Plans are not on sale in the app yet."
         svc.switches.set("apple_payments", True)
         svc.switches.set("sales_stopped", True)
