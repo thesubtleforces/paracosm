@@ -3,11 +3,21 @@
  * been given, and how to sign in.
  */
 
-import { createContext, type PropsWithChildren, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  createContext,
+  type PropsWithChildren,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { AppState } from 'react-native';
 
 import { Api, ApiError, type Site } from '@/lib/api';
 import { declaredAge } from '@/lib/apple';
+import { openedCode, pastedCode } from '@/lib/invite';
 import { pushAddress, whenNotified } from '@/lib/push';
 import { forget, installSecret, read, write } from '@/lib/store';
 import { startCode, startParam, telegramInitData } from '@/lib/telegram';
@@ -43,6 +53,11 @@ type Session = {
   clearTapped: () => void;
   problem: string;
   agree: () => Promise<void>;
+  /**
+   * Take an invitation the person pasted. Returns false, and does nothing, if what they
+   * pasted holds no invitation. Whether it is a good one is the game's to say.
+   */
+  invite: (pasted: string) => boolean;
   retry: () => void;
   signOut: () => Promise<void>;
   /** Clear everything the app keeps on this device: the account was deleted. */
@@ -72,6 +87,8 @@ export function SessionProvider({ children, api: given }: PropsWithChildren<{ ap
   const [attempt, setAttempt] = useState(0);
   const [poke, setPoke] = useState(0);
   const [tapped, setTapped] = useState('');
+  // An invitation pasted into the first screen, kept for the sign-in that follows it.
+  const pasted = useRef('');
 
   const signIn = useCallback(
     async (source: string) => {
@@ -104,7 +121,10 @@ export function SessionProvider({ children, api: given }: PropsWithChildren<{ ap
           if (live) setState('ready');
           return;
         }
-        const source = startCode();
+        // A start code: in a browser it is in the address; a phone is opened with a link
+        // of its own, or handed an invitation on its first screen.
+        const source = startCode() || pasted.current || (await openedCode());
+        if (!live) return;
         setCode(source);
         if ((await read('paracosm.agreed')) !== '1') {
           // Asking where the game can be played sends nothing of the visitor's.
@@ -144,6 +164,7 @@ export function SessionProvider({ children, api: given }: PropsWithChildren<{ ap
               ? 'That invitation has already been used, or has ended.'
               : 'The app is not open to new players yet.',
           );
+          pasted.current = ''; // whatever was pasted has had its answer
           setState('landing');
           return;
         }
@@ -195,6 +216,15 @@ export function SessionProvider({ children, api: given }: PropsWithChildren<{ ap
         await write('paracosm.agreed', '1');
         setState('loading');
         setAttempt((n) => n + 1);
+      },
+      invite: (text: string) => {
+        const found = pastedCode(text);
+        if (!found) return false;
+        pasted.current = found;
+        setProblem('');
+        setState('loading');
+        setAttempt((n) => n + 1);
+        return true;
       },
       retry: () => {
         setState('loading');

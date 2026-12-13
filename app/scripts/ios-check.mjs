@@ -60,7 +60,14 @@ const id = config.ios?.bundleIdentifier ?? '';
 
 console.log("What the iPhone build declares to Apple:");
 hold(rights['com.apple.developer.applesignin'] !== undefined, 'Sign in with Apple');
-hold(rights['com.apple.developer.declared-age-range'] === true, "the phone's age signal may be asked");
+// `ios.sh --no-age-signal` builds an app that asks nobody's age, for when Apple has not yet
+// been told the app may: then the entitlement must be gone, and not merely unused.
+const noAge = process.env.PARACOSM_NO_AGE_SIGNAL === '1';
+if (noAge) {
+  hold(rights['com.apple.developer.declared-age-range'] === undefined, "asks nobody's age, as it was told to be built");
+} else {
+  hold(rights['com.apple.developer.declared-age-range'] === true, "the phone's age signal may be asked");
+}
 hold(rights['aps-environment'] !== undefined, 'notifications');
 hold((info.UIBackgroundModes ?? []).length === 0, 'nothing runs in the background', (info.UIBackgroundModes ?? []).join(', '));
 hold(info.ITSAppUsesNonExemptEncryption === false, "encryption: only the phone's own https");
@@ -133,6 +140,10 @@ if (id === PLACEHOLDER) {
 }
 if (address === '') {
   console.log("  note: no game address is built in yet. ios.sh takes it: ios.sh https://your.address");
+}
+if (noAge) {
+  console.log("  note: this build does not ask the phone its holder's age. Where the law has apps ask,");
+  console.log('        the App Store build must: docs/launch/IPHONE.md, "The age signal".');
 }
 if (wrong) {
   console.log(`\n${wrong} of these are not as they must be. Nothing was built.`);

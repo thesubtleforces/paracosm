@@ -43,6 +43,7 @@ that carries nothing of the visitor's: where the game can be played.
 | --- | --- |
 | In a browser, while the app is not open to everyone | The front page: what the game is, a button to the bot in Telegram, a button to the App Store once there is an address. Nothing is asked and nothing is kept on the device |
 | With an invitation in the address (`/?s=inv-…`) | The first screen, then the game. The invitation lets one install in |
+| On an iPhone, while the app is not open to everyone | The front page says the app is opening by invitation, and takes one: the code, or the whole link it came in, pasted. It points at no other place to play. An invitation is also taken from the app's own link (`paracosm://?s=inv-…`). This is how testers, and Apple's reviewer, get in before the app is opened |
 | In a browser or on a phone, once the maker has opened the app | The first screen, then the game |
 | Inside Telegram, from the button under a scene in a private chat | The player's own table view. They are signed in by Telegram's signed data and are not asked to agree again: they did, in the chat. The app shows the story and plays nothing; play stays in the chat |
 | Inside Telegram, from the link under a scene in a group | That group's table and nothing else, for a player seated at it. Anyone else is told to take a seat first |
@@ -223,7 +224,9 @@ stand-in models and the app beside it, and Ctrl-C stops both.
   `docs/design/PURCHASES.md`; Sign in with Apple; the store's age signal; deleting an
   account from the app, which also clears the device; "Report this scene";
   notifications; clips and voice played in the story; the dice felt.)
-- Typing an invitation into the iPhone app. Today an invitation is a link to the site.
+- An invitation that opens the iPhone app by being tapped (a universal link). On a phone
+  an invitation is pasted into the app's first screen, or rides in the app's own link
+  (`paracosm://?s=inv-...`).
 - Playing a group table in the app. Tables are played in Telegram; the app shows them.
 - Playing the Telegram chat's own story from inside the Mini App.
 - A front page with pictures. It says what the game is and where to play it, in words.

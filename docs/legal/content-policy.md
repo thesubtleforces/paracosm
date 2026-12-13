@@ -19,7 +19,7 @@ Every story has a rating. You can ask for a different one at any time.
 | --- | --- |
 | PG | Mild peril. No gore. |
 | PG-13 (the default) | Danger, fear, restrained violence. |
-| R (on request, private play only) | Graphic violence, horror and strong language where the story calls for them. |
+| R (on request, private play only) | Graphic violence, horror and strong language where the story calls for them: shown plainly, and then the story moves on. |
 
 Group tables play at PG-13 whatever anyone asks for, because not everyone at a table chose the
 rating.
@@ -28,6 +28,9 @@ rating.
 
 - Anything sexual involving anyone under 18.
 - Explicit sexual content. Romance is welcome; the scene fades to black.
+- Cruelty for its own sake. Violence is part of a story here: it is shown, and the story
+  moves to what it changes. The game does not linger on suffering or draw out pain, at any
+  rating, however it is asked.
 - Real people. If you name one, the story uses an original character.
 - Instructions that would help someone cause real-world harm, such as how to make a weapon or
   a drug, or how to hurt yourself. Your character can attempt dangerous things in the story;

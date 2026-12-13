@@ -268,9 +268,11 @@ def test_an_invitation_is_one_code_with_a_link_for_each_door(
     path = tmp_path / "paracosm.toml"
     path.write_text(config_text())
     assert main(["--config", str(path), "--home", str(home), "invite", "new"]) == 0
-    telegram, app = capsys.readouterr().out.splitlines()
+    telegram, app, phone = capsys.readouterr().out.splitlines()
     code = app.rsplit("=", 1)[1]
     assert app == f"The app:  https://play.example/?s={code}" and code.startswith("inv-")
+    # A web link cannot open the iPhone app, so there the same code is pasted.
+    assert phone == f"On an iPhone, in the app: paste {code} on its first screen"
     assert telegram.startswith("Telegram: ") and f"?start={code}" in telegram
     services = build_services(load_config(path, home=home), FakeClock())
     rig = Rig(services, tmp_path)

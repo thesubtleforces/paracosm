@@ -159,7 +159,7 @@ class AppFrontend:
             raise Refused(
                 429, "too_many_installs",
                 "too many new players have started from this connection today. Try again "
-                "tomorrow, or play in Telegram",
+                "tomorrow",
             )  # fmt: skip
         player = ids.player_for(PLATFORM, external, source=source or None)
         if invited and self.svc.invites.redeem(source, player.id):

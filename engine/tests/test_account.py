@@ -408,7 +408,8 @@ def test_one_connection_may_make_only_so_many_new_players_in_a_day(
             clock.advance(15)  # under the limit on sign-ins in a minute, which is its own
         status, body = apps[3].call("POST", "/v1/session/device", {"install": apps[3].install})
         assert status == 429 and body["error"] == "too_many_installs"
-        assert "Try again tomorrow, or play in Telegram" in body["message"]
+        # Said inside the app too, so it points at no other place to play.
+        assert body["message"].endswith("Try again tomorrow") and "Telegram" not in body["message"]
         assert svc.db.scalar("SELECT COUNT(*) FROM players") == 3  # the fourth was not made
         # Someone who already plays from here is never counted, and never turned away.
         clock.advance(15)

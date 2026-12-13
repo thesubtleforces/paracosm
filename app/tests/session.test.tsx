@@ -1,9 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Linking, Text } from 'react-native';
+import { Linking, Platform, Text } from 'react-native';
 
 import { Consent } from '@/components/consent';
 import { Landing } from '@/components/landing';
 import type { Api } from '@/lib/api';
+import { pastedCode } from '@/lib/invite';
 import { SessionProvider, useSession } from '@/lib/session';
 
 import { game } from './support';
@@ -89,7 +90,8 @@ test('one tap agrees, and this install signs in with a secret of its own and the
   expect(api.token).toBe('tok-1');
 });
 
-test('where the app is not open yet, a visitor gets the front page: where to play, and nothing asked of them', async () => {
+test('in a browser, where the app is not open yet, a visitor gets the front page: where to play, and nothing asked of them', async () => {
+  const os = jest.replaceProperty(Platform, 'OS', 'web');
   const opened = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
   const { api, calls } = game({ 'GET /v1/site': [SHUT] });
   await open(api);
@@ -97,10 +99,83 @@ test('where the app is not open yet, a visitor gets the front page: where to pla
   expect(opened).toHaveBeenCalledWith('https://t.me/the_bot');
   expect(screen.queryByTestId('agree')).toBeNull();
   expect(screen.queryByTestId('get-iphone')).toBeNull(); // no App Store address has been set
+  expect(screen.queryByTestId('invitation')).toBeNull(); // in a browser an invitation is a link
   expect(screen.getByText('An AI writes the story. This game is for adults.')).toBeTruthy();
   expect(calls.map((call) => call.url)).toEqual(['http://game/v1/site']); // nobody was signed in
   expect(mockKept.size).toBe(0);
   opened.mockRestore();
+  os.restore();
+});
+
+test('on a phone, where the app is not open yet, the front page takes an invitation and sends nobody elsewhere', async () => {
+  const { api, calls } = game({
+    'GET /v1/site': [SHUT, SHUT],
+    'POST /v1/session/device': [{ status: 200, body: { token: 'tok-guest', new: true } }],
+  });
+  await open(api);
+  await waitFor(() => screen.getByTestId('invitation'));
+  // The app is the place to play: it does not point at another one.
+  expect(screen.queryByTestId('play-telegram')).toBeNull();
+  expect(screen.queryByTestId('get-iphone')).toBeNull();
+  // What holds no invitation is said to hold none, and nothing is sent anywhere.
+  await fireEvent.changeText(screen.getByTestId('invitation'), 'please let me in');
+  await fireEvent.press(screen.getByTestId('use-invitation'));
+  expect(screen.getByTestId('invitation-note')).toBeTruthy();
+  expect(calls.map((call) => call.url)).toEqual(['http://game/v1/site']);
+  // The whole link it came in will do: the code is found in it.
+  await fireEvent.changeText(screen.getByTestId('invitation'), ' https://t.me/the_bot?start=inv-abc123 ');
+  await fireEvent.press(screen.getByTestId('use-invitation'));
+  await fireEvent.press(await waitFor(() => screen.getByTestId('agree')));
+  await waitFor(() => expect(screen.getByTestId('state').props.children).toBe('ready | inv-abc123'));
+  expect(calls[calls.length - 1].body).toEqual({ install: SECRET, source: 'inv-abc123' });
+});
+
+test('on a phone, an invitation the game will not take is answered on the same screen, and another can be tried', async () => {
+  const refusal = { error: 'devices_closed', message: 'that invitation has been used, or has ended' };
+  const { api, calls } = game({
+    'GET /v1/site': [SHUT, SHUT, SHUT],
+    'POST /v1/session/device': [
+      { status: 403, body: refusal },
+      { status: 200, body: { token: 'tok-second', new: true } },
+    ],
+  });
+  await open(api);
+  await fireEvent.changeText(await waitFor(() => screen.getByTestId('invitation')), 'inv-used');
+  await fireEvent.press(screen.getByTestId('use-invitation'));
+  await fireEvent.press(await waitFor(() => screen.getByTestId('agree')));
+  await waitFor(() => screen.getByTestId('landing-note'));
+  expect(screen.getByTestId('landing-note').props.children).toBe(
+    'That invitation has already been used, or has ended.',
+  );
+  await fireEvent.changeText(screen.getByTestId('invitation'), 'inv-good');
+  await fireEvent.press(screen.getByTestId('use-invitation'));
+  // They agreed already, and are not asked twice.
+  await waitFor(() => expect(screen.getByTestId('state').props.children).toBe('ready | inv-good'));
+  expect(calls[calls.length - 1].body).toEqual({ install: SECRET, source: 'inv-good' });
+});
+
+test('a phone opened by a link of its own carries the invitation in it', async () => {
+  const opened = jest.spyOn(Linking, 'getInitialURL').mockResolvedValue('paracosm://?s=inv-linked');
+  const { api, calls } = game({
+    'GET /v1/site': [SHUT],
+    'POST /v1/session/device': [{ status: 200, body: { token: 'tok-linked', new: true } }],
+  });
+  await open(api);
+  await fireEvent.press(await waitFor(() => screen.getByTestId('agree')));
+  await waitFor(() => expect(screen.getByTestId('state').props.children).toBe('ready | inv-linked'));
+  expect(calls[1].body).toEqual({ install: SECRET, source: 'inv-linked' });
+  opened.mockRestore();
+});
+
+test('an invitation is found in whatever it was sent as, and in nothing else', () => {
+  expect(pastedCode('inv-abc123')).toBe('inv-abc123');
+  expect(pastedCode('  inv-Ab_9-z\n')).toBe('inv-Ab_9-z');
+  expect(pastedCode('https://play.example/?s=inv-abc123')).toBe('inv-abc123');
+  expect(pastedCode('https://t.me/the_bot?start=inv-abc123')).toBe('inv-abc123');
+  expect(pastedCode('Here you go: inv-abc123, see you there')).toBe('inv-abc123');
+  expect(pastedCode('')).toBe('');
+  expect(pastedCode('s_card123')).toBe('');
+  expect(pastedCode('invitation please')).toBe('');
 });
 
 test('an invitation in the address opens the first screen even where the app is not open yet', async () => {
@@ -124,7 +199,7 @@ test('an invitation that has been used leads back to the front page, with the re
   });
   await open(api);
   await fireEvent.press(await waitFor(() => screen.getByTestId('agree')));
-  await waitFor(() => screen.getByTestId('play-telegram'));
+  await waitFor(() => screen.getByTestId('landing-note'));
   expect(screen.getByTestId('landing-note').props.children).toBe(
     'That invitation has already been used, or has ended.',
   );

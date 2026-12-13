@@ -8,6 +8,7 @@
 #
 #   ... --check          everything that needs no account, and nothing built
 #   ... (no address)     build again, for the same game as last time
+#   ... --no-age-signal  build without asking the phone its holder's age (see below)
 #
 # What it asks of you, the first time: the app's own id at Apple (one line), and then two
 # sign-ins, each put to you by the service it belongs to and never by this script: Expo's
@@ -30,6 +31,16 @@
 # Not yet run to its end anywhere: the machine it was written on can reach neither Expo's
 # build service nor Apple. `--check` is the part that has been run, with the fetching of
 # the code and of Node. If the build stops, what it printed last is what to paste back.
+#
+# One thing in particular may stop the first build. The app asks the phone its holder's
+# age where the law has apps ask, and Apple lets an app do that only if its id at Apple
+# has "Declared Age Range" ticked. The build tool ticks Sign in with Apple and
+# notifications by itself; its own list of what it can tick (read on 13 Dec 2026) does not
+# hold this one. If the build's log says the provisioning profile "doesn't include the
+# com.apple.developer.declared-age-range entitlement", that is this, and there are two
+# ways on: tick it yourself at developer.apple.com (Identifiers, your app, Declared Age
+# Range, Save) and run this again; or run this with --no-age-signal, which builds an app
+# that asks nobody's age, and is remembered until you run it with --age-signal.
 set -u
 
 REPO="${PARACOSM_REPO:-thesubtleforces/paracosm}"
@@ -56,6 +67,8 @@ Paracosm on an iPhone: one command that builds the app and sends it to TestFligh
   bash ios.sh --id com.yourname.paracosm https://play.example.com
                                          say the app's own id at Apple, the first time
   bash ios.sh --no-submit ...            build, and do not send it to TestFlight
+  bash ios.sh --no-age-signal ...        build an app that does not ask the phone its
+                                         holder's age (--age-signal turns it back on)
 WORDS
 }
 
@@ -168,6 +181,23 @@ set_setting() {  # set_setting <file> <dotted.path> <value>
   ' "$1" "$2" "$3"
 }
 
+# Whether the build may ask the phone its holder's age. The file is written only if this
+# changes it, so that checking a copy of the code leaves the copy as it was.
+age_signal() {  # age_signal on|off
+  node -e '
+    const fs = require("fs");
+    const [file, want] = process.argv.slice(1);
+    const whole = JSON.parse(fs.readFileSync(file, "utf8"));
+    const ios = (whole.expo.ios = whole.expo.ios ?? {});
+    const rights = (ios.entitlements = ios.entitlements ?? {});
+    const key = "com.apple.developer.declared-age-range";
+    const had = rights[key] === true;
+    if (want === "on") rights[key] = true;
+    else delete rights[key];
+    if (had !== (want === "on")) fs.writeFileSync(file, JSON.stringify(whole, null, 2) + "\n");
+  ' "$here/app.json" "$1"
+}
+
 check() {
   say "Node $(node -v)."
   cd "$here" || fail "the app's folder could not be opened"
@@ -185,16 +215,24 @@ check() {
   grep -E '^Tests:' "$out" || true
   rm -f "$out"
   say ""
-  node scripts/ios-check.mjs || exit 1
+  if [ "$age" = off ]; then
+    PARACOSM_NO_AGE_SIGNAL=1 node scripts/ios-check.mjs || exit 1
+  else
+    node scripts/ios-check.mjs || exit 1
+  fi
 }
 
+age=""  # on, off, or not said: whether the build may ask the phone its holder's age
+
 main() {
-  local only_check=0 submit=1 address="" id="" project="" owner=""
+  local only_check=0 submit=1 address="" id="" project="" owner="" said_age=""
   local given=("$@")
   while [ $# -gt 0 ]; do
     case "$1" in
       --check)      only_check=1 ;;
       --no-submit)  submit=0 ;;
+      --no-age-signal) said_age=off ;;
+      --age-signal)    said_age=on ;;
       --id)         shift; id="${1:-}" ;;
       -h|--help)    usage; exit 0 ;;
       https://*)    address="${1%/}" ;;
@@ -213,6 +251,11 @@ main() {
     ( : < /dev/tty ) 2> /dev/null || fail "the sign-ins need a terminal to ask in. Run this from one."
     PARACOSM_IOS_AGAIN=1 exec bash "$here/ios.sh" ${given[@]+"${given[@]}"} < /dev/tty
   fi
+
+  # What was said this time, or what was said the last time, or yes.
+  age="${said_age:-$(setting "$KEPT" age_signal)}"
+  [ "$age" = off ] || age=on
+  age_signal "$age"
 
   check
   if [ "$only_check" -eq 1 ]; then
@@ -239,6 +282,7 @@ main() {
   fi
   set_setting eas.json build.production.env.EXPO_PUBLIC_API_URL "$address"
   set_setting "$KEPT" address "$address"
+  [ -z "$said_age" ] || set_setting "$KEPT" age_signal "$said_age"
 
   # -- the app's own id at Apple ------------------------------------------------------------------
   [ -n "$id" ] || id="$(setting "$KEPT" id)"
@@ -292,19 +336,26 @@ main() {
   say "Building. Expo will ask for your Apple sign-in itself, make the app's signing keys and"
   say "its notifications key (say yes when it offers), and build on its own machines. That takes"
   say "a quarter of an hour or so. You can close this window once it says the build is queued."
+  local stopped="the build did not start, or did not finish. What it printed above is what to paste back."
+  if [ "$age" = on ]; then
+    stopped="$stopped If its log says the provisioning profile \"doesn't include the com.apple.developer.declared-age-range entitlement\": at developer.apple.com, under Identifiers, open this app, tick Declared Age Range, save, and run this again. Or run it with --no-age-signal to build without that for now."
+  fi
   if [ "$submit" -eq 1 ]; then
     $EAS build --platform ios --profile production --auto-submit \
       --what-to-test "Play a story to its ending, then the checklist in docs/launch/iphone/CHECKLIST.md." \
-      || fail "the build did not start, or did not finish. What it printed above is what to paste back."
+      || fail "$stopped"
   else
-    $EAS build --platform ios --profile production \
-      || fail "the build did not start, or did not finish. What it printed above is what to paste back."
+    $EAS build --platform ios --profile production || fail "$stopped"
   fi
 
   say ""
   say "Done here. Two things on the server where the game runs, once each:"
   say "  paracosm set apple.bundle_id $id      (so that Sign in with Apple knows the app)"
   say "  paracosm purchases on                 (so that plans can be bought in it)"
+  if [ "$age" = off ]; then
+    say "This build asks nobody's age. Before the App Store, where some states' laws have"
+    say "apps ask: tick Declared Age Range for the app at Apple, and build with --age-signal."
+  fi
   if [ "$submit" -eq 1 ]; then
     say "Apple emails you when the build is ready in TestFlight, usually within the hour."
     say "Then: docs/launch/IPHONE.md, from \"On your phone\"."

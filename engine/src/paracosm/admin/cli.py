@@ -194,9 +194,11 @@ def cmd_invite(args: argparse.Namespace, svc: Services) -> int:
         invite = svc.invites.new(args.uses, args.note)
         site = str(svc.config.section("api").get("site") or "").rstrip("/")
         if site:
-            # The same invitation opens either door: the chat, or the app and the site.
+            # The same invitation opens every door: the chat, the site in a browser, and
+            # the iPhone app, which a web link cannot open: its code is pasted there.
             print(f"Telegram: {start_link(svc, invite.payload)}")
             print(f"The app:  {site}/?s={invite.payload}")
+            print(f"On an iPhone, in the app: paste {invite.payload} on its first screen")
         else:
             print(start_link(svc, invite.payload))
         return 0
