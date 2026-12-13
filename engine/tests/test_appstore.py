@@ -1090,3 +1090,88 @@ def test_the_checker_says_when_the_app_has_no_key_of_its_own(
         assert line({KEY_ENV: SECRET, AUTH_ENV: AUTH, APP_KEY_ENV: PUBLIC})[0] == "PASS"
     finally:
         bare.close()
+
+
+# -- two askers at the same instant ---------------------------------------------------------------
+
+
+def _together(shop: Shop, monkeypatch: pytest.MonkeyPatch, slow: str, work: Any) -> list[Any]:
+    """Run ``work`` in two threads so that the second starts while the first is in the
+    middle of writing: the first waits, inside ``slow``, until the second is under way.
+    Returns what each raised or returned."""
+    import threading
+    import time
+
+    sales = shop.svc.sales
+    real = getattr(sales, slow)
+    second_started, entered = threading.Event(), threading.Event()
+
+    def held(*args: Any, **kwargs: Any) -> Any:
+        if not entered.is_set():
+            entered.set()
+            second_started.wait(5)
+            time.sleep(0.2)  # the second is now reading, or waiting for the books
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(sales, slow, held)
+    out: list[Any] = [None, None]
+
+    def run(slot: int) -> None:
+        if slot == 1:
+            entered.wait(5)
+            second_started.set()
+        try:
+            out[slot] = work()
+        except Exception as wrong:  # what the test is about
+            out[slot] = wrong
+
+    threads = [threading.Thread(target=run, args=(slot,)) for slot in (0, 1)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(30)
+    return out
+
+
+def test_the_app_asking_and_the_notice_arriving_together_write_a_plan_once(
+    shop: Shop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Found by the drill, once in forty runs: the app asks the game to look just as the
+    notice of the same purchase is being worked on. Both used to read "nothing here yet",
+    and the second to write failed."""
+    shop.provider.buy(shop.buyer, WORLDBUILDER)
+    done = _together(shop, monkeypatch, "_write_store_payment",
+                     lambda: shop.store.reconcile(shop.buyer))  # fmt: skip
+    assert not any(isinstance(one, Exception) for one in done), done
+    assert sorted(one["plans"] for one in done) == [1, 1]  # each found the plan in place
+    assert len(shop.payments()) == 1 and shop.standing() == "Worldbuilder"
+    assert len(shop.svc.sales.store_plans("apple", shop.buyer)) == 1
+    shop.work()
+    assert sum("Worldbuilder" in said for said in shop.said()) == 1  # and thanked once
+
+
+def test_something_bought_once_is_written_once_however_many_ask_together(
+    shop: Shop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shop.provider.once(shop.buyer, CHRONICLE)
+    done = _together(shop, monkeypatch, "_write_store_payment",
+                     lambda: shop.store.reconcile(shop.buyer))  # fmt: skip
+    assert not any(isinstance(one, Exception) for one in done), done
+    assert sorted(one["once"] for one in done) == [0, 1]
+    assert [p.kind for p in shop.payments()] == ["once"]
+
+
+def test_word_of_one_refund_arriving_twice_at_once_counts_once(
+    shop: Shop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    charge = shop.provider.buy(shop.buyer, WORLDBUILDER)
+    shop.sync()
+    sales = shop.svc.sales
+    done = _together(shop, monkeypatch, "_lock_lost",
+                     lambda: sales.refunded("apple", f"apple:{charge}"))  # fmt: skip
+    assert sorted(done) == [False, True]  # true the first time, and only then
+    assert shop.standing() == "Visitor"
+    # A refund is counted against repeat refunders. Counted twice, one would look like two.
+    from paracosm.billing.sales import REFUNDS_FLAG
+
+    assert shop.svc.sales.flags.get(shop.player, REFUNDS_FLAG) == "1"

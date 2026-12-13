@@ -841,13 +841,17 @@ class Sales:
         return self.payment(charge_id)
 
     def refunded(self, platform: str, charge_id: str, at: float | None = None) -> bool:
-        """A payment was given back. What it paid for ends now. True the first time."""
-        payment = self.payment(charge_id)
-        if payment is None or payment.refunded_at is not None:
-            return False
+        """A payment was given back. What it paid for ends now. True the first time.
+
+        Word of one refund can come twice at once (a notice, and the asking it leads to).
+        What the books hold is read inside the transaction that writes, so the second to
+        arrive finds it done."""
         when = self.clock.now() if at is None else float(at)
-        player_id = payment.player_id
         with self.db.tx() as conn:
+            payment = self.payment(charge_id)
+            if payment is None or payment.refunded_at is not None:
+                return False
+            player_id = payment.player_id
             conn.execute(
                 "UPDATE payments SET refunded_at = ? WHERE charge_id = ?", (when, charge_id)
             )
@@ -928,18 +932,21 @@ class Sales:
         if player is None or plan is None or state not in STORE_STATES:
             return None
         now = self.clock.now()
-        sub = self.subscription_by_payload(platform, store_user, store_product)
-        seen = self.payment(charge_id)
-        if sub is None and seen is None and state in ("ended", "refunded"):
-            return None  # over before the game ever saw it: there is nothing to write down
-        first = sub is None
         worth = round(max(0.0, usd), 4) if (usd is not None and counts) else None
         estimate = round(plan.usd * 0.85, 4) if counts else 0.0
-        held_before = self.current(player.id, IN_THE_WAY)
-        was = sub.status if sub is not None else ""
-        longer = sub is None or expires_at > sub.expires_at
         live_state = "active" if state == "refunded" else state
+        # Two askers can arrive at once: the app, just after a purchase, and the notice of
+        # that same purchase. What the books hold is read inside the transaction that
+        # writes, so the second finds what the first wrote, and not what was there before.
         with self.db.tx() as conn:
+            sub = self.subscription_by_payload(platform, store_user, store_product)
+            seen = self.payment(charge_id)
+            if sub is None and seen is None and state in ("ended", "refunded"):
+                return None  # over before the game ever saw it: there is nothing to write down
+            first = sub is None
+            held_before = self.current(player.id, IN_THE_WAY)
+            was = sub.status if sub is not None else ""
+            longer = sub is None or expires_at > sub.expires_at
             if seen is None:
                 self._write_store_payment(
                     conn, platform, store_user, player.id, plan.id, store_product, charge_id,
@@ -1060,17 +1067,17 @@ class Sales:
         if player is None or item is None:
             return False
         worth = round(max(0.0, usd), 4) if (usd is not None and counts) else None
-        seen = self.payment(charge_id)
-        if seen is not None:
-            if worth is not None and seen.refunded_at is None:
-                with self.db.tx() as conn:
+        estimate = round(item.usd * 0.85, 4) if counts else 0.0
+        with self.db.tx() as conn:
+            # Read inside the transaction that writes: see store_plan.
+            seen = self.payment(charge_id)
+            if seen is not None:
+                if worth is not None and seen.refunded_at is None:
                     conn.execute(
                         "UPDATE payments SET usd_received = ? WHERE charge_id = ?",
                         (worth, charge_id),
                     )
-            return False
-        estimate = round(item.usd * 0.85, 4) if counts else 0.0
-        with self.db.tx() as conn:
+                return False
             self._write_store_payment(
                 conn, platform, store_user, player.id, product, store_product, charge_id, "once",
                 paid_at, None, worth if worth is not None else estimate,
