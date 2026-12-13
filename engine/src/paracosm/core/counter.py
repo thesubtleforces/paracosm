@@ -13,6 +13,7 @@ from typing import Any
 
 from paracosm.api.sessions import Sessions
 from paracosm.app import Services
+from paracosm.billing.sales import STORES
 from paracosm.community import legal
 from paracosm.community.desk import DESK_NOTIFY_JOB
 from paracosm.community.jam import Jam
@@ -131,7 +132,12 @@ class Counter:
                 Choice(key="delete:yes", label=self._t("delete.yes"), emoji="🗑"),
                 Choice(key="delete:no", label=self._t("delete.no"), emoji="📚"),
             )
-            return TurnOutcome(Reply(kind="card", text=self._t("delete.ask"), choices=choices))
+            text = self._t("delete.ask")
+            held = self.svc.sales.current(action.player_id)
+            if held is not None and held.platform in STORES:
+                # Only the buyer can end a plan the store renews. Say so before they go.
+                text += "\n\n" + self._t("delete.ask_store")
+            return TurnOutcome(Reply(kind="card", text=text, choices=choices))
         return None
 
     # -- a typed line that is a note, not a move ------------------------------------------------
@@ -203,7 +209,10 @@ class Counter:
         if key == "delete:no":
             return self._notice("delete.kept")
         if key == "delete:yes":
-            outcome = self._notice("delete.done")
+            # ``open`` tells the app to clear what it keeps on the device.
+            outcome = TurnOutcome(
+                Reply(kind="notice", text=self._t("delete.done"), extra={"open": "deleted"})
+            )
             outcome.outbox.append(
                 {"kind": "job", "job": FORGET_JOB, "payload": {"player_id": action.player_id}}
             )

@@ -125,7 +125,7 @@ def build_services(config: Config, clock: Clock | None = None) -> Services:
         switches=switches,
         flags=flags,
         grants=grants,
-        gate=Gate(config, identities, switches, admissions),
+        gate=Gate(config, identities, switches, admissions, flags),
         admissions=admissions,
         limiter=RateLimiter(clk, per_minute=int(limits.get("actions_per_minute", 20))),
         desk=desk,

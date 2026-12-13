@@ -18,7 +18,8 @@ from pathlib import Path
 from typing import Any
 
 from paracosm import RULES_VERSION, __version__
-from paracosm.api.sessions import Session, Sessions, device_id, telegram_user
+from paracosm.api import apple_id
+from paracosm.api.sessions import Newcomers, Session, Sessions, device_id, telegram_user
 from paracosm.app import Services
 from paracosm.billing.appstore import MANAGE_URL, STORE_SYNC_JOB, NotHeard, StoreUnreachable
 from paracosm.billing.entitlements import day_of
@@ -37,6 +38,7 @@ from paracosm.store.tables import TableStore, TurnRow
 from paracosm.telegram.frontend import BOT_NAME_KEY
 
 PLATFORM = "app"
+SHARED_TABLE = "apptable:"  # an install that plays at its account's first table
 WAIT_SECONDS = 25.0  # how long a request waits for its turn before saying "still coming"
 CLIENT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 KINDS = {"start": "start", "tap": "tap", "text": "typed", "command": "command"}
@@ -105,6 +107,9 @@ class AppFrontend:
         section = services.config.section("api")
         self.site = str(section.get("site") or "").rstrip("/")
         self.min_version = str(section.get("min_app_version") or "")
+        # How many new players one address may make in a day (0: no limit).
+        self.newcomers = Newcomers(services.clock, int(section.get("new_installs_per_address", 5)))
+        self.apple_keys = apple_id.AppleKeys(services.clock)
         engine.register(PLATFORM, self.deliverer)
         if self.site:
             # The web build is static pages, so a start code rides in the address's query.
@@ -121,7 +126,7 @@ class AppFrontend:
         token, expires = self.sessions.issue(player.id, platform, external_id)
         return {"token": token, "expires_at": expires, "new": player.age_confirmed_at is None}
 
-    def sign_in_device(self, install: str, source: str = "") -> dict[str, Any]:
+    def sign_in_device(self, install: str, source: str = "", address: str = "") -> dict[str, Any]:
         external = device_id(install)
         if external is None:
             raise Refused(400, "bad_install", "the app must show its own secret to sign in")
@@ -139,6 +144,14 @@ class AppFrontend:
                 "that invitation has been used, or has ended" if invited
                 else "the app is not open to new players yet",
             )  # fmt: skip
+        if not known and not by_invitation and not self.newcomers.allow(address):
+            # Nothing proves an install is one phone and not a script. This holds how many
+            # new players one address can make in a day; an invitation is its own proof.
+            raise Refused(
+                429, "too_many_installs",
+                "too many new players have started from this connection today. Try again "
+                "tomorrow, or play in Telegram",
+            )  # fmt: skip
         player = ids.player_for(PLATFORM, external, source=source or None)
         if invited and self.svc.invites.redeem(source, player.id):
             ids.allow(PLATFORM, external, note=f"invited ({source})")
@@ -147,6 +160,65 @@ class AppFrontend:
             ids.forget_player(player.id)
             raise Refused(403, "devices_closed", "that invitation has been used, or has ended")
         return self._signed_in(player, PLATFORM, external)
+
+    def age_signal(self, session: Session, lower: Any) -> dict[str, Any]:
+        """The store's own word on the age of whoever holds the device: the lower end of
+        the range it gives. Under 18, the account stops playing, as it does when a player
+        says so themselves. Anything else changes nothing: adults are asked nothing more."""
+        player = self._player(session)
+        if isinstance(lower, bool) or not isinstance(lower, int) or not 0 <= lower <= 120:
+            raise Refused(400, "bad_request", "an age is a whole number")
+        if lower >= 18:
+            return {"adult": True, "message": ""}
+        table = self._table(session, player, create=False)
+        words = self.engine.guard.minor(player.id, table.id if table else "", where="store")
+        return {"adult": False, "message": words}
+
+    def sign_in_apple(self, session: Session, token: str) -> dict[str, Any]:
+        """Keep this account with an Apple ID, or find the account an Apple ID already
+        keeps. The app is already signed in as its own install; this adds a second way
+        back to the same account, which is what a new phone needs."""
+        svc = self.svc
+        audience = str(svc.config.section("apple").get("bundle_id") or "")
+        if session.platform != PLATFORM or not audience:
+            raise Refused(404, "not_here", "Sign in with Apple is not set up here")
+        mine = self._player(session)
+        # The token must have been made for this very install: one shown again from
+        # somewhere else names nobody here.
+        who = apple_id.verify(
+            token, self.apple_keys.for_token(token), audience=audience, now=svc.clock.now(),
+            nonce=self.nonce_for(session)["nonce"],
+        )  # fmt: skip
+        if who is None:
+            raise Refused(401, "bad_apple_token", "that did not come from Apple, or is old")
+        kept = svc.identities.find_player(apple_id.PLATFORM, who)
+        if kept is None:
+            svc.identities.attach(mine.id, apple_id.PLATFORM, who)
+            svc.events.log("player.linked", player_id=mine.id)
+            return {"kept": True, "found": False}
+        if kept.id == mine.id:
+            return {"kept": True, "found": False}
+        # An account is already kept with this Apple ID: this install becomes that account.
+        # If nothing has been played on this install yet, it also sits down at that
+        # account's own table, where its stories are. If something has, those stories
+        # stay on this phone and the others stay on theirs: two tables' stories are not
+        # shuffled into one.
+        own = self._table(session, mine, create=False)
+        held = map(svc.identities.get_table, svc.identities.private_tables_of(kept.id))
+        theirs = sorted(
+            (table for table in held if table is not None and table.platform == PLATFORM),
+            key=lambda table: table.created_at,
+        )
+        together = bool(theirs) and not self._has_stories(own)
+        self._join(mine, kept)
+        if together:
+            svc.db.kv_set(SHARED_TABLE + session.external_id, theirs[0].id)
+        return {"kept": True, "found": True, "stories": "here" if together else "apart"}
+
+    def nonce_for(self, session: Session) -> dict[str, Any]:
+        """What the app hands Apple, so that Apple's answer is good for this install only."""
+        made = hashlib.sha256(f"paracosm-apple:{session.external_id}".encode()).hexdigest()
+        return {"nonce": made}
 
     def sign_in_telegram(self, init_data: str) -> dict[str, Any]:
         token = self.svc.config.bot_token or ""
@@ -195,10 +267,23 @@ class AppFrontend:
 
     def _table(self, session: Session, player: Player, create: bool = True) -> TableRef | None:
         ids = self.svc.identities
+        if session.platform == PLATFORM:
+            # An install that found its account from another phone plays at that account's
+            # own table, so that the stories begun there are here too.
+            shared = self.svc.db.kv_get(SHARED_TABLE + session.external_id)
+            table = ids.get_table(shared) if shared else None
+            if table is not None and table.host_player_id == player.id:
+                return table
         if session.platform == PLATFORM and create:
             return ids.table_for(PLATFORM, session.external_id, "private",
                                  host_player_id=player.id)  # fmt: skip
         return ids.find_table(session.platform, session.external_id)
+
+    def _has_stories(self, table: TableRef | None) -> bool:
+        if table is None or not TableStore.exists(self.svc.config.home, table.id):
+            return False
+        with TableStore(self.svc.config.home, table.id, self.svc.clock) as store:
+            return bool(store.campaigns())
 
     # -- turns ---------------------------------------------------------------------------------
 
@@ -544,6 +629,13 @@ class AppFrontend:
             raise Refused(400, "bad_code", "that code is wrong, used or out of date")
         if into.id == mine.id:
             return {"linked": True}
+        self._join(mine, into, session.external_id)
+        return {"linked": True}
+
+    def _join(self, mine: Player, into: Player, device: str = "") -> None:
+        """Fold one account into another: its stories, what it bought and what it kept
+        become the other's, and this install is signed in as the other from now on."""
+        svc = self.svc
         if mine.status != "active" or into.status != "active":
             raise Refused(403, "account_paused", "a paused account cannot be joined to another")
         tables = svc.identities.private_tables_of(mine.id)
@@ -554,10 +646,9 @@ class AppFrontend:
             svc.identities.is_allowed(platform, [external])
             for platform, external in svc.identities.identities_of(into.id)
         )
-        if allowed:
-            svc.identities.allow(PLATFORM, session.external_id, note="joined to a Telegram account")
+        if allowed and device:
+            svc.identities.allow(PLATFORM, device, note="joined to another account")
         svc.events.log("player.linked", player_id=into.id)
-        return {"linked": True}
 
     def _queue_reseat(self, table_id: str, old: str, new: str) -> None:
         def work() -> bool:

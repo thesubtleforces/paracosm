@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from paracosm.admin.flags import Switches
+from paracosm.admin.flags import Flags, Switches
 from paracosm.config import Config
 from paracosm.safety.limits import Admissions
 from paracosm.store.identities import Identities, Player
@@ -39,11 +39,13 @@ class Gate:
         identities: Identities,
         switches: Switches,
         admissions: Admissions | None = None,
+        flags: Flags | None = None,
     ) -> None:
         self.config = config
         self.identities = identities
         self.switches = switches
         self.admissions = admissions
+        self.flags = flags
 
     def is_owner(self, platform: str, user_external_id: str | int | None) -> bool:
         owner = self.config.owner_telegram_id
@@ -68,7 +70,9 @@ class Gate:
         if self.switches.get("maintenance") and not owner:
             return Verdict.no("system.maintenance")
         if player.status == "restricted":
-            return Verdict.no("access.restricted")
+            why = self.flags.get(player.id, "restricted_for") if self.flags else None
+            # An account stopped because its holder is under 18 is not "being looked at".
+            return Verdict.no("access.adults_only" if why == "minor" else "access.restricted")
         if owner:
             return Verdict.ok()
         ids = [x for x in (user_external_id, chat_external_id) if x is not None]

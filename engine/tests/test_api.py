@@ -140,9 +140,11 @@ class Rig:
 
 def config_text(extra: str = "") -> str:
     # ``pages = ""``: the API alone, with no web build beside it (``test_site.py`` has one).
+    # Every test here plays from one address, so the day's cap on new players from one
+    # address is off (``test_account.py`` has it on).
     return (
         '[access]\nmode = "open"\n[api]\nsite = "https://play.example"\n'
-        f'origins = ["{ORIGIN}"]\npages = ""\n{extra}'
+        f'origins = ["{ORIGIN}"]\npages = ""\nnew_installs_per_address = 0\n{extra}'
     )
 
 

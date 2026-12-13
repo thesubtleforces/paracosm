@@ -70,6 +70,15 @@ class Guard:
         svc.events.log("safety.hardline", category=finding.category, **log)
         return Reply(kind="notice", text=svc.strings.t("safety.howto"))
 
+    def minor(self, player_id: str, table_id: str, *, where: str) -> str:
+        """Something other than the player's own words says they are under 18 (the store's
+        age signal). The account stops playing, as it does when they say so themselves.
+        Returns the words they are shown."""
+        log = {"player_id": player_id, "table_id": table_id, "where": where}
+        self._restrict(player_id, "minor", log)
+        self.svc.events.log("safety.minor", **log)
+        return self.svc.strings.t("safety.minor_store")
+
     def _restrict(self, player_id: str, why: str, log: dict[str, str]) -> None:
         self.svc.identities.set_status(player_id, "restricted")
         self.svc.flags.set(player_id, RESTRICTED_FOR, why)

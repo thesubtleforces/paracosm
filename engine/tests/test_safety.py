@@ -266,7 +266,10 @@ def test_a_player_who_says_they_are_under_18_cannot_play_on(bench: Bench) -> Non
     # Everything after that meets the gate, not the game.
     bench.services.clock.advance(600)  # type: ignore[attr-defined]
     bench.say(ALICE, ALICE, "/start")
-    assert "Play is paused on your account" in bench.last(ALICE).text
+    # And it says why, in the words for this: nobody is "looking at a report".
+    assert bench.last(ALICE).text.startswith(
+        "Paracosm is only for adults, 18 and over, so this account cannot play."
+    )
 
 
 def test_a_characters_age_is_not_the_players(bench: Bench) -> None:

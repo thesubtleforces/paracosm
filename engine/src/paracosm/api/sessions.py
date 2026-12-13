@@ -35,6 +35,44 @@ def _hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+class Newcomers:
+    """How many new players one address has made in the last day.
+
+    Nothing proves that an install of the app is one phone and not a script, so this
+    holds how fast one connection can make new accounts. It is kept in memory only, and
+    an address is kept only as a hash salted afresh each time the game starts: no
+    address is written anywhere, and nothing here outlives the process."""
+
+    def __init__(self, clock: Clock, most: int) -> None:
+        self.clock = clock
+        self.most = max(0, most)
+        self.salt = secrets.token_bytes(16)
+        self.seen: dict[str, list[float]] = {}
+
+    def _name(self, address: str) -> str:
+        # A home on IPv6 has a whole range of addresses: its first half names the home.
+        if ":" in address:
+            address = ":".join(address.split(":")[:4])
+        return hashlib.sha256(self.salt + address.encode("utf-8", "replace")).hexdigest()[:24]
+
+    def allow(self, address: str) -> bool:
+        """Count one new player from this address. False when it has made its day's worth."""
+        if not self.most or not address:
+            return True
+        now = self.clock.now()
+        since = now - 86_400.0
+        if len(self.seen) > 50_000:  # never more than a day's worth of a busy day
+            self.seen = {k: v for k, v in self.seen.items() if v and v[-1] > since}
+        name = self._name(address)
+        recent = [at for at in self.seen.get(name, []) if at > since]
+        if len(recent) >= self.most:
+            self.seen[name] = recent
+            return False
+        recent.append(now)
+        self.seen[name] = recent
+        return True
+
+
 def device_id(install: str) -> str | None:
     """The name a device is known by here: a hash of its secret, never the secret."""
     install = install.strip()

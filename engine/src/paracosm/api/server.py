@@ -272,17 +272,28 @@ class ApiServer:
         if what not in KNOWN:
             raise Refused(404, "not_found", "there is nothing at that address")
         self._check_version(request)
-        if what == "session" and method == "POST" and first != "end":
+        if what == "session" and method == "POST" and first in ("device", "telegram"):
             if not self.sign_ins.allow(address):
                 raise Refused(429, "slow_down", "too many sign-ins from here; wait a minute")
             body = self._body(request)
             if first == "device":
-                return 200, front.sign_in_device(str(body.get("install") or ""),
-                                                 str(body.get("source") or ""))  # fmt: skip
-            if first == "telegram":
-                return 200, front.sign_in_telegram(str(body.get("init_data") or ""))
-            raise Refused(404, "not_found", "there is no such way to sign in")
+                return 200, front.sign_in_device(
+                    str(body.get("install") or ""), str(body.get("source") or ""), address
+                )
+            return 200, front.sign_in_telegram(str(body.get("init_data") or ""))
         session = front.session(self._token(request))
+        if what == "session" and method == "POST" and first == "apple":
+            # A second way back to an account the app is already signed in to.
+            if not self.sign_ins.allow(address):
+                raise Refused(429, "slow_down", "too many sign-ins from here; wait a minute")
+            token = str(self._body(request).get("identity_token") or "")
+            return 200, front.sign_in_apple(session, token)
+        if what == "session" and method == "POST" and first == "age":
+            return 200, front.age_signal(session, self._body(request).get("lower"))
+        if what == "session" and method == "GET" and first == "nonce":
+            return 200, front.nonce_for(session)
+        if what == "session" and method == "POST" and first != "end":
+            raise Refused(404, "not_found", "there is no such way to sign in")
         if what == "home" and method == "GET":
             return 200, front.home(session)
         if what == "table" and method == "GET":
