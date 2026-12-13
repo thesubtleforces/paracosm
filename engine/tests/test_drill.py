@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from pathlib import Path
 
 import pytest
 
@@ -76,3 +77,38 @@ def test_the_drill_from_the_command_line(capsys: pytest.CaptureFixture[str]) -> 
     assert code == 1 and "isolation broken on purpose" in capsys.readouterr().out
     with pytest.raises(ValueError):
         run_drill(chats=1, turns=1, breakage="nonsense")
+
+
+def test_a_drill_run_where_there_is_a_game_is_written_down_for_the_gates(
+    tmp_path: Path, home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import json
+
+    from paracosm.admin.gates import ISOLATION_KEY
+    from paracosm.app import build_services
+    from paracosm.config import load_config
+
+    path = tmp_path / "paracosm.toml"
+    path.write_text('[access]\nmode = "open"\n')
+    where = ["--config", str(path), "--home", str(home)]
+    small = ["drill", "--chats", "5", "--turns", "4", "--apps", "4", "--speed", "200"]
+    whole = ["drill", "--chats", "6", "--turns", "6", "--apps", "6", "--faults", "--speed", "200"]
+
+    def kept() -> dict[str, object] | None:
+        svc = build_services(load_config(path, home=home))
+        try:
+            found = json.loads(svc.db.kv_get(ISOLATION_KEY) or "null")
+            return found if isinstance(found, dict) else None
+        finally:
+            svc.close()
+
+    # Where there is no game yet, the drill leaves nothing behind: not even a data folder.
+    assert main([*where, *small]) == 0 and not home.exists()
+    assert kept() is None  # looking made the game's folder; the drill is run again below
+    # A drill broken on purpose answers a different question, and is not written down.
+    assert main([*where, *small, "--break", "feed"]) == 1 and kept() is None
+    assert main([*where, *whole]) == 0
+    found = kept()
+    assert found is not None and found["ok"] is True
+    assert (found["chats"], found["phones"], found["faults"]) == (6, 6, True)
+    capsys.readouterr()

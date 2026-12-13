@@ -187,6 +187,24 @@ window_days = 28
   say = "The app's way in is set up: a port, the site's address, and its pages"
 
   [[step.gate]]
+  id = "drill_phones"
+  check = "drill_phones"
+  days = 30
+  say = "The drill passed on this machine in the last 30 days, with phones in it and things going wrong"
+  how = "paracosm drill --chats 200 --apps 50 --faults"
+
+  [[step.gate]]
+  id = "purchases"
+  check = "purchases"
+  say = "The purchase provider is set up, and the game has heard one of its notices"
+  how = "paracosm purchases on      (then send a test from the provider's page)"
+
+  [[step.gate]]
+  id = "sandbox_purchase"
+  word = true
+  say = "A plan bought on your phone in Apple's sandbox showed in the game, renewed, and ended when you cancelled it"
+
+  [[step.gate]]
   id = "device_list"
   word = true
   say = "Every line of the device checklist passed on your own iPhone"
@@ -203,9 +221,15 @@ window_days = 14
   say = "Apple has approved the app"
 
   [[step.gate]]
-  id = "apple_purchase"
+  id = "age_signal"
   word = true
-  say = "One real purchase and one refund went through on the App Store"
+  say = "The build Apple approved asks the phone its holder's age where the law has apps ask"
+
+  [[step.gate]]
+  id = "sandbox_off"
+  check = "sandbox_off"
+  say = "Sandbox purchases no longer count"
+  how = "paracosm set apple.accept_sandbox false"
 
   [[step.gate]]
   id = "beta_week"

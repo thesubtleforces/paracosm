@@ -1865,9 +1865,11 @@ def cmd_report(args: argparse.Namespace, svc: Services) -> int:
     return 0
 
 
-def drill(args: argparse.Namespace) -> int:
+def drill(args: argparse.Namespace, home: Path | None = None) -> int:
     """Many chats at once, with things going wrong, and every reply checked. It uses a
-    data folder of its own and never the game's."""
+    data folder of its own and never the game's. Where this machine has a game, that it
+    was run, and how it went, is written down for the launch's gates."""
+    from paracosm.admin import gates
     from paracosm.tools.drill import run_drill
 
     print(
@@ -1883,6 +1885,14 @@ def drill(args: argparse.Namespace) -> int:
         line=args.line, keep=args.keep, apps=args.apps,
     )  # fmt: skip
     print(report.render())
+    # A drill broken on purpose, or run on the real models, is a different question.
+    if home is not None and (home / "main.db").exists() and not args.break_ and not args.real:
+        svc = build_services(load_config(args.config, home=args.home))
+        try:
+            gates.record_isolation(svc, report.ok, chats=args.chats, phones=args.apps,
+                                   faults=args.faults)  # fmt: skip
+        finally:
+            svc.close()
     return 0 if report.ok else 1
 
 
@@ -2306,7 +2316,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "restore":
             return restore(Path(args.archive), Path(config.home), force=args.force)
         if args.command == "drill":
-            return drill(args)
+            return drill(args, Path(config.home))
         services = build_services(config)
     except (ConfigError, CatalogueError) as wrong:
         # Said the way the checker says it, so that whatever reads the checker reads this.

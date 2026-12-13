@@ -23,11 +23,13 @@ from paracosm.admin.econ import MEASURED_KEY
 from paracosm.api.server import site_for
 from paracosm.api.site import SiteError
 from paracosm.app import Services
+from paracosm.billing.appstore import HEARD_KEY, REFUSED_KEY, AppStore
 from paracosm.paths import CONFIG_DIR
 
 LAUNCH_PATH = CONFIG_DIR / "launch.toml"
 WORD = "gate:word:"  # what the maker said about a gate only they can judge
 DRILL_KEY = "backup:drill"  # the last restore drill: when, and whether it passed
+ISOLATION_KEY = "drill:isolation"  # the last many-at-once drill: when, how big, how it went
 PAYTEST_STATE = "paytest:state"
 DAY = 86_400.0
 YES, NO, UNSAID, TOO_FEW = "yes", "no", "unsaid", "too few"
@@ -158,6 +160,13 @@ def record_drill(svc: Services, ok: bool) -> None:
     svc.db.kv_set(DRILL_KEY, json.dumps({"at": svc.clock.now(), "ok": bool(ok)}))
 
 
+def record_isolation(svc: Services, ok: bool, *, chats: int, phones: int, faults: bool) -> None:
+    """Write down that the many-at-once drill was run on this machine, and how it went."""
+    told = {"at": svc.clock.now(), "ok": bool(ok), "chats": int(chats), "phones": int(phones),
+            "faults": bool(faults)}  # fmt: skip
+    svc.db.kv_set(ISOLATION_KEY, json.dumps(told))
+
+
 # -- the numbers ------------------------------------------------------------------------------
 
 
@@ -284,6 +293,41 @@ def _check(svc: Services, gate: Gate, sight: Sight) -> Result:
             state = {}
         done = isinstance(state, dict) and state.get("done")
         return yes() if done else no("the five steps of /paytest have not been finished here")
+    if what == "drill_phones":
+        try:
+            last = json.loads(svc.db.kv_get(ISOLATION_KEY) or "null")
+        except ValueError:
+            last = None
+        if not isinstance(last, dict):
+            return no("never run here")
+        age = (now - float(last.get("at", 0))) / DAY
+        if not last.get("ok"):
+            return no("the last one failed")
+        if not last.get("phones") or not last.get("faults"):
+            return no("the last one had no phones in it, or nothing going wrong")
+        if gate.days and age > gate.days:
+            return no(f"the last one was {age:.0f} days ago")
+        return yes(f"{last.get('chats')} chats and {last.get('phones')} phones, {age:.0f} days ago")
+    if what == "purchases":
+        store = AppStore(svc)
+        if not store.configured:
+            return no("the game has no key to ask the purchase provider with")
+        if not store.app_key():
+            return no("the app has no key of its own to open the store with")
+        try:
+            heard = json.loads(svc.db.kv_get(HEARD_KEY) or "null")
+            refused = json.loads(svc.db.kv_get(REFUSED_KEY) or "null")
+        except ValueError:
+            heard = refused = None
+        if not isinstance(heard, dict):
+            return no("no notice from the provider has been heard yet")
+        if isinstance(refused, dict) and float(refused.get("at", 0)) > float(heard.get("at", 0)):
+            return no("the last notice was turned away: paracosm purchases")
+        return yes()
+    if what == "sandbox_off":
+        if cfg.section("apple").get("accept_sandbox"):
+            return no("apple.accept_sandbox is still on, as it was for the beta")
+        return yes()
     if what == "app_door":
         section = cfg.section("api")
         missing = [name for name in ("port", "site") if not section.get(name)]

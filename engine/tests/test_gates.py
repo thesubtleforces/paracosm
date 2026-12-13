@@ -62,7 +62,8 @@ def test_the_launch_file_is_whole_and_every_gate_in_it_can_be_judged(svc: Servic
         assert gates.render(one, results).startswith(one.name)
     # A gate that is the maker's to say is never one the game could have looked at.
     assert {"played_both", "pilots_goal", "cold_finished", "cold_goal", "cold_prefer",
-            "refund_rule", "apple_account", "device_list", "apple_approved"} <= set(
+            "refund_rule", "apple_account", "device_list", "apple_approved",
+            "sandbox_purchase", "age_signal"} <= set(
         gates.word_gates(steps)
     )  # fmt: skip
 
@@ -215,3 +216,57 @@ def test_the_command_lists_judges_and_takes_the_makers_word(
     assert "✓ You have played one short and one full-length story" in said
     assert "both ended well" in said
     assert "✗ The bot has answered on the real Telegram" in said
+
+
+def test_the_beta_waits_for_a_drill_with_phones_and_a_provider_that_has_been_heard(
+    svc: Services, clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+
+    from paracosm.billing.appstore import APP_KEY_ENV, HEARD_KEY, KEY_ENV, REFUSED_KEY
+
+    for name in (KEY_ENV, APP_KEY_ENV):
+        monkeypatch.delenv(name, raising=False)
+    beta = step(gates.steps_for(svc), "beta")
+
+    def found() -> dict[str, gates.Result]:
+        return by_id(gates.judge(svc, beta, FINE))
+
+    # The drill: run here, with phones in it and things going wrong, and not long ago.
+    assert found()["drill_phones"].detail == "never run here"
+    gates.record_isolation(svc, True, chats=200, phones=0, faults=True)
+    assert "no phones in it" in found()["drill_phones"].detail
+    gates.record_isolation(svc, False, chats=200, phones=50, faults=True)
+    assert found()["drill_phones"].detail == "the last one failed"
+    gates.record_isolation(svc, True, chats=200, phones=50, faults=True)
+    held = found()["drill_phones"]
+    assert held.holds and held.detail == "200 chats and 50 phones, 0 days ago"
+    clock.advance(31 * DAY)
+    assert found()["drill_phones"].detail == "the last one was 31 days ago"
+    said = gates.render(beta, list(found().values()))
+    assert "paracosm drill --chats 200 --apps 50 --faults" in said
+
+    # The purchase provider: both keys, and one of its notices heard since the last refusal.
+    assert "no key to ask" in found()["purchases"].detail
+    monkeypatch.setenv(KEY_ENV, "sk_the_secret_one")
+    assert "no key of its own" in found()["purchases"].detail
+    monkeypatch.setenv(APP_KEY_ENV, "appl_the_public_one")
+    assert found()["purchases"].detail == "no notice from the provider has been heard yet"
+    svc.db.kv_set(HEARD_KEY, json.dumps({"at": clock.now(), "kind": "TEST"}))
+    assert found()["purchases"].holds
+    svc.db.kv_set(REFUSED_KEY, json.dumps({"at": clock.now() + 5, "why": "not signed"}))
+    assert "turned away" in found()["purchases"].detail
+    assert found()["sandbox_purchase"].state == gates.UNSAID
+
+
+def test_the_launch_waits_for_the_sandbox_to_stop_counting(
+    tmp_path: Path, home: Path, clock: FakeClock
+) -> None:
+    for extra, holds in (("", True), ("[apple]\naccept_sandbox = true\n", False)):
+        one = services_with(tmp_path, home, clock, extra)
+        try:
+            launch = by_id(gates.judge(one, step(gates.steps_for(one), "launch"), FINE))
+            assert launch["sandbox_off"].holds is holds
+            assert launch["age_signal"].state == gates.UNSAID
+        finally:
+            one.close()
