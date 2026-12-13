@@ -63,6 +63,7 @@ Look at "Replies". Half of all moves should be answered within a few seconds.
 | Slow for everyone, and `paracosm health` names a model | The model vendor is slow or down. The game falls back to its second model by itself. Nothing to do but watch |
 | Slow only when many play at once | `paracosm set workers 48`. Each worker is one player mid-turn |
 | "asked to try again" is climbing | A model is timing out. `paracosm models --ping` shows which one answers |
+| `paracosm doctor` has a line "hidden reasoning" | One model is served by many hosts, and one of them is reasoning although told not to, which cuts scenes short. The game already asks for the scene again elsewhere and keeps away from that host for six hours. To keep away for good, add the line the checker names to `engine/config/models.toml` and restart. It first happened on 13 Dec 2026, a day after the same model had behaved |
 | One player says the story is stuck | `paracosm desk` to read what they said. Their turn can always be played again: nothing is rolled twice |
 
 ## The game is spending too much

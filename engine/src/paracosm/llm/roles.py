@@ -73,9 +73,11 @@ class ModelRouter:
         """
         meta = request.meta
         last: LLMError | None = None
-        for attempt, name in enumerate(self.chain(role, tier)):
-            if attempt < skip:
-                continue
+        chain = self.chain(role, tier)
+        attempt = skip
+        again: set[str] = set()  # models asked a second time, on another host
+        while attempt < len(chain):
+            name = chain[attempt]
             timeout = request.timeout_s
             if deadline is not None:
                 timeout = deadline.allow(request.timeout_s)
@@ -86,7 +88,8 @@ class ModelRouter:
                 finishing=bool(meta.get("finishing")),
             )  # fmt: skip
             turn_id = meta.get("turn_id")
-            idem = f"{turn_id}:{role}:{attempt}" if turn_id else None
+            mark = "again" if name in again else ""
+            idem = f"{turn_id}:{role}:{attempt}{mark}" if turn_id else None
             try:
                 result = self.models[name].complete(replace(request, timeout_s=timeout))
             except LLMError as exc:
@@ -94,14 +97,28 @@ class ModelRouter:
                 self._record(request, name, role, None, idem, note=exc.kind)
                 if exc.is_outage or exc.kind == "bad_output":
                     self._event("turn.fallback", meta, model=name, role=role, why=exc.kind)
+                    attempt += 1
                     continue
                 raise
             self._record(request, name, role, result, idem)
+            if result.reasoned_unasked:
+                # Told not to reason, and its host did: the adapter keeps away from that
+                # host from here on, and the maker is shown that it happened.
+                self._event(
+                    "model.reasoned", meta, model=name, role=role, host=result.host,
+                    tokens=result.usage.tokens_reasoning,
+                )  # fmt: skip
             if result.refused:
                 return result
             if request.schema is not None and result.data is None:
                 last = LLMError("bad_output", f"{name}: stopped on {result.stop_reason}")
                 self._event("turn.fallback", meta, model=name, role=role, why=result.stop_reason)
+                if result.reasoned_unasked and name not in again:
+                    # The reasoning ate the answer. The same model, once more, on a host
+                    # that does as it is told, before a dearer one is asked.
+                    again.add(name)
+                    continue
+                attempt += 1
                 continue
             return result
         raise NoModelAnswered(role, last)

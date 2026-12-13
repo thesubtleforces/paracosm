@@ -68,6 +68,10 @@ class LLMResult:
     # aggregator's balance. The ledger shows such spend in its own column.
     own_key: bool = False
     detail: str = ""  # for a refusal, the vendor's category where it gives one
+    host: str = ""  # which host answered, where the vendor says
+    # The model was told not to reason and this host reasoned all the same. Hidden
+    # reasoning comes out of the same allowance as the answer, so it cuts scenes short.
+    reasoned_unasked: bool = False
 
     @property
     def refused(self) -> bool:

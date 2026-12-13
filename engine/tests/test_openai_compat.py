@@ -224,3 +224,82 @@ def test_length_and_range_rules_are_enforced_here_and_hidden_from_vendors() -> N
     assert "maxLength" not in sent["properties"]["choices"]["items"]
     assert "maximum" not in sent["properties"]["damage"]
     assert sent["required"] == ["choices", "damage"] and sent["additionalProperties"] is False
+
+
+# -- a host that reasons when the model was told not to ------------------------------------------
+
+
+def _scene_from(host: str, *, reasoning: int, cut: bool = False) -> dict[str, Any]:
+    scene = '{"narration": "The stair turns.", "ok": true}'
+    return {
+        "provider": host,
+        "choices": [{
+            "finish_reason": "length" if cut else "stop",
+            "message": {"content": scene[: 12 if cut else None]},
+        }],
+        "usage": {
+            "prompt_tokens": 800, "completion_tokens": 1000 if cut else 60, "cost": 0.004,
+            "completion_tokens_details": {"reasoning_tokens": reasoning},
+        },
+    }  # fmt: skip
+
+
+def _quiet(**more: Any) -> OpenAICompat:
+    return OpenAICompat(
+        "moonshotai/kimi-k3.1-pro", reasoning={"effort": "none"},
+        provider={"require_parameters": True, "data_collection": "deny"}, **more,
+    )  # fmt: skip
+
+
+def test_a_host_that_reasons_unasked_is_noticed_and_kept_away_from(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from paracosm.llm import openai_compat
+
+    now = [1000.0]
+    monkeypatch.setattr(openai_compat.time, "monotonic", lambda: now[0])
+    adapter = _quiet()
+    assert "ignore" not in adapter.build_body(_request())["provider"]
+    # The answer as it really came on 13 Dec 2026: 800 hidden tokens, and the scene cut off.
+    cut = adapter.parse(_scene_from("Wafer", reasoning=810, cut=True), _request(), 1)
+    assert cut.stop_reason == "max_tokens" and cut.data is None
+    assert cut.reasoned_unasked and cut.host == "Wafer"
+    # From the next call on, the vendor is asked to keep away from that host.
+    assert adapter.build_body(_request())["provider"]["ignore"] == ["Wafer"]
+    good = adapter.parse(_scene_from("Fireworks", reasoning=0), _request(), 1)
+    assert good.data is not None and not good.reasoned_unasked and good.host == "Fireworks"
+    assert adapter.skipped() == ["Wafer"]
+    # Not for ever: a host can mend its ways, and is tried again after six hours.
+    now[0] += openai_compat.SHUN_SECONDS + 1
+    assert adapter.skipped() == []
+    assert "ignore" not in adapter.build_body(_request())["provider"]
+
+
+def test_reasoning_that_was_allowed_is_nobodys_fault() -> None:
+    thinker = OpenAICompat(
+        "openai/gpt-6.2-sol", reasoning={"effort": "low", "exclude": True},
+        provider={"require_parameters": True},
+    )  # fmt: skip
+    result = thinker.parse(_scene_from("OpenAI", reasoning=300), _request(), 1)
+    assert not result.reasoned_unasked and thinker.skipped() == []
+    # And a model left to its vendor's default was told nothing either way.
+    plain = OpenAICompat("x/y", provider={"require_parameters": True})
+    assert not plain.parse(_scene_from("Somewhere", reasoning=50), _request(), 1).reasoned_unasked
+
+
+def test_hosts_named_in_the_settings_are_never_asked() -> None:
+    adapter = _quiet(avoid=["Wafer"])
+    assert adapter.build_body(_request())["provider"]["ignore"] == ["Wafer"]
+    adapter.parse(_scene_from("Another", reasoning=5), _request(), 1)
+    assert adapter.build_body(_request())["provider"]["ignore"] == ["Another", "Wafer"]
+
+
+def test_the_premium_narrator_is_kept_from_the_host_that_cut_its_scenes_short() -> None:
+    from paracosm.llm.registry import ModelConfigError, build_model, load_router_config
+
+    config = load_router_config()
+    kimi = build_model("kimi", config["models"]["kimi"], config.get("defaults", {}))
+    assert isinstance(kimi, OpenAICompat) and kimi.told_not_to_reason
+    assert "Wafer" in kimi.build_body(_request())["provider"]["ignore"]
+    with pytest.raises(ModelConfigError, match="avoid_hosts"):
+        build_model("kimi", {**config["models"]["kimi"], "avoid_hosts": "Wafer"}, {})

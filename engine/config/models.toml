@@ -13,6 +13,11 @@
 #                               and extra_tokens leaves room so thinking does not eat the scene
 # For other vendors, reasoning = "none" turns it off; models that cannot run at "low".
 #
+# One model is served by many hosts, and they do not all do as they are told. A host that
+# reasons when told not to is noticed and kept away from for six hours, by itself, and
+# `paracosm doctor` says so. One that is known to do it can be named for good:
+#   avoid_hosts = ["Name"]      never send this model's calls there
+#
 # Prices are USD per million tokens, for the direct route. Through OpenRouter the cost
 # of each call comes back with the answer.
 
@@ -64,6 +69,9 @@ reasoning = "none"
 adapter = "openrouter"
 model = "moonshotai/kimi-k3.1-pro"
 reasoning = "none"
+# Seen on 13 Dec 2026: this host reasons whatever it is told (about 800 hidden tokens a
+# scene), and the scene came back cut off. Nineteen other hosts did not.
+avoid_hosts = ["Wafer"]
 
 [models.gpt-sol]
 adapter = "openrouter"

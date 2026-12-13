@@ -3,6 +3,12 @@
 Three things are set on every call because leaving them to a default cost us in July:
 the reasoning effort (hidden reasoning is the main cause of slow turns), a strict JSON
 schema where one is wanted, and a deadline.
+
+One model is served by many hosts, and they do not all behave alike. A host that reasons
+when the model was told not to spends the answer's allowance on thinking nobody sees, and
+the scene comes back cut off. The adapter notices (the answer says how many of its tokens
+were reasoning, and which host gave it), and asks the vendor to keep away from that host
+for some hours. Hosts known to do it can be named beforehand (``avoid``).
 """
 
 from __future__ import annotations
@@ -10,7 +16,7 @@ from __future__ import annotations
 import json
 import os
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from paracosm.llm.base import LLMError, LLMRequest, LLMResult, looks_like_refusal
@@ -18,6 +24,7 @@ from paracosm.llm.costs import Price, Usage, cost_of
 from paracosm.net import HttpError, HttpTimeout, HttpUnreachable, request_json
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+SHUN_SECONDS = 6 * 3600.0  # how long a host that reasoned unasked is kept away from
 
 
 def _error_kind(status: int) -> str:
@@ -60,6 +67,7 @@ class OpenAICompat:
         cache_control: bool | None = None,
         send_usage_flag: bool = True,
         extra_tokens: int = 0,
+        avoid: Sequence[str] = (),
     ) -> None:
         self.model = model
         self.name = name or f"openrouter:{model}"
@@ -76,6 +84,20 @@ class OpenAICompat:
         # Room for models that always reason, so thinking does not eat the answer.
         self.extra_tokens = max(0, extra_tokens)
         self.last_raw: Any = None  # the last raw answer, for fixtures and debugging
+        # Hosts this model is never sent to, and hosts kept away from for now (until when).
+        self.avoid = [str(host) for host in avoid]
+        self.shunned: dict[str, float] = {}
+
+    @property
+    def told_not_to_reason(self) -> bool:
+        return self.reasoning is not None and self.reasoning.get("effort") == "none"
+
+    def skipped(self) -> list[str]:
+        """Every host to keep away from on the next call."""
+        now = time.monotonic()
+        for host in [h for h, until in self.shunned.items() if until <= now]:
+            self.shunned.pop(host, None)
+        return sorted({*self.avoid, *self.shunned})
 
     def build_body(self, request: LLMRequest) -> dict[str, Any]:
         system_parts: list[dict[str, Any]] = []
@@ -112,6 +134,9 @@ class OpenAICompat:
             body["reasoning"] = {"effort": request.effort, "exclude": True}
         if self.provider is not None:
             body["provider"] = dict(self.provider)
+            skip = self.skipped()
+            if skip:
+                body["provider"]["ignore"] = skip
         if self.send_usage_flag:
             body["usage"] = {"include": True}
         return body
@@ -190,6 +215,12 @@ class OpenAICompat:
         else:
             cost_usd = 0.0
 
+        host = raw.get("provider")
+        host = host if isinstance(host, str) else ""
+        reasoned_unasked = self.told_not_to_reason and usage.tokens_reasoning > 0
+        if reasoned_unasked and host and self.provider is not None:
+            self.shunned[host] = time.monotonic() + SHUN_SECONDS
+
         stop = "end"
         if message.get("refusal") or finish == "content_filter" or native == "refusal":
             stop = "refusal"
@@ -213,4 +244,6 @@ class OpenAICompat:
             stop_reason=stop,
             request_id=str(raw.get("id")) if raw.get("id") else None,
             own_key=byok,
+            host=host,
+            reasoned_unasked=reasoned_unasked,
         )

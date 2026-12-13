@@ -38,6 +38,7 @@ EVENTS: frozenset[str] = frozenset(
         "turn.stale_button",
         "turn.refused",
         "turn.fallback",
+        "model.reasoned",
         "turn.truncated",
         "turn.invalid_output",
         "turn.over_budget",

@@ -434,6 +434,33 @@ class Doctor:
         else:
             self.add(PASS, "model routes", "every role has a model and a fallback")
 
+    def hidden_reasoning(self) -> None:
+        """Hosts that reasoned although the model was told not to, in the last day. The
+        game keeps away from such a host by itself; this is so that the maker knows."""
+        rows = self.svc.db.query(
+            "SELECT props FROM events WHERE name = 'model.reasoned' AND ts >= ?",
+            (self.svc.clock.now() - 86_400.0,),
+        )
+        seen: dict[tuple[str, str], int] = {}
+        for row in rows:
+            try:
+                props = json.loads(row["props"] or "{}")
+            except ValueError:
+                continue
+            key = (str(props.get("model") or "?"), str(props.get("host") or "?"))
+            seen[key] = seen.get(key, 0) + 1
+        if not seen:
+            return
+        told = "; ".join(f"{model} at {host}, {count} time(s)"
+                         for (model, host), count in sorted(seen.items()))  # fmt: skip
+        self.add(
+            WARN, "hidden reasoning",
+            f"told not to reason, and reasoned all the same in the last day: {told}. That "
+            "cuts scenes short; each was asked for again elsewhere, and the game keeps away "
+            "from such a host for six hours. To keep away for good, name it under the "
+            "model in config/models.toml: avoid_hosts = [\"the host\"]",
+        )  # fmt: skip
+
     def worlds(self) -> None:
         if self.library is None:
             return
@@ -658,7 +685,8 @@ class Doctor:
     def run(self, *, fix_commands: bool = False) -> list[Check]:
         self.add(PASS, "python", sys.version.split()[0])
         for step in (
-            self.storage, self.databases, self.settings, self.secrets, self.models, self.worlds,
+            self.storage, self.databases, self.settings, self.secrets, self.models,
+            self.hidden_reasoning, self.worlds,
             self.pictures, self.app_door, self.app_purchases, self.app_notifications,
             self.money_and_desk, self.backups,
             self.never_verified,

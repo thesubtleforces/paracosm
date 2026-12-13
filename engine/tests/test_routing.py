@@ -169,3 +169,70 @@ def test_referee_and_planner_prompts_also_lead_with_a_stable_cached_block(
         # A player's own words never sit in the cached prefix.
         assert not any("stall" in block.text.lower() and block.cache for c in calls
                        for block in c.system[:1] if role == "planner")  # fmt: skip
+
+
+# -- a model whose host reasoned when told not to -------------------------------------------------
+
+
+class Flaky:
+    """A model that is cut off by its host's hidden reasoning a set number of times, and
+    then answers. What it is asked is kept."""
+
+    def __init__(self, name: str, cut_off: int) -> None:
+        self.name, self.cut_off, self.asked = name, cut_off, 0
+
+    def complete(self, request: LLMRequest) -> Any:
+        from paracosm.llm.base import LLMResult
+        from paracosm.llm.costs import Usage
+
+        self.asked += 1
+        if self.asked <= self.cut_off:
+            return LLMResult(
+                text='{"narr', data=None, model=self.name, usage=Usage(800, 1000, 0, 0, 810),
+                cost_usd=0.008, latency_ms=5, stop_reason="max_tokens", host="Wafer",
+                reasoned_unasked=True,
+            )  # fmt: skip
+        return LLMResult(text="{}", data={"ok": True}, model=self.name, usage=Usage(800, 60),
+                         cost_usd=0.004, latency_ms=5, host="Fireworks")  # fmt: skip
+
+
+def _ask(services: Services, models: dict[str, Any]) -> tuple[Any, list[str]]:
+    router = ModelRouter(models, {"narrator": {"default": list(models)}}, services.ledger,
+                         services.events)  # fmt: skip
+    request = LLMRequest(role="narrator", system=(), user="go", schema={"type": "object"},
+                         schema_name="scene", meta={"turn_id": "t_1"})  # fmt: skip
+    result = router.call("narrator", request)
+    return result, [e["name"] for e in services.events.recent(limit=10)]
+
+
+def test_a_scene_eaten_by_hidden_reasoning_is_asked_for_again_from_the_same_model(
+    services: Services,
+) -> None:
+    first, second = Flaky("premium", cut_off=1), Flaky("dearer", cut_off=0)
+    result, events = _ask(services, {"premium": first, "dearer": second})
+    # The same model, on another host, before the dearer one is troubled.
+    assert result.model == "premium" and result.host == "Fireworks"
+    assert first.asked == 2 and second.asked == 0
+    assert "model.reasoned" in events and "turn.fallback" in events
+    # Both calls were paid for, and both are in the books.
+    paid = services.db.query("SELECT cost_usd FROM usage_ledger WHERE model = 'premium'")
+    assert sorted(float(row["cost_usd"]) for row in paid) == [0.004, 0.008]
+
+
+def test_a_model_cut_off_twice_gives_way_to_the_next_one(services: Services) -> None:
+    first, second = Flaky("premium", cut_off=5), Flaky("dearer", cut_off=0)
+    result, _ = _ask(services, {"premium": first, "dearer": second})
+    assert result.model == "dearer" and first.asked == 2 and second.asked == 1
+
+
+def test_the_checker_says_which_host_reasoned_and_what_to_do(services: Services) -> None:
+    from paracosm.admin import doctor as doctoring
+
+    def line() -> list[str]:
+        checks = doctoring.Doctor(services, demo_library(), env={}).run()
+        return [c.detail for c in checks if c.name == "hidden reasoning"]
+
+    assert line() == []  # nothing to say when nothing happened
+    _ask(services, {"premium": Flaky("premium", cut_off=1), "dearer": Flaky("dearer", 0)})
+    (said,) = line()
+    assert "premium at Wafer, 1 time(s)" in said and "avoid_hosts" in said

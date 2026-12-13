@@ -70,12 +70,16 @@ def _openrouter(
     provider: dict[str, Any] = {"require_parameters": True}
     if bool(spec.get("no_retention", defaults.get("no_retention", True))):
         provider["data_collection"] = "deny"
+    avoid = spec.get("avoid_hosts", [])
+    if not isinstance(avoid, list) or not all(isinstance(host, str) for host in avoid):
+        raise ModelConfigError(f"model {name}: avoid_hosts is a list of host names")
     return OpenAICompat(
         model,
         name=name,
         reasoning=reasoning,
         provider=provider,
         extra_tokens=int(spec.get("extra_tokens", 0)),
+        avoid=avoid,
     )
 
 
