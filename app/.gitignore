@@ -30,8 +30,10 @@ yarn-error.*
 .DS_Store
 *.pem
 
-# local env files
-.env*.local
+# local env files. The build service is sent what this file does not name, so none of
+# them may be left off it: the game's address reaches a build through eas.json.
+.env
+.env.*
 
 # typescript
 *.tsbuildinfo

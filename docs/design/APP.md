@@ -5,7 +5,7 @@ One Expo project, `app/`, makes three builds from the same screens.
 | Build | What it is | State |
 | --- | --- | --- |
 | Web | Telegram's table view (a Mini App), the site's front page, and its terms, privacy, content and support pages | Built and tested here in a browser |
-| iPhone | The whole game for one player. The public launch | The screens are these. Purchases, Sign in with Apple, the age signal and notifications are built, and none has run on a phone yet. The store kit is next |
+| iPhone | The whole game for one player. The public launch | The screens are these. Purchases, Sign in with Apple, the age signal, notifications and the build itself (`app/ios.sh`, one command) are built, and none has run on a phone yet |
 | Android | The same app | Configured, not released |
 
 The app holds no rules. It talks to the game only through the API
@@ -130,6 +130,32 @@ Telegram chats.
 - **The dice are felt.** One tap from the phone when a move's reply carries a roll
   (`src/lib/feel.ts`). In a browser, nothing.
 
+## The iPhone build
+
+`app/ios.sh` is the whole of it: one pasted line that builds the app on Expo's machines
+and sends it to TestFlight ([`app/README.md`](../../app/README.md) has the line). What
+the build declares to Apple is in `app/app.json`, said outright and not left to defaults:
+
+| Setting | What it says, and why |
+| --- | --- |
+| Sign in with Apple | So that a new phone finds its account |
+| The age-range entitlement | So that the phone's own word on its holder's age may be asked, where the law has apps ask |
+| Notifications, and no background modes | The three fixed lines of the section above. Nothing runs while the app is closed |
+| Encryption | Only the phone's own https, which is the answer that needs no export paperwork |
+| Network | https only. The development build alone may talk to this machine's own network |
+| The microphone sentence | The audio package contains recording code the app never calls, and Apple's upload check wants a sentence wherever such code exists. It says the truth: the app never records |
+| The privacy manifest | Apple does not read the ones inside packages, so the app declares theirs: settings storage, file times, time since boot, free disk space. No tracking, and nothing collected by the app's own code |
+| Not an iPad app | One layout, at phone size |
+
+`node scripts/ios-check.mjs` (which `ios.sh --check` runs) asks Expo's own tool what
+those settings come to in the build, and holds each line against what it must be. It
+reads the privacy manifests of the packages actually linked and fails if the app's own
+leaves out a reason one of them gives, so a package added later cannot leave it stale.
+
+What is sent to be built is the app's folder alone, less what its `.gitignore` names.
+`eas.json` holds one profile: build numbers kept by the build service and raised each
+build, and the game's address given to the build as `EXPO_PUBLIC_API_URL`.
+
 ## A move
 
 Every move carries an id the app invents. If the connection drops, or the game is
@@ -157,10 +183,11 @@ From `app/`, after `npm install`:
 
 | Command | What it shows |
 | --- | --- |
-| `npm test` | 29 component tests: the client (a move by id, asking again, refusals), the first screen and every way of getting in, the front page, beginning a story from the shelf and what is shown when the game says no or asks something first, the story screen's goal header, the table screen for a private chat and for a group, the terms and notices |
+| `npm test` | 71 component tests: the client (a move by id, asking again, refusals), the first screen and every way of getting in, the front page, beginning a story from the shelf and what is shown when the game says no or asks something first, the story screen's goal header, the table screen for a private chat and for a group, the terms and notices, the Plans screen with the store stood in, deleting an account and reporting a scene, Sign in with Apple and the age signal, notifications, and pictures, clips, voice and the dice |
 | `npm run typecheck` | The TypeScript compiles |
-| `npm run e2e` | Builds the pages, starts the engine on stand-in models (no keys, nothing spent) serving them from its own address as a server does, and drives them in a real browser at phone size: 28 checks |
+| `npm run e2e` | Builds the pages, starts the engine on stand-in models (no keys, nothing spent) serving them from its own address as a server does, and drives them in a real browser at phone size: 33 checks |
 | `npm run site:check` | The pages committed in `site/` are what the app builds now. The build names each module by its path, so the same source gives the same files on every run and every machine |
+| `bash ios.sh --check` | The types, the component tests, and what the iPhone build will declare to Apple (13 lines), on any machine and with no account |
 
 The browser test, in order: a visitor finds the front page, is asked nothing, and its
 button leads to the bot; an invitation lets its holder in and nobody after them; the
@@ -177,8 +204,10 @@ stand-in models and the app beside it, and Ctrl-C stops both.
 ## What has not been checked
 
 - **A real phone.** The keychain, haptics, the keyboard over the input, the safe areas of
-  a real iPhone: none of that runs in a browser. It is the device list of the next
-  milestone.
+  a real iPhone: none of that runs in a browser. It is the checklist for the maker's own
+  phone, `docs/launch/iphone/CHECKLIST.md`.
+- **The build service and Apple.** `ios.sh` has run to its end only against a stand-in
+  for the build tool: the machine it was written on can reach neither.
 - **The real Telegram.** Opening as a Mini App was tested with data signed the way
   Telegram documents, against a stand-in. Whether the button under a scene opens it, and
   whether the group link hands over the table's name, wait on the maker's bot.

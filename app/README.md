@@ -46,21 +46,45 @@ in `dist/`), set `[api] pages = ""` and name the pages' address in `[api] origin
 
 ## Build it for an iPhone
 
+One line, pasted into a terminal on any machine (Linux, a Raspberry Pi, a Mac, Windows
+with WSL), with the address of your own game in place of the one here:
+
 ```bash
-bash ios.sh --check                     # everything that needs no account, on any machine
-bash ios.sh https://play.example.com    # build for the game at that address; send to TestFlight
+curl -fsSL https://raw.githubusercontent.com/thesubtleforces/paracosm/claude/practical-euler-fhbdi8/app/ios.sh | bash -s -- https://play.example.com
 ```
+
+From a copy of the code it is the same script:
+
+```bash
+bash ios.sh --check                     # everything that needs no account
+bash ios.sh https://play.example.com    # build for the game at that address; send to TestFlight
+bash ios.sh                             # build again, for the same game as last time
+```
+
+That line is the whole of building. It brings the app's code if it was not started from a
+copy of it, and Node if the machine has none or an old one, both into `~/.cache/paracosm`
+with nothing installed on the system. It asks for the app's own id at Apple the first
+time, then hands over to Expo's build service, which asks for the Expo and Apple sign-ins
+itself and builds on its own machines: no Mac is needed. It ends by naming the two
+commands to run on the game's server. What it remembers between runs is the app's id, the
+game's address and the project at Expo, in `~/.config/paracosm/ios.json`, and never a key
+or a password.
 
 `--check` compiles the app, runs its tests, and holds what the build will declare to Apple
 against what it must be (`scripts/ios-check.mjs`): Sign in with Apple, the age signal,
-notifications, no background modes, the encryption answer, https only, and a privacy
-manifest that gives every reason the linked packages give.
+notifications, no background modes, the encryption answer, https only, a privacy manifest
+that gives every reason the linked packages give, and that what is sent to be built
+leaves out the packages, anything built and any key.
 
-The second line is the whole of building. It asks for the app's own id at Apple the first
-time, then hands over to Expo's build service, which asks for the Expo and Apple sign-ins
-itself and builds on its own machines: no Mac is needed. It ends by naming the two
-commands to run on the game's server. It has not been run to its end yet: the machine it
-was written on can reach neither Expo's build service nor Apple.
+What is sent to Expo is this folder and nothing beside it, less what `.gitignore` names:
+about two megabytes. The script names the folder to the build tool outright
+(`EAS_PROJECT_ROOT`, with `EAS_NO_VCS`), because left to find it the tool sends the whole
+of whatever git repository it is inside. Do not add a `.easignore` here: the tool would
+read it in place of `.gitignore`, and the key files `.gitignore` keeps back would be sent.
+
+It has not been run to its end yet: the machine it was written on can reach neither
+Expo's build service nor Apple. Tried here: `--check`; the fetching of the code and of
+Node; and the whole of the rest against a stand-in for the build tool.
 
 ## Other commands
 

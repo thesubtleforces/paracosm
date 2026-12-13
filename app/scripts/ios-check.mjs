@@ -115,6 +115,18 @@ hold(build.cli?.appVersionSource === 'remote' && build.build?.production?.autoIn
   'each build gets the next build number by itself');
 hold(address === '' || /^https:\/\/[^/\s]+$/.test(address), "the game's address is https, or not set yet", address);
 
+// -- what is sent to be built -------------------------------------------------------------------
+// The build service is sent the app's folder, less what .gitignore names. A file called
+// .easignore would be read in its place, and what .gitignore keeps back would then be sent.
+
+const keptBack = new Set(readFileSync(join(here, '.gitignore'), 'utf8').split('\n').map((line) => line.trim()));
+const mustKeepBack = ['node_modules/', '.expo/', 'dist/', '/ios', '/android', '.env', '.env.*',
+  '*.p8', '*.p12', '*.key', '*.pem', '*.jks', '*.mobileprovision'];
+const wouldBeSent = mustKeepBack.filter((pattern) => !keptBack.has(pattern));
+if (existsSync(join(here, '.easignore'))) wouldBeSent.push('.easignore is there, and replaces .gitignore');
+hold(wouldBeSent.length === 0, 'what is sent to be built leaves out the packages, anything built and any key',
+  wouldBeSent.join(', '));
+
 console.log('');
 if (id === PLACEHOLDER) {
   console.log(`  note: the app's id at Apple is still the placeholder (${PLACEHOLDER}). ios.sh asks for yours.`);
