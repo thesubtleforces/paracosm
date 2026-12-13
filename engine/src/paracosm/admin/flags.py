@@ -26,6 +26,7 @@ SWITCHES: dict[str, str] = {
     "founders_pick": "Founders choose, once a month, what comes next (/pick).",
     "world_jam": "Players put forward worlds of their own and vote (/jam).",
     "oneoffs_on_inspired": "One-off purchases are sold on stories built on a named property.",
+    "apple_payments": "Plans can be bought in the iPhone app, through Apple.",
     "daily": "The Daily is open: one approved chapter a day, for everyone (/daily).",
     "app_devices": "Any install of the app, or a browser on the site, may sign in. Off: "
     "only installs already known here, or holding an invitation.",

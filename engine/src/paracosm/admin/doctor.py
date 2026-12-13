@@ -23,6 +23,10 @@ from paracosm.admin.watchdog import heartbeat_age
 from paracosm.api.server import site_for
 from paracosm.api.site import SiteError
 from paracosm.app import Services
+from paracosm.billing.appstore import AUTH_ENV as STORE_AUTH
+from paracosm.billing.appstore import KEY_ENV as STORE_KEY
+from paracosm.billing.appstore import SIGNING_ENV as STORE_SIGNING
+from paracosm.billing.appstore import SWITCH as STORE_SWITCH
 from paracosm.config import SEED_LINES
 from paracosm.game.worlds import WorldLibrary
 from paracosm.store.db import MIGRATIONS
@@ -288,6 +292,38 @@ class Doctor:
                 "no FAL_KEY: the game is words and its starter pictures. "
                 "`paracosm media on` adds the rest",
             )  # fmt: skip
+
+    def app_purchases(self) -> None:
+        """Plans bought in the iPhone app: whether the game can ask about them, and
+        whether it is told when one changes."""
+        env, config, on = self.env, self.svc.config, self.svc.switches.get(STORE_SWITCH)
+        asks = bool(env.get(STORE_KEY))
+        if not on and not asks:
+            self.add(PASS, "app purchases", "nothing is sold in the app (apple_payments is off)")
+            return
+        if on and not asks:
+            self.add(
+                FAIL if self.prod else WARN, "app purchases",
+                f"apple_payments is on, but {STORE_KEY} is not set: the game cannot ask the "
+                "purchase provider what anyone holds, so nothing bought would be given",
+            )  # fmt: skip
+            return
+        if not (env.get(STORE_AUTH) or env.get(STORE_SIGNING)):
+            self.add(
+                WARN, "app purchases",
+                f"notices from the purchase provider are not listened to: set {STORE_AUTH} or "
+                f"{STORE_SIGNING}. Until then a change is found when the app asks, or when a "
+                "plan's month runs out",
+            )  # fmt: skip
+        elif config.section("apple").get("accept_sandbox"):
+            self.add(
+                WARN, "app purchases",
+                "sandbox purchases count (apple.accept_sandbox): right for the beta, and to "
+                "be turned off before the launch: paracosm set apple.accept_sandbox false",
+            )  # fmt: skip
+        else:
+            state = "on sale" if on else "ready, and not on sale (apple_payments is off)"
+            self.add(PASS, "app purchases", f"the game can ask and is told: {state}")
 
     def app_door(self) -> None:
         """The app's way in, if this game has one."""
@@ -577,7 +613,8 @@ class Doctor:
         self.add(PASS, "python", sys.version.split()[0])
         for step in (
             self.storage, self.databases, self.settings, self.secrets, self.models, self.worlds,
-            self.pictures, self.app_door, self.money_and_desk, self.backups, self.never_verified,
+            self.pictures, self.app_door, self.app_purchases, self.money_and_desk, self.backups,
+            self.never_verified,
             self.nightly, self.running,
         ):  # fmt: skip
             step()

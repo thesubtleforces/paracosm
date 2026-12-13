@@ -22,6 +22,7 @@ from typing import Any
 from paracosm import RULES_VERSION
 from paracosm.app import Services
 from paracosm.billing.entitlements import Refusal
+from paracosm.billing.sales import BILL_TELL_JOB
 from paracosm.community import legal
 from paracosm.core.actions import Action, Choice, Deliverer, Reply, amend, parse_callback
 from paracosm.core.commons import MEDIA, SAY, SHARE, Commons
@@ -201,6 +202,8 @@ class Engine:
         self.studio: Any = None
         # What makes an illustrated chronicle, once there is a studio to make it with.
         self.illustrator: Any = None
+        # Purchases made in the iPhone app, when this game has them (billing/appstore.py).
+        self.appstore: Any = None
         # How each platform spells a link that opens the game with a start code. Without
         # one (a terminal) there is nothing to pass on, and no share card is made.
         self.start_links: dict[str, Callable[[str], str]] = {}
@@ -223,6 +226,7 @@ class Engine:
             PLAN_JOB: self.stories.plan_job,
             FACTIONS_JOB: self.stories.factions_job,
             FORGET_JOB: self._forget_job,
+            BILL_TELL_JOB: self.bill_tell_job,
             LEGAL_JOB: self._legal_job,
             TAKEDOWN_JOB: self._takedown_job,
             DESK_NOTIFY_JOB: lambda job: None,
@@ -272,8 +276,31 @@ class Engine:
     def _forget_job(self, job: Job) -> None:
         """Delete a player's data: their seats at shared tables first, then everything
         that is theirs alone."""
-        self.party.forget(str(job.payload["player_id"]))
+        player_id = str(job.payload["player_id"])
+        if self.appstore is not None:
+            # What the purchase provider holds under their name there goes too. Asked for
+            # now, while the game still knows that name.
+            self.appstore.forget(self.appstore.store_users(player_id))
+        self.party.forget(player_id)
         self.counter.forget_job(job)
+
+    def bill_tell_job(self, job: Job) -> None:
+        """Say something to a player about their money where there is no chat to say it
+        in: at their own table in the app, as one of the game's own lines. (A player
+        with a Telegram chat is told there, by Telegram's own code.)"""
+        player_id, line = str(job.payload.get("player_id", "")), str(job.payload.get("key", ""))
+        if not player_id or not self.svc.strings.has(line):
+            return
+        values = {
+            str(name): value for name, value in dict(job.payload.get("values") or {}).items()
+            if isinstance(value, str | int | float)
+        }  # fmt: skip
+        for table_id in self.svc.identities.private_tables_of(player_id):
+            table = self.svc.identities.get_table(table_id)
+            if table is not None and table.platform in self.deliverers:
+                self.system_action(table_id, SAY, key=f"tell:{job.id}",
+                                   data={"say": line, "values": values})  # fmt: skip
+                return
 
     def table_of(self, action: Action) -> TableRef | None:
         return self.svc.identities.get_table(action.table_id)
@@ -503,7 +530,9 @@ class Engine:
             if action.data.get("name") == SAY:
                 # One of the game's own lines, by name: never words from anywhere else.
                 line = str(action.data.get("say") or "")
-                text = self._t(line) if self.svc.strings.has(line) else ""
+                given = action.data.get("values")
+                values = given if isinstance(given, dict) else {}
+                text = self._t(line, **values) if self.svc.strings.has(line) else ""
                 return TurnOutcome(Reply(kind="notice" if text else "none", text=text,
                                          extra={"aside": True}))  # fmt: skip
             return self.party.system(store, turn, action, deliverer, delivery)

@@ -37,6 +37,7 @@ from paracosm.api.front import AppFrontend
 from paracosm.api.server import ApiServer
 from paracosm.api.site import Site
 from paracosm.app import OPENED_KEY, Services, build_services
+from paracosm.billing.appstore import AppStore
 from paracosm.billing.plans import CatalogueError
 from paracosm.billing.sales import outage_days
 from paracosm.config import SEED_LINES, ConfigError, load_config
@@ -302,6 +303,10 @@ def build_engine(
         key = os.environ.get(FAL_KEY_ENV, "")
         engine.studio = Studio(engine, Fal(key) if key else None).install()
         Illustrator(engine.studio).install()
+    # Purchases made in the iPhone app. Nothing is sold there until its switch is turned
+    # and the purchase provider's key is in place.
+    engine.appstore = AppStore(svc)
+    engine.appstore.install(engine)
     return engine
 
 
@@ -633,6 +638,10 @@ def build_chores(svc: Services, frontend: TelegramFrontend, poller: Poller) -> S
     chores.every(60, "seat people from the line", seat_people)
     chores.every(300, "alarms", alarms.check)
     chores.every(3600, "sweep", sweep)
+    # Before a plan is ended for want of a renewal, the store is asked once more.
+    store = frontend.engine.appstore
+    if store is not None:
+        chores.every(600, "plans bought in the app: ask again", store.due)
     chores.every(3600, "plans: reminders and endings", svc.sales.sweep)
     chores.every(86_400, "check the books against Telegram", check_the_books)
 

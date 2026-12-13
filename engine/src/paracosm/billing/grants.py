@@ -138,3 +138,8 @@ class Grants:
                 "UPDATE grants SET revoked_at = COALESCE(revoked_at, ?) WHERE id = ?",
                 (self.clock.now(), grant_id),
             )
+
+    def restore(self, grant_id: str) -> None:
+        """Undo a revoke: the refund that ended it was itself undone."""
+        with self.db.tx() as conn:
+            conn.execute("UPDATE grants SET revoked_at = NULL WHERE id = ?", (grant_id,))

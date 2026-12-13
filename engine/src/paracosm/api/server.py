@@ -32,12 +32,14 @@ from paracosm.paths import SITE_DIR
 from paracosm.safety.limits import RateLimiter
 
 MAX_BODY = 16 * 1024
+MAX_NOTICE = 64 * 1024  # a notice from the purchase provider
+NOTICES_PER_MINUTE = 600
 ADDRESS_PER_MINUTE = 60  # requests from one address, signed in or not
 PAGES_PER_MINUTE = 600  # the web build's files, which cost nothing to hand over
 SIGN_INS_PER_MINUTE = 6  # new sessions from one address
 ROUTE = re.compile(r"^/v1/([a-z]+)(?:/([A-Za-z0-9_-]{1,64}))?(?:/([A-Za-z0-9_.-]{1,64}))?/?$")
 LOCAL = ("127.0.0.1", "::1", "localhost")
-KNOWN = ("session", "home", "table", "feed", "turns", "link")
+KNOWN = ("session", "home", "table", "feed", "turns", "link", "plans", "store")
 
 
 def _is_api(path: str) -> bool:
@@ -70,6 +72,7 @@ class ApiServer:
         self.by_address = RateLimiter(clock, ADDRESS_PER_MINUTE)
         self.sign_ins = RateLimiter(clock, SIGN_INS_PER_MINUTE)
         self.for_pages = RateLimiter(clock, PAGES_PER_MINUTE)
+        self.for_notices = RateLimiter(clock, NOTICES_PER_MINUTE)
         self.site = site if site is not None else site_for(dict(section))
         api = self
 
@@ -153,6 +156,18 @@ class ApiServer:
             if not head:
                 request.wfile.write(data)
 
+    def _raw(self, request: BaseHTTPRequestHandler, most: int) -> bytes:
+        """A request's body, exactly as it was sent."""
+        try:
+            length = int(request.headers.get("Content-Length", "0"))
+        except ValueError:
+            raise Refused(400, "bad_request", "no length") from None
+        if length <= 0:
+            return b""
+        if length > most:
+            raise Refused(413, "too_large", "that is more than is read here")
+        return request.rfile.read(length)
+
     def _body(self, request: BaseHTTPRequestHandler) -> dict[str, Any]:
         try:
             length = int(request.headers.get("Content-Length", "0"))
@@ -209,6 +224,16 @@ class ApiServer:
             if method == "HEAD":
                 raise Refused(405, "bad_request", "ask with GET")
             address = self._address(request)
+            if method == "POST" and path.rstrip("/") == "/v1/store/notice":
+                # The purchase provider, not a player: it has an allowance of its own, and
+                # what it sends is read as it was sent, because it is signed that way.
+                if not self.for_notices.allow(address):
+                    raise Refused(429, "slow_down", "too many notices from here")
+                heard = self.front.store_notice(
+                    self._raw(request, MAX_NOTICE), dict(request.headers.items())
+                )
+                self._send(request, 200, heard)
+                return
             if not self.by_address.allow(address):
                 raise Refused(429, "slow_down", "too many requests from here; wait a minute")
             status, body = self.route(request, method, address)
@@ -273,6 +298,10 @@ class ApiServer:
             return (202 if made["status"] == "pending" else 200), made
         if what == "link" and method == "POST":
             return 200, front.link(session, str(self._body(request).get("code") or ""))
+        if what == "plans" and method == "GET":
+            return 200, front.plans(session)
+        if what == "store" and first == "sync" and method == "POST":
+            return 200, front.store_sync(session)
         if what == "session" and method == "POST" and first == "end":
             front.sessions.end(self._token(request))
             return 200, {"ok": True}

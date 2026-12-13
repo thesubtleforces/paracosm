@@ -70,6 +70,8 @@ def sweep(db: MainDB, clock: Clock, backup_dir: Path | None = None) -> Swept:
         out.media = conn.execute(
             "DELETE FROM media WHERE created_at < ?", (now - MEDIA_DAYS * DAY,)
         ).rowcount
+        # A store's notice is sent again for an hour or so, never after months.
+        conn.execute("DELETE FROM store_notices WHERE received_at < ?", (now - MEDIA_DAYS * DAY,))
     if backup_dir is not None:
         out.backups = len(prune_backups(backup_dir, clock))
     return out

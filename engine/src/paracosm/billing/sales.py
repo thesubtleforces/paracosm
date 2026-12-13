@@ -55,6 +55,10 @@ DAY_SECONDS = 86_400.0
 REFUNDS_FLAG = "refunds"
 MAX_REFUNDS_FOR_ONE_OFFS = 2
 SOURCES = {"telegram": "stars", "apple": "apple", "google": "google"}
+# Platforms where the store, not the game, takes the money and decides everything about
+# it: the game is told what a buyer holds and writes that down.
+STORES = ("apple", "google")
+STORE_STATES = ("active", "cancelled", "failed", "ended", "refunded")
 GONE = "gone"  # in place of a deleted account's id, on the money records that must be kept
 CREDIT_PRODUCTS = ("chronicle", "walk")
 
@@ -507,6 +511,11 @@ class Sales:
                 return Answer(False, "billing.no_more_one_offs")
             return Answer(True)
         current = self.current(payer.id, IN_THE_WAY)
+        if current is not None and current.platform != platform:
+            # A plan bought somewhere else cannot be changed from here: buying another
+            # would leave them paying for two.
+            values = {"name": self.catalogue.name(current.product)}
+            return Answer(False, "billing.have_elsewhere", values)
         if current is not None and self._rank(current.product) >= plan.rank:
             values = {
                 "name": self.catalogue.name(current.product),
@@ -639,14 +648,16 @@ class Sales:
                 (when, charge_id, order.id),
             )
 
-    def _deliver_once(self, player_id: str, product: str, charge_id: str, when: float) -> None:
+    def _deliver_once(
+        self, player_id: str, product: str, charge_id: str, when: float, source: str = "stars"
+    ) -> None:
         if product in CREDIT_PRODUCTS:
             self.allowances.add_credit(charge_id, player_id, product)
         elif product == DAYPASS:
             item = self.catalogue.product(DAYPASS)
             hours = float((item.details if item else {}).get("hours", 24))
             self.grants.give(
-                player_id, DAYPASS, "stars", starts_at=when, expires_at=when + hours * 3600,
+                player_id, DAYPASS, source, starts_at=when, expires_at=when + hours * 3600,
                 meta={"charge": charge_id}, grant_id=f"pay:{charge_id}",
             )  # fmt: skip
 
@@ -874,11 +885,215 @@ class Sales:
             stars=payment.stars, kind=payment.kind, idem=f"refund:{charge_id}",
         )  # fmt: skip
         if player_id and payment.kind != "duplicate":
+            key = "billing.store_refunded" if payment.platform in STORES else "billing.refunded"
             self.tell(
-                player_id, "billing.refunded", job_id=f"tell:refund:{charge_id}",
+                player_id, key, job_id=f"tell:refund:{charge_id}",
                 name=self.catalogue.name(payment.product), stars=payment.stars,
             )  # fmt: skip
         return True
+
+    # -- a store's own word ------------------------------------------------------------------
+
+    def _write_store_payment(
+        self, conn: sqlite3.Connection, platform: str, store_user: str, player_id: str,
+        product: str, store_product: str, charge_id: str, kind: str, paid_at: float,
+        expires_at: float | None, usd: float, found_by: str,
+    ) -> None:  # fmt: skip
+        conn.execute(
+            "INSERT OR IGNORE INTO payments (charge_id, platform, player_id, external_user_id, "
+            "product, order_id, payload, stars, usd_received, paid_at, kind, expires_at, "
+            "found_by) VALUES (?, ?, ?, ?, ?, NULL, ?, 0, ?, ?, ?, ?, ?)",
+            (charge_id, platform, player_id, store_user, product, store_product, usd, paid_at,
+             kind, expires_at, found_by),
+        )  # fmt: skip
+
+    def store_plan(
+        self, platform: str, store_user: str, plan_id: str, store_product: str, *,
+        charge_id: str, paid_at: float, expires_at: float, state: str,
+        grace_until: float | None = None, usd: float | None = None, counts: bool = True,
+        refunded_at: float | None = None, found_by: str = "sync",
+    ) -> Subscription | None:  # fmt: skip
+        """A store says what a buyer holds of one plan, now. Make the books say the same.
+
+        With Stars the game is asked before a buyer pays, and can say no. A store asks
+        nobody: it has already decided. So this is never told "a renewal happened". It is
+        told the whole present state of one plan (the latest charge, what it is paid up
+        to, whether it will renew), and it can be told the same thing twice, or late, or
+        after something newer, and leave the books right.
+
+        ``counts`` is False for a purchase in the store's sandbox: it gives what it would
+        give and is worth nothing."""
+        player = self.identities.find_player(platform, store_user)
+        plan = self.catalogue.plan(plan_id)
+        if player is None or plan is None or state not in STORE_STATES:
+            return None
+        now = self.clock.now()
+        sub = self.subscription_by_payload(platform, store_user, store_product)
+        seen = self.payment(charge_id)
+        if sub is None and seen is None and state in ("ended", "refunded"):
+            return None  # over before the game ever saw it: there is nothing to write down
+        first = sub is None
+        worth = round(max(0.0, usd), 4) if (usd is not None and counts) else None
+        estimate = round(plan.usd * 0.85, 4) if counts else 0.0
+        held_before = self.current(player.id, IN_THE_WAY)
+        was = sub.status if sub is not None else ""
+        longer = sub is None or expires_at > sub.expires_at
+        live_state = "active" if state == "refunded" else state
+        with self.db.tx() as conn:
+            if seen is None:
+                self._write_store_payment(
+                    conn, platform, store_user, player.id, plan.id, store_product, charge_id,
+                    "first" if first else "renewal", paid_at, expires_at,
+                    worth if worth is not None else estimate,
+                    found_by if counts else "sandbox",
+                )  # fmt: skip
+            elif worth is not None and seen.refunded_at is None:
+                # The same charge, now with the store's own figure in place of the estimate.
+                conn.execute(
+                    "UPDATE payments SET usd_received = ? WHERE charge_id = ?", (worth, charge_id)
+                )
+            if sub is None:
+                sub_id = new_id("sb")
+                conn.execute(
+                    "INSERT INTO subscriptions (id, player_id, platform, external_user_id, "
+                    "product, payload, stars, status, started_at, expires_at, first_charge_id, "
+                    "last_charge_id, grant_id, updated_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)",
+                    (sub_id, player.id, platform, store_user, plan.id, store_product, live_state,
+                     paid_at, expires_at, charge_id, charge_id, f"sub:{sub_id}", now),
+                )  # fmt: skip
+            else:
+                sub_id = sub.id
+                if state != "refunded":
+                    conn.execute(
+                        "UPDATE subscriptions SET status = ?, expires_at = ?, last_charge_id = ?, "
+                        "updated_at = ? WHERE id = ?",
+                        (state, expires_at, charge_id, now, sub.id),
+                    )
+            fresh = self.subscription(sub_id)
+            assert fresh is not None
+            until = self.access_until(fresh)
+            if state == "failed" and grace_until is not None:
+                # The store's own grace while it tries the charge again, if it is longer.
+                until = max(until, grace_until + fresh.credit_days * DAY_SECONDS)
+            meta = {"subscription": sub_id, "period_start": paid_at, "period_end": expires_at}
+            if first:
+                self.grants.give(
+                    player.id, plan.id, SOURCES.get(platform, "stars"), starts_at=min(paid_at, now),
+                    expires_at=until, meta=meta, grant_id=fresh.grant_id,
+                )  # fmt: skip
+            elif state != "refunded":
+                self.grants.amend(fresh.grant_id, expires_at=until, meta=meta)
+                if was == "refunded":
+                    self.grants.restore(fresh.grant_id)  # the refund was itself undone
+                    conn.execute(
+                        "UPDATE payments SET refunded_at = NULL WHERE charge_id = ?", (charge_id,)
+                    )
+            if state == "ended" and was != "ended":
+                self._lock_lost(conn, player.id)
+        name, date = plan.name, day_of(expires_at)
+        stamp = f"{sub_id}:{state}:{expires_at:.0f}"
+        if state == "refunded":
+            self.refunded(platform, charge_id, refunded_at)
+            return self.subscription(sub_id)
+        if first:
+            # A charge the books already hold was moved here from another account (a
+            # restore onto a new phone): it backed the game once, and earns one number.
+            founder = self.enrol_founder(player.id, "payer") if counts and seen is None else None
+            self.events.log(
+                "purchase.completed", player_id=player.id, product=plan.id, stars=0,
+                kind="first", platform=platform, sandbox=not counts,
+                founder=founder.number if founder else None, idem=f"paid:{charge_id}",
+            )  # fmt: skip
+            key = "billing.store_thanks_plan_founder" if founder else "billing.store_thanks_plan"
+            self.tell(player.id, key, job_id=f"tell:paid:{charge_id}", name=name, date=date,
+                      number=founder.number if founder else 0)  # fmt: skip
+            if held_before is not None and held_before.platform != platform:
+                # Two plans at once, on two platforms. Neither can be ended from here.
+                other = self.catalogue.name(held_before.product)
+                self.tell(player.id, "billing.store_double", job_id=f"tell:double:{charge_id}",
+                          name=name, other=other)  # fmt: skip
+                self._note(player.id, f"They now pay for two plans at once: {name} through the "
+                           f"{platform} store and {other} on {held_before.platform}. Neither "
+                           "can be stopped from here; they have been told how.",
+                           charge=charge_id)  # fmt: skip
+            return self.subscription(sub_id)
+        if seen is None and longer and state != "ended":
+            self.events.log("subscription.renewed", player_id=player.id, product=plan.id,
+                            stars=0, platform=platform, idem=f"paid:{charge_id}")  # fmt: skip
+            if was in ("ended", "refunded"):
+                self.tell(player.id, "billing.store_thanks_plan", job_id=f"tell:paid:{charge_id}",
+                          name=name, date=date, number=0)  # fmt: skip
+        if state == was:
+            return self.subscription(sub_id)
+        if state == "cancelled":
+            self.events.log("subscription.cancelled", player_id=player.id, product=plan.id,
+                            idem=f"sub:{stamp}")  # fmt: skip
+            self.tell(player.id, "billing.store_cancelled", job_id=f"tell:{stamp}",
+                      name=name, date=date)  # fmt: skip
+        elif state == "failed":
+            self.events.log("subscription.failed", player_id=player.id, product=plan.id,
+                            idem=f"sub:{stamp}")  # fmt: skip
+            self.tell(player.id, "billing.store_renewal_failed", job_id=f"tell:{stamp}",
+                      name=name, date=day_of(until))  # fmt: skip
+        elif state == "active" and was in ("cancelled", "failed"):
+            self.tell(player.id, "billing.store_resumed", job_id=f"tell:{stamp}",
+                      name=name, date=date)  # fmt: skip
+        elif state == "ended":
+            self.events.log(
+                "subscription.lapsed", player_id=player.id, product=plan.id,
+                why="no renewal" if was in RENEWING else "cancelled",
+                idem=f"sub:{sub_id}:ended:{expires_at:.0f}",
+            )  # fmt: skip
+            self.tell(player.id, "billing.store_ended",
+                      job_id=f"tell:{sub_id}:ended:{expires_at:.0f}", name=name)  # fmt: skip
+        return self.subscription(sub_id)
+
+    def store_once(
+        self, platform: str, store_user: str, product: str, store_product: str, *,
+        charge_id: str, paid_at: float, usd: float | None = None, counts: bool = True,
+        found_by: str = "sync",
+    ) -> bool:  # fmt: skip
+        """Something bought once through a store. True the first time it is written down."""
+        player = self.identities.find_player(platform, store_user)
+        item = self.catalogue.product(product)
+        if player is None or item is None:
+            return False
+        worth = round(max(0.0, usd), 4) if (usd is not None and counts) else None
+        seen = self.payment(charge_id)
+        if seen is not None:
+            if worth is not None and seen.refunded_at is None:
+                with self.db.tx() as conn:
+                    conn.execute(
+                        "UPDATE payments SET usd_received = ? WHERE charge_id = ?",
+                        (worth, charge_id),
+                    )
+            return False
+        estimate = round(item.usd * 0.85, 4) if counts else 0.0
+        with self.db.tx() as conn:
+            self._write_store_payment(
+                conn, platform, store_user, player.id, product, store_product, charge_id, "once",
+                paid_at, None, worth if worth is not None else estimate,
+                found_by if counts else "sandbox",
+            )  # fmt: skip
+            self._deliver_once(player.id, product, charge_id, paid_at,
+                               SOURCES.get(platform, "stars"))  # fmt: skip
+        self.events.log(
+            "purchase.completed", player_id=player.id, product=product, stars=0, kind="once",
+            platform=platform, sandbox=not counts, idem=f"paid:{charge_id}",
+        )  # fmt: skip
+        self.tell(player.id, f"billing.store_thanks_{product}", job_id=f"tell:paid:{charge_id}",
+                  name=item.name)  # fmt: skip
+        return True
+
+    def store_plans(self, platform: str, store_user: str) -> list[Subscription]:
+        """Every plan the books hold for one buyer at a store."""
+        rows = self.db.query(
+            "SELECT * FROM subscriptions WHERE platform = ? AND external_user_id = ? "
+            "ORDER BY started_at, id",
+            (platform, store_user),
+        )
+        return [_subscription(r) for r in rows]
 
     def forget(self, player_id: str) -> None:
         """An account is being deleted. Its plans stop renewing, and the records of its
@@ -923,14 +1138,16 @@ class Sales:
                 )  # fmt: skip
                 change = sub.change_to if sub.change_to and self.catalogue.on_sale_now(
                     sub.change_to) else None  # fmt: skip
+                key = "billing.ended_change" if change else "billing.ended"
                 self.tell(
-                    sub.player_id, "billing.ended_change" if change else "billing.ended",
+                    sub.player_id, "billing.store_ended" if sub.platform in STORES else key,
                     job_id=f"tell:{sub.id}:ended:{sub.expires_at:.0f}", name=name,
                     next=self.catalogue.name(change) if change else "", offer=change or "",
                 )  # fmt: skip
                 done["ended"] += 1
             elif (
                 sub.status == "active"
+                and sub.platform not in STORES  # a store sends its own reminders
                 and sub.expires_at - REMIND_AHEAD_SECONDS <= now < sub.expires_at
                 and sub.reminded_for != sub.expires_at
             ):

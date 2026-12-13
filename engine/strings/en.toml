@@ -310,6 +310,12 @@ used_premium = "Premium Game Master turns left: {left}."
 turns_spent = "This period's turns are used, so until {date} you play as a Visitor."
 renews = "It renews on {date} for {stars} Stars, unless you stop it."
 runs_to = "It runs to {date} and will not renew."
+renews_store = "It renews on {date} through the App Store, unless you stop it there."
+manage_store = "It was bought in the iPhone app. To change or stop it: Settings on your iPhone, your name, Subscriptions."
+in_app = "Plans have a screen of their own here: open Plans from the menu."
+small_print_store = "A plan renews every month through your Apple ID until you cancel it, at least a day before it renews, in Settings on your iPhone, under your name, Subscriptions. What a plan allows is listed here and is its only limit. Buying means you accept the terms."
+elsewhere = "You have {name} through Telegram. It is changed or stopped there: send /plans to the bot."
+not_selling = "Plans are not on sale in the app yet."
 pilot = "It is yours for the pilot, with thanks for playing early."
 given = "It was given to you, and runs to {date}."
 founder = "Founder No. {number}."
@@ -360,6 +366,7 @@ already_paid = "This checkout has already been paid. Nothing more was charged. /
 no_more_one_offs = "Single purchases are closed on this account after repeated refunds. Nothing was charged. /paysupport reaches a person."
 already_have = "You already have {name}, to {date}. Nothing was charged."
 have_bigger = "Your {name} plan runs to {date} and includes all of this. Nothing was charged."
+have_elsewhere = "You already have {name}, bought in the iPhone app. Change or stop it there first. Nothing was charged."
 checkout_failed = "I could not open the checkout just now. Nothing was charged. Try again in a minute."
 # Said after something happened to a player's money.
 thanks_plan = "Thank you. You are a {name} now: {stars} Stars, paid up to {date}. It renews then unless you stop it. /plans shows what you have, and /paysupport reaches a person."
@@ -376,6 +383,19 @@ ended = "{name} has ended. Your stories are saved, and you play as a Visitor now
 ended_change = "{name} has ended. As you asked, here is {next}. Nothing is charged unless you pay."
 refunded = "{stars} Stars have been refunded to you, and {name}, which they paid for, has ended."
 duplicate = "You were charged {stars} Stars for {name}, which you already have. That charge is being refunded now: you do not need to do anything."
+# The same moments for something bought in the iPhone app. Apple takes the money, sends its
+# own receipts, and is where a plan is changed or stopped, so none of these names a price.
+store_thanks_plan = "Thank you. You are a {name} now, paid up to {date}. It renews then through the App Store unless you stop it there."
+store_thanks_plan_founder = "Thank you. You are a {name} now, and Founder No. {number}: one of the first to back this game. Paid up to {date}. It renews then through the App Store unless you stop it there."
+store_thanks_chronicle = "Thank you for {name}. It is yours to use on any finished story."
+store_thanks_walk = "Thank you for {name}. It is yours to use at any finale."
+store_thanks_daypass = "Thank you for {name}. It starts now."
+store_cancelled = "Renewal of {name} is off. It runs to {date}, and your stories stay saved."
+store_resumed = "{name} will renew again on {date}."
+store_renewal_failed = "{name} could not renew: the App Store could not take the payment. You keep the plan until {date} while it tries again. To put it right: Settings on your iPhone, your name, Payment & Shipping."
+store_ended = "{name} has ended. Your stories are saved, and you play as a Visitor now. Plans, in the app, brings it back whenever you like."
+store_refunded = "The App Store has refunded {name}, and it has ended."
+store_double = "You now have two plans: {name} from the iPhone app, and {other} from Telegram. You only need one. To stop {other}: /plans in Telegram. To stop {name}: Settings on your iPhone, your name, Subscriptions."
 
 # -- the commons: who makes this, what is being worked on, where a player stands ---------------
 # None of this is the Game Master speaking. It is the maker, and the game's own plain voice.

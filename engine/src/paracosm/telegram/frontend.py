@@ -13,6 +13,7 @@ from urllib.parse import quote
 
 from paracosm.admin.health import check_health
 from paracosm.app import Services
+from paracosm.billing.sales import BILL_TELL_JOB
 from paracosm.community.board import BoardError
 from paracosm.community.desk import DeskItem
 from paracosm.community.loop import day_name, send_note, set_away, ship, to_board
@@ -132,7 +133,15 @@ class TelegramFrontend:
             DESK_NOTIFY_JOB: self.notify_desk,
             DESK_DELIVER_JOB: self._deliver_job,
             **self.stars.job_handlers(),
+            BILL_TELL_JOB: self._tell_about_money,
         }
+
+    def _tell_about_money(self, job: Job) -> None:
+        """In their chat with the bot if they have one; otherwise wherever they play."""
+        if self.stars.reaches(str(job.payload.get("player_id", ""))):
+            self.stars.tell_job(job)
+        else:
+            self.engine.bill_tell_job(job)
 
     def _deliver_job(self, job: Job) -> None:
         self.deliver_answers()

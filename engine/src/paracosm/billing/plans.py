@@ -57,6 +57,7 @@ class Plan:
     saves: int = 10  # unfinished stories to move between, and to branch
     forms: tuple[str, ...] = ()  # the lengths to choose between; empty means only ``form``
     allowances: dict[str, int] = field(default_factory=dict)
+    apple: str = ""  # its product id in App Store Connect
 
     @property
     def id(self) -> str:
@@ -76,6 +77,7 @@ class Product:
     usd: float
     enabled: bool = False
     details: dict[str, Any] = field(default_factory=dict)
+    apple: str = ""  # its product id in App Store Connect
 
     @property
     def id(self) -> str:
@@ -131,6 +133,23 @@ class Catalogue:
     def on_sale(self) -> list[Plan]:
         """The plans a player can buy today, cheapest first."""
         return sorted((p for p in self.plans.values() if p.enabled), key=lambda p: p.rank)
+
+    def usd(self, product_id: str) -> float:
+        item = self._item(product_id)
+        return 0.0 if item is None else item.usd
+
+    def from_apple(self, store_id: str) -> str | None:
+        """What an App Store product id is here: ``plan:resident``, ``chronicle``, or
+        None for an id this price list does not know."""
+        if not store_id:
+            return None
+        for plan in self.plans.values():
+            if plan.apple == store_id:
+                return plan.id
+        for product in self.products.values():
+            if product.apple == store_id:
+                return product.id
+        return None
 
 
 def at_test_prices(catalogue: Catalogue) -> Catalogue:
@@ -204,6 +223,7 @@ def load_catalogue(path: Path | None = None) -> Catalogue:
             saves=max(1, _whole(body, "saves", where, 10)),
             forms=tuple(str(form) for form in body.get("forms") or ()),
             allowances={name: _whole(body, name, where) for name in ALLOWANCES},
+            apple=str(body.get("apple", "")),
         )
     ranks = [plan.rank for plan in plans.values()]
     if len(set(ranks)) != len(ranks):
@@ -214,7 +234,7 @@ def load_catalogue(path: Path | None = None) -> Catalogue:
         stars = _whole(body, "stars", where)
         if not 1 <= stars <= 10_000:
             raise CatalogueError(f"{where}.stars must be between 1 and 10000")
-        known = ("name", "enabled", "stars", "usd")
+        known = ("name", "enabled", "stars", "usd", "apple")
         products[key] = Product(
             key=key,
             name=str(body.get("name", key.title())),
@@ -222,7 +242,12 @@ def load_catalogue(path: Path | None = None) -> Catalogue:
             usd=float(body.get("usd", 0.0)),
             enabled=bool(body.get("enabled", False)),
             details={k: v for k, v in body.items() if k not in known},
+            apple=str(body.get("apple", "")),
         )
+    store_ids = [plan.apple for plan in plans.values() if plan.apple]
+    store_ids += [product.apple for product in products.values() if product.apple]
+    if len(set(store_ids)) != len(store_ids):
+        raise CatalogueError("two entries share one App Store product id")
     return Catalogue(
         free=free,
         plans=plans,

@@ -10,11 +10,12 @@ is not shown at all. With offers off, plans are shown only to a player who asks.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Protocol
 
 from paracosm.billing.entitlements import Refusal, Standing, day_of
 from paracosm.billing.plans import ALLOWANCES, Plan
-from paracosm.billing.sales import IN_THE_WAY, NotForSale, Order
+from paracosm.billing.sales import IN_THE_WAY, STORES, NotForSale, Order
 from paracosm.core.actions import Action, Choice, Reply
 from paracosm.core.outcome import TurnOutcome
 from paracosm.store.identities import Player
@@ -43,6 +44,9 @@ class Shop:
         self.e = engine
         self.svc = engine.svc
         self.sellers: dict[str, Seller] = {}
+        # Platforms where a store takes the money (the iPhone app): each says for itself
+        # whether anything is on sale there now. The game opens no checkout of its own.
+        self.stores: dict[str, Callable[[], bool]] = {}
 
     def _t(self, key: str, /, **values: Any) -> str:
         return self.svc.strings.t(key, **values)
@@ -55,6 +59,8 @@ class Shop:
     def open(self, platform: str, player: Player | None = None) -> bool:
         """Whether anything can be bought here, now, by this player."""
         sales = self.svc.sales
+        if platform in self.stores:
+            return bool(self.stores[platform]())
         if platform not in self.sellers or not sales.open_for_business():
             return False
         return not sales.testing or (player is not None and sales.may_buy(player.id))
@@ -147,7 +153,12 @@ class Shop:
         if standing.plan is None:
             lines.append(self._t("plans.turns_spent", date=date))
         sub = self.svc.sales.current(player.id)
-        if sub is not None:
+        if sub is not None and sub.platform in STORES:
+            # Bought in the app: the store renews it, and is where it is changed or stopped.
+            key = "plans.renews_store" if sub.status == "active" else "plans.runs_to"
+            lines.append(self._t(key, date=day_of(sub.expires_at)))
+            lines.append(self._t("plans.manage_store"))
+        elif sub is not None:
             key = "plans.renews" if sub.status == "active" else "plans.runs_to"
             lines.append(self._t(key, date=day_of(sub.expires_at), stars=sub.stars))
         elif standing.source == "pilot":
@@ -177,6 +188,20 @@ class Shop:
         lines = [lead, ""] if lead else []
         lines.extend(self._standing_lines(player, standing))
         choices: list[Choice] = []
+        if action.platform in self.stores:
+            # In the app the plans are a screen of their own, with the store's own prices
+            # and buttons. Here is where the player stands, and the way to that screen.
+            if self.open(action.platform, player):
+                lines.extend(["", self._t("plans.in_app")])
+            else:
+                lines.extend(["", self._t("plans.closed")])
+            return TurnOutcome(Reply(kind="card", text="\n".join(lines),
+                                     extra={"aside": True, "open": "plans"}))  # fmt: skip
+        held = svc.sales.current(player.id, IN_THE_WAY)
+        if held is not None and held.platform != action.platform:
+            # A plan bought somewhere else is changed there. Offering another here would
+            # leave them paying for two.
+            return TurnOutcome(Reply(kind="card", text="\n".join(lines), extra={"aside": True}))
         if not self.open(action.platform, player):
             key = "plans.paused" if svc.switches.get("payments_enabled") else "plans.closed"
             lines.extend(["", self._t(key)])
@@ -220,6 +245,8 @@ class Shop:
         player = svc.identities.get_player(action.player_id)
         if player is None or not self._private(action):
             return self._notice("plans.private_only")
+        if action.platform in self.stores:
+            return self._notice("plans.in_app")  # bought on the app's own Plans screen
         if not self.open(action.platform, player):
             return self._notice("billing.closed")
         if player.status != "active":

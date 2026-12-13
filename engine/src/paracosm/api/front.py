@@ -20,6 +20,9 @@ from typing import Any
 from paracosm import RULES_VERSION, __version__
 from paracosm.api.sessions import Session, Sessions, device_id, telegram_user
 from paracosm.app import Services
+from paracosm.billing.appstore import MANAGE_URL, STORE_SYNC_JOB, NotHeard, StoreUnreachable
+from paracosm.billing.entitlements import day_of
+from paracosm.billing.sales import IN_THE_WAY, MAX_REFUNDS_FOR_ONE_OFFS, REFUNDS_FLAG, STORES
 from paracosm.community import legal
 from paracosm.core.actions import Action, Reply, make_callback
 from paracosm.core.commons import MEDIA
@@ -366,6 +369,94 @@ class AppFrontend:
             "last_seq": last_seq,
             "words": {"welcome": self._t("lobby.welcome"), "adults": self._t("lobby.adults")},
         }  # fmt: skip
+
+    # -- plans, and what was bought in the app ---------------------------------------------------
+
+    def plans(self, session: Session) -> dict[str, Any]:
+        """What the app's Plans screen shows: where this player stands, what there is to
+        buy, and the name they buy under. The prices shown to a buyer are the store's own;
+        the ones here are for a screen that has no store to ask."""
+        svc, store = self.svc, self.engine.appstore
+        player = self._player(session)
+        standing = svc.entitlements.standing(player)
+        sub = svc.sales.current(player.id, IN_THE_WAY)
+        selling = bool(
+            store is not None and session.platform == PLATFORM and player.status == "active"
+            and store.selling()
+        )  # fmt: skip
+        held = None
+        if standing.held is not None:
+            until = (
+                sub.expires_at if sub else (standing.grant.expires_at if standing.grant else None)
+            )
+            held = {
+                "plan": standing.held.key, "name": standing.held.name, "source": standing.source,
+                "platform": sub.platform if sub else "", "state": sub.status if sub else "",
+                "date": day_of(until) if until else "",
+            }  # fmt: skip
+        elsewhere = sub is not None and sub.platform not in STORES
+        refunds = int(svc.flags.get(player.id, REFUNDS_FLAG) or 0)
+        plans = [
+            {"id": plan.id, "key": plan.key, "name": plan.name, "rank": plan.rank,
+             "usd": plan.usd, "apple": plan.apple, "blurb": self.engine.shop.blurb(plan)}
+            for plan in svc.catalogue.on_sale() if plan.apple
+        ]  # fmt: skip
+        extras = [
+            {"id": item.id, "name": item.name, "usd": item.usd, "apple": item.apple,
+             "about": self._t(f"plans.about.{item.key}")}
+            for item in svc.catalogue.products.values()
+            if item.enabled and item.apple and refunds < MAX_REFUNDS_FOR_ONE_OFFS
+        ]  # fmt: skip
+        words = self._t("plans.small_print_store")
+        if not selling:
+            words = self._t("plans.not_selling")
+        elif elsewhere and sub is not None:
+            words = self._t("plans.elsewhere", name=svc.catalogue.name(sub.product))
+        return {
+            "selling": selling,
+            # A plan held through Telegram is changed there: buying another here would
+            # leave them paying for two.
+            "may_buy_plan": selling and not elsewhere,
+            "sandbox": bool(store is not None and store.accept_sandbox),
+            "store_user": store.store_user(player.id) if selling and store is not None else "",
+            "held": held,
+            "lines": self.engine.shop._standing_lines(player, standing),
+            "plans": plans if selling else [],
+            "extras": extras if selling else [],
+            "manage": MANAGE_URL,
+            "words": words,
+        }
+
+    def store_sync(self, session: Session) -> dict[str, Any]:
+        """The app has bought or restored something: ask the store now, then say where
+        the player stands."""
+        store = self.engine.appstore
+        player = self._player(session)
+        if store is None or session.platform != PLATFORM:
+            raise Refused(403, "not_here", "purchases are made in the app")
+        try:
+            found = store.sync(player.id)
+        except StoreUnreachable:
+            # The purchase is safe with the store. It is asked again, and will be found.
+            for store_user in store.store_users(player.id):
+                store.jobs.add(STORE_SYNC_JOB, payload={"store_user": store_user}, delay=30.0)
+            raise Refused(
+                503, "store_unreachable",
+                "the store could not be reached just now. Your purchase is safe, and will "
+                "show here shortly",
+            ) from None  # fmt: skip
+        return {**self.plans(session), "found": found}
+
+    def store_notice(self, body: bytes, headers: Mapping[str, str]) -> dict[str, Any]:
+        """A notice from the purchase provider. It is answered as soon as it is written
+        down: the asking it leads to is done afterwards, as a job."""
+        store = self.engine.appstore
+        if store is None:
+            raise Refused(404, "not_found", "there is nothing at that address")
+        try:
+            return {"ok": True, "heard": store.hear(body, headers)}
+        except NotHeard as refused:
+            raise Refused(refused.status, "not_heard", str(refused)) from None
 
     def _state(self, table: TableRef | None) -> tuple[CampaignState | None, int]:
         if table is None or not TableStore.exists(self.svc.config.home, table.id):

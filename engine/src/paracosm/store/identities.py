@@ -200,6 +200,18 @@ class Identities:
         with self.db.tx() as conn:
             conn.execute("UPDATE players SET rating_pref = ? WHERE id = ?", (rating, player_id))
 
+    def attach(self, player_id: str, platform: str, external_id: str | int) -> bool:
+        """Give a player who is already here one more name on a platform. False when that
+        name is already somebody's."""
+        require_id(player_id, PLAYER)
+        with self.db.tx() as conn:
+            cur = conn.execute(
+                "INSERT OR IGNORE INTO identities (platform, external_id, player_id, linked_at) "
+                "VALUES (?, ?, ?, ?)",
+                (platform, str(external_id), player_id, self.clock.now()),
+            )
+            return cur.rowcount == 1
+
     def identities_of(self, player_id: str) -> list[tuple[str, str]]:
         rows = self.db.query(
             "SELECT platform, external_id FROM identities WHERE player_id = ? "

@@ -47,6 +47,10 @@ share_of_receipts = 0.30 # ... plus this share of the last 30 days' receipts
 tiers = ""               # another price list than config/tiers.toml (staging: 1-Star prices)
 outage_hours = 4         # down for longer than this, every plan gets the days back
 
+[apple]                  # plans bought in the iPhone app, through Apple
+# accept_sandbox = false # the beta: testers' sandbox purchases give what they would, and are worth nothing
+# commission = 0.15      # Apple's share: for an estimate, until the store's own figure for a charge arrives
+
 [sell]                   # what is on sale beyond Resident and Worldbuilder
 # chronicle = true       # the illustrated chronicle, as a single purchase
 # architect = true       # the top plan (the launch plan opens it a month after first payments)

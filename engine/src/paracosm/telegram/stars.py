@@ -173,6 +173,13 @@ class Stars:
                 return int(external_id)
         return None
 
+    def reaches(self, player_id: str) -> bool:
+        """Whether this player has a chat with the bot to be told things in."""
+        return self._chat_of(player_id) is not None
+
+    def tell_job(self, job: Job) -> None:
+        self._tell(job)
+
     def _tell(self, job: Job) -> None:
         """Say something to a player about their money, in their own chat with the bot,
         behind anything their story is doing."""

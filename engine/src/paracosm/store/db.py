@@ -488,9 +488,19 @@ _V12 = """
 ALTER TABLE dailies ADD COLUMN premise TEXT NOT NULL DEFAULT '';
 """
 
+# Notices from a store's purchase provider that have been heard. A notice is sent at least
+# once, and sometimes again: its own id is what makes it count once.
+_V13 = """
+CREATE TABLE store_notices (
+    id TEXT PRIMARY KEY,                            -- the provider's id for the notice
+    kind TEXT NOT NULL,                             -- INITIAL_PURCHASE, RENEWAL, ...
+    received_at REAL NOT NULL
+);
+"""
+
 MIGRATIONS: list[tuple[int, str]] = [
     (1, _V1), (2, _V2), (3, _V3), (4, _V4), (5, _V5), (6, _V6), (7, _V7), (8, _V8), (9, _V9),
-    (10, _V10), (11, _V11), (12, _V12),
+    (10, _V10), (11, _V11), (12, _V12), (13, _V13),
 ]  # fmt: skip
 
 
