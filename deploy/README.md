@@ -59,6 +59,8 @@ path or a key typed by hand.
 | Write, read and approve a chapter of the Daily (`docs/launch/COMMUNITY.md`) | `paracosm daily` |
 | Switch on pictures, clips and voice (asks for a fal.ai key, once) | `paracosm media on` |
 | Pause them, or see what was made and spent | `paracosm media off`, `paracosm media` |
+| Set up plans bought in the iPhone app (asks for the purchase provider's two keys; sells nothing by itself) | `paracosm purchases on` |
+| Where that stands, and whether the provider's notices arrive; stop selling in the app | `paracosm purchases`, `paracosm purchases off` |
 | The launch, step by step, and what stands in the way of the next step | `paracosm gates` |
 | Change one setting (the game restarts with it, or keeps the old one if it cannot) | `paracosm set <name> <value>`; `paracosm set` lists them |
 | Let anyone play, or take that back | `paracosm doors open`, `paracosm doors closed` |

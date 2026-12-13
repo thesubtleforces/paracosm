@@ -592,7 +592,7 @@ class AppFrontend:
             "sandbox": bool(store is not None and store.accept_sandbox),
             "store_user": store.store_user(player.id) if selling and store is not None else "",
             # The purchase provider's public key for the app: it ships to every buyer.
-            "sdk_key": str(svc.config.section("apple").get("sdk_key") or "") if selling else "",
+            "sdk_key": store.app_key() if selling and store is not None else "",
             "held": held,
             "lines": self.engine.shop._standing_lines(player, standing),
             "plans": plans if selling else [],

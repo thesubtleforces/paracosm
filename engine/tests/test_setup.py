@@ -850,6 +850,45 @@ def test_the_short_command_restarts_the_game_when_a_switch_needs_it() -> None:
     assert 'export PARACOSM_KEYS_FILE="$KEYS"' in words  # where a new key is saved
 
 
+def test_the_short_command_hands_purchases_to_the_game_and_restarts_only_for_new_keys(
+    tmp_path: Path,
+) -> None:
+    """The wrapper itself, run for real, with a stand-in where Python would be."""
+    if shutil.which("sh") is None:
+        pytest.skip("no sh here")
+    (tmp_path / "app" / "engine").mkdir(parents=True)
+    log = tmp_path / "asked.txt"
+    python = tmp_path / "python"
+    python.write_text(f'#!/bin/sh\necho "$*" >> "{log}"\n')
+    python.chmod(0o755)
+    keys = tmp_path / "keys.env"
+    keys.write_text("")
+    wrapper = tmp_path / "paracosm"
+    words = (REPO / "deploy" / "paracosm.sh").read_text()
+    filled = {"APP": tmp_path / "app", "PYTHON": python, "KEYS": keys,
+              "CONFIG": tmp_path / "paracosm.toml", "USER": "", "SERVICE": ""}  # fmt: skip
+    for name, value in filled.items():
+        words = words.replace(f"@{name}@", str(value))
+    wrapper.write_text(words)
+    wrapper.chmod(0o755)
+
+    def run(*args: str) -> str:
+        done = subprocess.run([str(wrapper), *args], capture_output=True, text=True,
+                              timeout=60, check=False)  # fmt: skip
+        assert done.returncode == 0, done.stderr
+        return done.stdout
+
+    said = run("purchases", "on", "--again")
+    assert log.read_text().splitlines() == ["-m paracosm purchases on --again"]
+    assert "start it again to use them" in said  # new keys are read when the game starts
+    # Asking how things stand, or stopping the selling, restarts nothing.
+    assert "start it again" not in run("purchases") + run("purchases", "off")
+    assert log.read_text().splitlines()[1:] == [
+        "-m paracosm purchases", "-m paracosm purchases off",
+    ]  # fmt: skip
+    assert "paracosm purchases on" in run("--help")
+
+
 def run_script(*args: str, stdin: str = "", env: Mapping[str, str] | None = None) -> Any:
     clean = {k: v for k, v in os.environ.items() if k not in (BOT_TOKEN, MODEL_KEY)}
     return subprocess.run(

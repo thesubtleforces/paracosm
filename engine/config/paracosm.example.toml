@@ -48,7 +48,7 @@ tiers = ""               # another price list than config/tiers.toml (staging: 1
 outage_hours = 4         # down for longer than this, every plan gets the days back
 
 [apple]                  # plans bought in the iPhone app, through Apple
-# sdk_key = ""           # the purchase provider's public key for the app (it begins appl_): not a secret, the app is handed it
+# sdk_key = ""           # the app's public key at the purchase provider, if it is not in the keys file (`paracosm purchases on` puts it there)
 # bundle_id = ""         # the app's own id at Apple (as in app.json): Sign in with Apple is off until it is set
 # accept_sandbox = false # the beta: testers' sandbox purchases give what they would, and are worth nothing
 # commission = 0.15      # Apple's share: for an estimate, until the store's own figure for a charge arrives

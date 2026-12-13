@@ -31,6 +31,8 @@ paracosm set <name> <value>    change one setting (the game restarts with it)
 paracosm doors open     let anyone play; paracosm doors closed takes it back
 paracosm media on      pictures, clips and voice: asks for a fal.ai key, once
 paracosm media off     pause them (starter pictures still show)
+paracosm purchases on  plans bought in the iPhone app: asks for the provider's two keys
+paracosm purchases     where that stands, and whether the provider's notices arrive
 paracosm paytest on    every price 1 Star, for you alone; then /paytest in Telegram
 paracosm paytest off   the real prices back
 paracosm help       every other command
@@ -152,6 +154,21 @@ case "${1:-}" in
         ;;
     esac
     ;;
+  purchases)
+    # The keys are read when the game starts, so setting them restarts it. Stopping the
+    # selling, or asking how things stand, does not.
+    shift
+    "$0" _purchases "$@" || exit $?
+    if [ "${1:-}" = on ]; then
+      echo
+      if [ -n "$SERVICE" ]; then
+        as_admin systemctl restart "$SERVICE" && echo "The game has been restarted with its keys."
+      else
+        echo "Stop the game (Ctrl+C in its window) and start it again to use them."
+      fi
+    fi
+    exit 0
+    ;;
   paytest|media)
     # These take effect when the game starts, so switching them restarts it.
     "$0" "_$1" "${2:-status}" || exit $?
@@ -189,6 +206,7 @@ fi
 case "$1" in
   _paytest) shift; set -- paytest "$@" ;;
   _media)   shift; set -- media "$@" ;;
+  _purchases) shift; set -- purchases "$@" ;;
 esac
 export PYTHONPATH="$APP/engine/src" PARACOSM_ROOT="$APP/engine" PARACOSM_CONFIG="$CONFIG"
 export PARACOSM_KEYS_FILE="$KEYS"

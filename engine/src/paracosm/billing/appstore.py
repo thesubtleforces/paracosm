@@ -20,12 +20,16 @@ account is joined to a Telegram one.
 
 Keys come from the environment (the keys file), never from the settings:
 
-- ``REVENUECAT_SECRET_KEY``: lets the game ask. Without it nothing is sold here.
+- ``REVENUECAT_SECRET_KEY``: lets the game ask. Without it nothing is sold here. It is a
+  secret key of the provider's first API (V1): its two versions' keys do not work across.
 - ``REVENUECAT_WEBHOOK_AUTH``: what the provider sends as ``Authorization`` with a notice.
 - ``REVENUECAT_WEBHOOK_SECRET``: the secret the provider signs each notice with.
+- ``REVENUECAT_APP_KEY``: the app's own public key, which the game hands to the app. It
+  is no secret; it is kept with the others so that one command sets all of them.
 
-At least one of the last two must be set for a notice to be heard at all, and every one
-that is set must hold.
+At least one of the two in the middle must be set for a notice to be heard at all, and
+every one that is set must hold. ``paracosm purchases on`` asks for the keys, tries them
+against the provider, and writes them down (``KeyCheck``, below).
 """
 
 from __future__ import annotations
@@ -34,6 +38,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 from collections.abc import Callable, Iterable, Mapping
 from datetime import UTC, datetime
@@ -56,6 +61,12 @@ STORE_FORGET_JOB = "store_forget"  # ask the provider to delete what it holds on
 KEY_ENV = "REVENUECAT_SECRET_KEY"
 AUTH_ENV = "REVENUECAT_WEBHOOK_AUTH"
 SIGNING_ENV = "REVENUECAT_WEBHOOK_SECRET"
+APP_KEY_ENV = "REVENUECAT_APP_KEY"
+NOTICE_PATH = "/v1/store/notice"  # where the provider sends its notices
+HEARD_KEY = "store.heard"  # the last notice that proved where it came from: when, and its kind
+LEFT_KEY = "store.check_left"  # buyers made up to try a key with, that it could not delete
+REFUSED_KEY = "store.refused"  # the last one that did not: when, and why
+KEY_SHAPE = re.compile(r"^[A-Za-z0-9_.\-]{8,200}$")  # nothing a shell or a settings file reads
 SIGNATURE_HEADER = "x-revenuecat-webhook-signature"
 API = "https://api.revenuecat.com"
 TOLERANCE_SECONDS = 300.0  # how old a signed notice may be
@@ -68,7 +79,16 @@ Http = Callable[..., tuple[int, dict[str, str], Any]]
 
 
 class StoreUnreachable(Exception):
-    """The provider did not answer, or answered with an error. Nothing was changed."""
+    """The provider did not answer, or answered with an error. Nothing was changed.
+    ``status`` is what it answered, when it answered at all."""
+
+    def __init__(self, why: str, status: int | None = None) -> None:
+        super().__init__(why)
+        self.status = status
+
+
+class KeyRefused(Exception):
+    """A key that will not do, in words for the person who pasted it."""
 
 
 class NotHeard(Exception):
@@ -100,6 +120,135 @@ def signed(secret: str, body: bytes, at: float) -> str:
     return f"t={stamp},v1={digest}"
 
 
+def _same(given: str, wanted: str) -> bool:
+    """Whether a notice carries the value only the provider was given. The word ``Bearer``
+    in front of it adds nothing, so a value sent with it is the same value."""
+    forms = [given]
+    if given[:7].lower() == "bearer ":
+        forms.append(given[7:].strip())
+    return any(hmac.compare_digest(form.encode(), wanted.encode()) for form in forms)
+
+
+def notice_value() -> str:
+    """A new value for the provider to send with each notice. Letters, digits, ``-`` and
+    ``_`` only, so that it reads the same in a form, a keys file and a shell."""
+    return secrets.token_urlsafe(32)
+
+
+class KeyCheck:
+    """Trying the provider's keys before they are written down: each is put to the
+    provider itself, with a buyer made up for the purpose and deleted again.
+
+    What is known of the keys is the provider's own account of them: a secret key begins
+    ``sk_``, belongs on a server and may delete a customer; a public key is for the app
+    and may not. A developer's own key (``dk_``) works with neither the app nor the API
+    the game asks through. And a key of one API version does not work with the other."""
+
+    def __init__(self, *, api: str = API, http: Http = request_json) -> None:
+        self.api = api.rstrip("/")
+        self.http = http
+        # Buyers made up here that are still at the provider: a key that may not delete
+        # leaves the one it was tried with. The next key that may takes them away.
+        self.left: list[str] = []
+
+    def _ask(self, method: str, key: str, path: str) -> tuple[int | None, Any]:
+        """The status the provider answered with, or ``None`` if it did not answer."""
+        try:
+            status, _, body = self.http(
+                method, f"{self.api}{path}", headers={"Authorization": f"Bearer {key}"},
+                timeout=15.0,
+            )  # fmt: skip
+        except HttpError as error:
+            return error.status, None
+        except (HttpTimeout, HttpUnreachable):
+            return None, None
+        return status, body
+
+    def _buyer(self) -> str:
+        return "/v1/subscribers/paracosm-check-" + secrets.token_hex(8)
+
+    def secret(self, key: str) -> None:
+        """A key the game can ask with. Raises ``KeyRefused`` with the reason, or
+        ``StoreUnreachable`` when the provider cannot be asked just now."""
+        if not KEY_SHAPE.fullmatch(key):
+            raise KeyRefused("that is not a key: a key is one unbroken run of letters and digits")
+        if key.startswith("dk_"):
+            raise KeyRefused(
+                "that is a developer key (dk_), which is your own and not the project's. The "
+                "game needs a secret key of the project: API keys, + New secret API key, V1"
+            )
+        buyer = self._buyer()
+        status, body = self._ask("GET", key, buyer)
+        if status is None or status >= 500:
+            raise StoreUnreachable("the purchase provider did not answer", status)
+        if status in (401, 403):
+            # A key of the provider's second API is refused by the first. Say which it is.
+            newer, _ = self._ask("GET", key, "/v2/projects")
+            if newer == 200:
+                raise KeyRefused(
+                    "that is a V2 key. The game asks through the provider's first API, and a "
+                    "key of one version does not work with the other. Make another: API "
+                    "keys, + New secret API key, and choose V1"
+                )
+            raise KeyRefused(
+                "the provider does not know that key. Copy the whole of it, from where it "
+                "was made: API keys, + New secret API key, V1"
+            )
+        held = body.get("subscriber") if isinstance(body, dict) else None
+        if status not in (200, 201) or not isinstance(held, dict):
+            raise StoreUnreachable(f"the purchase provider answered {status}", status)
+        gone, _ = self._ask("DELETE", key, buyer)
+        if gone is None or gone >= 300:
+            self.left.append(buyer)
+        if gone in (401, 403):
+            raise KeyRefused(
+                "that key can look but may not delete, so it is not a secret key: it is "
+                "most likely the app's public key. The secret one is made under API keys, "
+                "+ New secret API key, V1"
+            )
+        if gone is None or gone >= 500:
+            raise StoreUnreachable("the purchase provider did not answer", gone)
+
+    def sweep(self, key: str, buyers: Iterable[str]) -> list[str]:
+        """Take away made-up buyers an earlier try left behind. Returns those still there."""
+        still = []
+        for buyer in buyers:
+            gone, _ = self._ask("DELETE", key, buyer)
+            if gone is None or (gone >= 300 and gone != 404):
+                still.append(buyer)
+        return still
+
+    def public(self, key: str, secret: str) -> bool:
+        """A key that is safe to hand to every phone. Raises ``KeyRefused`` if it is a
+        secret one. Returns whether the provider also answered to it as an app's key:
+        ``False`` means it could not be shown to work, which a mistyped key looks like."""
+        if not KEY_SHAPE.fullmatch(key):
+            raise KeyRefused("that is not a key: a key is one unbroken run of letters and digits")
+        if key.startswith(("sk_", "dk_")) or key == secret:
+            raise KeyRefused(
+                "that is a secret key, and this one is handed to every phone that has the "
+                "app. The app's own key is listed under SDK API keys, and begins appl_"
+            )
+        buyer = self._buyer()
+        status, _ = self._ask("GET", key, buyer)
+        if status is None or status >= 500:
+            raise StoreUnreachable("the purchase provider did not answer", status)
+        works = status in (200, 201)
+        # What makes a key secret is that it may delete. This one must not be able to.
+        gone, _ = self._ask("DELETE", key, buyer)
+        if gone is not None and gone < 300:
+            raise KeyRefused(
+                "that key may delete a customer, so it is a secret key, and this one is "
+                "handed to every phone that has the app. The app's own key is listed under "
+                "SDK API keys, and begins appl_"
+            )
+        if works:  # the made-up buyer, taken away again with the key that may
+            cleared, _ = self._ask("DELETE", secret, buyer)
+            if cleared is None or cleared >= 300:
+                self.left.append(buyer)
+        return works
+
+
 class AppStore:
     def __init__(
         self, services: Services, *, http: Http = request_json,
@@ -113,6 +262,7 @@ class AppStore:
         self.api = str(section.get("api") or API).rstrip("/")
         self.accept_sandbox = bool(section.get("accept_sandbox", False))
         self.commission = float(section.get("commission", DEFAULT_COMMISSION))
+        self._refused_noted = float("-inf")
 
     # -- whether anything is sold here ---------------------------------------------------------
 
@@ -162,12 +312,19 @@ class AppStore:
             )
         except HttpError as error:
             # Never the body: an error page is somebody else's words.
-            raise StoreUnreachable(f"the purchase provider answered {error.status}") from None
+            raise StoreUnreachable(
+                f"the purchase provider answered {error.status}", error.status
+            ) from None
         except (HttpTimeout, HttpUnreachable):
             raise StoreUnreachable("the purchase provider did not answer") from None
         if status not in (200, 201):
-            raise StoreUnreachable(f"the purchase provider answered {status}")
+            raise StoreUnreachable(f"the purchase provider answered {status}", status)
         return body
+
+    def app_key(self) -> str:
+        """The public key the app opens the store with. Not a secret: the app is handed it."""
+        set_here = self.svc.config.section("apple").get("sdk_key")
+        return str(self.env.get(APP_KEY_ENV) or set_here or "")
 
     def subscriber(self, store_user: str) -> dict[str, Any]:
         """What the provider holds on one buyer."""
@@ -278,7 +435,7 @@ class AppStore:
         if not (auth or secret):
             raise NotHeard(404, "no notices are listened to here")
         given = {name.lower(): value for name, value in headers.items()}
-        if auth and not hmac.compare_digest(given.get("authorization", "").encode(), auth.encode()):
+        if auth and not _same(given.get("authorization", ""), auth):
             raise NotHeard(401, "not from the purchase provider")
         if not secret:
             return
@@ -293,6 +450,15 @@ class AppStore:
         wanted = signed(secret, body, int(stamp)).split("v1=", 1)[1]
         if not hmac.compare_digest(signature.encode(), wanted.encode()):
             raise NotHeard(401, "the signature does not match")
+
+    def _note_refused(self, why: str) -> None:
+        """Written down so that ``paracosm purchases`` can say a notice was turned away and
+        why. At most once a minute: anybody at all can knock at this address."""
+        now = self.svc.clock.now()
+        if now - self._refused_noted < 60.0:
+            return
+        self._refused_noted = now
+        self.svc.db.kv_set(REFUSED_KEY, json.dumps({"at": now, "why": why}))
 
     def _worth(self, event: Mapping[str, Any]) -> float | None:
         """What a charge brought in, by the notice's own figures: the price, less the
@@ -311,7 +477,12 @@ class AppStore:
         ``seen`` (it had come before), ``test`` or ``nobody`` (no buyer here is named)."""
         if len(body) > MAX_NOTICE_BYTES:
             raise NotHeard(413, "too large")
-        self._verify(body, headers)
+        try:
+            self._verify(body, headers)
+        except NotHeard as refused:
+            if refused.status == 401:
+                self._note_refused(str(refused))
+            raise
         try:
             parsed = json.loads(body.decode("utf-8"))
         except (ValueError, UnicodeDecodeError):
@@ -322,6 +493,8 @@ class AppStore:
         notice_id, kind = str(event.get("id") or ""), str(event.get("type") or "")
         if not notice_id or len(notice_id) > 200:
             raise NotHeard(400, "no id")
+        # That one was heard at all is what the maker looks for after setting this up.
+        self.svc.db.kv_set(HEARD_KEY, json.dumps({"at": self.svc.clock.now(), "kind": kind[:40]}))
         if kind == "TEST":
             return "test"
         named: list[str] = []

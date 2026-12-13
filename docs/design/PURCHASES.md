@@ -38,17 +38,20 @@ is the provider's own advice for its notices.
 ## What is believed, and from whom
 
 A notice is heard only if it proves where it came from. Two proofs can be set, and every
-one that is set must hold: the `Authorization` value chosen in the provider's dashboard,
-and the provider's signature over the body exactly as sent (HMAC-SHA256, not older than
-five minutes). With neither set, the address answers 404 and no notice is listened to.
+one that is set must hold: the `Authorization` value the provider is given to send, and
+the provider's signature over the body exactly as sent (HMAC-SHA256, not older than five
+minutes). With neither set, the address answers 404 and no notice is listened to. The
+word `Bearer` in front of the value adds nothing to it: a notice that carries the value
+with it or without is the same notice.
 
 Keys are in the keys file, never in the settings:
 
 | Key | For |
 | --- | --- |
-| `REVENUECAT_SECRET_KEY` | Asking. Without it nothing is sold in the app |
-| `REVENUECAT_WEBHOOK_AUTH` | The `Authorization` a notice must carry |
-| `REVENUECAT_WEBHOOK_SECRET` | The secret a notice must be signed with |
+| `REVENUECAT_SECRET_KEY` | Asking. Without it nothing is sold in the app. A secret key of the provider's first API (V1): its two versions' keys do not work across |
+| `REVENUECAT_APP_KEY` | The app's own public key (`appl_...`), which the game hands to the app. No secret; kept here so that one command sets them all |
+| `REVENUECAT_WEBHOOK_AUTH` | The `Authorization` a notice must carry. One unbroken value with no spaces, so that it reads the same in a form, a keys file and a shell |
+| `REVENUECAT_WEBHOOK_SECRET` | Optional: the secret a notice must be signed with, if signing is turned on at the provider |
 
 ## Who a buyer is
 
@@ -118,12 +121,47 @@ gives; buying, then asking the game; closing the store's sheet; the store unreac
 refused purchase; restoring; a plan held through Telegram; nothing on sale; and a product
 the store has no price for.
 
-## Switching it on
+## Setting it up, and switching it on
 
-Its own switch, off: `paracosm switch apple_payments on`. `paracosm doctor` has a line,
-"app purchases", that says whether the game can ask and whether it is told. The app is
-handed the provider's public key by the game (`paracosm set apple.sdk_key appl_...`), so
-one build of the app serves wherever the game lives.
+Two commands, and they are deliberately two.
+
+**`paracosm purchases on` sets it up and sells nothing.** It asks for two keys from the
+provider's "API keys" page, tries each against the provider before anything is written
+down, and saves them in the keys file with a third value it makes itself:
+
+| It asks for | How it is tried |
+| --- | --- |
+| A secret key, version V1 (hidden as it is pasted) | The provider is asked about a buyer made up for the purpose, and then to delete that buyer. Being able to delete is what makes a key secret. A key of the other version, a developer's own key, and the app's public key pasted here by mistake are each refused in those words |
+| The app's own public key | It must *not* be able to delete: a secret key saved here would be handed to every phone that has the app, so one is refused whatever it is called. If the provider does not answer to the key as an app's key (a key copied in part looks like this), it is kept with a warning, and `--again` asks for it once more |
+
+It then prints the two values to paste into the provider's notices form (Integrations,
+Webhooks, "Add new configuration"): the game's address for notices, and the
+`Authorization` value. That value is made by the command, kept across runs, and shown
+again whenever the command is run, so a form filled in once goes on working. A buyer made
+up for a try is always deleted again; one left behind by a key that may not delete is
+taken away by the next key that may.
+
+Why a form and not the provider's API: creating the notice configuration by API needs a
+key of the provider's *second* version, and the game asks what a buyer holds through the
+first, which is the one the provider's own page on notices recommends for that. Two
+secret keys of two kinds would be a worse thing to ask for than two pasted values.
+
+**`paracosm purchases` says where it stands**, from what is written down, asking the
+provider nothing: whether the game holds the key, whether a notice has been heard and
+when, whether the last one was turned away (the value in the form is not the one the game
+holds), whether the app is handed its key, and how many plans are held through the app.
+Sending a test event from the provider's page and running this is the whole check that
+notices arrive. A turned-away notice is written down once a minute at most, because
+anybody can knock at that address.
+
+**`paracosm switch apple_payments on` starts the selling**, and is the maker's to turn.
+`paracosm purchases off` stops it again; plans already bought go on being renewed,
+stopped and refunded as Apple says. `paracosm doctor` has a line, "app purchases", that
+says whether the game can ask, whether it is told, and whether the app has its key.
+
+The app is handed the provider's public key by the game, so one build of the app serves
+wherever the game lives. (`apple.sdk_key` in the settings still works, for a copy of the
+game with no keys file.)
 
 ## What the tests show
 
@@ -137,10 +175,23 @@ the setting off, on, and off again; the provider being down; a restore onto a ne
 a plan from the app seen in Telegram and the reverse; two plans at once; and deleting an
 account.
 
+And for the set-up command, against a stand-in for the provider's front door that treats
+keys as its own pages say it does: both keys tried and saved, with what was in the keys
+file before left as it was; neither key ever printed; running it again asks nothing and
+shows the same value; nine keys that will not do, each refused in its own words with
+nothing saved; a secret key that can never be saved as the one handed to phones; an
+app's key the provider does not answer to, kept with a warning; the provider down; and
+the status line through nothing heard, a notice turned away, a test heard and a real
+notice heard.
+
 ## What is not known until it runs for real
 
 - Whether the provider's answers match its documentation in every field. The stand-in
   was written from the documentation, not from recorded answers.
+- Whether the provider answers a public key that asks about a buyer from a server the way
+  it answers the app. `paracosm purchases on` treats "no" as a warning and not a refusal
+  for that reason. What it refuses outright rests on the provider's own account of its
+  keys: only a secret key may delete a customer.
 - How Apple's sandbox renews (it runs a "month" in minutes), and whether the game's
   two-day grace behaves sensibly at that speed.
 - What a refund of something bought once looks like in the provider's answer. Today its

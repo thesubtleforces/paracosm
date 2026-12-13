@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 from collections.abc import Iterator
 from datetime import UTC, datetime
@@ -12,11 +13,16 @@ import pytest
 
 from paracosm.app import Services, build_services
 from paracosm.billing.appstore import (
+    APP_KEY_ENV,
     AUTH_ENV,
+    HEARD_KEY,
     KEY_ENV,
+    REFUSED_KEY,
     SIGNING_ENV,
     STORE_SYNC_JOB,
     AppStore,
+    KeyCheck,
+    KeyRefused,
     StoreUnreachable,
     moment,
     signed,
@@ -769,3 +775,318 @@ def test_the_checker_says_whether_the_game_can_ask_and_whether_it_is_told(svc: S
     svc.switches.set("apple_payments", False)
     status, words = line({KEY_ENV: SECRET, AUTH_ENV: AUTH})
     assert status == "PASS" and words.endswith("not on sale (apple_payments is off)")
+
+
+# -- `paracosm purchases`: the keys tried and written down, and where things stand ----------------
+
+PUBLIC = "appl_the_apps_own_key"
+NEWER = "sk_a_key_of_the_second_version"
+
+
+class Door:
+    """The provider's front door, by its own account of its keys: a secret key may delete a
+    customer and a public one may not; asking after a customer nobody has heard of makes
+    one; and a key of one API version is not known to the other."""
+
+    def __init__(self) -> None:
+        self.secret, self.public, self.newer = {SECRET}, {PUBLIC}, {NEWER}
+        self.buyers: set[str] = set()
+        self.calls: list[tuple[str, str, str]] = []
+        self.down = False
+
+    def __call__(self, method: str, url: str, **kwargs: Any) -> tuple[int, dict[str, str], Any]:
+        key = kwargs["headers"]["Authorization"].removeprefix("Bearer ")
+        path = "/" + url.split("//", 1)[1].split("/", 1)[1]
+        self.calls.append((method, path.rsplit("/", 1)[0], key))
+        if self.down:
+            raise HttpUnreachable(url)
+        if path == "/v2/projects":
+            if key in self.newer:
+                return 200, {}, {"object": "list", "items": []}
+            raise HttpError(401, "Invalid API key")
+        if key not in self.secret | self.public:
+            raise HttpError(401, "Invalid API key")
+        buyer = path.rsplit("/", 1)[1]
+        if method == "DELETE":
+            if key not in self.secret:
+                raise HttpError(403, "Secret API keys should be used for this")
+            self.buyers.discard(buyer)
+            return 200, {}, {"app_user_id": buyer, "deleted": True}
+        new = buyer not in self.buyers
+        self.buyers.add(buyer)
+        return (201 if new else 200), {}, {"subscriber": {"subscriptions": {}}}
+
+
+class Asked:
+    """The person at the terminal, with their answers ready."""
+
+    def __init__(self, *answers: str) -> None:
+        self.answers = list(answers)
+        self.prompts: list[str] = []
+
+    def secret(self, prompt: str) -> str:
+        return self.ask(prompt)
+
+    def ask(self, prompt: str) -> str:
+        self.prompts.append(prompt)
+        assert self.answers, f"asked more than was expected: {prompt}"
+        return self.answers.pop(0)
+
+
+class Desk:
+    """`paracosm purchases` run at a terminal, with the provider and the person stood in."""
+
+    def __init__(
+        self, svc: Services, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:  # fmt: skip
+        from paracosm.admin import cli, setup
+
+        self.svc, self.cli, self.capsys, self.monkeypatch = svc, cli, capsys, monkeypatch
+        self.door = Door()
+        self.keys = tmp_path / "keys.env"
+        self.keys.write_text("PARACOSM_BOT_TOKEN=kept-as-it-was\n")
+        self.person = Asked()
+        monkeypatch.setattr(cli, "KeyCheck", lambda **kw: KeyCheck(http=self.door, **kw))
+        monkeypatch.setattr(setup, "Console", lambda: self.person)
+        monkeypatch.setenv("PARACOSM_KEYS_FILE", str(self.keys))
+        for name in (KEY_ENV, AUTH_ENV, SIGNING_ENV, APP_KEY_ENV):
+            monkeypatch.delenv(name, raising=False)
+
+    def run(self, action: str = "status", *answers: str, again: bool = False) -> tuple[int, str]:
+        self.person = Asked(*answers)
+        code = self.cli.cmd_purchases(argparse.Namespace(action=action, again=again), self.svc)
+        said = self.capsys.readouterr()
+        return code, said.out + said.err
+
+    def saved(self) -> dict[str, str]:
+        from paracosm.admin.setup import read_env
+
+        return read_env(self.keys)
+
+    def restart(self) -> None:
+        """The game is started again, and reads its keys file as it does at every start."""
+        for name, value in self.saved().items():
+            self.monkeypatch.setenv(name, value)
+
+
+@pytest.fixture
+def desk(
+    tmp_path: Path, home: Path, clock: FakeClock, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> Iterator[Desk]:  # fmt: skip
+    """A game that has an address of its own and has never heard of the provider."""
+    monkeypatch.setenv("PARACOSM_BOT_TOKEN", TOKEN)
+    path = tmp_path / "fresh.toml"
+    path.write_text('[access]\nmode = "open"\n[api]\nsite = "https://play.example"\n')
+    fresh = build_services(load_config(path, home=home), clock)
+    yield Desk(fresh, tmp_path, monkeypatch, capsys)
+    fresh.close()
+
+
+def test_setting_up_tries_both_keys_writes_them_down_and_sells_nothing(desk: Desk) -> None:
+    code, said = desk.run()
+    assert code == 0 and "not set up" in said and "paracosm purchases on" in said
+    code, said = desk.run("on", SECRET, PUBLIC)
+    assert code == 0, said
+    saved = desk.saved()
+    assert saved[KEY_ENV] == SECRET and saved[APP_KEY_ENV] == PUBLIC
+    assert saved["PARACOSM_BOT_TOKEN"] == "kept-as-it-was"  # what was there is still there
+    # The value the provider must send was made here, and is shown with where to paste it.
+    value = saved[AUTH_ENV]
+    assert len(value) >= 40 and value.replace("-", "").replace("_", "").isalnum()
+    assert f"Authorization header:  {value}" in said
+    assert "Webhook URL:           https://play.example/v1/store/notice" in said
+    assert "choose version V1" in said and "SDK API keys" in said
+    # Neither key is ever printed, and the secret one was asked for hidden.
+    assert SECRET not in said and "hidden" in desk.person.prompts[0]
+    # Every buyer made up for the trying is gone again.
+    assert desk.door.buyers == set()
+    assert {(m, k) for m, _, k in desk.door.calls} == {
+        ("GET", SECRET), ("DELETE", SECRET), ("GET", PUBLIC), ("DELETE", PUBLIC),
+    }  # fmt: skip
+    # Setting up starts no selling: that switch is the maker's own.
+    assert not desk.svc.switches.get("apple_payments")
+    assert "Nothing is on sale yet" in said and "paracosm switch apple_payments on" in said
+
+
+def test_running_it_again_asks_nothing_and_shows_the_same_value(desk: Desk) -> None:
+    assert desk.run("on", SECRET, PUBLIC)[0] == 0
+    value = desk.saved()[AUTH_ENV]
+    before = desk.keys.read_text()
+    desk.restart()
+    code, said = desk.run("on")  # no answers ready: a question would fail the test
+    assert code == 0 and "already holds one" in said
+    assert f"Authorization header:  {value}" in said and desk.keys.read_text() == before
+    # `--again` asks for both anew, and still keeps the value the provider was given.
+    desk.door.public.add("appl_another")
+    code, said = desk.run("on", SECRET, "appl_another", again=True)
+    assert code == 0 and desk.saved()[APP_KEY_ENV] == "appl_another"
+    assert desk.saved()[AUTH_ENV] == value
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "words"),
+    [
+        (NEWER, None, "that is a V2 key"),
+        ("sk_nobody_knows_this_one", None, "the provider does not know that key"),
+        (PUBLIC, None, "it is not a secret key"),
+        ("dk_a_developers_own_key", None, "that is a developer key"),
+        ("two words", None, "that is not a key"),
+        (SECRET, SECRET, "that is a secret key"),
+        (SECRET, "sk_another_secret_key", "that is a secret key"),
+        (SECRET, "odd_name_but_it_may_delete", "it is a secret key"),
+        (SECRET, "$(rm -rf ~)", "that is not a key"),
+    ],
+)
+def test_a_key_that_will_not_do_is_refused_in_words_and_nothing_is_saved(
+    desk: Desk, first: str, second: str | None, words: str
+) -> None:
+    desk.door.secret.add("odd_name_but_it_may_delete")
+    before = desk.keys.read_text()
+    code, said = desk.run("on", *([first] if second is None else [first, second]))
+    assert code == 1 and words in said and "Nothing was changed" in said
+    assert desk.keys.read_text() == before
+    assert first not in said and (second is None or second not in said)  # never repeated back
+    # A key that may look and not delete leaves its made-up buyer behind. The next try,
+    # with a key that may, takes it away.
+    assert len(desk.door.buyers) == (1 if first == PUBLIC else 0)
+    assert desk.run("on", SECRET, PUBLIC)[0] == 0 and desk.door.buyers == set()
+
+
+def test_a_secret_key_can_never_be_saved_as_the_one_handed_to_phones(desk: Desk) -> None:
+    """The worst mistake this command could let through: a key that may delete any
+    customer and grant any plan, sent to every phone that has the app."""
+    check = KeyCheck(http=desk.door)
+    for wrong in (SECRET, "sk_anything", "dk_anything"):
+        with pytest.raises(KeyRefused):
+            check.public(wrong, SECRET)
+    desk.door.secret.add("appl_mislabelled_and_secret")
+    with pytest.raises(KeyRefused, match="may delete a customer"):
+        check.public("appl_mislabelled_and_secret", SECRET)
+    assert check.public(PUBLIC, SECRET) is True and desk.door.buyers == set()
+
+
+def test_a_key_for_the_app_already_in_the_settings_is_tried_and_kept(
+    svc: Services, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    desk = Desk(svc, tmp_path, monkeypatch, capsys)  # its settings name appl_the_public_key
+    desk.door.public.add("appl_the_public_key")
+    code, said = desk.run("on", SECRET)  # one answer: the app's key is not asked for
+    assert code == 0 and "already holds one" in said
+    assert desk.saved()[APP_KEY_ENV] == "appl_the_public_key"
+
+
+def test_an_apps_key_the_provider_does_not_answer_to_is_kept_with_a_warning(desk: Desk) -> None:
+    code, said = desk.run("on", SECRET, "appl_copied_only_in_par")
+    assert code == 0 and desk.saved()[APP_KEY_ENV] == "appl_copied_only_in_par"
+    assert "did not" in said and "paracosm purchases on --again" in said
+
+
+def test_when_the_provider_cannot_be_asked_nothing_is_saved(desk: Desk) -> None:
+    desk.door.down = True
+    before = desk.keys.read_text()
+    code, said = desk.run("on", SECRET, PUBLIC)
+    assert code == 1 and "could not be asked just now" in said
+    assert desk.keys.read_text() == before
+
+
+def test_with_no_answer_at_all_nothing_is_saved(desk: Desk) -> None:
+    code, said = desk.run("on", "")
+    assert code == 2 and "No key was given" in said and KEY_ENV not in desk.saved()
+
+
+def test_the_command_says_whether_a_notice_was_heard_or_turned_away(
+    svc: Services, tmp_path: Path, clock: FakeClock, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    from paracosm.admin import cli
+
+    value = "the-value-made-by-the-command"
+    shop = Shop(svc, tmp_path, clock, **{AUTH_ENV: value, SIGNING_ENV: ""})
+    svc.switches.set("apple_payments", False)
+    for name, held in ((KEY_ENV, SECRET), (AUTH_ENV, value), (APP_KEY_ENV, PUBLIC)):
+        monkeypatch.setenv(name, held)
+    monkeypatch.delenv(SIGNING_ENV, raising=False)
+
+    def status() -> str:
+        assert cli.cmd_purchases(argparse.Namespace(action="status", again=False), svc) == 0
+        return capsys.readouterr().out
+
+    test = {"api_version": "1.0", "event": {"id": "EVT-test", "type": "TEST"}}
+    try:
+        said = status()
+        assert "set up, and nothing is on sale" in said and "nothing heard yet" in said
+        assert "the app is handed its own key:                     yes" in said
+        # The value pasted wrong at the provider: its test is turned away, and that is said.
+        assert shop.post(test, sign=False, headers={"Authorization": "pasted-wrong"})[0] == 401
+        said = status()
+        assert "a notice was turned away a minute ago (not from the purchase provider)" in said
+        assert "paracosm purchases on" in said
+        # Pasted right: with the word Bearer in front of it or without, it is the same value.
+        clock.advance(120)
+        assert shop.post(test, sign=False, headers={"Authorization": f"Bearer {value}"})[0] == 200
+        assert "a test was heard a minute ago" in status()
+        clock.advance(3 * 3600)
+        shop.provider.buy(shop.buyer, WORLDBUILDER)
+        assert (
+            shop.notice("INITIAL_PURCHASE", sign=False, headers={"Authorization": value})[0] == 200
+        )
+        shop.work()
+        said = status()
+        assert "a notice was heard a minute ago" in said
+        assert "plans held through the app now:                    1" in said
+        # Anyone can knock at that address: it is written down once a minute at most.
+        for _ in range(5):
+            shop.post(test, sign=False, headers={"Authorization": "no"})
+        first = json.loads(svc.db.kv_get(REFUSED_KEY) or "{}")["at"]
+        clock.advance(30)
+        shop.post(test, sign=False, headers={"Authorization": "no"})
+        assert json.loads(svc.db.kv_get(REFUSED_KEY) or "{}")["at"] == first
+        assert json.loads(svc.db.kv_get(HEARD_KEY) or "{}")["kind"] == "INITIAL_PURCHASE"
+        # On sale, and then off again: plans already bought go on.
+        svc.switches.set("apple_payments", True)
+        assert "Purchases in the app: on sale." in status()
+        assert cli.cmd_purchases(argparse.Namespace(action="off", again=False), svc) == 0
+        assert "Plans already bought go on" in capsys.readouterr().out
+        assert not svc.switches.get("apple_payments") and shop.standing() == "Worldbuilder"
+    finally:
+        shop.rig.api.stop()
+
+
+def test_the_app_is_handed_the_key_from_the_keys_file_before_the_one_in_the_settings(
+    svc: Services, tmp_path: Path, clock: FakeClock
+) -> None:
+    shop = Shop(svc, tmp_path, clock)
+    try:
+        assert shop.plans()["sdk_key"] == "appl_the_public_key"  # the setting, as before
+        shop.store.env = {**shop.store.env, APP_KEY_ENV: PUBLIC}
+        assert shop.plans()["sdk_key"] == PUBLIC
+    finally:
+        shop.rig.api.stop()
+
+
+def test_the_checker_says_when_the_app_has_no_key_of_its_own(
+    tmp_path: Path, home: Path, clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from paracosm.admin import doctor as doctoring
+    from paracosm.game.demo import demo_library
+
+    monkeypatch.setenv("PARACOSM_BOT_TOKEN", TOKEN)
+    path = tmp_path / "bare.toml"
+    path.write_text('[access]\nmode = "open"\n')
+    bare = build_services(load_config(path, home=home), clock)
+    try:
+        bare.switches.set("apple_payments", True)
+
+        def line(env: dict[str, str]) -> tuple[str, str]:
+            checks = doctoring.Doctor(bare, demo_library(), env=env).run()
+            found = next(c for c in checks if c.name == "app purchases")
+            return found.status, found.detail
+
+        status, words = line({KEY_ENV: SECRET, AUTH_ENV: AUTH})
+        assert status == "WARN" and "handed no key of its own" in words
+        assert line({KEY_ENV: SECRET, AUTH_ENV: AUTH, APP_KEY_ENV: PUBLIC})[0] == "PASS"
+    finally:
+        bare.close()

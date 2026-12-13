@@ -23,6 +23,7 @@ from paracosm.admin.watchdog import heartbeat_age
 from paracosm.api.server import site_for
 from paracosm.api.site import SiteError
 from paracosm.app import Services
+from paracosm.billing.appstore import APP_KEY_ENV as STORE_APP_KEY
 from paracosm.billing.appstore import AUTH_ENV as STORE_AUTH
 from paracosm.billing.appstore import KEY_ENV as STORE_KEY
 from paracosm.billing.appstore import SIGNING_ENV as STORE_SIGNING
@@ -315,15 +316,23 @@ class Doctor:
             self.add(
                 FAIL if self.prod else WARN, "app purchases",
                 f"apple_payments is on, but {STORE_KEY} is not set: the game cannot ask the "
-                "purchase provider what anyone holds, so nothing bought would be given",
+                "purchase provider what anyone holds, so nothing bought would be given. "
+                "`paracosm purchases on` sets it up",
             )  # fmt: skip
             return
         if not (env.get(STORE_AUTH) or env.get(STORE_SIGNING)):
             self.add(
                 WARN, "app purchases",
                 f"notices from the purchase provider are not listened to: set {STORE_AUTH} or "
-                f"{STORE_SIGNING}. Until then a change is found when the app asks, or when a "
-                "plan's month runs out",
+                f"{STORE_SIGNING} (`paracosm purchases on` does). Until then a change is "
+                "found when the app asks, or when a plan's month runs out",
+            )  # fmt: skip
+        elif on and not (env.get(STORE_APP_KEY) or config.section("apple").get("sdk_key")):
+            self.add(
+                WARN, "app purchases",
+                "apple_payments is on, but the app is handed no key of its own to open the "
+                "store with, so its Plans screen has nothing to show. `paracosm purchases "
+                "on` asks for it",
             )  # fmt: skip
         elif config.section("apple").get("accept_sandbox"):
             self.add(

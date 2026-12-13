@@ -37,7 +37,23 @@ from paracosm.api.front import AppFrontend
 from paracosm.api.server import ApiServer
 from paracosm.api.site import Site
 from paracosm.app import OPENED_KEY, Services, build_services
-from paracosm.billing.appstore import AppStore
+from paracosm.billing.appstore import (
+    APP_KEY_ENV,
+    HEARD_KEY,
+    LEFT_KEY,
+    NOTICE_PATH,
+    REFUSED_KEY,
+    AppStore,
+    KeyCheck,
+    KeyRefused,
+    StoreUnreachable,
+    notice_value,
+)
+from paracosm.billing.appstore import AUTH_ENV as STORE_AUTH_ENV
+from paracosm.billing.appstore import KEY_ENV as STORE_KEY_ENV
+from paracosm.billing.appstore import PLATFORM as STORE
+from paracosm.billing.appstore import SIGNING_ENV as STORE_SIGNING_ENV
+from paracosm.billing.appstore import SWITCH as STORE_SWITCH
 from paracosm.billing.plans import CatalogueError
 from paracosm.billing.sales import outage_days
 from paracosm.config import SEED_LINES, ConfigError, load_config
@@ -1527,6 +1543,179 @@ def cmd_media(args: argparse.Namespace, svc: Services) -> int:
     return 0
 
 
+def _ago(seconds: float) -> str:
+    """How long ago, in the roundest words that are still true."""
+    if seconds < 90:
+        return "a minute ago"
+    if seconds < 90 * 60:
+        return f"{round(seconds / 60)} minutes ago"
+    if seconds < 36 * 3600:
+        return f"{round(seconds / 3600)} hours ago"
+    return f"{round(seconds / 86_400)} days ago"
+
+
+def _purchases_status(svc: Services) -> int:
+    """Where purchases in the app stand, from what is written down here. Nothing is asked
+    of the provider, so this is safe to run at any time."""
+    env = os.environ
+    asks, app_key = bool(env.get(STORE_KEY_ENV)), AppStore(svc).app_key()
+    told = bool(env.get(STORE_AUTH_ENV) or env.get(STORE_SIGNING_ENV))
+    selling = svc.switches.get(STORE_SWITCH) and not svc.switches.get("sales_stopped")
+    if not asks:
+        print("Purchases in the app: not set up.  (paracosm purchases on)")
+        return 0
+    state = "on sale" if selling else "set up, and nothing is on sale"
+    print(f"Purchases in the app: {state}.")
+    print("  the game can ask the provider what a buyer holds:  yes, it has the key")
+    if not told:
+        print("  the provider tells the game when a plan changes:   no. Run: paracosm "
+              "purchases on")  # fmt: skip
+    else:
+        now = svc.clock.now()
+        heard = json.loads(svc.db.kv_get(HEARD_KEY) or "null")
+        refused = json.loads(svc.db.kv_get(REFUSED_KEY) or "null")
+        if refused and (not heard or float(refused["at"]) > float(heard["at"])):
+            print(f"  the provider tells the game when a plan changes:   a notice was turned "
+                  f"away {_ago(now - float(refused['at']))} ({refused['why']}).")  # fmt: skip
+            print("    The value in the provider's notices form is not the one the game "
+                  "holds. Run")  # fmt: skip
+            print("    `paracosm purchases on` to see what to paste there, and send a test "
+                  "from that page.")  # fmt: skip
+        elif heard:
+            what = "a test" if heard["kind"] == "TEST" else "a notice"
+            print(f"  the provider tells the game when a plan changes:   yes, {what} was "
+                  f"heard {_ago(now - float(heard['at']))}")  # fmt: skip
+        else:
+            print("  the provider tells the game when a plan changes:   nothing heard yet. "
+                  "Send a test")  # fmt: skip
+            print("    from the provider's notices page, then run this again.")
+    print(f"  the app is handed its own key:                     {'yes' if app_key else 'no'}")
+    held = svc.db.scalar(
+        "SELECT COUNT(*) FROM subscriptions WHERE platform = ? AND status IN "
+        "('active', 'cancelled', 'failed') AND expires_at > ?", (STORE, svc.clock.now()),
+    )  # fmt: skip
+    print(f"  plans held through the app now:                    {int(held or 0)}")
+    if not selling:
+        print("To put plans on sale in the app: paracosm switch apple_payments on")
+    return 0
+
+
+def _keep_left(svc: Services, check: KeyCheck) -> None:
+    """Write down the made-up buyers a try left at the provider, for the next try to take away."""
+    if check.left:
+        earlier = json.loads(svc.db.kv_get(LEFT_KEY) or "[]")
+        svc.db.kv_set(LEFT_KEY, json.dumps([*earlier, *check.left][-20:]))
+        check.left.clear()
+
+
+def cmd_purchases(args: argparse.Namespace, svc: Services) -> int:
+    """Purchases in the iPhone app: give the game the provider's keys, stop selling, or
+    see where things stand. Setting up never starts selling: that is the maker's switch."""
+    from paracosm.admin.setup import Console, SetupStopped, read_env, write_env
+
+    if args.action == "off":
+        svc.switches.set(STORE_SWITCH, False, reason="paracosm purchases off", by="cli")
+        print("Nothing more is sold in the app. Plans already bought go on: they are still")
+        print("renewed, stopped and refunded as Apple says, and the game still hears of it.")
+        return 0
+    if args.action != "on":
+        return _purchases_status(svc)
+
+    console = Console()
+    env = os.environ
+    api = str(svc.config.section("apple").get("api") or "") or None
+    check = KeyCheck(api=api) if api else KeyCheck()
+    keys_file = env.get("PARACOSM_KEYS_FILE", "")
+    print("Plans bought in the iPhone app are checked by RevenueCat, which reads Apple's")
+    print("receipts. The game needs two keys from your project there. Both are on its")
+    print('"API keys" page, in the menu on the left.')
+    try:
+        secret = "" if args.again else env.get(STORE_KEY_ENV, "")
+        if secret:
+            print("\n1. The secret key: the game already holds one. Trying it.")
+        else:
+            print('\n1. A secret key. Press "+ New secret API key", choose version V1, and')
+            print("   copy it.")
+            secret = console.secret("   Secret key (hidden): ").strip()
+        if not secret:
+            print("No key was given.", file=sys.stderr)
+            return 2
+        check.secret(secret)
+        print("   The provider answers to it.")
+        # A buyer made up for an earlier try, which the key tried then could not delete.
+        earlier = json.loads(svc.db.kv_get(LEFT_KEY) or "[]")
+        if earlier:
+            svc.db.kv_set(LEFT_KEY, json.dumps(check.sweep(secret, earlier)))
+        public = "" if args.again else AppStore(svc).app_key()
+        if public:
+            print("\n2. The app's own key: the game already holds one. Trying it.")
+        else:
+            print('\n2. The app\'s own key, listed on that page under "SDK API keys".')
+            print("   It begins appl_")
+            public = console.ask("   The app's key: ").strip()
+        if not public:
+            print("No key was given.", file=sys.stderr)
+            return 2
+        works = check.public(public, secret)
+    except SetupStopped as stop:
+        print(stop, file=sys.stderr)
+        return 2
+    except KeyRefused as refused:
+        _keep_left(svc, check)
+        print(f"\nNot saved: {refused}.", file=sys.stderr)
+        print("Nothing was changed. Run `paracosm purchases on` again with the right one.",
+              file=sys.stderr)  # fmt: skip
+        return 1
+    except StoreUnreachable as down:
+        _keep_left(svc, check)
+        print(f"\nThe provider could not be asked just now ({down}). Nothing was changed. "
+              "Try again in a minute.", file=sys.stderr)  # fmt: skip
+        return 1
+    _keep_left(svc, check)
+    if works:
+        print("   It is the app's own key: safe to hand to every phone.")
+    else:
+        print("   It is not a secret key, so it is safe to hand out. The provider did not")
+        print("   answer to it as an app's key, though, which a key copied in part looks like.")
+        print("   It is kept all the same. If the Plans screen on your phone shows no prices,")
+        print("   run `paracosm purchases on --again` and paste it once more.")
+
+    value = env.get(STORE_AUTH_ENV, "") or notice_value()
+    wanted = {STORE_KEY_ENV: secret, APP_KEY_ENV: public, STORE_AUTH_ENV: value}
+    if keys_file:
+        held = read_env(Path(keys_file))
+        if any(held.get(name) != new for name, new in wanted.items()):
+            try:
+                write_env(Path(keys_file), {**held, **wanted})
+            except OSError as exc:
+                print(f"\nThe keys work, but could not be saved in {keys_file} "
+                      f"({type(exc).__name__}). Nothing was changed.", file=sys.stderr)  # fmt: skip
+                return 1
+        print("\nBoth are saved where only the game can read them.")
+    else:
+        print("\nBoth keys work. This copy of the game has no keys file, so keep them in its")
+        print(f"environment yourself, as {STORE_KEY_ENV}, {APP_KEY_ENV} and")
+        print(f"{STORE_AUTH_ENV} (the value below).")
+
+    site = str(svc.config.section("api").get("site") or "").rstrip("/")
+    address = f"{site}{NOTICE_PATH}" if site else f"https://<your game's address>{NOTICE_PATH}"
+    print("\nOne thing to paste at RevenueCat, so that it tells the game when a plan changes.")
+    print('In the menu on the left: Integrations, then Webhooks, then "Add new configuration".')
+    print("  Name:                  Paracosm")
+    print(f"  Webhook URL:           {address}")
+    print(f"  Authorization header:  {value}")
+    print("  Environment:           both production and sandbox")
+    print("Leave the rest as it is, and save. That value was made here for this one use; it")
+    print("is shown again whenever you run this command.")
+    if not site:
+        print("(The game has no address of its own yet: `paracosm site <address>` gives it one.)")
+    print("\nThen send a test event from that page, and run `paracosm purchases`: it says")
+    print("whether the game heard it.")
+    print("\nNothing is on sale yet. When a test purchase has worked on your phone:")
+    print("  paracosm switch apple_payments on")
+    return 0
+
+
 def start_link(svc: Services, code: str) -> str:
     """The whole link that opens the bot with a start code. The bot's name is written
     down each time the game starts; before its first start only the ending is known."""
@@ -1927,6 +2116,15 @@ def build_parser() -> argparse.ArgumentParser:
     media_cmd = sub.add_parser("media", help="pictures, clips and voice: on, off, what was made")
     media_cmd.add_argument("action", nargs="?", choices=["status", "on", "off"], default="status")
     media_cmd.set_defaults(func=cmd_media)
+
+    purchases = sub.add_parser(
+        "purchases", help="plans bought in the iPhone app: set up, stop selling, how it stands"
+    )
+    purchases.add_argument("action", nargs="?", choices=["status", "on", "off"], default="status")
+    purchases.add_argument(
+        "--again", action="store_true", help="ask for both keys again, in place of the ones held"
+    )
+    purchases.set_defaults(func=cmd_purchases)
 
     paytest = sub.add_parser("paytest", help="the payment test: 1-Star prices, maker only")
     paytest.add_argument("action", nargs="?", choices=["status", "on", "off", "export"],
