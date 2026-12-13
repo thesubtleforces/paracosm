@@ -23,7 +23,10 @@ cd "$here"
 node scripts/legal.mjs > /dev/null
 log="$(mktemp)"
 rm -rf "$out"
-if ! EXPO_PUBLIC_API_URL="" EXPO_NO_TELEMETRY=1 CI=1 \
+# EXPO_USE_METRO_REQUIRE names each module by its path. Left to itself the bundler numbers
+# modules in the order it happens to reach them, which is not the same on every run: the
+# same source would then build into different files, and --check could not be trusted.
+if ! EXPO_PUBLIC_API_URL="" EXPO_USE_METRO_REQUIRE=1 EXPO_NO_TELEMETRY=1 CI=1 \
     npx expo export --platform web --output-dir "$out" > "$log" 2>&1; then
   tail -30 "$log" >&2
   exit 1

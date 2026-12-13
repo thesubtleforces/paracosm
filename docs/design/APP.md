@@ -139,7 +139,7 @@ From `app/`, after `npm install`:
 | `npm test` | 29 component tests: the client (a move by id, asking again, refusals), the first screen and every way of getting in, the front page, beginning a story from the shelf and what is shown when the game says no or asks something first, the story screen's goal header, the table screen for a private chat and for a group, the terms and notices |
 | `npm run typecheck` | The TypeScript compiles |
 | `npm run e2e` | Builds the pages, starts the engine on stand-in models (no keys, nothing spent) serving them from its own address as a server does, and drives them in a real browser at phone size: 28 checks |
-| `npm run site:check` | The pages committed in `site/` are what the app builds now |
+| `npm run site:check` | The pages committed in `site/` are what the app builds now. The build names each module by its path, so the same source gives the same files on every run and every machine |
 
 The browser test, in order: a visitor finds the front page, is asked nothing, and its
 button leads to the bot; an invitation lets its holder in and nobody after them; the
