@@ -109,6 +109,27 @@ Story screen fetches it whenever the app comes back to the front. That includes 
 maker's answer to a note written in the app, which until now was delivered only to
 Telegram chats.
 
+## Pictures, clips, voice and the dice
+
+- **Pictures that last.** The picture service deletes what it made a day later. Most
+  pictures are of the moment and go with it: after a day the feed stops listing them. The
+  picture a story of the player's own opens on, the one a story ends on and the chapters
+  of its chronicle are made to be kept, so the game copies them into the table's own
+  folder (`engine/src/paracosm/store/mediastore.py`) and the app fetches them from
+  `/v1/kept/...` with the player's sign-in. They are handed to that table's player and to
+  nobody else, nothing in between may cache them, and they go when the story is deleted.
+  They are not in the nightly backup: a restored chronicle reads, without its pictures.
+- **One portrait a story.** On every platform the hero's portrait is kept beside the
+  story, and the hero is drawn from that one portrait for as long as the story lasts.
+  Before, a new portrait was drawn each day, when the picture service had let go of the
+  last, and a face drawn again is not the same face. Checked once for real: a kept
+  portrait handed back to the service gave the same woman in a new scene.
+- **Clips and voice** play in the story (`src/components/media.tsx`). Nothing is fetched
+  until "Watch" or "Listen" is tapped, so a long story is not a screen full of players.
+  A voice plays even with the phone's ringer off, because it was asked for.
+- **The dice are felt.** One tap from the phone when a move's reply carries a roll
+  (`src/lib/feel.ts`). In a browser, nothing.
+
 ## A move
 
 Every move carries an id the app invents. If the connection drops, or the game is
@@ -168,11 +189,11 @@ stand-in models and the app beside it, and Ctrl-C stops both.
 
 ## Not built
 
-- A check that an install is one real device. Dice haptics and sound.
+- A check that an install is one real device. Sound of the game's own.
   (Built since, and not yet run on a phone: purchases and restoring them,
   `docs/design/PURCHASES.md`; Sign in with Apple; the store's age signal; deleting an
   account from the app, which also clears the device; "Report this scene";
-  notifications.)
+  notifications; clips and voice played in the story; the dice felt.)
 - Typing an invitation into the iPhone app. Today an invitation is a link to the site.
 - Playing a group table in the app. Tables are played in Telegram; the app shows them.
 - Playing the Telegram chat's own story from inside the Mini App.

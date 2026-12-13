@@ -3,8 +3,9 @@
  * them; a card or a notice is its words; a picture is a picture. Choices are buttons.
  */
 
-import { Image, Linking, StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 
+import { Clip, Picture, Voice } from '@/components/media';
 import { Body, Button, Card, Muted } from '@/components/ui';
 import { Colors, Spacing } from '@/constants/theme';
 import type { Choice, Reply } from '@/lib/api';
@@ -13,6 +14,8 @@ type Props = {
   reply: Reply;
   /** Where a picture's relative address is made whole. */
   absolute?: (url: string) => string;
+  /** The player's sign-in, for a picture the game keeps for them alone. */
+  token?: string;
   /** Given when this reply's choices can still be taken. */
   onChoose?: (choice: Choice) => void;
   busy?: boolean;
@@ -22,23 +25,18 @@ export function isStory(reply: Reply): boolean {
   return reply.kind === 'scene' || reply.kind === 'ending';
 }
 
-export function ReplyView({ reply, absolute = (url) => url, onChoose, busy }: Props) {
+export function ReplyView({ reply, absolute = (url) => url, token = '', onChoose, busy }: Props) {
   if (reply.kind === 'none') return null;
   if (reply.kind === 'media') {
+    const uri = absolute(reply.url);
     return (
       <Card>
         {reply.media === 'photo' ? (
-          <Image
-            source={{ uri: absolute(reply.url) }}
-            style={styles.picture}
-            resizeMode="cover"
-            accessibilityLabel={reply.text || 'A picture of the scene'}
-          />
+          <Picture uri={uri} token={token} label={reply.text || 'A picture of the scene'} />
+        ) : reply.media === 'voice' ? (
+          <Voice uri={uri} />
         ) : (
-          <Button
-            label={reply.media === 'voice' ? 'Listen' : 'Watch'}
-            onPress={() => void Linking.openURL(absolute(reply.url))}
-          />
+          <Clip uri={uri} />
         )}
         {reply.text ? <Body>{reply.text}</Body> : null}
       </Card>
@@ -79,5 +77,4 @@ const styles = StyleSheet.create({
   goal: { color: Colors.accent, fontSize: 15, fontWeight: '700' },
   sheet: { fontFamily: 'monospace', fontSize: 14 },
   choices: { gap: Spacing.two, marginTop: Spacing.two },
-  picture: { width: '100%', aspectRatio: 4 / 3, borderRadius: 10, backgroundColor: Colors.raised },
 });

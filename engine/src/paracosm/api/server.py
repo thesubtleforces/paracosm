@@ -39,7 +39,10 @@ PAGES_PER_MINUTE = 600  # the web build's files, which cost nothing to hand over
 SIGN_INS_PER_MINUTE = 6  # new sessions from one address
 ROUTE = re.compile(r"^/v1/([a-z]+)(?:/([A-Za-z0-9_-]{1,64}))?(?:/([A-Za-z0-9_.-]{1,64}))?/?$")
 LOCAL = ("127.0.0.1", "::1", "localhost")
-KNOWN = ("session", "home", "table", "feed", "turns", "link", "plans", "store", "push")
+KNOWN = ("session", "home", "table", "feed", "turns", "link", "plans", "store", "push", "kept")
+# A picture kept for one player is theirs alone: no cache between the game and their app
+# may hold it. Its name is made from its contents, so their own app never asks twice.
+PRIVATE_FOREVER = "private, max-age=31536000, immutable"
 
 
 def _is_api(path: str) -> bool:
@@ -148,9 +151,13 @@ class ApiServer:
             request.send_response(status)
             request.send_header("Content-Type", content_type)
             request.send_header("Content-Length", str(len(data)))
-            request.send_header("Cache-Control", "public, max-age=86400" if raw else "no-store")
-            request.send_header("X-Content-Type-Options", "nosniff")
-            for name, value in {**self._cors(request), **(headers or {})}.items():
+            sent = {
+                "Cache-Control": "public, max-age=86400" if raw else "no-store",
+                "X-Content-Type-Options": "nosniff",
+                **self._cors(request),
+                **(headers or {}),
+            }
+            for name, value in sent.items():
                 request.send_header(name, value)
             request.end_headers()
             if not head:
@@ -237,8 +244,10 @@ class ApiServer:
             if not self.by_address.allow(address):
                 raise Refused(429, "slow_down", "too many requests from here; wait a minute")
             status, body = self.route(request, method, address)
-            if isinstance(body, tuple):  # a file: (bytes, content type)
-                self._send(request, status, None, raw=body[0], content_type=body[1])
+            if isinstance(body, tuple):  # a file: (bytes, content type, and how it is cached)
+                cache = {"Cache-Control": body[2]} if len(body) > 2 else None
+                self._send(request, status, None, raw=body[0], content_type=body[1],
+                           headers=cache)  # fmt: skip
             else:
                 self._send(request, status, body)
         except Refused as refused:
@@ -313,6 +322,9 @@ class ApiServer:
             return 200, front.plans(session)
         if what == "store" and first == "sync" and method == "POST":
             return 200, front.store_sync(session)
+        if what == "kept" and method == "GET":
+            data, kind = front.kept(session, first, second)
+            return 200, (data, kind, PRIVATE_FOREVER)
         if what == "push" and method == "GET" and not first:
             return 200, front.push_state(session)
         if what == "push" and method == "POST" and not first:

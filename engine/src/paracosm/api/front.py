@@ -34,6 +34,7 @@ from paracosm.game.saga import place
 from paracosm.ids import TABLE, is_id
 from paracosm.notify.push import BadAddress
 from paracosm.safety.invites import PREFIX as INVITE_PREFIX
+from paracosm.store import mediastore
 from paracosm.store.identities import Player, TableRef
 from paracosm.store.tables import TableStore, TurnRow
 from paracosm.telegram.frontend import BOT_NAME_KEY
@@ -46,6 +47,8 @@ KINDS = {"start": "start", "tap": "tap", "text": "typed", "command": "command"}
 TOOL_KEYS = ("t:say", "t:x")
 MAX_TEXT = 1000
 ART_FILE = "opening.jpg"
+KEPT_AT = "/v1/kept/"  # where a picture kept beside a story is fetched from, by its owner
+FADE_MARGIN = 600.0  # a vendor's file is not listed in its last few minutes
 
 
 class Refused(Exception):
@@ -117,6 +120,9 @@ class AppFrontend:
             engine.start_links[PLATFORM] = lambda code: f"{self.site}/?s={code}"
         if engine.studio is not None:
             engine.studio.shows[PLATFORM] = self._show_media
+            # The app keeps nothing it is shown, so the game keeps the pictures worth
+            # keeping, and this is the address the app fetches one from.
+            engine.studio.keeps[PLATFORM] = lambda story, name: f"{KEPT_AT}{story}/{name}"
 
     def _t(self, key: str, /, **values: Any) -> str:
         return self.svc.strings.t(key, **values)
@@ -417,14 +423,21 @@ class AppFrontend:
         for turn in turns:
             client_id = turn.action_id[len(mine) :] if turn.action_id.startswith(mine) else ""
             made = record(turn, client_id)
-            if made["reply"]["kind"] != "none":
+            said = made["reply"]
+            if said["kind"] == "media" and self._faded(table.id, turn, said["url"]):
+                if not said["text"]:
+                    continue  # the vendor has deleted it: nothing is left to show
+                # Its picture is gone, and what was written under it is not: a chronicle
+                # restored from a backup still reads.
+                said.update(kind="notice", media="", url="")
+            if said["kind"] != "none":
                 shown.append(made)
         return {"turns": shown, "last_seq": turns[-1].seq if turns else last}
 
     # -- pictures, clips and voice, as items in the feed ----------------------------------------
 
     def _show_media(
-        self, chat: str, kind: str, source: str | Path, caption: str = ""
+        self, chat: str, kind: str, source: str | Path, caption: str = "", story: str = ""
     ) -> str | None:
         table = self.svc.identities.find_table(PLATFORM, chat)
         if table is None:
@@ -437,9 +450,36 @@ class AppFrontend:
         key = hashlib.sha256(f"{kind}:{url}:{caption}".encode()).hexdigest()[:24]
         self.engine.system_action(
             table.id, MEDIA, key=f"media:{key}",
-            data={"media": kind, "url": url, "caption": caption[:1024]},
+            data={"media": kind, "url": url, "caption": caption[:1024], "story": story},
         )  # fmt: skip
         return url
+
+    def kept(self, session: Session, story: str, name: str) -> tuple[bytes, str]:
+        """A picture the game keeps beside one of this player's stories. Only their own
+        table is ever looked in: nobody is handed a picture from anyone else's."""
+        player = self._player(session)
+        table = self._table(session, player, create=False)
+        found = (
+            mediastore.read(self.svc.config.home, table.id, story, name)
+            if table is not None
+            else None
+        )
+        if found is None:
+            raise Refused(404, "not_found", "there is no such picture")
+        return found
+
+    def _faded(self, table_id: str, turn: TurnRow, url: str) -> bool:
+        """Whether a picture, clip or voice in the feed can no longer be shown. What the
+        vendor made is deleted a day later, and is not listed after that; a picture the
+        game kept is listed for as long as it is kept."""
+        if url.startswith(KEPT_AT):
+            story, _, name = url[len(KEPT_AT) :].partition("/")
+            return mediastore.find(self.svc.config.home, table_id, story, name) is None
+        if url.startswith("/"):
+            return False  # one of the game's own pictures, which ship with it
+        studio = self.engine.studio
+        lasts = float(studio.config.expire_seconds) if studio is not None else 86_400.0
+        return self.svc.clock.now() - turn.created_at > lasts - FADE_MARGIN
 
     def art(self, world_id: str, name: str) -> Path | None:
         """A starter world's own picture, if it has one. Nothing else is ever served."""

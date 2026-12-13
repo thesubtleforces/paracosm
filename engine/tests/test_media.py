@@ -219,7 +219,10 @@ class Table:
         (worlds / DEMO_ID / "opening.jpg").write_bytes(STARTER_BYTES)
         fal = Fal("k", http=self.vendor, clock=svc.clock) if key else None
         self.studio = Studio(self.bench.engine, fal, worlds_dir=worlds).install()
-        self.studio.shows["telegram"] = self.bench.frontend.deliverer.media
+        send = self.bench.frontend.deliverer.media
+        self.studio.shows["telegram"] = lambda chat, kind, source, caption, story="": send(
+            chat, kind, source, caption
+        )
 
     def plan(self, user: int, plan: str) -> None:
         player = self.svc.identities.player_for("telegram", user)

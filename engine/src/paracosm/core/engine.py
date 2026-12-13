@@ -426,7 +426,7 @@ class Engine:
                     action_id=action.id,
                     player_id=action.player_id,
                     action=action.to_json(),
-                    campaign_id=store.active_campaign_id(),
+                    campaign_id=self._story_of(store, action),
                 )
                 if action.kind == "system":
                     # The game's own move is nobody's visit: it is counted against the
@@ -451,6 +451,15 @@ class Engine:
                     store.meta_set(HELD_ROLL, str(turn.seq))
                 raise
             return True
+
+    def _story_of(self, store: TableStore, action: Action) -> str | None:
+        """The story a turn belongs to: the one being played, unless the game itself is
+        showing something made for another (the chapters of an older story's chronicle).
+        A turn goes when its story is deleted, so this is what decides what goes."""
+        named = str(action.data.get("story") or "") if action.kind == "system" else ""
+        if named and store.campaign(named) is not None:
+            return named
+        return store.active_campaign_id()
 
     def recover(self) -> int:
         """Pick up every turn that was started but not finished. Run at start-up."""

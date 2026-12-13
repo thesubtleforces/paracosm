@@ -130,6 +130,12 @@ real": stop, `paracosm restore <file>`, start. The game finishes any turn the ba
 caught half-way. What was played after that backup is gone, so tell the players who
 were playing, in your own words, with `/note`.
 
+A backup holds every story's words, its plan and its rolls, and none of its pictures:
+thirty nights of every picture ever kept would be most of a disk. After a restore a story
+reads as it did, a chronicle's chapters are there as words, and the pictures made since
+the server died are gone. If the old disk can still be read, copy `tables/*/kept` across
+before you start the game, and they are back.
+
 Before you ever need it, prove it works: `paracosm backup drill`.
 
 ## A new version made things worse

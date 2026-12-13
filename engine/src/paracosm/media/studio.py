@@ -19,11 +19,13 @@ The row in ``media`` is what makes "once" true when a job runs twice.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlparse
 
 from paracosm.app import Services
 from paracosm.core.actions import Action
@@ -33,8 +35,10 @@ from paracosm.llm.costs import BudgetExceeded
 from paracosm.media.config import MediaConfig, Piece, load_media
 from paracosm.media.fal import Fal, MediaError, MediaRefused
 from paracosm.media.prompts import clip_prompt, picture_prompt, portrait_prompt
+from paracosm.net import HttpError, HttpTimeout, HttpUnreachable, fetch_bytes
 from paracosm.paths import WORLDS_DIR
 from paracosm.safety.classifier import classify
+from paracosm.store import mediastore
 from paracosm.store.tables import TableStore
 
 if TYPE_CHECKING:
@@ -48,11 +52,14 @@ PORTRAIT_FRESH_SECONDS = 20 * 3600.0  # a portrait is drawn again before the ven
 NORMAL_GAP, FEWER_BEATS = 3, ("opening", "chapter", "ending")
 MAX_VOICE_CHARS = 900
 LAST, COUNT = "art_last", "art_count"
+KEPT_BEATS = ("opening", "ending")  # the pictures of a story that are kept with it
+PORTRAIT_KEY = "portrait:"  # a table's note of the portrait kept for a story
 
-# What a deliverer does with a finished piece. It returns the platform's own name for
-# what it sent (a Telegram file id), "" if it sent it but has no name for it, or None if
-# it could not be sent.
-Show = Callable[[str, str, str | Path, str], str | None]
+# What a deliverer does with a finished piece: (chat, kind, source, caption, story). It
+# returns the platform's own name for what it sent (a Telegram file id), "" if it sent it
+# but has no name for it, or None if it could not be sent. ``story`` is the story the
+# piece belongs to, for a platform that keeps what it shows beside that story.
+Show = Callable[[str, str, str | Path, str, str], str | None]
 
 
 class MovedOn(Exception):
@@ -82,6 +89,11 @@ class Studio:
         self.worlds_dir = worlds_dir
         # How each platform shows a piece: set by the front end that can.
         self.shows: dict[str, Show] = {}
+        # How a platform addresses a picture the game keeps for it: given the story and
+        # the kept file's name, the address its front end shows. A platform that keeps
+        # what it is sent (Telegram) has none, and is handed the vendor's own link.
+        self.keeps: dict[str, Callable[[str, str], str]] = {}
+        self.fetch = fetch_bytes  # how a made file is fetched, to be kept
 
     def install(self) -> Studio:
         self.engine.media = self.after_scene
@@ -240,9 +252,65 @@ class Studio:
         def send() -> str | None:
             if self._still_current(job) is None:
                 raise MovedOn()
-            return show(external, kind, source, caption)
+            return show(external, kind, source, caption, str(job.payload.get("campaign") or ""))
 
         return self.svc.queues.submit(table.id, send).result(timeout=90)
+
+    # -- pictures that are kept ----------------------------------------------------------------
+
+    def _from_vendor(self, url: str) -> bool:
+        """Whether an address is one of the vendor's own file hosts, over https. Nothing
+        is ever fetched from anywhere else, whatever an answer says."""
+        try:
+            parts = urlparse(url)
+        except ValueError:
+            return False
+        host = (parts.hostname or "").lower()
+        return parts.scheme == "https" and any(
+            host == known or host.endswith("." + known) for known in self.config.keep_from
+        )
+
+    def _copy(self, job: Job, url: str, note: str = "") -> str | None:
+        """Copy a made picture into its table's own folder, beside its story. Returns the
+        name it is kept under, or None when it could not be copied. ``note`` is a key
+        under which the table writes that name down, to find the picture again."""
+        table_id, campaign = job.table_id or "", str(job.payload.get("campaign") or "")
+        if not table_id or not campaign or not self._from_vendor(url):
+            return None
+        try:
+            data, kind = self.fetch(url, max_bytes=mediastore.MAX_BYTES, timeout=20.0)
+        except (HttpError, HttpTimeout, HttpUnreachable):
+            return None
+        home, clock = self.svc.config.home, self.svc.clock
+
+        def keep() -> str | None:
+            # Behind whatever the table is doing: a story deleted meanwhile keeps nothing.
+            if not TableStore.exists(home, table_id):
+                return None
+            with TableStore(home, table_id, clock) as store:
+                row = store.campaign(campaign)
+                if row is None or row.status == "deleted":
+                    return None
+                name = mediastore.keep(home, table_id, campaign, data, kind)
+                if name and note:
+                    store.meta_set(note, name)
+            return name
+
+        try:
+            return self.svc.queues.submit(table_id, keep).result(timeout=30)
+        except Exception:  # a picture not kept is shown from the vendor, for a day
+            return None
+
+    def kept(self, job: Job, url: str) -> str:
+        """Where to show a picture that is one to keep. On a platform that does not keep
+        what it is sent, that is a copy in the table's own folder. Anywhere else, and
+        whenever a copy cannot be made, it is the vendor's link, which lasts a day."""
+        table = self.svc.identities.get_table(job.table_id or "")
+        place = self.keeps.get(table.platform) if table is not None else None
+        if place is None:
+            return url
+        name = self._copy(job, url)
+        return place(str(job.payload.get("campaign") or ""), name) if name else url
 
     # -- making things -------------------------------------------------------------------------
 
@@ -345,6 +413,12 @@ class Studio:
         )
         if row is not None:
             return str(row["url"])
+        # The vendor has let the last one go. If a copy was kept, the hero is drawn from
+        # that same portrait, handed over whole: a face that was drawn again every day
+        # would not stay the same face.
+        kept = self._kept_portrait(job)
+        if kept:
+            return kept
         piece = self.config.piece("portrait")
         if piece is None:
             return ""
@@ -356,7 +430,23 @@ class Studio:
         except (MediaError, BudgetExceeded):
             return ""
         self._write(_named(job, "portrait"), "portrait", "made", url=made.url, cost=made.cost)
+        self._copy(job, made.url, note=PORTRAIT_KEY + campaign)
         return made.url
+
+    def _kept_portrait(self, job: Job) -> str:
+        """The portrait kept beside a story, as an address that holds the picture itself,
+        or "" when none was kept."""
+        table_id, campaign = job.table_id or "", str(job.payload.get("campaign") or "")
+        home = self.svc.config.home
+        if not table_id or not campaign or not TableStore.exists(home, table_id):
+            return ""
+        with TableStore(home, table_id, self.svc.clock) as store:  # a look: it only reads
+            name = store.meta_get(PORTRAIT_KEY + campaign)
+        found = mediastore.read(home, table_id, campaign, name) if name else None
+        if found is None:
+            return ""
+        data, kind = found
+        return f"data:{kind};base64,{base64.b64encode(data).decode('ascii')}"
 
     # -- the jobs ------------------------------------------------------------------------------
 
@@ -382,7 +472,8 @@ class Studio:
             payer = str(job.payload.get("player") or "")
             self.engine.record_use(payer, "key_art" if kind == "key_art" else "pictures", 1,
                                    f"media:{job.id}")  # fmt: skip
-        self._deliver(job, kind, "photo", url)
+        shown = self.kept(job, url) if job.payload.get("beat") in KEPT_BEATS else url
+        self._deliver(job, kind, "photo", shown)
         if job.payload.get("then_clip"):
             self.engine.jobs.add(
                 CLIP_JOB, table_id=job.table_id, priority=PRIORITY[CLIP_JOB],

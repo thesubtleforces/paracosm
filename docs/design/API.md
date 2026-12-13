@@ -99,6 +99,7 @@ Everything is JSON. Every route but the first five needs `Authorization: Bearer 
 | `GET /v1/table` | The story's standing: quest log, sheet, bag, places |
 | `GET /v1/table?at=<table>` | The same for a group's table, for a Telegram player seated at it. Anyone else is told there is no such table, in the same words as when there is none |
 | `POST /v1/link` `{code}` | Join this app account to a Telegram account |
+| `GET /v1/kept/<story>/<name>` | A picture the game keeps beside one of the player's own stories: the one it opens on, the one it ends on, a chronicle's. Theirs alone, and marked so that nothing between the game and their app may hold a copy |
 | `GET /v1/push` | Whether the game tells phones anything, whether this phone has asked to be told, and whether its player asked for reminders |
 | `POST /v1/push` `{address, reminders}` | This phone may be told: the address its maker gave it for notifications. `reminders: true` asks for reminders in the same breath |
 | `POST /v1/push/off` | This phone is to be told nothing, and its address is deleted |
@@ -185,11 +186,9 @@ although the day had seats left. Asking for a seat is now one step.
 
 - **The 200-chat drill with app clients in it.** The drill still drives Telegram chats
   only. The tests above cover the app's path at a smaller size and with crashes.
-- **Purchases.** Apple's purchases arrive with the iPhone build.
-- **Sign in with Apple, and Apple's device check.** They arrive with the iPhone build.
-  Until a device can be checked, `paracosm doctor` warns while the device door is open.
-- **Keeping pictures.** A picture in the feed is the vendor's own link, which the vendor
-  deletes after a day. Art worth keeping needs a store of our own.
+- **Apple's device check.** Proof that an install is one real iPhone needs a real iPhone
+  to make it. Until then `paracosm doctor` warns while the device door is open, and a
+  day's new players from one connection are capped.
 - **Bringing a Telegram story into the app.** Joining accounts moves the plan and the
   passport. A story stays where it was begun; `/saves` gives a copy of it as text.
 - **Playing a group table in the app.** Tables are played in Telegram. The app shows a

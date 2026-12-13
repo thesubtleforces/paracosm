@@ -243,6 +243,7 @@ class Illustrator:
         piece = studio.config.piece(self._piece())
         assert piece is not None
         total = len(chapters)
+        story = str(job.payload.get("campaign") or "")
         for number, chapter in enumerate(chapters, start=1):
             part = _named(self._whole(job), f"c{number}")
             done = studio._row(part.id)
@@ -262,7 +263,12 @@ class Illustrator:
             if number == total:
                 ending = ending_title(state, spine) or self._t("ending.title")
                 caption += "\n\n" + self._t("chronicle.close", title=ending, turns=state.turn)
-            handle = self._queue(table_id, lambda u=url, c=caption: show(chat, "photo", u, c))
+            # A chronicle is made to be kept: where the platform does not keep what it is
+            # sent, its pictures are copied beside the story before they are shown.
+            shown = studio.kept(part, url)
+            handle = self._queue(
+                table_id, lambda u=shown, c=caption: show(chat, "photo", u, c, story)
+            )
             if handle is None:
                 studio._write(part, "chronicle", "failed", detail="could not be sent")
                 raise MediaRefused("a chapter could not be sent")

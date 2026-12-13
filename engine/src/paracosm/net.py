@@ -79,3 +79,37 @@ def request_json(
         return status, response_headers, json.loads(raw)
     except ValueError:
         raise HttpError(status, raw.decode("utf-8", "replace")) from None
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A file is fetched from where it was said to be, and from nowhere it points on to."""
+
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        return None
+
+
+def fetch_bytes(url: str, *, max_bytes: int, timeout: float = 20.0) -> tuple[bytes, str]:
+    """Fetch one file over https, following no redirect. Returns its bytes and the kind
+    of file it says it is. Anything larger than ``max_bytes`` is an error, not a longer
+    wait."""
+    if not url.startswith("https://"):
+        raise HttpUnreachable("not an https address")
+    request = urllib.request.Request(url, method="GET")
+    opener = urllib.request.build_opener(_NoRedirect)
+    try:
+        with opener.open(request, timeout=timeout) as response:
+            kind = str(response.headers.get("Content-Type") or "")
+            data = response.read(max_bytes + 1)
+    except urllib.error.HTTPError as exc:
+        raise HttpError(exc.code, "") from None
+    except TimeoutError:
+        raise HttpTimeout("GET") from None
+    except urllib.error.URLError as exc:
+        if isinstance(exc.reason, TimeoutError):
+            raise HttpTimeout("GET") from None
+        raise HttpUnreachable(type(exc.reason).__name__) from None
+    except (ConnectionError, OSError):
+        raise HttpTimeout("GET") from None
+    if len(data) > max_bytes:
+        raise HttpError(413, "larger than is kept here")
+    return data, kind.split(";")[0].strip().lower()

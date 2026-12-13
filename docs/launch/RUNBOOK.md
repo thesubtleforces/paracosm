@@ -339,6 +339,7 @@ bot, the old one is put back and the game restarts as it was.
 | Weekly | A week of the Daily | `paracosm daily week`, read each chapter, `paracosm daily approve <n>` |
 | Weekly | The numbers | `paracosm stats`, `paracosm gates` |
 | Monthly | The books | `paracosm statement <file.csv> --month <YYYY-MM>` |
+| Monthly | The disk | `paracosm doctor` warns when under 1 GB is free. What grows is pictures kept with stories, about a megabyte each: `du -sh /srv/paracosm/tables` |
 | Before a week away | Say so | `/away 7`. Players who write are told when you are back |
 
 While you are away the game pauses free play, pictures and sales by itself if a budget

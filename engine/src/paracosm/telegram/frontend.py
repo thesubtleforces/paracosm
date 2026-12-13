@@ -118,7 +118,10 @@ class TelegramFrontend:
                 f"https://t.me/share/url?url={quote(link, safe='')}&text={quote(words, safe='')}"
             )
         if engine.studio is not None:
-            engine.studio.shows[PLATFORM] = deliverer.media
+            # Telegram keeps what it is sent: which story a piece belongs to is not needed.
+            engine.studio.shows[PLATFORM] = lambda chat, kind, source, caption, story="": (
+                deliverer.media(chat, kind, source, caption)
+            )
         engine.documents[PLATFORM] = lambda chat, name, data, caption: (
             deliverer.media(chat, "document", Upload(name, data, "text/plain; charset=utf-8"),
                             caption) is not None

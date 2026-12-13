@@ -2029,3 +2029,20 @@ utc,line,kind,role,model,tokens_in,tokens_out,tokens_cached,tokens_reasoning,cos
 2026-12-12T18:14:15Z,starter_content,llm,planner,anthropic/claude-fable-5.2,101,1034,2936,0,0.071528,1,
 2026-12-12T18:31:56Z,prompt_tuning,llm,planner,deepseek/deepseek-v4.1-flash-1017,2016,732,0,0,0.000406,0,
 2026-12-12T18:33:32Z,prompt_tuning,llm,planner,deepseek/deepseek-v4.1-flash-1017,2065,632,0,0,0.000357,0,
+2026-12-12T22:46:31Z,media_tests,image,picture,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,checking that request storage can be switched off
+2026-12-12T23:01:26Z,starter_content,llm,planner,anthropic/claude-fable-5.2,122,932,2936,0,0.067616,1,
+2026-12-12T23:01:53Z,starter_content,llm,planner,anthropic/claude-fable-5.2,164,960,2936,0,0.040299,1,
+2026-12-12T23:02:19Z,starter_content,llm,planner,anthropic/claude-fable-5.2,151,1023,2936,0,0.042715,1,
+2026-12-12T23:02:50Z,starter_content,llm,planner,anthropic/claude-fable-5.2,158,1000,2936,0,0.041851,1,
+2026-12-12T23:03:16Z,starter_content,llm,planner,anthropic/claude-fable-5.2,142,1003,2936,0,0.041843,1,
+2026-12-12T23:03:42Z,starter_content,llm,planner,anthropic/claude-fable-5.2,161,1007,2936,0,0.042155,1,
+2026-12-12T23:04:07Z,starter_content,llm,planner,anthropic/claude-fable-5.2,154,957,2936,0,0.040099,1,
+2026-12-12T23:15:11Z,starter_content,llm,planner,anthropic/claude-fable-5.2,122,936,2936,0,0.067776,1,
+2026-12-12T23:15:38Z,starter_content,llm,planner,anthropic/claude-fable-5.2,514,1024,2936,0,0.045659,1,
+2026-12-12T23:16:03Z,starter_content,llm,planner,anthropic/claude-fable-5.2,685,989,2936,0,0.045627,1,
+2026-12-12T23:16:31Z,starter_content,llm,planner,anthropic/claude-fable-5.2,867,1064,2936,0,0.050083,1,
+2026-12-12T23:16:57Z,starter_content,llm,planner,anthropic/claude-fable-5.2,1050,1008,2936,0,0.049307,1,
+2026-12-12T23:17:25Z,starter_content,llm,planner,anthropic/claude-fable-5.2,1266,1036,2936,0,0.052155,1,
+2026-12-12T23:17:52Z,starter_content,llm,planner,anthropic/claude-fable-5.2,1458,1000,2936,0,0.052251,1,
+2026-12-13T01:21:02Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"a portrait, to be kept and handed back as a reference"
+2026-12-13T01:21:07Z,media_tests,image,consistent,blackforestlabs/flux-3/klein/edit-image,0,0,0,0,0.009000,0,the same character from a kept copy of the portrait (a data address)

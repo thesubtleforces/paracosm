@@ -35,6 +35,8 @@ class MediaConfig:
     safety: bool = True
     expire_seconds: int = 86_400
     daily_usd: float = 5.0
+    # Where a made file may be fetched from to be kept: the vendor's own file hosts.
+    keep_from: tuple[str, ...] = ("fal.media",)
 
     def piece(self, name: str) -> Piece | None:
         return self.images.get(name) or self.clips.get(name) or self.voices.get(name)
@@ -67,4 +69,5 @@ def load_media(path: Path | None = None) -> MediaConfig:
         safety=bool(defaults.get("safety", True)),
         expire_seconds=int(defaults.get("expire_seconds", 86_400)),
         daily_usd=float(defaults.get("daily_usd", 5.0)),
+        keep_from=tuple(str(host).lower() for host in defaults.get("keep_from", ["fal.media"])),
     )

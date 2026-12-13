@@ -13,6 +13,7 @@ safety = true            # the vendor's own checker runs on every picture and cl
 expire_seconds = 86400   # how long the vendor keeps a made file before deleting it
 wait_seconds = 45        # how long a picture may take before the scene goes without
 daily_usd = 5.00         # more than this on media in a day pauses media until tomorrow
+keep_from = ["fal.media"]  # a picture made to be kept is copied from the vendor's file hosts, and from nowhere else
 
 [images.picture]         # turn art: fast and cheap
 endpoint = "blackforestlabs/flux-3/klein/text-to-image"

@@ -28,6 +28,7 @@ from paracosm.ids import TABLE, require_id
 from paracosm.store.sqlite_util import Database, append_only
 
 PHASES = ("accepted", "rolled", "committed", "delivered")
+KEPT_DIR = "kept"  # pictures kept beside the stories they belong to (store/mediastore.py)
 
 _V1 = f"""
 CREATE TABLE meta (
@@ -364,6 +365,10 @@ class TableStore:
             conn.execute(
                 "DELETE FROM meta WHERE key = 'active_campaign' AND value = ?", (campaign_id,)
             )
+        # And the pictures kept for it: its opening, its ending, its chronicle.
+        kept = self.folder / KEPT_DIR / campaign_id
+        if kept.parent == self.folder / KEPT_DIR and kept.is_dir() and not kept.is_symlink():
+            shutil.rmtree(kept)
 
     def save_spine(self, campaign_id: str, spine: dict[str, Any]) -> None:
         with self.db.tx() as conn:

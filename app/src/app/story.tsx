@@ -8,6 +8,7 @@ import { ReplyView } from '@/components/reply-view';
 import { Body, Busy, Button, Muted } from '@/components/ui';
 import { Colors, MaxContentWidth, Spacing } from '@/constants/theme';
 import { ApiError, type Choice, type Move, type Reply, type Turn } from '@/lib/api';
+import { diceLanded } from '@/lib/feel';
 import { useSession } from '@/lib/session';
 
 const RECENT = 30; // how many turns back the screen opens with
@@ -103,6 +104,7 @@ export default function StoryScreen() {
       setProgress('');
       try {
         const turn = await api.move(move, setProgress);
+        if (turn.reply?.dice) diceLanded(); // a roll is felt as it is read
         if (turn.reply?.open === 'plans') {
           router.navigate('/plans'); // the plans have a screen of their own
           return;
@@ -153,6 +155,7 @@ export default function StoryScreen() {
                 key={turn.seq ?? index}
                 reply={turn.reply}
                 absolute={(url) => api.absolute(url)}
+                token={api.token}
                 busy={busy}
                 onChoose={
                   index >= live && !inTelegram
