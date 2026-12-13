@@ -293,3 +293,15 @@ outages and crashes in the middle of turns, and checks every reply: nothing show
 wrong chat, nothing lost, doubled or blank. It uses a data folder of its own. Run it after
 any change to the engine. `--break delivery` breaks isolation on purpose, to show that the
 drill would notice.
+
+```sh
+python -m paracosm drill --chats 200 --turns 30 --apps 50 --faults
+```
+
+adds installs of the app, playing through the API over HTTP beside the chats. Their turns
+die half-way too, and the phone asks again with the same id. Plans are bought and refunded
+at a stand-in for the purchase provider, whose notices come once, twice, late, never, or
+forged. A second phone finds its account through Sign in with Apple and sits down at the
+first phone's table. Every phone's feed is then checked against its table and against
+every chat, and the game's books against the store's. `--break feed` answers one phone from
+another phone's table, and the drill has to notice.

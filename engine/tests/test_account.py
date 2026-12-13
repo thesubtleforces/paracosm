@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 
 from paracosm.api import apple_id
-from paracosm.api.sessions import Newcomers
+from paracosm.api.sessions import Newcomers, device_id
 from paracosm.app import Services, build_services
 from paracosm.clock import FakeClock
 from paracosm.config import load_config
@@ -278,6 +278,40 @@ def test_an_account_kept_with_an_apple_id_is_found_again_from_a_new_phone(
     scene = [turn["reply"] for turn in new.feed(after=0) if turn["reply"]["choices"]][-1]
     new.tap(scene)
     assert len(old.feed(after=0)) == before + 1
+
+
+def test_while_the_doors_are_closed_an_invited_players_new_phone_is_let_in_with_them(
+    tmp_path: Path, home: Path, clock: FakeClock, apple: Apple, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The pilot and the beta: only the invited play. Someone who was let in is still let
+    in when they find their account from a new phone."""
+    monkeypatch.setenv("PARACOSM_BOT_TOKEN", TOKEN)
+    svc = services(tmp_path, home, clock, config().replace('"open"', '"allowlist"'))
+    rig = Rig(svc, tmp_path)
+    rig.front.apple_keys = apple_id.AppleKeys(svc.clock, http=apple)
+    try:
+        old = rig.client()
+        old.sign_in()
+        svc.identities.allow("app", device_id(old.install) or "", note="invited")
+        old.tap(old.turn("start")["reply"], "The Drowned Light")
+        assert with_apple(old, apple.token(nonce=nonce(old)))[1] == {"kept": True, "found": False}
+
+        new = rig.client()
+        new.sign_in()
+        refused = new.turn("start")
+        assert refused["status"] == "refused"  # nobody invited this phone
+        assert with_apple(new, apple.token(nonce=nonce(new)))[1]["stories"] == "here"
+        scene = [turn["reply"] for turn in new.feed(after=0) if turn["reply"]["choices"]][-1]
+        assert new.tap(scene)["status"] == "done"
+        # A phone that finds nobody's account is as shut out as before.
+        other = rig.client()
+        other.sign_in()
+        stranger = apple.token("000999.fedcba.0001", nonce=nonce(other))
+        assert with_apple(other, stranger)[1] == {"kept": True, "found": False}
+        assert other.turn("start")["status"] == "refused"
+    finally:
+        rig.api.stop()
+        svc.close()
 
 
 def test_stories_begun_on_a_new_phone_before_signing_in_stay_on_that_phone(

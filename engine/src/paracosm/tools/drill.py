@@ -10,9 +10,15 @@ and crashes in the middle of turns, restarts, and then checks every table and ev
 - nothing was left blank, and no turn was left unfinished;
 - no turn's dice were rolled twice.
 
+With ``--apps`` the chats are joined by installs of the app playing through the API,
+with plans bought and refunded, notices from the store, and second phones joining an
+account (``drill_app.py``). They are checked the same way, against the chats and against
+each other.
+
 It must also be able to fail. ``--break delivery`` sends some replies to the wrong chat,
 as July's bug did, and the drill has to notice. ``--break storage`` points two tables at
-one folder, and the engine itself has to refuse.
+one folder, and the engine itself has to refuse. ``--break feed`` has the API answer one
+phone from another phone's table.
 
 Time is sped up, so pacing, timers and time budgets all behave as they would, only
 faster. Nothing is spent: the models are scripted, unless ``--real`` is given.
@@ -52,9 +58,10 @@ from paracosm.telegram.fake import FakeMessage, FakeTelegram
 from paracosm.telegram.frontend import TelegramFrontend
 from paracosm.telegram.poller import Poller
 from paracosm.telegram.sender import PacedSender
+from paracosm.tools.drill_app import SETTINGS, AppSide
 
 PLATFORM = "telegram"
-BREAKAGES = ("delivery", "storage")
+BREAKAGES = ("delivery", "storage", "feed")
 SNIPPET = 64  # how much of a scene's opening words identifies it
 CRASH_STEPS = ("accepted", "begun", "rolled", "played", "committed", "shown")
 TELEGRAM_FAULTS = (
@@ -126,6 +133,12 @@ class DrillReport:
     latency_p50: float = 0.0
     latency_p95: float = 0.0
     spent_usd: float = 0.0
+    phones: int = 0  # installs of the app, playing through the API
+    joined: int = 0  # of them, second phones that found their account
+    purchases: int = 0
+    refunds: int = 0
+    notices: int = 0  # notices from the store that were listened to
+    forged: int = 0  # and ones nobody signed, which were not
     models: dict[str, int] = field(default_factory=dict)
     violations: list[str] = field(default_factory=list)
 
@@ -145,6 +158,14 @@ class DrillReport:
             f"from a move to its reply, in game time: half within {self.latency_p50:.1f} "
             f"seconds, 95% within {self.latency_p95:.1f}",
         ]
+        if self.phones:
+            lines.insert(
+                1,
+                f"beside them, {self.phones} phones through the app ({self.joined} a second "
+                f"phone on one account): {self.purchases} plans bought, {self.refunds} "
+                f"refunded, {self.notices} notices from the store heard and {self.forged} "
+                "forged ones refused",
+            )
         if self.spent_usd:
             used = ", ".join(f"{name} {calls}" for name, calls in sorted(self.models.items()))
             lines.append(f"real model calls: {used}; cost ${self.spent_usd:.4f}")
@@ -153,6 +174,10 @@ class DrillReport:
                 "PASSED: nothing crossed between tables, every scene was shown once and in "
                 "order, nothing was left blank or unfinished, and no dice were rolled twice."
             )
+            if self.phones:
+                lines.append(
+                    "        On the phones too, and the game's books say what the store's say."
+                )
         else:
             lines.append(f"FAILED: {len(self.violations)} problems")
             lines.extend(f"  - {v}" for v in self.violations[:25])
@@ -215,19 +240,31 @@ class Drill:
         line: str = "nightly",
         home: Path | None = None,
         say: Callable[[str], None] = print,
+        apps: int = 0,
     ) -> None:
         if breakage and breakage not in BREAKAGES:
             raise ValueError(f"unknown way to break isolation: {breakage}")
+        if breakage == "feed" and apps < 2:
+            raise ValueError("crossing two phones' feeds needs at least two phones (--apps)")
         self.n_chats, self.turns, self.faults = max(1, chats), max(1, turns), faults
         self.rng = random.Random(seed)
         self.breakage, self.real, self.line, self.say = breakage, real, line, say
         self.clock = ScaledClock(1.0 if real else speed)
         self.home = Path(home) if home is not None else Path(tempfile.mkdtemp(prefix="drill-"))
         self.owns_home = home is None
-        config = replace(load_config(None, home=self.home), workers=max(1, workers))
+        settings = None
+        if apps > 0:
+            # The app's own settings: no pages beside the API, and Sign in with Apple on.
+            self.home.mkdir(parents=True, exist_ok=True)
+            settings = self.home / "drill.toml"
+            settings.write_text(SETTINGS, encoding="utf-8")
+        config = replace(load_config(settings, home=self.home), workers=max(1, workers))
         self.svc: Services = build_services(config, self.clock)
         self.tg = FakeTelegram(self.clock)
         self.report = DrillReport()
+        self.apps: AppSide | None = AppSide(self, apps) if apps > 0 else None
+        self.report.phones = max(0, apps)
+        self._planned = 0
         self.chats: list[Chat] = []
         self._lock = threading.Lock()
         self._crash_plan: dict[str, str] = {}
@@ -313,6 +350,8 @@ class Drill:
         self.sender = PacedSender(self.tg, self.clock)
         self.deliverer = TelegramDeliverer(self.sender, self.svc.strings, self.svc.events)
         self.frontend = TelegramFrontend(self.svc, self.engine, Bot(self.tg), self.deliverer)
+        if self.apps is not None:
+            self.apps.start(self.engine)  # the app's way in, on the same engine
         self.poller = Poller(
             Bot(self.tg), self.svc.db, self.frontend.on_update, clock=self.clock,
             long_poll_seconds=1, wanted=self.frontend.wanted,
@@ -333,6 +372,8 @@ class Drill:
         self._stop.set()
         if self._thread is not None:
             self._thread.join(timeout=30)
+        if self.apps is not None:
+            self.apps.stop()
         self.runner.stop()
         self.svc.queues.join(timeout=60)
 
@@ -358,6 +399,10 @@ class Drill:
 
     def _break(self) -> None:
         """Introduce the kind of fault July had, to show that the drill would catch it."""
+        if self.breakage == "feed":
+            assert self.apps is not None
+            self.apps.break_feeds()
+            return
         solo = [c for c in self.chats if not c.group]
         if len(solo) < 2:
             raise ValueError("breaking isolation needs at least two private chats")
@@ -499,6 +544,7 @@ class Drill:
         quiet = 0
         while time.monotonic() < deadline:
             busy = self.tg.pending_updates() or self.svc.queues.busy() or self._due_jobs()
+            busy = busy or (self.apps is not None and self.apps.busy())
             quiet = 0 if busy else quiet + 1
             if quiet >= 4:
                 return True
@@ -517,6 +563,14 @@ class Drill:
             if table is not None:
                 with self._lock:
                     self._crash_plan[table.id] = rng.choice(CRASH_STEPS)
+        if self.apps is not None:
+            # And a few moves made on phones die half-way too.
+            tables = sorted(self.apps.tables())
+            for table_id in rng.sample(tables, min(len(tables), max(1, len(tables) // 6))):
+                with self._lock:
+                    self._crash_plan[table_id] = rng.choice(CRASH_STEPS)
+        with self._lock:
+            self._planned = len(self._crash_plan)
 
     def run(self) -> DrillReport:
         started = time.monotonic()
@@ -536,12 +590,14 @@ class Drill:
                     self._inject()
                 for chat in self.chats:
                     self._act(chat)
+                if self.apps is not None:
+                    self.apps.act(wave)
                 if not self._settle():
                     report.violations.append(f"wave {wave}: the tables never went quiet")
                     break
                 if crashing:
                     with self._lock:
-                        report.crashes += max(1, len(self.chats) // 8) - len(self._crash_plan)
+                        report.crashes += self._planned - len(self._crash_plan)
                     self._restart()
                     if not self._settle():
                         report.violations.append(f"wave {wave}: no quiet after the restart")
@@ -558,6 +614,8 @@ class Drill:
                 self._settle()
                 self.clock.sleep(400)  # and long enough for any round to be tried again
                 self._settle()
+            if self.apps is not None and not report.violations:
+                self.apps.finish()  # the store's last notices, and every phone's feed read
             self._stop_engine()
             self._unbreak()
             self.say(f"  played in {time.monotonic() - started:.0f} seconds; checking every reply")
@@ -570,10 +628,72 @@ class Drill:
 
     # -- checking ---------------------------------------------------------------------------------
 
+    def _check_table(
+        self,
+        name: str,
+        table_id: str,
+        own: set[str],
+        seats: int,
+        seen: set[str],
+        told: set[str],
+        latencies: list[float],
+    ) -> list[tuple[int, str]] | None:
+        """What one table's own store says of itself: nothing typed elsewhere, nothing
+        unfinished, nothing out of sequence, no dice rolled twice. ``own`` is the words
+        only its own players type. Returns its scenes as (turn, opening words), or None
+        if the table cannot be opened at all."""
+        report, home = self.report, self.svc.config.home
+        folder = tables_module.table_folder(home, table_id)
+        stored = b"".join(p.read_bytes() for p in sorted(folder.iterdir()) if p.is_file())
+        held = {f"canary{m.decode()}x" for m in _CANARY_BYTES_RE.findall(stored)}
+        if held - own:
+            report.violations.append(f"table of {name} holds words typed at another table")
+        try:
+            store = TableStore(home, table_id, self.clock)
+        except RuntimeError as exc:
+            report.violations.append(f"{name}: its table cannot be opened ({exc})")
+            return None
+        scenes: list[tuple[int, str]] = []
+        with store:
+            open_turns = store.open_turns()
+            if open_turns:
+                report.violations.append(f"{name}: {len(open_turns)} turns were left unfinished")
+            rows = store.db.query("SELECT * FROM turns ORDER BY seq")
+            seqs = [int(r["seq"]) for r in rows]
+            if seqs != list(range(1, len(seqs) + 1)):
+                report.violations.append(f"{name}: turns are out of sequence")
+            report.turns += len(rows)
+            for row in rows:
+                turn = store.turn(row["id"])
+                assert turn is not None
+                # From the moment the move arrived, queueing included, to the moment
+                # its reply could be read.
+                shown_at = turn.delivery.get("shown_at")
+                arrived = float(turn.action.get("received_at") or 0.0)
+                if shown_at and arrived:
+                    latencies.append(float(shown_at) - arrived)
+                reply = turn.reply or {}
+                marked = "Waymark" in str(reply.get("text", "")) or self.real
+                if reply.get("kind") in ("scene", "ending") and marked and turn.work:
+                    snippet = snippet_of(str(reply["text"]))
+                    if snippet in seen:
+                        report.violations.append("two turns wrote the same scene")
+                    seen.add(snippet)
+                    told.add(turn.id)
+                    scenes.append((turn.seq, snippet))
+                    report.scenes += 1
+                    report.stories_ended += reply.get("kind") == "ending"
+            for campaign in store.campaigns():
+                rolled = [r["turn"] for r in store.roll_log(campaign.id)]
+                if any(rolled.count(seq) > max(1, seats) for seq in set(rolled)):
+                    report.violations.append(f"{name}: a turn's dice were rolled twice")
+        return scenes
+
     def _verify(self) -> None:
         report, svc = self.report, self.svc
         home = svc.config.home
         owner_of: dict[str, int] = {}  # a scene's opening words -> the chat it belongs to
+        seen: set[str] = set()  # every scene's opening words, at every table
         told: set[str] = set()  # the turns that told a scene
         order: dict[int, list[tuple[int, str]]] = {}
         latencies: list[float] = []
@@ -584,56 +704,27 @@ class Drill:
             if table is None or not TableStore.exists(home, table.id):
                 report.violations.append(f"chat {chat.chat_id} has no table at all")
                 continue
-            folder = tables_module.table_folder(home, table.id)
-            stored = b"".join(p.read_bytes() for p in sorted(folder.iterdir()) if p.is_file())
-            held = {f"canary{m.decode()}x" for m in _CANARY_BYTES_RE.findall(stored)}
-            if held - canaries[chat.chat_id]:
-                report.violations.append(
-                    f"table of chat {chat.chat_id} holds words typed in another chat"
-                )
-            try:
-                store = TableStore(home, table.id, self.clock)
-            except RuntimeError as exc:
-                report.violations.append(f"chat {chat.chat_id}: its table cannot be opened ({exc})")
-                continue
-            with store:
-                open_turns = store.open_turns()
-                if open_turns:
-                    report.violations.append(
-                        f"chat {chat.chat_id}: {len(open_turns)} turns were left unfinished"
-                    )
-                rows = store.db.query("SELECT * FROM turns ORDER BY seq")
-                seqs = [int(r["seq"]) for r in rows]
-                if seqs != list(range(1, len(seqs) + 1)):
-                    report.violations.append(f"chat {chat.chat_id}: turns are out of sequence")
-                report.turns += len(rows)
-                for row in rows:
-                    turn = store.turn(row["id"])
-                    assert turn is not None
-                    # From the moment the move arrived, queueing included, to the moment
-                    # its reply could be read.
-                    shown_at = turn.delivery.get("shown_at")
-                    arrived = float(turn.action.get("received_at") or 0.0)
-                    if shown_at and arrived:
-                        latencies.append(float(shown_at) - arrived)
-                    reply = turn.reply or {}
-                    marked = "Waymark" in str(reply.get("text", "")) or self.real
-                    if reply.get("kind") in ("scene", "ending") and marked and turn.work:
-                        snippet = snippet_of(str(reply["text"]))
-                        if snippet in owner_of:
-                            report.violations.append("two turns wrote the same scene")
-                        owner_of[snippet] = chat.chat_id
-                        told.add(turn.id)
-                        order.setdefault(chat.chat_id, []).append((turn.seq, snippet))
-                        report.scenes += 1
-                        report.stories_ended += reply.get("kind") == "ending"
-                for campaign in store.campaigns():
-                    rolled = [r["turn"] for r in store.roll_log(campaign.id)]
-                    seats = max(1, len(chat.players))
-                    if any(rolled.count(seq) > seats for seq in set(rolled)):
-                        report.violations.append(
-                            f"chat {chat.chat_id}: a turn's dice were rolled twice"
-                        )
+            scenes = self._check_table(
+                f"chat {chat.chat_id}", table.id, canaries[chat.chat_id], len(chat.players),
+                seen, told, latencies,
+            )  # fmt: skip
+            for seq, snippet in scenes or []:
+                owner_of[snippet] = chat.chat_id
+                order.setdefault(chat.chat_id, []).append((seq, snippet))
+
+        # The phones' tables, by the same measure.
+        written: dict[str, list[tuple[int, str]]] = {}
+        phone_owner: dict[str, str] = {}
+        for table_id, phones in (self.apps.tables() if self.apps is not None else {}).items():
+            if not TableStore.exists(home, table_id):
+                continue  # signed in, and never played
+            own = {phone.canary for phone in phones}
+            name = f"phone {phones[0].number}"
+            written[table_id] = (
+                self._check_table(name, table_id, own, 1, seen, told, latencies) or []
+            )
+            for _, snippet in written[table_id]:
+                phone_owner[snippet] = table_id
 
         # Where every scene was actually shown: one pass over every message in every chat.
         shown_in: dict[str, list[tuple[int, int]]] = {}
@@ -663,6 +754,13 @@ class Drill:
                 report.violations.append(f"chat {owner}: a scene was written and never shown")
             elif len(at_home) > 1:
                 report.violations.append(f"chat {owner}: a scene was shown {len(at_home)} times")
+        for snippet in phone_owner:
+            for chat_id in sorted({chat_id for chat_id, _ in shown_in.get(snippet, [])}):
+                report.violations.append(
+                    f"a scene from a phone's table was shown in chat {chat_id}"
+                )
+        if self.apps is not None:
+            self.apps.verify(written, phone_owner, owner_of, snippet_of)
         for chat_id, scenes in order.items():
             positions = [
                 min(p for c, p in shown_in[snippet] if c == chat_id)
@@ -721,6 +819,8 @@ class Drill:
 
     def close(self, keep: bool = False) -> None:
         self._stop.set()
+        if self.apps is not None:
+            self.apps.close()
         self.svc.close()
         if self.owns_home and not keep:
             shutil.rmtree(self.home, ignore_errors=True)

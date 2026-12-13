@@ -178,14 +178,20 @@ reached. The table view is built from the same state the player's own commands r
   marked, and to nobody else: not to a Telegram user with no seat, not to an app install,
   not for a made-up name.
 
+The drill (`paracosm drill --apps 50`, `engine/src/paracosm/tools/drill_app.py`) plays
+phones through this API beside the Telegram chats, at size and with crashes: 200 chats and
+50 phones in the full run. Each phone's feed must hold every scene its table wrote exactly
+once and nothing any other table wrote; a move asked for twice must be one move; and what
+the game holds of each buyer's plan must be what the purchase provider holds, whether its
+notice came once, twice, late, never or forged. With one phone answered from another's
+table on purpose, it fails.
+
 That last concurrency test found a real fault. When several new players asked for a seat
 in the same instant, as app installs can, all but one were put in the waiting line
 although the day had seats left. Asking for a seat is now one step.
 
 ## Not built
 
-- **The 200-chat drill with app clients in it.** The drill still drives Telegram chats
-  only. The tests above cover the app's path at a smaller size and with crashes.
 - **Apple's device check.** Proof that an install is one real iPhone needs a real iPhone
   to make it. Until then `paracosm doctor` warns while the device door is open, and a
   day's new players from one connection are capped.

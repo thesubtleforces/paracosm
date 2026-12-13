@@ -12,7 +12,7 @@ from __future__ import annotations
 import hashlib
 import re
 import threading
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from concurrent.futures import TimeoutError as FutureTimeout
 from pathlib import Path
 from typing import Any
@@ -114,6 +114,8 @@ class AppFrontend:
         # How many new players one address may make in a day (0: no limit).
         self.newcomers = Newcomers(services.clock, int(section.get("new_installs_per_address", 5)))
         self.apple_keys = apple_id.AppleKeys(services.clock)
+        # Who a Sign in with Apple token names. The drill puts a stand-in here.
+        self.who_at_apple: Callable[[str, Session], str | None] = self._ask_apple
         engine.register(PLATFORM, self.deliverer)
         if self.site:
             # The web build is static pages, so a start code rides in the address's query.
@@ -190,12 +192,7 @@ class AppFrontend:
         if session.platform != PLATFORM or not audience:
             raise Refused(404, "not_here", "Sign in with Apple is not set up here")
         mine = self._player(session)
-        # The token must have been made for this very install: one shown again from
-        # somewhere else names nobody here.
-        who = apple_id.verify(
-            token, self.apple_keys.for_token(token), audience=audience, now=svc.clock.now(),
-            nonce=self.nonce_for(session)["nonce"],
-        )  # fmt: skip
+        who = self.who_at_apple(token, session)
         if who is None:
             raise Refused(401, "bad_apple_token", "that did not come from Apple, or is old")
         kept = svc.identities.find_player(apple_id.PLATFORM, who)
@@ -217,10 +214,21 @@ class AppFrontend:
             key=lambda table: table.created_at,
         )
         together = bool(theirs) and not self._has_stories(own)
-        self._join(mine, kept)
+        # While the doors are closed, whoever was let in is still let in from this phone.
+        self._join(mine, kept, session.external_id)
         if together:
             svc.db.kv_set(SHARED_TABLE + session.external_id, theirs[0].id)
         return {"kept": True, "found": True, "stories": "here" if together else "apart"}
+
+    def _ask_apple(self, token: str, session: Session) -> str | None:
+        """The number Apple gives for whoever signed this token, or None if it is not
+        Apple's, is old, or was not made for this very install: a token shown again from
+        somewhere else names nobody here."""
+        audience = str(self.svc.config.section("apple").get("bundle_id") or "")
+        return apple_id.verify(
+            token, self.apple_keys.for_token(token), audience=audience,
+            now=self.svc.clock.now(), nonce=self.nonce_for(session)["nonce"],
+        )  # fmt: skip
 
     def nonce_for(self, session: Session) -> dict[str, Any]:
         """What the app hands Apple, so that Apple's answer is good for this install only."""

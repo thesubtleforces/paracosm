@@ -1681,6 +1681,7 @@ def drill(args: argparse.Namespace) -> int:
 
     print(
         f"drill: {args.chats} chats, {args.turns} turns each"
+        + (f", {args.apps} phones through the app" if args.apps else "")
         + (", with faults" if args.faults else "")
         + (f", isolation broken on purpose ({args.break_})" if args.break_ else "")
         + (", on the real models" if args.real else "")
@@ -1688,7 +1689,7 @@ def drill(args: argparse.Namespace) -> int:
     report = run_drill(
         chats=args.chats, turns=args.turns, faults=args.faults, seed=args.seed,
         speed=args.speed, workers=args.workers, breakage=args.break_ or "", real=args.real,
-        line=args.line, keep=args.keep,
+        line=args.line, keep=args.keep, apps=args.apps,
     )  # fmt: skip
     print(report.render())
     return 0 if report.ok else 1
@@ -1992,7 +1993,14 @@ def build_parser() -> argparse.ArgumentParser:
     drilling.add_argument("--seed", type=int, default=1)
     drilling.add_argument("--speed", type=float, default=50.0, help="how much faster time runs")
     drilling.add_argument("--workers", type=int, default=8, help="tables handled at once")
-    drilling.add_argument("--break", dest="break_", choices=["delivery", "storage"], default=None,
+    drilling.add_argument(
+        "--apps",
+        type=int,
+        default=0,
+        help="installs of the app playing beside the chats, through the API",
+    )
+    drilling.add_argument("--break", dest="break_", choices=["delivery", "storage", "feed"],
+                          default=None,
                           help="break isolation on purpose: the drill must then fail")  # fmt: skip
     drilling.add_argument("--real", action="store_true", help="the real models, at real speed")
     drilling.add_argument("--line", default="nightly", help="budget line for --real")
