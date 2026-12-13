@@ -116,7 +116,14 @@ export type PlansView = {
 };
 
 /** What the site's front page is told, signed in or not: where the game can be played. */
-export type Site = { version: string; telegram: string; ios: string; devices: boolean };
+export type Site = {
+  version: string;
+  telegram: string;
+  ios: string;
+  devices: boolean;
+  /** Who sells the game and how to write to them, as the terms give it. */
+  legal?: { contact?: string; seller?: string; draft?: boolean };
+};
 
 /** One of the terms and notices, with the seller's own details filled in by the game. */
 export type LegalText = { name: string; title: string; markdown: string; version: string; draft: boolean };
@@ -231,6 +238,29 @@ export class Api {
 
   async link(code: string): Promise<void> {
     await this.call('POST', '/v1/link', { code });
+  }
+
+  /** What to hand Apple, so that its answer is good for this install alone. */
+  async appleNonce(): Promise<string> {
+    return (await this.call<{ nonce: string }>('GET', '/v1/session/nonce')).body.nonce;
+  }
+
+  /**
+   * Keep this account with an Apple ID, or find the one an Apple ID already keeps.
+   * ``stories`` says whether that account's stories are on this phone now ("here"), or
+   * whether this phone keeps its own ("apart").
+   */
+  async signInApple(identityToken: string): Promise<{ kept: boolean; found: boolean; stories?: string }> {
+    return (
+      await this.call<{ kept: boolean; found: boolean; stories?: string }>('POST', '/v1/session/apple', {
+        identity_token: identityToken,
+      })
+    ).body;
+  }
+
+  /** Tell the game what the phone says of its holder's age. Under 18, the account stops. */
+  async ageSignal(lower: number): Promise<{ adult: boolean; message: string }> {
+    return (await this.call<{ adult: boolean; message: string }>('POST', '/v1/session/age', { lower })).body;
   }
 
   async plans(): Promise<PlansView> {

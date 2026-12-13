@@ -15,7 +15,7 @@ import type { Choice, Move, Reply } from '@/lib/api';
 import { useSession } from '@/lib/session';
 
 export function useAsk() {
-  const { api } = useSession();
+  const { api, wipe } = useSession();
   const [reply, setReply] = useState<Reply | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
@@ -34,6 +34,13 @@ export function useAsk() {
           router.navigate('/plans'); // the plans have a screen of their own
           return;
         }
+        if (turn.reply?.open === 'deleted') {
+          // The account is gone from the game. Nothing of it stays on this device either:
+          // not the sign-in, not the install's own secret, not what was agreed to.
+          await wipe();
+          router.navigate('/');
+          return;
+        }
         if (turn.reply) setReply(turn.reply);
       } catch (error) {
         setProblem(error instanceof Error ? error.message : 'Something went wrong.');
@@ -41,7 +48,7 @@ export function useAsk() {
         setBusy(false);
       }
     },
-    [api],
+    [api, wipe],
   );
   return { reply, busy, problem, ask, clear: () => setReply(null) };
 }

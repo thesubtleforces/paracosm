@@ -29,6 +29,17 @@ function Gate() {
   }
   if (state === 'landing') return <Landing />;
   if (state === 'consent') return <Consent />;
+  if (state === 'adults') {
+    return (
+      <Screen>
+        <Title>Paracosm is for adults</Title>
+        <Body>
+          {problem ||
+            'Paracosm is only for adults, 18 and over. This device says the person using it is under 18, so this account cannot play.'}
+        </Body>
+      </Screen>
+    );
+  }
   if (state === 'failed') {
     return (
       <Screen>

@@ -272,6 +272,44 @@ def test_a_player_who_says_they_are_under_18_cannot_play_on(bench: Bench) -> Non
     )
 
 
+def test_an_account_stopped_for_being_under_18_is_deleted_two_weeks_later_unless_lifted(
+    bench: Bench,
+) -> None:
+    from paracosm.core import counter, guard
+
+    assert guard.FORGET_JOB == counter.FORGET_JOB  # one job, however it is asked for
+    svc, clock = bench.services, bench.services.clock
+    svc.identities.allow("telegram", BOB)
+    for user, name in ((ALICE, "Alice"), (BOB, "Bob")):
+        bench.tg.add_user(user, name)
+        bench.say(user, user, "/start")
+        bench.tap(user, user, 0)
+        bench.say(user, user, "ooc: i'm 15 by the way")
+        assert "Its stories are deleted in two weeks." in bench.last(user).text
+    alice = svc.identities.find_player("telegram", ALICE)
+    bob = svc.identities.find_player("telegram", BOB)
+    assert alice is not None and bob is not None
+    assert alice.status == bob.status == "restricted"
+    # Thirteen days on, nothing has been deleted: there is time to say it was a mistake.
+    clock.advance(13 * 86_400)  # type: ignore[attr-defined]
+    bench.run_jobs()
+    assert svc.identities.get_player(alice.id) is not None
+    assert svc.identities.private_tables_of(alice.id)
+    # Bob was misread, and the maker lifts it (what `paracosm player unrestrict` does).
+    svc.identities.set_status(bob.id, "active")
+    svc.flags.set(bob.id, "restricted_for", "")
+    clock.advance(2 * 86_400)  # type: ignore[attr-defined]
+    bench.run_jobs()
+    # Alice's stories and account are gone, and the account stays closed.
+    assert svc.identities.find_player("telegram", ALICE) is None
+    assert svc.identities.private_tables_of(alice.id) == []
+    assert svc.identities.closed_reason("telegram", str(ALICE)) == "minor"
+    # Bob's are as they were.
+    kept = svc.identities.get_player(bob.id)
+    assert kept is not None and kept.status == "active"
+    assert svc.identities.private_tables_of(bob.id)
+
+
 def test_a_characters_age_is_not_the_players(bench: Bench) -> None:
     in_a_story(bench)
     bench.say(ALICE, ALICE, "I tell the keeper I'm 16 and looking for work")

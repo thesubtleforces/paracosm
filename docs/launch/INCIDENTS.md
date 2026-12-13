@@ -92,7 +92,7 @@ Payment questions from players arrive at the desk marked with a two-day deadline
 | --- | --- |
 | A player reports a scene | It is on the desk with the scene attached, if they allowed it. Answer them there. If the scene crossed a line the game should hold, put its words in a note for whoever builds the game |
 | A player is pushing the game toward a hard line | The game restricts the account by itself after repeated attempts and tells you. `paracosm player show <id>`, then `unrestrict` if it was a mistake or `paracosm player block <id> --yes` if it was not |
-| Someone says they are under 18 | The game stops play for that account by itself and tells you. Nothing to do unless they write to say it was a mistake |
+| Someone says they are under 18, or their phone does | The game stops play for that account by itself and tells you. Two weeks later it deletes the account and its stories. If they write to say it was a mistake before then: `paracosm player unrestrict <id>`, and nothing is deleted |
 | A message sounds like someone in crisis | The game steps out of the story once and points to people who can help. It tells you, without their words. There is nothing for you to do in the game |
 | A rights holder writes | `TAKEDOWN.md` |
 

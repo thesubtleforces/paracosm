@@ -135,8 +135,10 @@ stand-in models and the app beside it, and Ctrl-C stops both.
 
 ## Not built
 
-- Purchases in the app, restoring them, Sign in with Apple, a device check, the store's
-  age signal, notifications, dice haptics and sound. All of that is the iPhone milestone.
+- A check that an install is one real device. Notifications, dice haptics and sound.
+  (Built since, and not yet run on a phone: purchases and restoring them,
+  `docs/design/PURCHASES.md`; Sign in with Apple; the store's age signal; deleting an
+  account from the app, which also clears the device; "Report this scene".)
 - Typing an invitation into the iPhone app. Today an invitation is a link to the site.
 - Playing a group table in the app. Tables are played in Telegram; the app shows them.
 - Playing the Telegram chat's own story from inside the Mini App.

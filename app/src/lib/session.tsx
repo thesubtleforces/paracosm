@@ -6,6 +6,7 @@
 import { createContext, type PropsWithChildren, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
 import { Api, ApiError, type Site } from '@/lib/api';
+import { declaredAge } from '@/lib/apple';
 import { forget, installSecret, read, write } from '@/lib/store';
 import { startCode, startParam, telegramInitData } from '@/lib/telegram';
 
@@ -16,9 +17,10 @@ type Session = {
   /**
    * loading: finding out. landing: the game is not open to this visitor here, and the
    * front page says where it can be played. consent: the first-run agreement is needed.
-   * ready. failed.
+   * ready. failed. adults: the phone says its holder is under 18, and the game is not
+   * for them.
    */
-  state: 'loading' | 'landing' | 'consent' | 'ready' | 'failed';
+  state: 'loading' | 'landing' | 'consent' | 'ready' | 'failed' | 'adults';
   /** Opened inside Telegram: the app shows the chat's story and plays nothing. */
   inTelegram: boolean;
   /** A group's table the app was opened at from that group's chat, or ''. */
@@ -31,8 +33,13 @@ type Session = {
   agree: () => Promise<void>;
   retry: () => void;
   signOut: () => Promise<void>;
+  /** Clear everything the app keeps on this device: the account was deleted. */
+  wipe: () => Promise<void>;
   takeCode: () => string;
 };
+
+/** Everything the app keeps on a device. */
+const KEPT = ['paracosm.token', 'paracosm.install', 'paracosm.agreed', 'paracosm.age'];
 
 const Context = createContext<Session | null>(null);
 
@@ -94,7 +101,22 @@ export function SessionProvider({ children, api: given }: PropsWithChildren<{ ap
           return;
         }
         await signIn(source);
-        if (live) setState('ready');
+        // Where the law has apps ask, the phone is asked its holder's age, once. Under
+        // 18, the game is told, the account stops, and the game's own words are shown.
+        let age = await read('paracosm.age');
+        if (!age) {
+          const said = await declaredAge();
+          if (said.is === 'minor') {
+            const told = await api.ageSignal(said.lower);
+            age = told.adult ? 'adult' : 'minor';
+            if (!told.adult && live) setProblem(told.message);
+          } else if (said.is === 'adult') {
+            age = 'adult';
+          }
+          if (age) await write('paracosm.age', age);
+        }
+        if (!live) return;
+        setState(age === 'minor' ? 'adults' : 'ready');
       } catch (error) {
         if (!live) return;
         const said = error instanceof Error ? error.message : 'Something went wrong.';
@@ -140,6 +162,12 @@ export function SessionProvider({ children, api: given }: PropsWithChildren<{ ap
       },
       signOut: async () => {
         await forget('paracosm.token');
+        api.token = '';
+        setState('loading');
+        setAttempt((n) => n + 1);
+      },
+      wipe: async () => {
+        for (const key of KEPT) await forget(key);
         api.token = '';
         setState('loading');
         setAttempt((n) => n + 1);

@@ -277,6 +277,14 @@ class Engine:
         """Delete a player's data: their seats at shared tables first, then everything
         that is theirs alone."""
         player_id = str(job.payload["player_id"])
+        wanted = str(job.payload.get("only_if") or "")
+        if wanted:
+            # Queued when the account was stopped for a reason, to delete it later. If the
+            # maker has lifted it since, or the reason has changed, nothing is deleted.
+            player = self.svc.identities.get_player(player_id)
+            why = self.svc.flags.get(player_id, "restricted_for")
+            if player is None or player.status != "restricted" or why != wanted:
+                return
         if self.appstore is not None:
             # What the purchase provider holds under their name there goes too. Asked for
             # now, while the game still knows that name.

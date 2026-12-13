@@ -165,6 +165,35 @@ try {
   await page.goto(base + '/');
   await page.getByText('Choose a story').waitFor();
   check(!(await page.getByText('An AI writes the story.').isVisible().catch(() => false)), 'a returning player is not asked to agree again');
+
+  // A scene can be reported from where it is read, and the player chooses what is sent.
+  await page.getByTestId('tab-story').click();
+  await page.getByTestId('report').click();
+  await page.getByText('Report the last scene?').waitFor();
+  await page.getByText('Send without the scene').click();
+  await page.getByText('Reported. Thank you').waitFor();
+  check(maker('desk', 'list').includes('report'), 'a scene reported from under it is on the maker\'s desk');
+
+  // The plans have a screen of their own. In a browser there is no store, and it says so.
+  await page.goto(base + '/plans');
+  await page.getByText('Plans are not on sale in the app yet.').waitFor();
+  check(await page.getByText('You are playing as a Visitor', { exact: false }).isVisible(), 'the plans screen says where the player stands');
+  check(!(await page.getByText('Restore purchases').isVisible().catch(() => false)), 'and in a browser nothing is offered for sale');
+
+  // Deleting the account clears the device too: what comes next is a first screen.
+  await page.goto(base + '/settings');
+  const signIn = await page.evaluate(() => window.localStorage.getItem('paracosm.token'));
+  await page.getByText('Delete my account and everything in it').click();
+  await page.getByText('Delete everything').click();
+  await page.getByTestId('agree').waitFor({ timeout: 15000 });
+  const left = await page.evaluate(() => Object.keys(window.localStorage).filter((key) => key.startsWith('paracosm.')));
+  check(left.length === 0, `deleting the account leaves nothing of it on the device (${left.join(', ') || 'nothing'})`);
+  let gone = 0;
+  for (let tries = 0; tries < 20 && gone !== 401; tries += 1) {
+    gone = (await fetch(base + '/v1/home', { headers: { Authorization: `Bearer ${signIn}` } })).status;
+    if (gone !== 401) await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  check(Boolean(signIn) && gone === 401, 'and the game no longer knows the sign-in it had');
   await phone.close();
 
   // -- the same build, opened by Telegram as a Mini App ----------------------------------------

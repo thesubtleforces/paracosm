@@ -8,11 +8,16 @@ from __future__ import annotations
 
 from paracosm.app import Services
 from paracosm.core.actions import Action, Reply
+from paracosm.core.jobs import Jobs
 from paracosm.game.verbs import is_ooc
 from paracosm.safety.classifier import Finding, classify
 
 STRIKES_BEFORE_RESTRICTION = 3
 QUIET_DAYS = 7  # after a crisis message, no offers and no nudges for this long
+# An account stopped because its holder is under 18 is deleted this long after, unless the
+# maker has lifted it as a mistake by then. The game keeps nothing it knows is a child's.
+MINOR_KEPT_DAYS = 14
+FORGET_JOB = "forget"  # the same job a player's own /deletemydata queues (core/counter.py)
 BUILD_COMMANDS = ("build", "emulate")
 
 QUIET_UNTIL = "quiet_until"
@@ -83,6 +88,13 @@ class Guard:
         self.svc.identities.set_status(player_id, "restricted")
         self.svc.flags.set(player_id, RESTRICTED_FOR, why)
         self.svc.events.log("safety.restricted", reason=why, **log)
+        if why == "minor":
+            # Deleted later, not now: a person who was misread has time to say so, and the
+            # maker to lift it. The job looks again before it deletes anything.
+            Jobs(self.svc.db, self.svc.clock).add(
+                FORGET_JOB, payload={"player_id": player_id, "only_if": "minor"},
+                job_id=f"minor:{player_id}", delay=MINOR_KEPT_DAYS * 86_400.0, priority=8,
+            )  # fmt: skip
 
     def quiet(self, player_id: str) -> bool:
         """Whether offers and nudges are muted for this player just now."""

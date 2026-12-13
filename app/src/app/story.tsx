@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ReplyView } from '@/components/reply-view';
@@ -48,7 +48,15 @@ export default function StoryScreen() {
   const [aside, setAside] = useState<Reply | null>(null);
   const [words, setWords] = useState('');
   const seen = useRef(0);
+  const later = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+
+  useEffect(
+    () => () => {
+      if (later.current) clearTimeout(later.current); // nothing is asked for after the screen is gone
+    },
+    [],
+  );
 
   const refresh = useCallback(async () => {
     const more = await api.feed(seen.current);
@@ -95,7 +103,8 @@ export default function StoryScreen() {
         setAside(turn.seq === undefined && turn.reply && turn.reply.kind !== 'none' ? turn.reply : null);
         await refresh();
         // What the game says unasked (a card after an ending, a picture) comes just after.
-        setTimeout(() => void refresh().catch(() => undefined), 1500);
+        if (later.current) clearTimeout(later.current);
+        later.current = setTimeout(() => void refresh().catch(() => undefined), 1500);
       } catch (error) {
         setProblem(error instanceof ApiError ? error.message : 'Something went wrong.');
       } finally {
@@ -109,6 +118,8 @@ export default function StoryScreen() {
   const now = useMemo(() => standing(turns, fallback), [turns, fallback]);
   const live = liveFrom(turns);
   const last = turns[turns.length - 1]?.reply;
+  // A scene stays reportable after it: when a card or a picture follows it, and at an ending.
+  const hasScene = turns.some((turn) => turn.reply?.kind === 'scene' || turn.reply?.kind === 'ending');
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
@@ -155,6 +166,17 @@ export default function StoryScreen() {
           ) : null}
           {busy ? <Busy label={progress || 'The Game Master is writing'} /> : null}
           {problem ? <Body style={styles.problem}>{problem}</Body> : null}
+          {!inTelegram && !busy && hasScene ? (
+            // Every scene can be reported from where it is read. The game asks whether to
+            // attach the scene, and a person reads what is sent.
+            <Pressable
+              testID="report"
+              accessibilityRole="button"
+              accessibilityLabel="Report this scene"
+              onPress={() => void act({ kind: 'command', name: 'report' })}>
+              <Muted style={styles.report}>Report this scene</Muted>
+            </Pressable>
+          ) : null}
         </View>
       </ScrollView>
       {inTelegram ? (
@@ -213,6 +235,7 @@ const styles = StyleSheet.create({
   scroll: { padding: Spacing.three, alignItems: 'center' },
   column: { width: '100%', maxWidth: MaxContentWidth, gap: Spacing.three },
   problem: { color: Colors.danger },
+  report: { textAlign: 'center', textDecorationLine: 'underline', paddingVertical: Spacing.two },
   composer: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: Colors.line,
