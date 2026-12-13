@@ -56,7 +56,8 @@
     "export:web": "node scripts/legal.mjs && EXPO_NO_TELEMETRY=1 expo export --platform web",
     "site": "bash scripts/site.sh",
     "site:check": "bash scripts/site.sh --check",
-    "e2e": "bash scripts/e2e.sh"
+    "e2e": "bash scripts/e2e.sh",
+    "ios:check": "bash ios.sh --check"
   },
   "private": true,
   "jest": {

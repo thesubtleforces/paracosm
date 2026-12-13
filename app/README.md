@@ -44,6 +44,24 @@ To host the pages somewhere else instead, build with the API's address fixed in:
 `EXPO_PUBLIC_API_URL=https://api.your-domain.example npm run export:web` (the result is
 in `dist/`), set `[api] pages = ""` and name the pages' address in `[api] origins`.
 
+## Build it for an iPhone
+
+```bash
+bash ios.sh --check                     # everything that needs no account, on any machine
+bash ios.sh https://play.example.com    # build for the game at that address; send to TestFlight
+```
+
+`--check` compiles the app, runs its tests, and holds what the build will declare to Apple
+against what it must be (`scripts/ios-check.mjs`): Sign in with Apple, the age signal,
+notifications, no background modes, the encryption answer, https only, and a privacy
+manifest that gives every reason the linked packages give.
+
+The second line is the whole of building. It asks for the app's own id at Apple the first
+time, then hands over to Expo's build service, which asks for the Expo and Apple sign-ins
+itself and builds on its own machines: no Mac is needed. It ends by naming the two
+commands to run on the game's server. It has not been run to its end yet: the machine it
+was written on can reach neither Expo's build service nor Apple.
+
 ## Other commands
 
 | Command | What it does |
@@ -54,7 +72,8 @@ in `dist/`), set `[api] pages = ""` and name the pages' address in `[api] origin
 ## Notes
 
 - Packages are pinned to Expo SDK 58. Add one with the version Expo names for this SDK.
-- `app.json` holds a placeholder bundle identifier (`app.paracosm.game`). The real one is
-  chosen with the Apple account.
+- `app.json` holds a placeholder bundle identifier (`app.paracosm.game`). `ios.sh` asks
+  for the real one and writes it there.
+- `eas.json` holds the game's address for the build, empty until `ios.sh` is given one.
 - The app has no licence of its own yet. What remains of Expo's template is covered by
   `THIRD-PARTY-NOTICES.md`.
