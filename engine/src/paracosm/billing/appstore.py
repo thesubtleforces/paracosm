@@ -13,10 +13,12 @@ does two things:
 So a notice that comes twice, late, out of order or not at all does no harm: the next ask
 puts things right. That is the provider's own advice for its notices.
 
-A buyer is known to the provider by a name the game makes up for them (``su_...``), which
-is one of the player's identities here. It is not their account id, so the provider's
-records and the game's cost ledger share no name, and it stays the same when an app
-account is joined to a Telegram one.
+A buyer is known to the provider by a name the game makes up for them, which is one of
+the player's identities here. It is not their account id, so the provider's records and
+the game's cost ledger share no name, and it stays the same when an app account is joined
+to a Telegram one. The name is a random UUID, because that is the one shape the provider
+can also hand to Apple with each purchase: then word that comes from Apple first (a
+refund, most of all) still says whose purchase it was.
 
 Keys come from the environment (the keys file), never from the settings:
 
@@ -40,6 +42,7 @@ import json
 import os
 import re
 import secrets
+import uuid
 from collections.abc import Callable, Iterable, Mapping
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
@@ -295,7 +298,7 @@ class AppStore:
         known = self.store_users(player_id)
         if known:
             return known[0]
-        made = "su_" + secrets.token_hex(12)
+        made = str(uuid.uuid4())
         self.svc.identities.attach(player_id, PLATFORM, made)
         return made
 

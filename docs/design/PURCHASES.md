@@ -55,11 +55,15 @@ Keys are in the keys file, never in the settings:
 
 ## Who a buyer is
 
-The provider knows a buyer by a name the game makes up (`su_...`), handed to the app with
-the Plans screen. It is one of the player's identities, not their account id: the
-provider's records and the game's cost ledger share no name. It stays the same when an
-app account is joined to a Telegram one, so the plan follows the account, and the app
-goes on buying under the same name.
+The provider knows a buyer by a name the game makes up, handed to the app with the Plans
+screen. It is one of the player's identities, not their account id: the provider's
+records and the game's cost ledger share no name. It stays the same when an app account
+is joined to a Telegram one, so the plan follows the account, and the app goes on buying
+under the same name.
+
+The name is a random UUID. That is the one shape the provider can also hand to Apple with
+each purchase, so that word which reaches the provider from Apple first (a refund of
+something bought once, most of all) still says whose purchase it was.
 
 ## What the books say
 

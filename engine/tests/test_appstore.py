@@ -236,7 +236,11 @@ def shop(svc: Services, tmp_path: Path, clock: FakeClock) -> Iterator[Shop]:
 def test_the_plans_screen_is_told_what_there_is_and_the_name_to_buy_under(shop: Shop) -> None:
     told = shop.plans()
     assert told["selling"] and told["may_buy_plan"] and not told["sandbox"]
-    assert told["store_user"].startswith("su_") and told["store_user"] != shop.player
+    # A name made up for buying and nothing else: a random UUID, which is the shape the
+    # provider can pass on to Apple with each purchase.
+    import uuid
+
+    assert uuid.UUID(told["store_user"]).version == 4 and told["store_user"] != shop.player
     assert shop.plans()["store_user"] == told["store_user"]  # the same name every time
     assert [(p["key"], p["apple"], p["usd"]) for p in told["plans"]] == [
         ("resident", RESIDENT, 4.99), ("worldbuilder", WORLDBUILDER, 14.99),
