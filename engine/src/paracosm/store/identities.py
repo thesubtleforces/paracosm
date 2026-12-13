@@ -231,6 +231,7 @@ class Identities:
         with self.db.tx() as conn:
             conn.execute("DELETE FROM identities WHERE player_id = ?", (player_id,))
             conn.execute("DELETE FROM player_flags WHERE player_id = ?", (player_id,))
+            conn.execute("DELETE FROM push_addresses WHERE player_id = ?", (player_id,))
             conn.execute(
                 "UPDATE grants SET revoked_at = COALESCE(revoked_at, ?) WHERE player_id = ?",
                 (now, player_id),
@@ -254,7 +255,7 @@ class Identities:
             return
         now = self.clock.now()
         moved = ("grants", "orders", "payments", "subscriptions", "credits", "allowance_use",
-                 "desk_items", "stamps", "shares", "sessions")  # fmt: skip
+                 "desk_items", "stamps", "shares", "sessions", "push_addresses")  # fmt: skip
         # Where both accounts may hold the same thing, the one being joined to keeps its own.
         either = ("player_flags", "board_voices", "jam_votes", "daily_plays", "invite_uses")
         with self.db.tx() as conn:

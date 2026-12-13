@@ -36,6 +36,7 @@
 | For each card you were given to pass on: a random code and which story it opens | So that the card works for whoever you send it to | The code is kept; your account is removed from it when you delete your account |
 | For the Daily: which day's chapter you played and which ending you reached | To give you one go a day and to show everyone how the day went, as shares, never by name | Until you delete your account |
 | Whether you asked for reminders, and when the last one was sent | To send them no more often than promised | Until you turn them off or delete your account |
+| In the iPhone app, if you turn notifications on: the address your phone gives the app for them. It reaches this app on your phone and nothing else | To tell your phone that the maker has answered you, that a chronicle is ready, or that a story is waiting | Until you turn notifications off in the app, delete your account, or remove the app. An address the app has not confirmed for six months is deleted |
 | Operational logs (errors, timings) | To keep the service running | 30 days |
 | Your network address | To limit how fast one connection can send requests or make new accounts | Not kept: it is counted in memory and never written down |
 | Encrypted backups of all of the above | To recover from a failure | 30 days |
@@ -51,7 +52,8 @@ to its own messages. It does not read, store or process the rest of the conversa
 | Anthropic (Claude models) | The text of the current scene and your action, with no name or account id | To write the next scene. Anthropic's terms for this service say it does not train its models on the text, and that it deletes it within 30 days. Text that its automated checks flag as breaking its usage rules can be kept longer |
 | OpenRouter, and the model hosts it routes to | The same text, for stories that use other models | To write the next scene. OpenRouter says it does not store the text of requests. The game tells it to use only hosts that neither keep the text nor train on it |
 | fal (pictures, clips and voice), when those features are on | One sentence describing the scene, the written look of the characters in it, and, if you asked for scenes to be read aloud, the scene's words. Never your name, your account id or the name of a character | To make a picture, a short clip or a voice note. fal is told to keep no copy of the request, and to delete what it made after one day |
-| Apple (iPhone app only) | What you buy, as with any App Store purchase. If you choose Sign in with Apple, that you used it with this app. If your phone is asked your age, Apple answers the app; we do not send Apple anything about you | To process purchases, and to let a new phone find your account |
+| Apple (iPhone app only) | What you buy, as with any App Store purchase. If you choose Sign in with Apple, that you used it with this app. If you turn notifications on, the same fixed line Expo is given, to deliver. If your phone is asked your age, Apple answers the app; we do not send Apple anything about you | To process purchases, to deliver notifications, and to let a new phone find your account |
+| Expo (iPhone app only, and only if you turn notifications on) | The address your phone gave the app for notifications, and one of three fixed lines ("The maker has answered", "Your chronicle is ready", "A story is waiting"). Never your name, your account id, or any of a story's words | It passes the notification to Apple, which delivers it to your phone |
 | RevenueCat (iPhone app only) | Apple's record of your purchases in this app, under a name we make up for it alone. That name is not your account id and is used for nothing else | It checks Apple's receipts for us and tells us what you hold. When you delete your account we ask it to delete what it holds |
 | Cloudflare (the app and the website only) | Everything the app or the site sends and receives passes through it, encrypted on the way | It carries the connection between your device and our server |
 | Our hosting provider | Encrypted data at rest | To run the service |
@@ -62,8 +64,9 @@ Character names you invent are part of the story text and are sent.
 ## What the app keeps on your device
 
 A random secret that stands for this install, a sign-in token, the fact that you agreed to
-the terms, and, where your phone was asked your age, whether it said 18 or over. On an
-iPhone they are in the keychain; in a browser, in the browser's own storage for the site.
+the terms, where your phone was asked your age, whether it said 18 or over, and whether
+the app has already asked you about notifications. On an iPhone they are in the keychain;
+in a browser, in the browser's own storage for the site.
 The app holds no story text, no advertising id and no analytics. Deleting your account
 from the app removes all of them.
 
@@ -85,6 +88,9 @@ Each of these is a command in Telegram. In the app the same things are under Set
   account that paid, so that a payment can still be refunded. Cost counts remain under a
   random id that is removed from those records, so it can no longer be tied to you. Backups
   age out within 30 days.
+- **Notifications (iPhone app):** the app asks once, after a story has ended, and never
+  before. Settings, then Notifications, turns them off, and the address your phone gave is
+  deleted at once. Reminders of a story left waiting are a separate choice, under You.
 - **Object or ask a question:** {{privacy_contact}}.
 
 If you live in the EU, the UK or California you have rights of access, correction, deletion

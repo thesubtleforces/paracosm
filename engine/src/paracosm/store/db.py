@@ -498,9 +498,31 @@ CREATE TABLE store_notices (
 );
 """
 
+# Notifications on a phone. An address is what the phone's maker hands an install that has
+# said yes to notifications: it reaches that install and nothing else. A ticket is the
+# push service's word that it took a notification; whether the phone's maker took it too
+# is asked a little later, which is how an address that has gone dead is found.
+_V14 = """
+CREATE TABLE push_addresses (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    token TEXT NOT NULL UNIQUE,                     -- the address itself
+    player_id TEXT NOT NULL,
+    install TEXT NOT NULL,                          -- the install it belongs to
+    created_at REAL NOT NULL,
+    seen_at REAL NOT NULL                           -- when the app last said it still holds
+);
+CREATE INDEX push_addresses_player ON push_addresses (player_id);
+CREATE INDEX push_addresses_install ON push_addresses (install);
+CREATE TABLE push_tickets (
+    id TEXT PRIMARY KEY,                            -- the push service's id for one send
+    address_id INTEGER NOT NULL,
+    sent_at REAL NOT NULL
+);
+"""
+
 MIGRATIONS: list[tuple[int, str]] = [
     (1, _V1), (2, _V2), (3, _V3), (4, _V4), (5, _V5), (6, _V6), (7, _V7), (8, _V8), (9, _V9),
-    (10, _V10), (11, _V11), (12, _V12), (13, _V13),
+    (10, _V10), (11, _V11), (12, _V12), (13, _V13), (14, _V14),
 ]  # fmt: skip
 
 

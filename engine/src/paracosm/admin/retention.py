@@ -23,8 +23,9 @@ OPERATIONAL_DAYS = 30
 FUNNEL_DAYS = 396  # thirteen months
 JOB_DAYS = 30
 MEDIA_DAYS = 30
+PUSH_UNSEEN_DAYS = 180
 # Event names that are operational records, by their first word.
-OPERATIONAL = ("turn.", "ops.", "alarm.", "budget.", "media.")
+OPERATIONAL = ("turn.", "ops.", "alarm.", "budget.", "media.", "push.")
 
 
 @dataclass
@@ -72,6 +73,12 @@ def sweep(db: MainDB, clock: Clock, backup_dir: Path | None = None) -> Swept:
         ).rowcount
         # A store's notice is sent again for an hour or so, never after months.
         conn.execute("DELETE FROM store_notices WHERE received_at < ?", (now - MEDIA_DAYS * DAY,))
+        # What the push service said of a send is of no use after a day; an address no
+        # app has confirmed for half a year belongs to a phone that is gone.
+        conn.execute("DELETE FROM push_tickets WHERE sent_at < ?", (now - DAY,))
+        conn.execute(
+            "DELETE FROM push_addresses WHERE seen_at < ?", (now - PUSH_UNSEEN_DAYS * DAY,)
+        )
     if backup_dir is not None:
         out.backups = len(prune_backups(backup_dir, clock))
     return out

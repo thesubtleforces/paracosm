@@ -15,7 +15,7 @@ from paracosm.admin.health import check_health
 from paracosm.app import Services
 from paracosm.billing.sales import BILL_TELL_JOB
 from paracosm.community.board import BoardError
-from paracosm.community.desk import DeskItem
+from paracosm.community.desk import DESK_DELIVER_JOB, DeskItem
 from paracosm.community.loop import day_name, send_note, set_away, ship, to_board
 from paracosm.core.actions import Action, parse_callback
 from paracosm.core.counter import DESK_NOTIFY_JOB
@@ -40,7 +40,6 @@ from paracosm.telegram.stars import Stars
 PLATFORM = "telegram"
 BOT_NAME_KEY = "bot:username"  # the bot's own name, written down at each start
 REFUSAL_REPEAT_SECONDS = 300.0  # how often a closed-door notice may repeat in one chat
-DESK_DELIVER_JOB = "desk_deliver"
 OWNER_COMMANDS = ("status", "pause", "resume", "maintenance", "invite", "allow")
 # The maker's side of the board and the notes, from their own chat.
 MAKER_COMMANDS = ("items", "additem", "ship", "decline", "move", "retitle", "note", "away",
@@ -164,13 +163,14 @@ class TelegramFrontend:
         self.svc.desk.set_ref(item.id, f"{PLATFORM}:{message_id}")
 
     def deliver_answers(self) -> int:
-        """Send every answer the maker has written to the player it is for."""
-        sent = 0
+        """Send every answer the maker has written to the player it is for: to a chat
+        here, and at their own table for a player who plays somewhere with no chat."""
+        sent = self.engine.deliver_answers(skip=(PLATFORM,))
         ids = self.svc.identities
         for reply in self.svc.desk.undelivered():
             table = ids.get_table(reply.item.table_id or "")
             if table is None or table.platform != PLATFORM:
-                continue  # another front end's player, or a table that is gone
+                continue  # shown at their table (above), or a table that is gone
             chats = [int(table.external_id)]
             if table.kind == "group":
                 # An answer is for the player who asked, not for their whole table: it goes
@@ -185,6 +185,8 @@ class TelegramFrontend:
 
             def send(reply_id: int = reply.id, chats: list[int] = chats,
                      text: str = reply.text) -> bool:  # fmt: skip
+                if not self.svc.desk.waiting(reply_id):
+                    return True  # queued twice, and already sent: once is enough
                 note = self.svc.strings.t("support.from_maker", text=text)
                 for chat in chats:
                     if self.deliverer.notice(chat, note) is not None:

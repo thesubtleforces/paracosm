@@ -55,6 +55,7 @@ from paracosm.media.fal import KEY_ENV as FAL_KEY_ENV
 from paracosm.media.fal import Fal
 from paracosm.media.keepsake import Illustrator
 from paracosm.media.studio import Studio
+from paracosm.notify.push import Push
 from paracosm.paths import WORLDS_DIR
 from paracosm.store.tables import TableStore
 from paracosm.telegram.client import DEFAULT_ALLOWED_UPDATES, Bot, BotAPI
@@ -307,6 +308,8 @@ def build_engine(
     # and the purchase provider's key is in place.
     engine.appstore = AppStore(svc)
     engine.appstore.install(engine)
+    # Notifications on players' phones. Nothing is sent until its switch is turned.
+    Push(svc).install(engine)
     return engine
 
 
@@ -514,6 +517,8 @@ def cmd_run(args: argparse.Namespace, svc: Services) -> int:
     for kind, handler in frontend.job_handlers().items():
         runner.register(kind, handler)
     runner.start(workers=2)
+    # An answer the maker wrote that a crash left unshown is shown now.
+    frontend.deliver_answers()
     chores = build_chores(svc, frontend, poller)
     threading.Thread(target=chores.run, args=(stop,), name="chores", daemon=True).start()
     sd_notify("READY=1")
@@ -555,6 +560,7 @@ def cmd_api(args: argparse.Namespace, svc: Services) -> int:
     engine.recover()
     runner = job_runner(engine)
     runner.start(workers=2)
+    engine.deliver_answers()
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
@@ -642,6 +648,10 @@ def build_chores(svc: Services, frontend: TelegramFrontend, poller: Poller) -> S
     store = frontend.engine.appstore
     if store is not None:
         chores.every(600, "plans bought in the app: ask again", store.due)
+    push = frontend.engine.push
+    if push is not None:
+        # The push service's advice: ask what became of a notification a while after it.
+        chores.every(900, "notifications: what became of them", push.check_receipts)
     chores.every(3600, "plans: reminders and endings", svc.sales.sweep)
     chores.every(86_400, "check the books against Telegram", check_the_books)
 

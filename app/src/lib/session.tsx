@@ -4,9 +4,11 @@
  */
 
 import { createContext, type PropsWithChildren, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { AppState } from 'react-native';
 
 import { Api, ApiError, type Site } from '@/lib/api';
 import { declaredAge } from '@/lib/apple';
+import { pushAddress, whenNotified } from '@/lib/push';
 import { forget, installSecret, read, write } from '@/lib/store';
 import { startCode, startParam, telegramInitData } from '@/lib/telegram';
 
@@ -29,6 +31,16 @@ type Session = {
   code: string;
   /** Where the game can be played, once the front page has asked. */
   site: Site | null;
+  /**
+   * Counts up whenever the game may have said something while nobody was looking: the app
+   * came back to the front, or a notification arrived. A screen that shows what the game
+   * says looks again when it changes.
+   */
+  poke: number;
+  /** The last notification the player tapped, for the screen that should open, or ''. */
+  tapped: string;
+  /** The tap has been acted on. */
+  clearTapped: () => void;
   problem: string;
   agree: () => Promise<void>;
   retry: () => void;
@@ -39,7 +51,7 @@ type Session = {
 };
 
 /** Everything the app keeps on a device. */
-const KEPT = ['paracosm.token', 'paracosm.install', 'paracosm.agreed', 'paracosm.age'];
+const KEPT = ['paracosm.token', 'paracosm.install', 'paracosm.agreed', 'paracosm.age', 'paracosm.push.asked'];
 
 const Context = createContext<Session | null>(null);
 
@@ -58,6 +70,8 @@ export function SessionProvider({ children, api: given }: PropsWithChildren<{ ap
   const [code, setCode] = useState('');
   const [site, setSite] = useState<Site | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [poke, setPoke] = useState(0);
+  const [tapped, setTapped] = useState('');
 
   const signIn = useCallback(
     async (source: string) => {
@@ -142,6 +156,29 @@ export function SessionProvider({ children, api: given }: PropsWithChildren<{ ap
     };
   }, [api, signIn, attempt]);
 
+  const playing = state === 'ready' && !inTelegram;
+
+  useEffect(() => {
+    if (!playing) return undefined;
+    // A phone whose holder has already said yes tells the game where it can be told, each
+    // time the app opens: the address can change, and the game lets go of one that has
+    // said nothing for a long while. Nobody is asked anything here.
+    void pushAddress()
+      .then((address) => (address ? api.pushOn(address) : undefined))
+      .catch(() => undefined);
+    const stop = whenNotified((what, opened) => {
+      setPoke((n) => n + 1);
+      if (opened) setTapped(what || 'story');
+    });
+    const front = AppState.addEventListener('change', (now) => {
+      if (now === 'active') setPoke((n) => n + 1);
+    });
+    return () => {
+      stop();
+      front.remove();
+    };
+  }, [api, playing]);
+
   const value = useMemo<Session>(
     () => ({
       api,
@@ -150,6 +187,9 @@ export function SessionProvider({ children, api: given }: PropsWithChildren<{ ap
       table,
       code,
       site,
+      poke,
+      tapped,
+      clearTapped: () => setTapped(''),
       problem,
       agree: async () => {
         await write('paracosm.agreed', '1');
@@ -178,7 +218,7 @@ export function SessionProvider({ children, api: given }: PropsWithChildren<{ ap
         return taken;
       },
     }),
-    [api, state, inTelegram, table, code, site, problem],
+    [api, state, inTelegram, table, code, site, poke, tapped, problem],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

@@ -4,6 +4,7 @@ import { StyleSheet, TextInput, View } from 'react-native';
 
 import { AppleButton } from '@/components/apple-button';
 import { CardView } from '@/components/card-screen';
+import { NotifySettings } from '@/components/notify-card';
 import { Body, Button, Card, Muted, Screen, Title } from '@/components/ui';
 import { Colors, Spacing } from '@/constants/theme';
 import { appleIdentityToken, canSignInWithApple } from '@/lib/apple';
@@ -100,6 +101,8 @@ export default function SettingsScreen() {
           {kept ? <Muted testID="kept">{kept}</Muted> : null}
         </Card>
       ) : null}
+
+      <NotifySettings />
 
       <Card>
         <Body style={styles.strong}>The small print</Body>

@@ -99,6 +99,9 @@ Everything is JSON. Every route but the first five needs `Authorization: Bearer 
 | `GET /v1/table` | The story's standing: quest log, sheet, bag, places |
 | `GET /v1/table?at=<table>` | The same for a group's table, for a Telegram player seated at it. Anyone else is told there is no such table, in the same words as when there is none |
 | `POST /v1/link` `{code}` | Join this app account to a Telegram account |
+| `GET /v1/push` | Whether the game tells phones anything, whether this phone has asked to be told, and whether its player asked for reminders |
+| `POST /v1/push` `{address, reminders}` | This phone may be told: the address its maker gave it for notifications. `reminders: true` asks for reminders in the same breath |
+| `POST /v1/push/off` | This phone is to be told nothing, and its address is deleted |
 
 A move is one of four kinds: `start` (with an optional `payload`), `tap` (with the `data`
 of the choice tapped), `text` (words), or `command` (a `name`, and words if it takes any).

@@ -5,7 +5,7 @@ One Expo project, `app/`, makes three builds from the same screens.
 | Build | What it is | State |
 | --- | --- | --- |
 | Web | Telegram's table view (a Mini App), the site's front page, and its terms, privacy, content and support pages | Built and tested here in a browser |
-| iPhone | The whole game for one player. The public launch | The screens are these. Purchases, Sign in with Apple, notifications and the store kit are the next milestone |
+| iPhone | The whole game for one player. The public launch | The screens are these. Purchases, Sign in with Apple, the age signal and notifications are built, and none has run on a phone yet. The store kit is next |
 | Android | The same app | Configured, not released |
 
 The app holds no rules. It talks to the game only through the API
@@ -76,6 +76,39 @@ says is shown where the player is, in the game's own words and with its own butt
 Home in place of the shelf, with a way back; on the Story screen under the story. The app
 never guesses that a story began.
 
+## Notifications
+
+On an iPhone the game can tell a player three things while the app is closed, and nothing
+else: the maker has answered a note of theirs, a chronicle they asked for is ready, and,
+for a player who asked to be reminded, a story has been left waiting. Each is a fixed line
+of the game's own. A notification shows on a locked screen, so none ever carries a story's
+title, a name, or a word that anyone wrote.
+
+- **Asking.** Once, on the Story screen, after a story has ended, and never at first
+  launch. Saying yes there also asks for the reminders, and the card says so. "Not now"
+  asks the phone nothing, and the card does not come back. Settings has the one button
+  that turns notifications on or off afterwards. Reminders are their own choice, under
+  You.
+- **What the app does.** Each time it opens, a phone that has said yes hands the game the
+  address its maker gave it (`src/lib/push.native.ts`, the only file with the phone's
+  notification code). A tapped notification opens the Story screen, where what it was
+  about is waiting. One that arrives while the app is open is not shown over the story:
+  the screen fetches what the game said instead.
+- **What the game does.** `engine/src/paracosm/notify/push.py`. Whenever the game speaks
+  at a table unasked it notes so. If that table is in the app, the switch is on
+  (`paracosm switch app_notifications on`) and the player has not used the app in the
+  last two minutes, each of their phones at that table gets one send through Expo's push
+  service. A quarter of an hour later the game asks what became of each send, and lets go
+  of an address the phone's maker calls dead. A send that cannot be made is tried three
+  times and then dropped.
+- **In a browser, and inside Telegram:** nothing. The web build carries none of this code
+  (`scripts/site.sh` fails if it does), and Telegram tells its own players.
+
+What the game says unasked is in the table's feed whether or not a phone was told: the
+Story screen fetches it whenever the app comes back to the front. That includes the
+maker's answer to a note written in the app, which until now was delivered only to
+Telegram chats.
+
 ## A move
 
 Every move carries an id the app invents. If the connection drops, or the game is
@@ -135,10 +168,11 @@ stand-in models and the app beside it, and Ctrl-C stops both.
 
 ## Not built
 
-- A check that an install is one real device. Notifications, dice haptics and sound.
+- A check that an install is one real device. Dice haptics and sound.
   (Built since, and not yet run on a phone: purchases and restoring them,
   `docs/design/PURCHASES.md`; Sign in with Apple; the store's age signal; deleting an
-  account from the app, which also clears the device; "Report this scene".)
+  account from the app, which also clears the device; "Report this scene";
+  notifications.)
 - Typing an invitation into the iPhone app. Today an invitation is a link to the site.
 - Playing a group table in the app. Tables are played in Telegram; the app shows them.
 - Playing the Telegram chat's own story from inside the Mini App.

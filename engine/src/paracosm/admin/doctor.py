@@ -29,12 +29,22 @@ from paracosm.billing.appstore import SIGNING_ENV as STORE_SIGNING
 from paracosm.billing.appstore import SWITCH as STORE_SWITCH
 from paracosm.config import SEED_LINES
 from paracosm.game.worlds import WorldLibrary
+from paracosm.notify.push import SWITCH as PUSH_SWITCH
+from paracosm.notify.push import last_trouble
 from paracosm.store.db import MIGRATIONS
 
 PASS, WARN, FAIL = "PASS", "WARN", "FAIL"
 ENCRYPTED_FILESYSTEMS = ("ecryptfs", "fuse.gocryptfs", "fuse.encfs", "fuse.cryfs")
 MIN_FREE_BYTES = 1 << 30
 BACKUP_STALE_HOURS = 26
+# What to do about each thing the push service says is wrong with a notification.
+PUSH_HINTS = {
+    "InvalidCredentials": "the app's push key at Apple is missing or was revoked. "
+    "`eas credentials` in the app folder makes a new one",
+    "UNAUTHORIZED": "push security is on at Expo, and EXPO_ACCESS_TOKEN in the keys file "
+    "is missing or wrong",
+    "MessageRateExceeded": "too many went to one phone at once. It passes by itself",
+}
 
 # The commands Telegram shows in its menu, by where the bot is being talked to.
 PRIVATE_COMMANDS: tuple[tuple[str, str], ...] = (
@@ -325,6 +335,33 @@ class Doctor:
             state = "on sale" if on else "ready, and not on sale (apple_payments is off)"
             self.add(PASS, "app purchases", f"the game can ask and is told: {state}")
 
+    def app_notifications(self) -> None:
+        """Notifications on players' phones: whether any are sent, and whether the push
+        service is taking them."""
+        on = self.svc.switches.get(PUSH_SWITCH)
+        phones = int(self.svc.db.scalar("SELECT COUNT(*) FROM push_addresses") or 0)
+        asked = f"{phones} phone(s) have asked to be told"
+        if not on:
+            self.add(PASS, "notifications", f"none are sent (app_notifications is off); {asked}")
+            return
+        if not int(self.svc.config.section("api").get("port") or 0):
+            self.add(
+                WARN, "notifications",
+                "app_notifications is on, but the app has no way in ([api] port is not set), "
+                "so no phone can ask to be told",
+            )  # fmt: skip
+            return
+        trouble = last_trouble(self.svc.db)
+        if trouble is not None and self.svc.clock.now() - trouble[1] < 7 * 86_400:
+            hint = PUSH_HINTS.get(trouble[0], "see docs/launch/INCIDENTS.md, notifications")
+            self.add(
+                WARN, "notifications",
+                f"the push service last refused one with {trouble[0]}, and none has gone "
+                f"through since: {hint}",
+            )  # fmt: skip
+            return
+        self.add(PASS, "notifications", f"on: {asked}")
+
     def app_door(self) -> None:
         """The app's way in, if this game has one."""
         section = self.svc.config.section("api")
@@ -613,7 +650,8 @@ class Doctor:
         self.add(PASS, "python", sys.version.split()[0])
         for step in (
             self.storage, self.databases, self.settings, self.secrets, self.models, self.worlds,
-            self.pictures, self.app_door, self.app_purchases, self.money_and_desk, self.backups,
+            self.pictures, self.app_door, self.app_purchases, self.app_notifications,
+            self.money_and_desk, self.backups,
             self.never_verified,
             self.nightly, self.running,
         ):  # fmt: skip

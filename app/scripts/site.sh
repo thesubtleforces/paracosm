@@ -38,6 +38,13 @@ if grep -rlE "RNPurchases|react-native-purchases|purchaseStoreProduct" "$out" > 
   exit 1
 fi
 
+# The same goes for the phone's notification code (src/lib/push.native.ts): a browser is
+# told nothing by this app.
+if grep -rlE "getExpoPushTokenAsync|ExpoPushTokenManager" "$out" > /dev/null 2>&1; then
+  echo "The web build contains the phone's notification code. It must not: see src/lib/push.ts." >&2
+  exit 1
+fi
+
 if [ "$check" = 1 ]; then
   if diff -r "$out" "$kept" > /dev/null 2>&1; then
     echo "site/ is up to date with the app."

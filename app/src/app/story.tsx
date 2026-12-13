@@ -3,6 +3,7 @@ import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } 
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AskToNotify } from '@/components/notify-card';
 import { ReplyView } from '@/components/reply-view';
 import { Body, Busy, Button, Muted } from '@/components/ui';
 import { Colors, MaxContentWidth, Spacing } from '@/constants/theme';
@@ -35,7 +36,7 @@ export function liveFrom(turns: Turn[]): number {
 }
 
 export default function StoryScreen() {
-  const { api, inTelegram } = useSession();
+  const { api, inTelegram, poke } = useSession();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [fallback, setFallback] = useState({ goal: '', status: '' });
   const [loaded, setLoaded] = useState(false);
@@ -89,6 +90,12 @@ export default function StoryScreen() {
     };
   }, [api, refresh]);
 
+  useEffect(() => {
+    // The app came back to the front, or a notification arrived: whatever the game said
+    // meanwhile (the maker's answer, a reminder, a chronicle's chapters) is fetched now.
+    if (poke > 0) void refresh().catch(() => undefined);
+  }, [poke, refresh]);
+
   const act = useCallback(
     async (move: Move) => {
       setBusy(true);
@@ -120,6 +127,7 @@ export default function StoryScreen() {
   const last = turns[turns.length - 1]?.reply;
   // A scene stays reportable after it: when a card or a picture follows it, and at an ending.
   const hasScene = turns.some((turn) => turn.reply?.kind === 'scene' || turn.reply?.kind === 'ending');
+  const hasEnding = turns.some((turn) => turn.reply?.kind === 'ending');
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
@@ -164,6 +172,8 @@ export default function StoryScreen() {
               />
             </View>
           ) : null}
+          {/* Asked once, after a story has ended, and never before. */}
+          {!busy ? <AskToNotify ended={hasEnding} /> : null}
           {busy ? <Busy label={progress || 'The Game Master is writing'} /> : null}
           {problem ? <Body style={styles.problem}>{problem}</Body> : null}
           {!inTelegram && !busy && hasScene ? (

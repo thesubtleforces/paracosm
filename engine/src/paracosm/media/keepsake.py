@@ -12,7 +12,7 @@ import json
 from typing import TYPE_CHECKING, Any
 
 from paracosm.core.actions import Action, Choice, Reply
-from paracosm.core.commons import SAY
+from paracosm.core.commons import CHRONICLE, SAY
 from paracosm.core.deadline import Deadline
 from paracosm.core.jobs import Job
 from paracosm.core.outcome import TurnOutcome
@@ -177,6 +177,7 @@ class Illustrator:
                 self._gave_up(store, job, table.id, campaign_id, failed)
                 return
             self._queue(table.id, lambda: store.meta_set(f"chronicle:{campaign_id}", MADE))
+            self.e.said_unasked(player_id, table.id, CHRONICLE, f"chronicle:{campaign_id}")
 
     def _queue(self, table_id: str, work: Any) -> Any:
         """Do something to a table's own files behind whatever the table is doing."""

@@ -616,6 +616,20 @@ off = "No more reminders."
 state_on = "Reminders are on: I tell you when a story of yours has been left waiting."
 state_off = "Reminders are off: I never write first."
 
+# What a phone is told while nobody is looking at the app. Each shows on a locked screen,
+# to whoever picks the phone up: never a title, a name, or a word of anyone's story.
+[push.reminder]
+title = "A story is waiting"
+body = "It is just as you left it."
+
+[push.answer]
+title = "The maker has answered"
+body = "The answer to your note is in the game."
+
+[push.chronicle]
+title = "Your chronicle is ready"
+body = "Three chapters, each with a picture of its own."
+
 [daily]
 name = "today's chapter"
 not_yet = "The Daily has not begun yet. When it does, a new chapter opens here every day, free: /daily."

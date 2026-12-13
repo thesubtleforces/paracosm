@@ -18,6 +18,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from paracosm.core.actions import Action, Choice, Reply
+from paracosm.core.commons import REMINDER, UNASKED_JOB
 from paracosm.core.outcome import TurnOutcome
 from paracosm.game.models import CampaignState
 from paracosm.game.pacing import status_line
@@ -164,5 +165,9 @@ class Nudges:
         ]
         return TurnOutcome(
             Reply(kind="card", text="\n".join(lines), choices=tuple(choices),
-                  extra={"aside": True})
+                  extra={"aside": True}),
+            # Once the card is at the table: a front end that nobody is looking at may
+            # tell the player's phone that there is one.
+            outbox=[{"kind": "job", "job": UNASKED_JOB,
+                     "payload": {"player_id": player_id, "what": REMINDER}}],
         )  # fmt: skip

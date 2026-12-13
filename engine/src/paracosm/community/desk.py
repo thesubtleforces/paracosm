@@ -21,6 +21,7 @@ KINDS = ("feedback", "rating", "report", "support", "payment", "safety")
 ANSWER_WITHIN_HOURS = {"payment": 48.0, "safety": 24.0, "support": 72.0}
 MAX_NOTE = 2000
 DESK_NOTIFY_JOB = "desk_notify"  # the job that shows a new item to the maker
+DESK_DELIVER_JOB = "desk_deliver"  # the job that shows the maker's answers to their players
 KEEP_DAYS_AFTER_LAST_WORD = 365
 
 
@@ -171,6 +172,14 @@ class Desk:
         return [
             DeskReply(row["reply_id"], _item(row), row["author"], row["reply_text"]) for row in rows
         ]
+
+    def waiting(self, reply_id: int) -> bool:
+        """Whether an answer is still to be shown. Asked just before showing it, so that
+        an answer queued twice is shown once."""
+        found = self.db.scalar(
+            "SELECT 1 FROM desk_replies WHERE id = ? AND delivered_at IS NULL", (reply_id,)
+        )
+        return found is not None
 
     def mark_delivered(self, reply_id: int) -> None:
         with self.db.tx() as conn:

@@ -14,7 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from concurrent.futures import Future
 from dataclasses import replace
 from typing import Any
@@ -24,8 +24,9 @@ from paracosm.app import Services
 from paracosm.billing.entitlements import Refusal
 from paracosm.billing.sales import BILL_TELL_JOB
 from paracosm.community import legal
+from paracosm.community.desk import DESK_DELIVER_JOB
 from paracosm.core.actions import Action, Choice, Deliverer, Reply, amend, parse_callback
-from paracosm.core.commons import MEDIA, SAY, SHARE, Commons
+from paracosm.core.commons import ANSWER, MEDIA, SAY, SHARE, UNASKED_JOB, Commons
 from paracosm.core.counter import DESK_NOTIFY_JOB, FORGET_JOB, LEGAL_JOB, Counter
 from paracosm.core.daily import DAILY, DailyRoom
 from paracosm.core.deadline import Deadline
@@ -204,6 +205,8 @@ class Engine:
         self.illustrator: Any = None
         # Purchases made in the iPhone app, when this game has them (billing/appstore.py).
         self.appstore: Any = None
+        # Notifications on a player's phone, when this game has them (notify/push.py).
+        self.push: Any = None
         # How each platform spells a link that opens the game with a start code. Without
         # one (a terminal) there is nothing to pass on, and no share card is made.
         self.start_links: dict[str, Callable[[str], str]] = {}
@@ -230,6 +233,8 @@ class Engine:
             LEGAL_JOB: self._legal_job,
             TAKEDOWN_JOB: self._takedown_job,
             DESK_NOTIFY_JOB: lambda job: None,
+            DESK_DELIVER_JOB: self._answers_job,
+            UNASKED_JOB: lambda job: None,
             ROUND_JOB: self.party.round_job,
             DROP_TABLE_JOB: self.party.drop_table_job,
             EXPORT_JOB: self.shelf.export_job,
@@ -309,6 +314,50 @@ class Engine:
                 self.system_action(table_id, SAY, key=f"tell:{job.id}",
                                    data={"say": line, "values": values})  # fmt: skip
                 return
+
+    def _answers_job(self, job: Job) -> None:
+        self.deliver_answers()
+
+    def deliver_answers(self, skip: Collection[str] = ()) -> int:
+        """Show every answer the maker has written to the player it is for, where that
+        player's table has no chat to send it to: at the table itself, as one of the
+        game's own lines with the maker's words in it. ``skip`` names the platforms whose
+        own front end sends its answers (Telegram sends to a player's chat).
+
+        An answer counts as shown once its line has been delivered, and not before. Asked
+        for again before then, the same line is waited for and nothing is said twice."""
+        queued = 0
+        for reply in self.svc.desk.undelivered():
+            table = self.svc.identities.get_table(reply.item.table_id or "")
+            if table is None or table.platform in skip or table.kind == "group":
+                continue  # an answer is for the player who asked, never for a whole table
+            shown = self.system_action(
+                table.id, SAY, key=f"desk:{reply.id}",
+                data={"say": "support.from_maker", "values": {"text": reply.text}},
+            )  # fmt: skip
+            if shown is None:
+                continue  # nothing here can show that table anything just now
+            asker = reply.item.player_id or table.host_player_id or ""
+
+            def done(result: Future[bool], reply_id: int = reply.id, table_id: str = table.id,
+                     player_id: str = asker) -> None:  # fmt: skip
+                if result.cancelled() or result.exception() is not None or not result.result():
+                    return  # not shown yet: it stays waiting, and is asked for again
+                if self.svc.desk.waiting(reply_id):
+                    self.svc.desk.mark_delivered(reply_id)
+                    self.said_unasked(player_id, table_id, ANSWER, f"desk:{reply_id}")
+
+            shown.add_done_callback(done)
+            queued += 1
+        return queued
+
+    def said_unasked(self, player_id: str, table_id: str, what: str, occasion: str) -> None:
+        """Write down that the game has just spoken at a table where nobody was waiting
+        for it. ``occasion`` names the moment, so that saying so twice counts once."""
+        if not player_id or not table_id:
+            return
+        self.jobs.add(UNASKED_JOB, table_id=table_id, job_id=f"{UNASKED_JOB}:{occasion}",
+                      payload={"player_id": player_id, "what": what})  # fmt: skip
 
     def table_of(self, action: Action) -> TableRef | None:
         return self.svc.identities.get_table(action.table_id)

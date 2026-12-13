@@ -1,7 +1,8 @@
 import '@/global.css';
 
-import { Slot, usePathname } from 'expo-router';
+import { router, Slot, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -17,8 +18,16 @@ import { SessionProvider, useSession } from '@/lib/session';
 const OPEN_PAGES = ['/terms', '/privacy', '/support', '/content', '/refunds'];
 
 function Gate() {
-  const { state, problem, retry, inTelegram, table } = useSession();
+  const { state, problem, retry, inTelegram, table, tapped, clearTapped } = useSession();
   const path = usePathname();
+  useEffect(() => {
+    // A notification was tapped. Whatever it was about is at the player's table, which
+    // the story screen shows.
+    if (tapped && state === 'ready') {
+      clearTapped();
+      router.navigate('/story');
+    }
+  }, [tapped, state, clearTapped]);
   if (OPEN_PAGES.some((page) => path.startsWith(page))) return <Slot />;
   if (state === 'loading') {
     return (

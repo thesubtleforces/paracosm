@@ -30,6 +30,12 @@ COMMANDS = (
 PRIVATE_ONLY = ("board", "me", "founders", "notes", "pick", "jam", "passport", "link")
 SHARE = "share"  # the game's own move after an ending: the card to pass on
 SAY = "say"  # the game's own word to a table, by the name of one of its own lines
+# The job that says "the game has just spoken at this table, and nobody was waiting for
+# it": a reminder, the maker's answer, a chronicle that is ready. By itself it does
+# nothing. A front end whose players are not looking at it (the app, with notifications
+# on) takes it as the moment to tell their phone.
+UNASKED_JOB = "said_unasked"
+REMINDER, ANSWER, CHRONICLE = "reminder", "answer", "chronicle"
 MEDIA = "media"  # the game's own move where a picture is an item in a feed (the app)
 WALL_FLAG = "wall_name"  # "1" when a Founder has said their name may be shown
 MAX_VOTE_BUTTONS = 6

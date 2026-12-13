@@ -115,6 +115,13 @@ export type PlansView = {
   words: string;
 };
 
+/**
+ * Notifications on this phone. ``open``: the game tells phones anything at all.
+ * ``on``: this phone has said where it can be told. ``reminders``: the player asked to be
+ * reminded of a story left waiting.
+ */
+export type PushState = { open: boolean; on: boolean; reminders: boolean };
+
 /** What the site's front page is told, signed in or not: where the game can be played. */
 export type Site = {
   version: string;
@@ -261,6 +268,19 @@ export class Api {
   /** Tell the game what the phone says of its holder's age. Under 18, the account stops. */
   async ageSignal(lower: number): Promise<{ adult: boolean; message: string }> {
     return (await this.call<{ adult: boolean; message: string }>('POST', '/v1/session/age', { lower })).body;
+  }
+
+  async pushState(): Promise<PushState> {
+    return (await this.call<PushState>('GET', '/v1/push')).body;
+  }
+
+  /** This phone may be told: here is where. ``reminders`` asks for those in the same breath. */
+  async pushOn(address: string, reminders = false): Promise<PushState> {
+    return (await this.call<PushState>('POST', '/v1/push', { address, reminders })).body;
+  }
+
+  async pushOff(): Promise<PushState> {
+    return (await this.call<PushState>('POST', '/v1/push/off', {})).body;
   }
 
   async plans(): Promise<PlansView> {

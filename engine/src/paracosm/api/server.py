@@ -39,7 +39,7 @@ PAGES_PER_MINUTE = 600  # the web build's files, which cost nothing to hand over
 SIGN_INS_PER_MINUTE = 6  # new sessions from one address
 ROUTE = re.compile(r"^/v1/([a-z]+)(?:/([A-Za-z0-9_-]{1,64}))?(?:/([A-Za-z0-9_.-]{1,64}))?/?$")
 LOCAL = ("127.0.0.1", "::1", "localhost")
-KNOWN = ("session", "home", "table", "feed", "turns", "link", "plans", "store")
+KNOWN = ("session", "home", "table", "feed", "turns", "link", "plans", "store", "push")
 
 
 def _is_api(path: str) -> bool:
@@ -313,6 +313,14 @@ class ApiServer:
             return 200, front.plans(session)
         if what == "store" and first == "sync" and method == "POST":
             return 200, front.store_sync(session)
+        if what == "push" and method == "GET" and not first:
+            return 200, front.push_state(session)
+        if what == "push" and method == "POST" and not first:
+            body = self._body(request)
+            return 200, front.push_on(session, str(body.get("address") or ""),
+                                      body.get("reminders"))  # fmt: skip
+        if what == "push" and method == "POST" and first == "off":
+            return 200, front.push_off(session)
         if what == "session" and method == "POST" and first == "end":
             front.sessions.end(self._token(request))
             return 200, {"ok": True}

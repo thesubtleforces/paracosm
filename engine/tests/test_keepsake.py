@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -153,6 +154,10 @@ def test_a_plan_makes_the_chronicle_of_a_finished_story_in_three_pictured_chapte
     # Asking again makes nothing more.
     assert desk.ask().startswith("The illustrated chronicle of The Drowned Light is already")
     assert len(desk.chapters()) == 3 and desk.left(ALICE, "chronicles") == before - 1
+    # The game wrote down, once, that it had spoken unasked: a front end whose players are
+    # not looking at it (the app, with notifications on) tells their phone from this.
+    said = desk.svc.db.query("SELECT payload FROM jobs WHERE kind = 'said_unasked'")
+    assert [json.loads(row["payload"])["what"] for row in said] == ["chronicle"]
 
 
 def test_a_story_still_being_told_has_no_chronicle_button(desk: Desk) -> None:

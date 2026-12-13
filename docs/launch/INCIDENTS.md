@@ -35,6 +35,21 @@ safe to paste: no keys, no ids, none of anyone's words.
 | It worked, and stopped after you changed the domain | `paracosm site <the address>` again. It is safe to repeat |
 | The button under a scene does nothing in Telegram | The bot's Mini App address in @BotFather must be the site's address, exactly |
 
+## Notifications do not arrive on a phone
+
+A notification is one of three fixed lines: you answered a note, a chronicle is ready, a
+story is waiting. The game sends one only to a phone that asked, only while
+`app_notifications` is on, and never to a player who used the app in the last two
+minutes: what it would say is already in front of them.
+
+| What you see | Do |
+| --- | --- |
+| Nobody gets any | `paracosm switch` and look at `app_notifications`. Then `paracosm doctor`: the line "notifications" says how many phones have asked, and names the last thing the push service refused |
+| The checker says `InvalidCredentials` | The app's push key at Apple is missing or was revoked. In the app folder, `eas credentials` makes a new one. Nothing in the game changes |
+| The checker says `UNAUTHORIZED` | You turned on push security at Expo. Put the access token it gave you in the keys file as `EXPO_ACCESS_TOKEN`, and `paracosm restart` |
+| One player gets none, the rest do | Their phone said no, or they turned notifications off in the app's Settings. The game also lets go of a phone that Apple reports as gone; opening the app again puts it back |
+| A player got one and found nothing new | They had the app open on another phone. What it was about is on the Story screen of the phone it was sent to |
+
 ## Players are waiting too long
 
 ```sh

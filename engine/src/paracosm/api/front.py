@@ -32,6 +32,7 @@ from paracosm.game.models import CampaignState, dump_state, load_state
 from paracosm.game.pacing import chapter_count, status_line
 from paracosm.game.saga import place
 from paracosm.ids import TABLE, is_id
+from paracosm.notify.push import BadAddress
 from paracosm.safety.invites import PREFIX as INVITE_PREFIX
 from paracosm.store.identities import Player, TableRef
 from paracosm.store.tables import TableStore, TurnRow
@@ -255,7 +256,45 @@ class AppFrontend:
         found = self.sessions.find(token)
         if found is None:
             raise Refused(401, "signed_out", "sign in again")
+        if found.platform == PLATFORM and self.engine.push is not None:
+            # Someone in the app is not sent a notification about what is in front of them.
+            self.engine.push.seen(found.player_id)
         return found
+
+    # -- notifications on this phone -----------------------------------------------------------
+
+    def push_state(self, session: Session) -> dict[str, Any]:
+        """Whether this game tells phones anything, whether this phone has asked to be
+        told, and whether its player has asked to be reminded of a story left waiting."""
+        push = self.engine.push
+        player = self._player(session)
+        here = push is not None and session.platform == PLATFORM
+        return {
+            "open": bool(here and push.on()),
+            "on": bool(here and push.is_on(session.external_id)),
+            "reminders": self.engine.nudges.wants(player.id),
+        }
+
+    def push_on(self, session: Session, address: str, reminders: Any = None) -> dict[str, Any]:
+        """This phone may be told: here is where. With ``reminders`` the player also asks,
+        in the same breath, to be reminded of a story left waiting."""
+        push = self.engine.push
+        if push is None or session.platform != PLATFORM:
+            raise Refused(404, "not_here", "notifications are for the app on a phone")
+        player = self._player(session)
+        try:
+            push.register(player.id, session.external_id, address)
+        except BadAddress as bad:
+            raise Refused(400, "bad_address", str(bad)) from None
+        if reminders is True:
+            self.engine.nudges.set(player.id, True)
+        return self.push_state(session)
+
+    def push_off(self, session: Session) -> dict[str, Any]:
+        """This phone is not to be told anything any more."""
+        if self.engine.push is not None and session.platform == PLATFORM:
+            self.engine.push.turn_off(session.external_id)
+        return self.push_state(session)
 
     # -- where a session plays -----------------------------------------------------------------
 

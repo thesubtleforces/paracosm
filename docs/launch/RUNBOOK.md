@@ -194,6 +194,8 @@ tested and what would end it.
 | `payment_test` | Every price is 1 Star and only you can buy | `paracosm paytest on` |
 | `daily` | The Daily is open | `paracosm daily on`, once chapters are approved |
 | `app_devices` | Any install of the app, or a browser on the site, may sign in | You, at the launch |
+| `apple_payments` | Plans can be bought in the iPhone app, through Apple | You, at the iPhone beta, once `paracosm doctor` says the game can ask the purchase provider |
+| `app_notifications` | Phones that asked are told when you answer a note, when a chronicle is ready, and when a story waits. Never any of a story's words | You, at the iPhone beta |
 | `founders_pick`, `world_jam` | Founders choose what comes next; players put forward worlds | You, when about thirty players are active |
 | `oneoffs_on_inspired` | One-off purchases are sold on stories built on a named property | Leave off |
 
