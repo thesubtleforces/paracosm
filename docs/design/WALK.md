@@ -37,6 +37,9 @@ It ships switched off: `paracosm walks on` opens it.
 | The vendor's key never leaves the engine | The page is handed a token that reaches that one scene | The key is in nothing the page is sent (unit tests and the browser test) |
 | Nothing is taken until the scene is playing | A credit, or one of the plan's scenes, is spent when the vendor's own recording shows the scene playing. Where the vendor keeps no recording, the page's word is what there is | A scene that never begins costs its player nothing; a page that lies about when it began gains nothing |
 | A scene stops at its time however the page behaves | The engine ends it at ninety seconds, when its page goes quiet, or when its player leaves. A watcher with a thread of its own does this, and picks scenes up again after a restart. Behind that, the vendor ends it by itself at a length set when it was made | An engine restarted mid-scene; an engine that stays down |
+| A page that asks twice starts one scene | Asks to begin are taken one at a time, and each is read again when its turn comes: a second tap or a reload finds the scene its first ask began. No new pass is made for a scene that has begun | Two asks from one page in the same moment; a pass asked for after the scene began |
+| Marked as playing and paid for in one step, and closed by what is true of it | The watcher and a leaving page can each read a scene a moment before the other writes. Each write is made only if the scene is still the run its writer read, and a scene is read again, booked and closed in one transaction | A look that finds the recording after the page has left; a scene closed from a copy read before it played |
+| Nothing runs at the vendor that the game does not hold | A run is written down in the same step as its scene is given it. Every twenty seconds the watcher looks for a run that no scene names: it is ended, and booked to the game and to no player. A cutscene's run has no scene, so it is taken for one only after half an hour | A scene taken from its page while it was being started; a run with no scene; a vendor that cannot be reached |
 | A short line | Scenes beyond the places free wait in the order they asked, and are told how many are ahead. A busy vendor is a wait, not a failure | `test_scenes_beyond_the_places_free_wait_in_order` |
 | The books | Each scene is booked at the seconds the vendor reports times the vendor's listed price | The ledger against the stand-in vendor's own count |
 | The vendor's count is set beside the game's every day | Sessions and seconds for the day, model by model. If the vendor counted clearly more, an alarm is raised and scenes are closed until someone looks | `test_each_day_the_vendors_count_is_set_beside_the_games`, and once for real |
@@ -130,6 +133,13 @@ The page needs the game's site to have an address of its own first
   is fetched and made into one ordinary file (`media/steered.py`, `media/mp4.py`). Any
   trouble at all, and the short kind is made. Only in a chat for now: the app is shown a
   clip by its address, and this one has none that lasts.
+
+  Three things hold it in. It is tried once for a clip: a job picked up again after the
+  game stopped in the middle goes straight to the short kind, and what the vendor ran
+  the first time is booked by the watcher of its runs. A job that is slow says that it
+  is alive as it waits, so the queue does not take it for dead after five minutes and
+  start it again beside itself (`Jobs.touch`). And it is held to the day's limit on
+  everything made, as any other piece is.
 
 ## Not built
 

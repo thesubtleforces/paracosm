@@ -105,6 +105,58 @@ Two more things that were learned and needed no change:
   set, are as the vendor documents them and as the tests' stand-in models them; they
   were not seen on the real thing.
 
+## What an independent review put right
+
+After the real runs, the day's new code was read cold by a second reviewer, who was
+given the code and not the conclusions above. It found thirteen things. Each was checked
+against the code before it was believed, all thirteen held, and each is fixed, with a
+test that fails without the fix wherever one could be written.
+
+| Found | Now |
+| --- | --- |
+| A page that asked to begin twice in the same moment (a second tap, a reload) started two scenes at the vendor. The first ran on to the vendor's own limit with nothing to end it and nothing to book it | Asks are taken one at a time and read again when their turn comes: the second finds the scene the first began. The run is written down in the same step as its scene is given it |
+| The watcher read a scene, asked the vendor, and wrote "playing, paid for" from what it had read. If the page left in that moment, the scene had been closed as one that never played: it was then marked playing for good with nothing at the vendor, and a credit taken | Marked and paid for in one transaction, and only if it is still the run that was read |
+| A scene was closed by its caller's copy of it. A page that left having read it before it played closed a scene that had played, and been paid for, as one that never began | Read again, booked and closed in one transaction, by what is true of it then |
+| Nothing looked for a run at the vendor that no scene held | Every twenty seconds the watcher does. Such a run is ended, and booked to the game and to no player, so the day's count beside the vendor's still agrees |
+| The longer cutscene waited for its recording by asking again after the wait it was told. An empty answer names no wait: it would have asked again at once, without end | An empty answer is "not yet", with a wait of its own, and the waiting has an end whatever the answer says |
+| A cutscene's job that ran past five minutes was taken for one whose process had died and was started again beside itself: two runs at the vendor, one of them unbooked, and two clips sent | A slow job says it is alive as it waits. The longer kind is tried once for a clip, and every run at the vendor is booked under its own name |
+| The longer cutscene looked only at its payer's own budget line, and not at the day's limit on everything made | It is held to both |
+| The converter joined a recording's pieces before asking how large the result would be. Pieces that each named the same bytes could ask for many times the memory of what was sent | All that the pieces name must be no more than the file holds, said before a byte is copied |
+| `private-test.sh` looked for `useradd` and `runuser` where an ordinary user's commands are kept. Debian and Raspberry Pi OS keep them in `/usr/sbin`: the look said STOP, and `--apply` refused to begin, on the very machines it was written for | It looks where the administrator's tools are kept too, as the administrator it asks for would |
+| In a terminal, `private-test.sh --apply` ends by becoming the game. Stopped with Ctrl+C, it looked again, found the game not running, and ended as if a step had failed | It says the game ran and has stopped, that everything is set up, and how to start it again |
+| `start.sh` did not look at whether the download or its unpacking had succeeded. One cut short unpacks as far as it got, which can be far enough to hold the game's folder: it would have been put in place of a game that worked. A package manager that failed was said to have installed Python | The whole download or none of it, checked before unpacking. A failed install is said to be one |
+| On the scene's page the vendor's word that it had begun was taken for the picture, with no look at the picture. A scene begun for a page that had already gone was not handed back. And the video element was handed its stream again at every redraw, once a second, which makes a browser load it afresh | The word counts only with a picture of a picture's size. A late scene is handed straight back. The stream is handed over once |
+| In the drill, a scene's page counted itself as playing without reading the game's answer | It believes the answer |
+
+The reviewer found nothing wrong in what a look-only run of `private-test.sh` does (it
+changes nothing), and nothing that would give a wrong answer on Arch in particular. The
+script has still not been run on Arch.
+
+### And one the drill found, checking the fixes
+
+Run at full size to check the fixes, the drill failed once in two runs, on something
+older than any of them: "phone 10 was never shown 1 of its own table's turns as it went
+along". It is in the app only.
+
+A turn takes its place in a table's order when it is accepted. The app reads a table from
+the last place it has. If something the game says unasked ("your scene is ready", an
+answer from the maker, "the scene did not start") fails once, it is left unfinished until
+the game next starts and picks it up. By then the player has played on and the app has
+read past that place, so what the game said at last, in its old place, was never shown.
+In a chat nothing was lost: a message arrives when it is sent.
+
+Now, at an app's table, a turn that is not dropped for being late (the game's own, and
+words for the maker) is given the next place in the order when it comes back after the
+table has moved on. A small test shows it lost without the fix and shown with it
+(`test_what_the_game_says_late_still_reaches_an_app_that_has_read_past_its_place`).
+
+The first version of this fix moved every such turn, at every table, and the drill
+failed it too: a chat's turns are numbered with none left out, and at a group's table a
+round's dice are kept beside their turn's place. So it is narrower than that. Only at a
+table that is read by place (the app's), and only a turn of which nothing has been
+played: once dice are cast for a turn it stays where it is. A chat's turns keep their
+places, as before (`test_in_a_chat_what_the_game_says_late_is_sent_then_and_every_turn_keeps_its_place`).
+
 ## What could not be shown here
 
 - **The moving picture.** One tap on a phone settles it: `paracosm walks try`.
