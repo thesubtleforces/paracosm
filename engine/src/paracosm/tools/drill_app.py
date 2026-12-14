@@ -130,6 +130,10 @@ class Phone:
     pending: dict[str, Any] | None = None  # a move sent whose answer has not been had
     scene: dict[str, Any] | None = None  # the newest thing on screen with buttons
     seen: int = 0  # how far down its table's feed it has read
+    # Every turn it was shown as it went along, asking each time for "what is new since
+    # the last one I have", as the app does. Compared at the end with the feed read whole.
+    shown: set[int] = field(default_factory=set)
+    caught_up: bool = False  # its last look reached the end of its feed
     moves: int = 0
     buyer: str = ""  # the name it buys under, once it has asked
     bought: bool = False
@@ -159,6 +163,8 @@ class AppSide:
         self._notices: list[dict[str, Any]] = []  # notices the provider still has to send
         self._events = 0
         self._lock = threading.Lock()
+        self._mid_moves = 0  # moves that were being written when the drill considered a look
+        self._at: dict[str, list[Phone]] = {}  # which phones sit at a table, once found
         self._direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         plan = next((p for p in self.svc.catalogue.on_sale() if p.key == PLAN), None)
         self.product = plan.apple if plan is not None else ""
@@ -278,9 +284,26 @@ class AppSide:
             return
         for turn in body.get("turns") or []:
             reply = turn.get("reply") or {}
+            phone.shown.add(int(turn.get("seq") or 0))
             if any(choice.get("data") for choice in reply.get("choices") or []):
                 phone.scene = reply
         phone.seen = max(phone.seen, int(body.get("last_seq") or 0))
+
+    def look_mid_move(self, table_id: str) -> None:
+        """A phone at this table looks at its feed now, while a move there is still being
+        written. Called from inside the turn itself, every third time."""
+        with self._lock:
+            self._mid_moves += 1
+            if self._mid_moves % 3:
+                return
+            phones = self._at.get(table_id)
+        if phones is None:
+            phones = self.tables().get(table_id, [])
+            with self._lock:
+                self._at[table_id] = phones
+        for phone in phones[:1]:
+            if phone.token:
+                self._look(phone)
 
     def _choose(self, phone: Phone) -> dict[str, Any]:
         """What the person holding the phone does next, judged from what is on screen."""
@@ -460,20 +483,30 @@ class AppSide:
         for phone in self.phones:
             if not phone.token and not self._sign_in(phone):
                 continue
-            after, waits = 0, 0
-            while waits < 6:
-                status, body = self._call(phone, "GET", f"/v1/feed?after={after}")
-                if status == 429:
-                    waits += 1
-                    self.svc.clock.sleep(61)  # one address may ask only so often in a minute
-                    continue
-                if status != 200 or not isinstance(body, dict):
-                    break
-                phone.feed.extend(body.get("turns") or [])
-                last = int(body.get("last_seq") or 0)
-                if last <= after:
-                    break  # read to the end
-                after = last
+            # First the way the app reads: from the last turn it has. Then the whole feed,
+            # from the beginning. Whatever the second holds and the first never showed is
+            # a scene the player would never have seen.
+            for whole in (False, True):
+                after, waits = (0 if whole else phone.seen), 0
+                while waits < 6:
+                    status, body = self._call(phone, "GET", f"/v1/feed?after={after}")
+                    if status == 429:
+                        waits += 1
+                        self.svc.clock.sleep(61)  # one address may ask only so often a minute
+                        continue
+                    if status != 200 or not isinstance(body, dict):
+                        break
+                    turns = body.get("turns") or []
+                    if whole:
+                        phone.feed.extend(turns)
+                    else:
+                        phone.shown.update(int(turn.get("seq") or 0) for turn in turns)
+                    last = int(body.get("last_seq") or 0)
+                    if last <= after:
+                        if not whole:
+                            phone.caught_up = True
+                        break  # read to the end
+                    after = last
 
     # -- breaking it on purpose ------------------------------------------------------------------
 
@@ -544,6 +577,14 @@ class AppSide:
             if "canary1" in said:  # the chats' players are numbered from ten thousand
                 report.violations.append(f"phone {phone.number} was shown words typed in a chat")
             seqs = [int(turn.get("seq") or 0) for turn in phone.feed]
+            # Read as the app reads, a look at a time and sometimes while a move was still
+            # being written, the phone must have been shown everything its feed holds.
+            never = sorted(set(seqs) - phone.shown) if phone.caught_up else []
+            if never:
+                report.violations.append(
+                    f"phone {phone.number} was never shown {len(never)} of its own table's "
+                    f"turns as it went along (the first, turn {never[0]}): its feed skipped them"
+                )
             if seqs != sorted(set(seqs)):
                 report.violations.append(f"phone {phone.number}: its feed is out of order")
             shown: dict[str, int] = {}

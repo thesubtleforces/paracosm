@@ -430,6 +430,66 @@ def test_asking_twice_for_the_same_turn_returns_the_same_turn(rig: Rig) -> None:
     assert app.call("GET", "/v1/turns/never-asked-for")[0] == 202
 
 
+def test_looking_while_a_move_is_being_written_never_loses_the_scene(
+    svc: Services, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Found by playing a real story in a browser, where a scene takes seconds to write.
+    The app looks again a moment after every move. If that look fell while the next move
+    was being written, it was told the place the unwritten scene would take, asked only
+    for what came after it from then on, and never showed the scene: every button under
+    the scene before it was "a moment that has passed" until the player left and came
+    back. Models that answer at once could never show this."""
+    import time
+
+    from paracosm.api import front
+    from paracosm.llm.base import FakeLLM
+    from paracosm.llm.fakes import fake_narrator, fake_planner, fake_referee
+
+    # A request waits a while for its turn before answering "still coming". Here, not long.
+    monkeypatch.setattr(front, "WAIT_SECONDS", 0.3)
+    writing, may_finish = threading.Event(), threading.Event()
+    may_finish.set()
+
+    def narrator(request: Any) -> dict[str, Any]:
+        writing.set()
+        assert may_finish.wait(20)
+        return fake_narrator(request)
+
+    model = FakeLLM({"referee": fake_referee, "narrator": narrator, "planner": fake_planner})
+    rig = Rig(svc, tmp_path, models={"fake": model})
+    try:
+        app = rig.client()
+        app.sign_in()
+        scene = app.tap(app.turn("start")["reply"], "The Drowned Light")["reply"]
+        app.feed()
+        has = app.last_seq
+        # A move, and the scene it asks for is not written yet.
+        writing.clear()
+        may_finish.clear()
+        asked = app.turn("tap", id="slow-move-0001", data=scene["choices"][0]["data"])
+        assert asked["status"] == "pending" and writing.wait(10)
+        # The app looks, as it does a moment after every move. There is nothing new, and it
+        # is not told of a place in the story it has not been shown.
+        status, body = app.call("GET", f"/v1/feed?after={has}")
+        assert status == 200 and body == {"turns": [], "last_seq": has}
+        may_finish.set()
+        for _ in range(40):  # unhurried: the API limits how fast one install may ask
+            status, done = app.call("GET", "/v1/turns/slow-move-0001")
+            if status == 200 and done["status"] == "done":
+                break
+            time.sleep(0.25)
+        assert done["status"] == "done" and done["reply"]["kind"] == "scene"
+        # Asking from where it really is, the app is shown the scene.
+        status, body = app.call("GET", f"/v1/feed?after={has}")
+        assert [turn["seq"] for turn in body["turns"]] == [done["seq"]]
+        assert body["last_seq"] == done["seq"]
+        # And the scene's own buttons are live: the next move is played, not refused.
+        assert app.tap(done["reply"])["status"] != "stale"
+    finally:
+        may_finish.set()
+        rig.api.stop()
+
+
 def test_the_feed_is_a_tables_turns_in_order_and_resumes_where_the_app_left_off(rig: Rig) -> None:
     app = rig.client()
     app.sign_in()

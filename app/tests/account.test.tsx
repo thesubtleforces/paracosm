@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
-import { Linking, Text } from 'react-native';
+import { Linking, Platform, Text } from 'react-native';
 
 import SettingsScreen from '@/app/settings';
 import StoryScreen from '@/app/story';
@@ -166,6 +166,20 @@ test('the help page gives the address the maker set, and none when there is none
   await fireEvent.press(await screen.findByTestId('write'));
   expect(Linking.openURL).toHaveBeenCalledWith('mailto:hello@paracosm.example');
   expect(screen.getByText(/Report this scene/)).toBeTruthy();
+});
+
+test('on a phone the help page speaks of the app alone, and in a browser of both places', async () => {
+  const site = { status: 200, body: { ...SITE.body, legal: { contact: 'hello@paracosm.example' } } };
+  await open(<SupportPage />, { 'GET /v1/home': [HOME], 'GET /v1/site': [site] });
+  await screen.findByTestId('write');
+  expect(screen.queryByText(/Telegram/)).toBeNull();
+  expect(screen.getByText(/More, then Settings/)).toBeTruthy();
+  await screen.unmount();
+  const os = jest.replaceProperty(Platform, 'OS', 'web');
+  await open(<SupportPage />, { 'GET /v1/home': [HOME], 'GET /v1/site': [site] });
+  await screen.findByTestId('write');
+  expect(screen.getAllByText(/Telegram/).length).toBeGreaterThan(0);
+  os.restore();
 });
 
 test('until an address is set, the help page offers the ways that work', async () => {

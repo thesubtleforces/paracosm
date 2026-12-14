@@ -389,6 +389,10 @@ class Drill:
 
     def _checkpoint(self, step: str) -> None:
         table = self.engine.acting_table()
+        if self.apps is not None and table is not None and step == "begun":
+            # A move has its place in the story and no scene yet. The app looks at just
+            # such moments: it asks what is new a moment after every move.
+            self.apps.look_mid_move(table)
         with self._lock:
             if table is None or self._crash_plan.get(table) != step:
                 return

@@ -32,8 +32,10 @@ export default function HomeScreen() {
         await load();
         if (!live) return;
         const code = inTelegram ? '' : takeCode();
-        // Opened from a card someone passed on: go straight to what it opens.
-        if (code) void begin({ kind: 'start', payload: code });
+        // Opened from a card someone passed on: go straight to what it opens. An invitation
+        // opens nothing: its work was done when it let this install in, and what follows
+        // it is the shelf.
+        if (code && !code.startsWith('inv-')) void begin({ kind: 'start', payload: code });
       } catch (error) {
         if (live) setFailed(error instanceof Error ? error.message : 'Something went wrong.');
       }

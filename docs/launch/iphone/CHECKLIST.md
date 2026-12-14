@@ -61,9 +61,9 @@ failing rarely stops the others.
 | Do | You should see |
 | --- | --- |
 | More, Settings, You: Sign in with Apple | Apple's own sheet. It asks for no name and no email. Then words saying this phone is signed in |
-| Delete the app, install it again from TestFlight, open it | Your account and your stories, without an invitation. (The phone's keychain kept the install's secret.) If it asks for an invitation instead, use Sign in with Apple on the first screen |
+| Delete the app, install it again from TestFlight, open it | Your account and your stories, without an invitation: the phone's keychain normally keeps the install's secret through a reinstall. If it asks for an invitation instead, make another on the server, and then More, Settings, Sign in with Apple finds your account |
 | Under a scene, tap "Report this scene" and send it | Thanks, in the app. On the server, `paracosm desk` shows the report with the scene attached |
-| On the server, answer it: `paracosm desk reply <number> "Thank you"` | The answer appears in the app, in your story, signed as the maker |
+| On the server, answer it: `paracosm desk reply <its id> Thank you` | The answer appears in the app, in your story, signed as the maker |
 
 ## 6. Notifications
 

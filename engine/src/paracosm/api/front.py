@@ -425,7 +425,6 @@ class AppFrontend:
             return {"turns": [], "last_seq": 0}
         with TableStore(self.svc.config.home, table.id, self.svc.clock) as store:
             turns = store.turns_after(max(0, after), max(1, min(100, limit)))
-            last = store.last_seq()
         mine = f"app:{player.id}:"
         shown = []
         for turn in turns:
@@ -440,7 +439,11 @@ class AppFrontend:
                 said.update(kind="notice", media="", url="")
             if said["kind"] != "none":
                 shown.append(made)
-        return {"turns": shown, "last_seq": turns[-1].seq if turns else last}
+        # "The last one you have" never runs ahead of what has been shown. A move still
+        # being written already holds its place in the order, and an app told of that
+        # place would ask only for what comes after it: the scene itself would never be
+        # shown, and every button under the scene before it would be a moment too old.
+        return {"turns": shown, "last_seq": turns[-1].seq if turns else max(0, after)}
 
     # -- pictures, clips and voice, as items in the feed ----------------------------------------
 

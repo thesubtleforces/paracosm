@@ -13,9 +13,10 @@ jest.mock('@/lib/store', () => ({
   forget: async () => undefined,
   installSecret: async () => 'f'.repeat(64),
 }));
+const mockOpened = { code: '' };
 jest.mock('@/lib/telegram', () => ({
   telegramInitData: () => '',
-  startCode: () => '',
+  startCode: () => mockOpened.code,
   startParam: () => '',
 }));
 jest.mock('expo-router', () => ({ router: { navigate: jest.fn() } }));
@@ -65,7 +66,34 @@ async function open(turns: { status: number; body: unknown }[]) {
   return made;
 }
 
-beforeEach(() => jest.mocked(router.navigate).mockClear());
+beforeEach(() => {
+  jest.mocked(router.navigate).mockClear();
+  mockOpened.code = '';
+});
+
+test('opened by an invitation, the app shows the shelf: the invitation has done its work', async () => {
+  mockOpened.code = 'inv-abc123';
+  const { calls } = await open([]);
+  expect(screen.getByText('Choose a story')).toBeTruthy();
+  expect(calls.filter((call) => call.method === 'POST')).toEqual([]); // nothing was begun for them
+});
+
+test('opened by a card someone passed on, the app goes straight to what the card opens', async () => {
+  mockOpened.code = 's_card123';
+  const made = game({
+    'GET /v1/home': [{ status: 200, body: home }, { status: 200, body: home }],
+    'POST /v1/turns': [
+      { status: 200, body: { id: 'x', seq: 1, status: 'done', reply: reply({ kind: 'card', text: 'A friend sent you this story.' }) } },
+    ],
+  });
+  await render(
+    <SessionProvider api={made.api}>
+      <Opened />
+    </SessionProvider>,
+  );
+  await screen.findByText('A friend sent you this story.');
+  expect(made.calls.find((call) => call.method === 'POST')?.body).toMatchObject({ kind: 'start', payload: 's_card123' });
+});
 
 test('one tap on a world sends the button the shelf gave it, and a story that begins is the story screen’s', async () => {
   const { calls } = await open([
