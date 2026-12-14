@@ -25,13 +25,31 @@ function maker(...words) {
   return execFileSync(
     'python3',
     ['-m', 'paracosm', '--config', process.env.GAME_CONFIG, '--home', process.env.GAME_HOME, ...words],
-    { cwd: process.env.ENGINE_DIR, env: { ...process.env, PYTHONPATH: 'src' }, encoding: 'utf8' },
+    {
+      cwd: process.env.ENGINE_DIR,
+      // The maker's commands look for the video vendor's key before they speak of scenes.
+      // The game under test talks to a stand-in for the vendor, and this is its key.
+      env: { ...process.env, PYTHONPATH: 'src', REACTOR_API_KEY: 'rk_standin_the_games_own_key' },
+      encoding: 'utf8',
+    },
   );
 }
+
+/** The files a scene's moving picture needs. Nobody who does not step inside fetches them. */
+const SCENE_FILES = /\/(walk|reactor_wasm|hls|mp4box)-[0-9a-f]+\.js$/;
 
 function check(condition, what) {
   if (!condition) throw new Error(`FAILED: ${what}`);
   console.log(`  ok  ${what}`);
+}
+
+/** Wait until something is so, looking a few times a second, for at most fifteen seconds. */
+async function until(so) {
+  for (let tries = 0; tries < 150; tries += 1) {
+    if (so()) return;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error(`FAILED: waited fifteen seconds for ${so}`);
 }
 
 function signedInitData(userId) {
@@ -106,6 +124,8 @@ try {
   maker('switch', 'app_devices', 'on');
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
   const page = await phone.newPage();
+  const playerFetched = [];
+  page.on('request', (request) => playerFetched.push(request.url()));
   page.on('pageerror', (error) => failures.push(`page error: ${error.message}`));
   page.on('console', (message) => message.type() === 'error' && failures.push(`console: ${message.text()}`));
   await page.goto(base + '/');
@@ -217,6 +237,71 @@ try {
   await bad.getByText('The game cannot be reached').waitFor();
   check(true, 'data that Telegram did not sign signs nobody in');
   await forged.close();
+
+  // -- a scene to step into -----------------------------------------------------------------------
+  // The game starts each scene itself, here at a stand-in for the video vendor. The vendor's
+  // own address is shut to this browser, so the moving picture never arrives: what is tried
+  // is everything around it, through the pages the game serves.
+  check(!playerFetched.some((url) => SCENE_FILES.test(url)),
+    "a player who never steps inside fetched none of the video vendor's code");
+  maker('switch', 'walks', 'on');
+  const link = (maker('walks', 'try').match(/\S+\/walk#\S+/) || [''])[0];
+  check(link.startsWith(`${base}/walk#`), "the maker's test scene is a link to the site, with a pass in it");
+  // Everyone in this test comes from one machine, and the game counts what one address
+  // asks in a minute. This visitor is given an address of their own, the way the tunnel
+  // names each visitor's on a real server.
+  const stage = await browser.newContext({
+    viewport: { width: 390, height: 844 }, deviceScaleFactor: 2,
+    extraHTTPHeaders: { 'CF-Connecting-IP': '203.0.113.9' },
+  });
+  await stage.route(/reactor\.inc/, (route) => route.abort());
+  const scene = await stage.newPage();
+  scene.on('pageerror', (error) => failures.push(`scene page error: ${error.message}`));
+  const sceneFetched = [];
+  const asked = [];
+  scene.on('request', (request) => {
+    sceneFetched.push(request.url());
+    if (request.url().includes('/v1/walk/')) asked.push([request.url().split('/v1/walk/')[1], request.postData() || '']);
+  });
+  await scene.goto(link);
+  await scene.getByText('The scene did not start. Nothing was taken for it.').waitFor();
+  check(!scene.url().includes('#'), 'the pass is taken out of the address as soon as it is read');
+  check(asked[0][0] === 'open' && asked[1][0] === 'enter', 'the page trades its pass once, then asks for its scene');
+  check(asked.every(([, body]) => !body.includes('rk_')) && !(await scene.content()).includes('rk_'),
+    "the vendor's key is nowhere in what the page sends or holds");
+  check(sceneFetched.some((url) => /\/reactor_wasm-[0-9a-f]+\.js$/.test(url)),
+    "the scene's own page is what fetches the vendor's code");
+  check(asked.some(([step]) => step === 'leave'), 'a scene that cannot start is handed back to the game at once');
+  check(await scene.evaluate(() => window.localStorage.length === 0), 'and the page keeps nothing on the device');
+  await shot(scene, '9-scene-did-not-start');
+  // It took nothing, so it may be tried again: three starts in all, and then no more.
+  const times = (step) => asked.filter(([name]) => name === step).length;
+  for (let again = 2; again <= 3; again += 1) {
+    await scene.getByTestId('walk-again').click();
+    await until(() => times('enter') >= again && times('leave') >= again);
+    await scene.getByText('The scene did not start. Nothing was taken for it.').waitFor();
+  }
+  check(times('open') === 1, 'trying again asks only for the scene to begin: the pass was traded once');
+  await scene.getByTestId('walk-again').click();
+  await scene.getByText('This scene is over.').waitFor();
+  check(!(await scene.getByTestId('walk-again').isVisible().catch(() => false)),
+    'after three starts that came to nothing the game says the scene is over, and there is no fourth');
+  const stood = maker('walks');
+  check(stood.includes('Scenes: open.') && stood.includes('In the last day: 3 started'),
+    'the maker is told how scenes stand: three were started, and none is still held');
+  check(stood.includes('Held at the vendor now: 0 of'), 'and none of them was left running at the vendor');
+  // The same link, opened again by anyone.
+  const copied = await stage.newPage();
+  await copied.goto(link);
+  await copied.getByText('This link has been used, or was never good.').waitFor();
+  check(true, 'the link works once: opened again, it is refused');
+  const madeUp = await stage.newPage();
+  await madeUp.goto(`${base}/walk#${'x'.repeat(32)}`);
+  await madeUp.getByText('This link has been used, or was never good.').waitFor();
+  await madeUp.goto(`${base}/walk`);
+  await madeUp.getByText('This page opens from the game.', { exact: false }).waitFor();
+  check(true, 'a made-up pass is refused, and the page with no pass says where it opens from');
+  await stage.close();
 
   const real = failures.filter((line) => !line.includes('401') && !line.includes('Failed to load resource'));
   check(real.length === 0, `no errors in the browser's console (${real.join(' | ') || 'none'})`);

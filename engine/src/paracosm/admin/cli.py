@@ -571,6 +571,16 @@ def cmd_api(args: argparse.Namespace, svc: Services) -> int:
             return 2
         svc.db.kv_set(BOT_NAME_KEY, args.bot)  # the running bot writes this down itself
     engine = build_engine(svc, fake=args.fake_llm, plans=not args.fake_llm)
+    if args.stand_in_video:
+        # For trying the page of a scene with no video vendor: a stand-in answers as the
+        # vendor's API does, spends nothing and reaches nobody. Never part of a running game.
+        if not args.fake_llm:
+            print("--stand-in-video goes with --fake-llm", file=sys.stderr)
+            return 2
+        from paracosm.media.reactor_standin import standin_reactor
+
+        engine.studio = Studio(engine, None).install()
+        Walks(engine.studio, standin_reactor(svc.clock)[0]).install()
     front = AppFrontend(svc, engine, worlds_dir=WORLDS_DIR)
     section = svc.config.section("api")
     port = int(args.port or section.get("port") or 8787)
@@ -2241,6 +2251,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--bot", default="", help="the bot's username, for the site's links, if no bot has run here"
     )
     api.add_argument("--pages", default="", help="a web build to serve, if not the one that ships")
+    api.add_argument("--stand-in-video", action="store_true", help=argparse.SUPPRESS)
     api.set_defaults(func=cmd_api)
 
     stats = sub.add_parser("stats", help="players, stories, speed, money: counts only")
