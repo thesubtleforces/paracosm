@@ -113,3 +113,45 @@ def fetch_bytes(url: str, *, max_bytes: int, timeout: float = 20.0) -> tuple[byt
     if len(data) > max_bytes:
         raise HttpError(413, "larger than is kept here")
     return data, kind.split(";")[0].strip().lower()
+
+
+def request_raw(
+    method: str,
+    url: str,
+    *,
+    data: bytes | None = None,
+    headers: Mapping[str, str] | None = None,
+    timeout: float = 20.0,
+    max_bytes: int = 4 * 1024 * 1024,
+) -> tuple[int, dict[str, str], bytes]:
+    """Send bytes and get bytes back, following no redirect: for a file put where a
+    vendor said to put it, and for an answer that is not JSON. Returns (status, headers,
+    body). Anything larger than ``max_bytes`` is an error, not a longer wait."""
+    if not url.startswith("https://"):
+        raise HttpUnreachable("not an https address")
+    request = urllib.request.Request(url, data=data, headers=dict(headers or {}), method=method)
+    opener = urllib.request.build_opener(_NoRedirect)
+    try:
+        with opener.open(request, timeout=timeout) as response:
+            body = response.read(max_bytes + 1)
+            status = int(response.status)
+            response_headers = {k.lower(): v for k, v in response.headers.items()}
+    except urllib.error.HTTPError as exc:
+        text = exc.read(MAX_ERROR_BODY * 4).decode("utf-8", "replace")
+        retry = exc.headers.get("Retry-After") if exc.headers else None
+        try:
+            retry_after = float(retry) if retry else None
+        except ValueError:
+            retry_after = None
+        raise HttpError(exc.code, text, retry_after) from None
+    except TimeoutError:
+        raise HttpTimeout(method) from None
+    except urllib.error.URLError as exc:
+        if isinstance(exc.reason, TimeoutError):
+            raise HttpTimeout(method) from None
+        raise HttpUnreachable(type(exc.reason).__name__) from None
+    except (ConnectionError, OSError):
+        raise HttpTimeout(method) from None
+    if len(body) > max_bytes:
+        raise HttpError(413, "larger than is read here")
+    return status, response_headers, body

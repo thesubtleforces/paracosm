@@ -1,0 +1,259 @@
+"""A stand-in for the video vendor, speaking its API as its documentation and three real
+runs on 14 December 2026 showed it.
+
+It keeps sessions, files and tokens in memory and answers the engine's own client
+(``paracosm.media.reactor.Reactor``) through the two callables the client is handed. What
+a real session does over time is told to it by a test: ``play`` adds seconds of
+recording, ``close`` ends one the way the vendor would.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import uuid
+from datetime import UTC, datetime
+from typing import Any
+
+from paracosm.clock import FakeClock
+from paracosm.net import HttpError
+
+KEY = "rk_test_the_games_own_key"
+ACCOUNT = "2a146713-0000-4000-8000-000000000001"
+STORAGE = "https://storage.vendor.test"
+PRICES = {"reactor/lingbot-world-2": "0.0070", "reactor/helios": "0.0017"}
+PIECE_SECONDS = 4.0
+
+
+def _iso(ts: float) -> str:
+    return datetime.fromtimestamp(ts, tz=UTC).isoformat().replace("+00:00", "Z")
+
+
+class Vendor:
+    def __init__(self, clock: FakeClock, *, places: int = 5) -> None:
+        self.clock = clock
+        self.quota = places
+        self.sessions: dict[str, dict[str, Any]] = {}
+        self.files: dict[str, dict[str, Any]] = {}
+        self.tokens: dict[str, dict[str, Any]] = {}
+        self.calls: list[tuple[str, str]] = []
+        self.sent: list[Any] = []  # every body the engine sent, to look for what must not leave
+        self.down = False  # every call fails as a server that is away
+        self.busy = 0  # this many session starts are answered "no place free"
+        self.refuse_key = False
+        self.funds = True
+        self.records = True  # whether sessions are recorded
+        self.prices = dict(PRICES)
+
+    # -- what a test tells it ------------------------------------------------------------------
+
+    def play(self, session_id: str, seconds: float) -> None:
+        """The scene has been playing for this long: its recording grows with it."""
+        self.sessions[session_id]["played"] += seconds
+
+    def close(self, session_id: str, reason: str = "STOPPED", message: str = "") -> None:
+        session = self.sessions[session_id]
+        if session["state"] == "CLOSED":
+            return
+        session.update(state="CLOSED", closed=True, updated_at=self.clock.now(),
+                       ended={"at": _iso(self.clock.now()), "reason": reason,
+                              "message": message})  # fmt: skip
+
+    def open_sessions(self) -> list[str]:
+        return [sid for sid, s in self.sessions.items() if s["state"] != "CLOSED"]
+
+    def _expire(self) -> None:
+        """What the vendor does by itself: a session made with a token that set a length
+        is ended when it has run that long."""
+        now = self.clock.now()
+        for sid, session in self.sessions.items():
+            limit = session.get("max_seconds")
+            if session["state"] != "CLOSED" and limit and now - session["created_at"] >= limit:
+                self.close(sid, "MAX_DURATION_EXCEEDED")
+
+    # -- the two callables the client is handed -------------------------------------------------
+
+    def http(self, method: str, url: str, *, body: Any = None, headers: Any = None,
+             timeout: float = 20.0) -> tuple[int, dict[str, str], Any]:  # fmt: skip
+        path = url.split("api.reactor.inc", 1)[-1]
+        self.calls.append((method, path.split("?")[0]))
+        if body is not None:
+            self.sent.append(body)
+        if self.down:
+            raise HttpError(503, '{"error": "unavailable"}')
+        self._expire()
+        headers = dict(headers or {})
+        if path == "/pricing":
+            models = [{"name": name, "rate": {"amount_per_sec_usd": usd}}
+                      for name, usd in self.prices.items()]  # fmt: skip
+            return 200, {}, {"settings": {"currency_code": "USD"}, "models": models}
+        bearer = str(headers.get("Authorization", "")).removeprefix("Bearer ")
+        token = self.tokens.get(bearer)
+        if bearer != KEY and token is None or self.refuse_key:
+            raise HttpError(401, '{"error": "unauthorized"}')
+        if token is not None and not path.startswith(("/sessions", "/clips")):
+            raise HttpError(401 if path in ("/tokens", "/files") else 403, '{"error": "forbidden"}')
+        if method == "GET" and path == "/me":
+            return 200, {}, {"id": "user-1", "account_id": ACCOUNT, "roles": ["developer"]}
+        if method == "GET" and path == f"/accounts/{ACCOUNT}/quotas":
+            return 200, {}, {"quotas": [
+                {"type": "concurrent_sessions", "limit": self.quota, "source": "default"},
+                {"type": "sessions_per_minute", "limit": 10, "source": "default"},
+            ]}  # fmt: skip
+        if method == "GET" and path.startswith(f"/accounts/{ACCOUNT}/sessions/stats"):
+            return 200, {}, self._stats(path)
+        if method == "POST" and path == "/tokens":
+            return 200, {}, self._mint(body or {})
+        if method == "POST" and path == "/files":
+            return 201, {}, self._file(body or {})
+        if method == "POST" and path == "/sessions":
+            return 201, {}, self._start(body or {}, token, bearer)
+        found = re.fullmatch(r"/sessions/([0-9a-f-]{36})", path)
+        if found:
+            session = self.sessions.get(found.group(1))
+            if session is None or (token is not None and found.group(1) not in token["bound"]):
+                raise HttpError(403, '{"error": "forbidden"}')
+            if method == "GET":
+                return 200, {}, self._shown(session)
+            if method == "DELETE":
+                why = str((body or {}).get("reason", ""))
+                self.close(session["session_id"], "USER_REQUEST", why)
+                return 200, {}, None
+        raise HttpError(404, '{"error": "not_found"}')
+
+    def raw(
+        self, method: str, url: str, *, data: bytes | None = None, headers: Any = None,
+        timeout: float = 20.0, max_bytes: int = 0,
+    ) -> tuple[int, dict[str, str], bytes]:  # fmt: skip
+        self.calls.append((method, url.split("?")[0].replace("https://api.reactor.inc", "")))
+        if self.down:
+            raise HttpError(503, "")
+        headers = dict(headers or {})
+        if method == "PUT" and url.startswith(STORAGE):
+            file = self.files[url.rsplit("/", 1)[1]]
+            if len(data or b"") != file["size"] or headers.get("Content-Type") != file["mime_type"]:
+                raise HttpError(403, "SignatureDoesNotMatch")
+            file["data"] = data
+            return 200, {}, b""
+        found = re.search(r"/clips\?session_id=([0-9a-f-]{36})", url)
+        if method == "GET" and found:
+            session = self.sessions.get(found.group(1))
+            if session is None:
+                raise HttpError(403, '{"error": "forbidden"}')
+            if not session["recorded"]:
+                raise HttpError(404, '{"error": "not_found"}')
+            whole = int(session["played"] // PIECE_SECONDS)
+            last = session["played"] - whole * PIECE_SECONDS
+            count = whole + (1 if session["state"] == "CLOSED" and last > 0.2 else 0)
+            if count == 0:
+                if session["state"] == "CLOSED":
+                    raise HttpError(410, '{"error": "recording_failed"}')
+                return 202, {"retry-after": "4"}, b'{"status": "recording_in_progress"}'
+            sid = session["session_id"]
+            lines = ["#EXTM3U", "#EXT-X-VERSION:7", "#EXT-X-TARGETDURATION:4",
+                     "#EXT-X-PLAYLIST-TYPE:VOD",
+                     f'#EXT-X-MAP:URI="{STORAGE}/chunks/{sid}/init.mp4?signature=a"']  # fmt: skip
+            for n in range(count):
+                lines += ["#EXTINF:4.000,", f"{STORAGE}/chunks/{sid}/{n}.m4s?signature=b"]
+            lines.append("#EXT-X-ENDLIST")
+            return 200, {}, "\n".join(lines).encode()
+        found = re.fullmatch(rf"{STORAGE}/chunks/([0-9a-f-]{{36}})/(init\.mp4|\d+\.m4s)\?.*", url)
+        if method == "GET" and found:
+            return 200, {"content-type": "video/mp4"}, f"<{found.group(2)}>".encode()
+        raise HttpError(404, "")
+
+    # -- what it does --------------------------------------------------------------------------
+
+    def _mint(self, body: dict[str, Any]) -> dict[str, Any]:
+        detail = (body.get("authorization_details") or [{}])[0]
+        limits = detail.get("constraints") or {}
+        resources = detail.get("resources") or {}
+        bound = list((resources.get("sessions") or {}).get("bind") or [])
+        for session_id in bound:
+            if session_id not in self.sessions or self.sessions[session_id]["state"] == "CLOSED":
+                raise HttpError(403, '{"error": "forbidden"}')
+        jwt = f"jwt.{uuid.uuid4().hex}.sig"
+        lasts = min(int(body.get("expires_after") or 3600), 21_600)
+        self.tokens[jwt] = {
+            "models": list((resources.get("models") or {}).get("match") or []),
+            "left": int(limits.get("max_sessions") or 5) - len(bound),
+            "max_seconds": limits.get("max_session_duration_seconds"),
+            "bound": bound,
+            "expires_at": self.clock.now() + lasts,
+        }
+        return {"jwt": jwt, "expires_at": int(self.clock.now() + lasts)}
+
+    def _file(self, body: dict[str, Any]) -> dict[str, Any]:
+        if set(body) != {"name", "size", "mime_type"} or int(body["size"]) < 1:
+            raise HttpError(400, '{"error": "invalid_argument"}')
+        file_id = str(uuid.uuid4())
+        self.files[file_id] = {**body, "data": None}
+        return {"file_id": file_id, "presigned_url": f"{STORAGE}/{file_id}",
+                "expires_at": _iso(self.clock.now() + 86_400)}  # fmt: skip
+
+    def _start(self, body: dict[str, Any], token: dict[str, Any] | None,
+               bearer: str) -> dict[str, Any]:  # fmt: skip
+        model = str((body.get("model") or {}).get("name") or "")
+        if model not in self.prices:
+            raise HttpError(404, '{"error": "not_found", "resource": "model"}')
+        if token is not None and (model not in token["models"] or token["left"] < 1):
+            raise HttpError(403, '{"error": "forbidden"}')
+        if not self.funds:
+            raise HttpError(402, '{"error": "credits_depleted"}')
+        if self.busy > 0 or len(self.open_sessions()) >= self.quota:
+            self.busy = max(0, self.busy - 1)
+            raise HttpError(429, '{"error": "quota_exceeded", "retry_after_seconds": 6}', 6.0)
+        extra = body.get("extra_configs") or {}
+        files = json.loads(extra.get("file_ids") or "[]")
+        for file_id in files:
+            if self.files.get(file_id, {}).get("data") is None:
+                raise HttpError(400, '{"error": "invalid_request", "message": "file"}')
+        starting = json.loads(extra.get("starting_input") or "{}")
+        session_id = str(uuid.uuid4())
+        now = self.clock.now()
+        self.sessions[session_id] = {
+            "session_id": session_id, "state": "ACTIVE", "closed": False,
+            "model": {"name": model, "version": "1.0.0"}, "created_at": now, "updated_at": now,
+            "starting": starting, "files": files, "steps": int(extra.get("steps") or 0),
+            "max_seconds": token["max_seconds"] if token else None, "played": 0.0,
+            "recorded": self.records, "by": bearer,
+        }  # fmt: skip
+        if token is not None:
+            token["left"] -= 1
+            token["bound"].append(session_id)
+        return {"session_id": session_id, "state": "CREATED", "model": {"name": model},
+                "cluster": "c1", "zone": "us-west"}  # fmt: skip
+
+    def _shown(self, session: dict[str, Any]) -> dict[str, Any]:
+        if session["state"] != "CLOSED":
+            session["updated_at"] = max(session["updated_at"], session["created_at"])
+        shown = {key: session[key] for key in ("session_id", "state", "closed", "model")}
+        shown["created_at"] = _iso(session["created_at"])
+        shown["updated_at"] = _iso(session["updated_at"])
+        if "ended" in session:
+            shown["ended"] = session["ended"]
+        return shown
+
+    def _stats(self, path: str) -> dict[str, Any]:
+        after = re.search(r"after=(\d{4}-\d\d-\d\d)", path)
+        before = re.search(r"before=(\d{4}-\d\d-\d\d)", path)
+        assert after and before
+        start = datetime.fromisoformat(after.group(1)).replace(tzinfo=UTC).timestamp()
+        end = datetime.fromisoformat(before.group(1)).replace(tzinfo=UTC).timestamp()
+        by_model: dict[str, list[int]] = {}
+        now = self.clock.now()
+        for session in self.sessions.values():
+            if not start <= session["created_at"] < end:
+                continue
+            until = session["updated_at"] if session["state"] == "CLOSED" else now
+            row = by_model.setdefault(session["model"]["name"], [0, 0])
+            row[0] += 1
+            row[1] += int(until - session["created_at"])
+        return {
+            "total": sum(row[0] for row in by_model.values()),
+            "by_day": [],
+            "by_model": [
+                {"model": name, "sessions": row[0], "seconds": row[1]}
+                for name, row in sorted(by_model.items())
+            ],  # fmt: skip
+        }
