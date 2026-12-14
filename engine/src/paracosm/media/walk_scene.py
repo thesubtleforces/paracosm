@@ -30,7 +30,9 @@ from paracosm.media.prompts import picture_prompt, without_names
 from paracosm.paths import PROMPTS_DIR
 from paracosm.safety.classifier import classify
 
-MAX_BASE, MAX_MOVE, MAX_CLAUSE, MAX_LABEL, MAX_STILL = 500, 300, 300, 24, 320
+# The vendor's own guide gives the place 600 characters. Writers are asked for less than
+# these, because they count badly: what is over is cut at a sentence's end, never inside one.
+MAX_BASE, MAX_MOVE, MAX_CLAUSE, MAX_LABEL, MAX_STILL = 600, 300, 300, 24, 320
 MAX_PROMPT = 1900  # the vendor's model stops reading at about 2,000 characters
 MIN_ACTIONS, MAX_ACTIONS = 2, 4
 MAX_RECORD_LINES = 60
@@ -187,11 +189,34 @@ def scene_request(
 # -- checking what came back -------------------------------------------------------------------
 
 
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+
+
+def fit(text: str, limit: int) -> str:
+    """As much of a part as fits, in whole sentences. Half a sentence tells the model half
+    a thing, and a place pinned "at a fixed…" is pinned nowhere. Only where the first
+    sentence alone is too long is it cut at a word, and closed."""
+    text = " ".join(text.split())
+    if len(text) <= limit:
+        return text
+    kept = ""
+    for sentence in _SENTENCE_END.split(text):
+        if len(kept) + len(sentence) + (1 if kept else 0) > limit:
+            break
+        kept = f"{kept} {sentence}".strip()
+    if kept:
+        return kept
+    cut = text[: limit - 1]
+    if " " in cut[limit // 2 :]:
+        cut = cut[: cut.rindex(" ")]
+    return cut.rstrip(" ,;:.") + "."
+
+
 def _part(text: Any, limit: int, what: str, looks: Mapping[str, str]) -> str:
     """One part, cleaned and checked. A name is replaced by a look, as in every picture."""
     cleaned = clean_prose(str(text or ""))
     cleaned, _ = without_names(cleaned, looks)
-    cleaned = shorten(" ".join(cleaned.split()), limit)
+    cleaned = fit(cleaned, limit)
     if len(cleaned) < 12:
         raise SceneInvalid(f"the {what} is missing")
     if NOT_THE_WRITERS.search(cleaned):

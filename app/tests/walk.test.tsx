@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 
 import WalkScreen from '@/app/walk';
 import * as projector from '@/lib/projector';
-import { clock, compose, MAX_PROMPT, passFrom, type SceneWords } from '@/lib/walk';
+import { clock, compose, isPicture, MAX_PROMPT, passFrom, type SceneWords } from '@/lib/walk';
 
 import { game } from './support';
 
@@ -149,9 +149,9 @@ test('with every place taken the page waits its turn and says how many are ahead
 test('a pass that was used is answered in the game’s own words, and nothing more is asked', async () => {
   picture();
   const { calls } = await open({
-    'POST /v1/walk/open': [{ status: 403, body: { error: 'pass_used', message: 'this link has been used, or was never good' } }],
+    'POST /v1/walk/open': [{ status: 403, body: { error: 'pass_used', message: 'this link has been used, or a newer one has taken its place. In the game, tap “Step inside” for a fresh one' } }],
   });
-  expect(await screen.findByText('This link has been used, or was never good.')).toBeTruthy();
+  expect(await screen.findByText(/^This link has been used, or a newer one has taken its place\. .* for a fresh one\.$/)).toBeTruthy();
   expect(calls).toHaveLength(1);
   expect(showing.project).not.toHaveBeenCalled();
   expect(screen.queryByTestId('walk-again')).toBeNull();
@@ -233,6 +233,16 @@ test('a pass is read from the address only if it is one, and a clock reads as a 
     expect(passFrom(bad)).toBe('');
   }
   expect([clock(90), clock(65.4), clock(9), clock(0), clock(-3)]).toEqual(['1:30', '1:05', '0:09', '0:00', '0:00']);
+});
+
+test('a black speck where the picture should be is not the scene having begun', () => {
+  // What a browser shows, and calls "playing", when the picture's connection has failed.
+  expect(isPicture({ videoWidth: 2, videoHeight: 2 })).toBe(false);
+  expect(isPicture({ videoWidth: 0, videoHeight: 0 })).toBe(false);
+  expect(isPicture({})).toBe(false);
+  expect(isPicture(null)).toBe(false);
+  // The scene itself, as the vendor sends it.
+  expect(isPicture({ videoWidth: 832, videoHeight: 480 })).toBe(true);
 });
 
 test('on a phone’s own build there is no vendor code: a scene opens in the browser', async () => {

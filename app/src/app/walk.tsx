@@ -19,9 +19,12 @@ import { Colors, Spacing } from '@/constants/theme';
 import { Api, ApiError } from '@/lib/api';
 import { CAN_PROJECT, project, type Projector } from '@/lib/projector';
 import { API_URL } from '@/lib/session';
-import { clock, compose, type Opened, passFrom } from '@/lib/walk';
+import { clock, compose, isPicture, type Opened, passFrom } from '@/lib/walk';
 
 type Phase = 'opening' | 'waiting' | 'connecting' | 'forming' | 'live' | 'over' | 'stopped';
+
+/** The browser's video element, as far as this page uses it. */
+type Picture = { srcObject: unknown; videoWidth?: number; videoHeight?: number };
 
 /** How often the page does things, in milliseconds. A test gives shorter ones. */
 export type Timing = { beat: number; tick: number; prompt: number; act: number };
@@ -82,7 +85,7 @@ export default function WalkScreen(props: WalkProps) {
 
   const opened = useRef<Opened | null>(null);
   const projector = useRef<Projector | null>(null);
-  const video = useRef<{ srcObject: unknown } | null>(null);
+  const video = useRef<Picture | null>(null);
   const stream = useRef<unknown>(null);
   const phaseNow = useRef<Phase>('opening');
   const endsAt = useRef(0);
@@ -360,14 +363,17 @@ export default function WalkScreen(props: WalkProps) {
   const picture =
     Platform.OS === 'web'
       ? createElement('video', {
-          ref: (found: { srcObject: unknown } | null) => {
+          ref: (found: Picture | null) => {
             video.current = found;
             if (found && stream.current) found.srcObject = stream.current;
           },
           autoPlay: true,
           playsInline: true,
           muted: true,
-          onPlaying: becameLive,
+          // "Playing" alone is not the scene: a failed connection plays a black speck. The
+          // picture has begun when it has the size of one, which may be a moment later.
+          onPlaying: () => isPicture(video.current) && becameLive(),
+          onResize: () => isPicture(video.current) && becameLive(),
           style: { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain' },
         })
       : null;

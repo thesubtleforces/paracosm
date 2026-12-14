@@ -70,6 +70,8 @@ attach_seconds = 40      # a scene made ready waits this long for its page, then
 grace_seconds = 30       # beyond both, the vendor ends the scene by itself
 places = 4               # scenes at once: never more than the account's own limit, less one
 tries = 3                # times a scene that never played may be opened again
+misses_a_day = 3         # starts that come to nothing, per player, in a day: then none until
+                         # tomorrow. Each one is paid for by the game and not by the player
 pass_seconds = 120       # how long the pass a tap makes is good for
 quiet_seconds = 20       # a page that says nothing for this long has gone: its scene is ended
 usd_per_second = 0.007   # booked when the vendor's own list cannot be read

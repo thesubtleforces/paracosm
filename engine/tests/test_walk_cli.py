@@ -157,8 +157,8 @@ def test_the_days_count_is_shown_beside_the_vendors(desk: Terminal) -> None:
     desk.svc.db.kv_set("walk.audit", audit)
     said = desk.run()[1]
     assert "The vendor's count beside the game's, for 2027-01-14:" in said
-    assert ("reactor/lingbot-world-2: vendor 3 scenes, 400 s; game 2 scenes, 190 s"
-            "  <-- the vendor counted more") in said  # fmt: skip
+    assert ("reactor/lingbot-world-2: the vendor counted 3 started and 400 seconds; the game "
+            "2 started and 190 seconds  <-- the vendor counted more") in said  # fmt: skip
 
 
 def test_the_checker_says_where_scenes_stand(desk: Terminal) -> None:

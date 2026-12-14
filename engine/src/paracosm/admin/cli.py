@@ -1771,8 +1771,9 @@ def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
         print(f"The vendor's count beside the game's, for {audit['day']}:")
         for model, row in sorted(audit["models"].items()):
             mark = "  <-- the vendor counted more" if model in audit["drift"] else ""
-            print(f"  {model}: vendor {row['vendor_sessions']} scenes, {row['vendor_seconds']} s; "
-                  f"game {row['sessions']} scenes, {row['seconds']} s{mark}")  # fmt: skip
+            print(f"  {model}: the vendor counted {row['vendor_sessions']} started and "
+                  f"{row['vendor_seconds']} seconds; the game {row['sessions']} started and "
+                  f"{row['seconds']} seconds{mark}")  # fmt: skip
     else:
         print("The vendor's count has not been set beside the game's yet: that is done once a day.")
     return 0

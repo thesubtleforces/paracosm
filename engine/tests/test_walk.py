@@ -262,6 +262,8 @@ def test_a_pass_opens_once_and_a_stale_forged_or_replaced_one_does_not(stage: St
     with pytest.raises(WalkRefused) as again:
         stage.walks.open(second)
     assert again.value.code == "pass_used"
+    # Whoever holds a pass that opens nothing is told the way back to one that does.
+    assert "tap “Step inside” for a fresh one" in again.value.words
     # A pass left unused runs out.
     third = stage.secret()
     with pytest.raises(WalkRefused):
@@ -336,6 +338,82 @@ def test_a_scene_that_never_begins_costs_its_player_nothing_and_can_be_opened_ag
     with pytest.raises(WalkRefused):
         stage.walks.enter(page)
     assert len(stage.booked()) == 3 and not stage.video.open_sessions()
+
+
+def test_after_three_starts_that_came_to_nothing_none_is_made_until_tomorrow(stage: Stage) -> None:
+    """Each start holds a place at the vendor, which the game pays for and the player does
+    not. On a connection that cannot carry the picture they would go on for ever."""
+    page = stage.walks.open(stage.ready())["token"]
+    for _ in range(3):
+        stage.walks.enter(page)
+        stage.pass_time(45, page=page)
+    stage.walk(FAILED)
+    assert stage.walks.misses_today(stage.player()) == 3
+    written = len(stage.asked)
+
+    said = stage.step_inside()
+
+    assert said.startswith("A scene would not start for you three times today")
+    assert "try again tomorrow" in said
+    # Nothing was built for a scene that would not have started: no writer, no still.
+    assert len(stage.asked) == written and len(stage.walks._where("1 = 1")) == 1
+    assert stage.left(ALICE, "walks") == 2
+    # Tomorrow it is asked for again, and made.
+    stage.clock.advance(86_400)
+    assert stage.step_inside().startswith("🚪 Your scene from The Drowned Light is ready")
+
+
+def test_a_scene_still_good_is_kept_through_the_day_its_player_ran_out_of_starts(
+    stage: Stage,
+) -> None:
+    from dataclasses import replace
+
+    stage.walks.config = replace(stage.walks.config, misses_a_day=2)
+    page = stage.walks.open(stage.ready())["token"]
+    for _ in range(2):
+        stage.walks.enter(page)
+        stage.pass_time(45, page=page)
+    stage.walk(READY)  # it has a try left of its own
+
+    with pytest.raises(WalkRefused) as refused:
+        stage.walks.enter(page)
+
+    assert (refused.value.code, refused.value.status) == ("not_today", 429)
+    assert "yours is kept" in refused.value.words
+    assert not stage.video.open_sessions() and len(stage.booked()) == 2
+    stage.clock.advance(86_400)
+    assert stage.walks.enter(page)["status"] == "go"
+
+
+def test_the_makers_own_test_scene_is_not_counted_against_anyone(stage: Stage) -> None:
+    from dataclasses import replace
+
+    stage.walks.config = replace(stage.walks.config, misses_a_day=1)
+    for _ in range(2):
+        page = stage.walks.open(stage.walks.try_it().split("#", 1)[1])["token"]
+        stage.walks.enter(page)
+        stage.pass_time(45, page=page)
+    assert len(stage.booked()) == 2
+
+
+def test_two_looks_that_find_a_scene_over_in_the_same_moment_close_it_once(stage: Stage) -> None:
+    """A page that leaves and the watcher's own look can both find the scene over. On a
+    real run both said so: the same ending was written down twice."""
+    page = stage.walks.open(stage.ready())["token"]
+    go = stage.walks.enter(page)
+    held = stage.walk(ENTERED)  # the scene as both looks saw it, before either closed it
+    stage.video.close(go["session"], "USER_REQUEST", "its player left")
+    over = stage.reactor.session(go["session"])
+
+    stage.walks._close(held, over)
+    stage.walks._close(held, over)
+    stage.bench.pump()
+
+    assert stage.walk(READY).tries == 1 and len(stage.booked()) == 1
+    ended = stage.svc.db.scalar("SELECT COUNT(*) FROM events WHERE name = 'walk.failed'")
+    assert ended == 1
+    told = [m.text for m in stage.bench.tg.bot_messages(ALICE) if not m.media]
+    assert sum(1 for text in told if text.startswith("The scene did not start")) == 1
 
 
 def test_where_the_vendor_keeps_no_recording_the_pages_word_is_what_there_is(stage: Stage) -> None:

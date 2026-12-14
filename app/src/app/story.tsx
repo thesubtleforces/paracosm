@@ -9,6 +9,7 @@ import { Body, Busy, Button, Muted } from '@/components/ui';
 import { Colors, MaxContentWidth, Spacing } from '@/constants/theme';
 import { ApiError, type Choice, type Move, type Reply, type Turn } from '@/lib/api';
 import { diceLanded } from '@/lib/feel';
+import { follower } from '@/lib/later';
 import { useSession } from '@/lib/session';
 
 const RECENT = 30; // how many turns back the screen opens with
@@ -50,15 +51,7 @@ export default function StoryScreen() {
   const [aside, setAside] = useState<Reply | null>(null);
   const [words, setWords] = useState('');
   const seen = useRef(0);
-  const later = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-
-  useEffect(
-    () => () => {
-      if (later.current) clearTimeout(later.current); // nothing is asked for after the screen is gone
-    },
-    [],
-  );
 
   const refresh = useCallback(async () => {
     const more = await api.feed(seen.current);
@@ -70,6 +63,11 @@ export default function StoryScreen() {
       });
     }
   }, [api]);
+
+  // What the game says unasked comes after a move: a card after an ending, a picture, a
+  // scene that was being built. The screen looks for it a few more times, then stops.
+  const following = useMemo(() => follower(refresh), [refresh]);
+  useEffect(() => () => following.cancel(), [following]); // nothing is asked for after the screen is gone
 
   useEffect(() => {
     let live = true;
@@ -111,9 +109,7 @@ export default function StoryScreen() {
         }
         setAside(turn.seq === undefined && turn.reply && turn.reply.kind !== 'none' ? turn.reply : null);
         await refresh();
-        // What the game says unasked (a card after an ending, a picture) comes just after.
-        if (later.current) clearTimeout(later.current);
-        later.current = setTimeout(() => void refresh().catch(() => undefined), 1500);
+        following.start();
       } catch (error) {
         setProblem(error instanceof ApiError ? error.message : 'Something went wrong.');
       } finally {
@@ -121,7 +117,7 @@ export default function StoryScreen() {
         setProgress('');
       }
     },
-    [api, refresh],
+    [api, following, refresh],
   );
 
   const now = useMemo(() => standing(turns, fallback), [turns, fallback]);

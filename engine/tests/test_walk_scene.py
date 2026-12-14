@@ -11,9 +11,11 @@ from paracosm.game.models import Scene as Standing
 from paracosm.media.walk_scene import (
     CAMERA_MOVING,
     CAMERA_STILL,
+    MAX_BASE,
     MAX_PROMPT,
     Scene,
     SceneInvalid,
+    fit,
     scene_from,
     scene_request,
     still_prompt,
@@ -112,6 +114,35 @@ def test_a_scene_that_is_not_one_to_show_is_not_made(changed: dict[str, Any]) ->
         scene_from(answer(**changed), story())
     with pytest.raises(SceneInvalid):
         scene_from("not an answer", story())
+
+
+def test_a_part_that_runs_over_loses_whole_sentences_and_never_half_of_one() -> None:
+    """A real writer, asked for five hundred characters, wrote six hundred and more. Cut
+    at a word, its last pinned thing read "at a fixed…": pinned nowhere."""
+    pinned = "The world contains EXACTLY ONE {} at a fixed position."
+    hung = ("bell", "lamp", "gong", "kettle", "censer", "shield", "basin")
+    things = [
+        pinned.format(f"great bronze {what} hanging from the beam overhead and well lit")
+        for what in hung
+    ]
+    long_base = "A bell-ringer in a long grey coat in a stone belfry at dawn. " + " ".join(things)
+    assert len(long_base) > MAX_BASE
+
+    made = scene_from(answer(base=long_base), story())
+
+    base = made.base.removesuffix(" Soft painted illustration, muted winter colours.")
+    assert base != made.base and len(base) <= MAX_BASE
+    assert "…" not in made.base and "bell" in base and "basin" not in base
+    # Every sentence that is there is there whole.
+    assert all(part.endswith("at a fixed position") for part in base.rstrip(".").split(". ")[1:])
+
+
+def test_one_sentence_too_long_for_its_place_is_cut_at_a_word_and_closed() -> None:
+    assert fit("One two three. Four five six.", 40) == "One two three. Four five six."
+    assert fit("One two three. Four five six.", 20) == "One two three."
+    cut = fit("A single sentence that simply goes on and on with no end in sight at all", 40)
+    assert cut.endswith(".") and "…" not in cut and len(cut) <= 40
+    assert cut.startswith("A single sentence that simply goes")
 
 
 def test_one_poor_action_does_not_spoil_the_others_and_four_is_the_most() -> None:

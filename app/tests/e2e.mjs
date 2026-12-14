@@ -293,11 +293,11 @@ try {
   // The same link, opened again by anyone.
   const copied = await stage.newPage();
   await copied.goto(link);
-  await copied.getByText('This link has been used, or was never good.').waitFor();
+  await copied.getByText('This link has been used, or a newer one has taken its place.', { exact: false }).waitFor();
   check(true, 'the link works once: opened again, it is refused');
   const madeUp = await stage.newPage();
   await madeUp.goto(`${base}/walk#${'x'.repeat(32)}`);
-  await madeUp.getByText('This link has been used, or was never good.').waitFor();
+  await madeUp.getByText('This link has been used, or a newer one has taken its place.', { exact: false }).waitFor();
   await madeUp.goto(`${base}/walk`);
   await madeUp.getByText('This page opens from the game.', { exact: false }).waitFor();
   check(true, 'a made-up pass is refused, and the page with no pass says where it opens from');

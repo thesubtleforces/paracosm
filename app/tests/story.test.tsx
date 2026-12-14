@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { liveFrom, standing } from '@/app/story';
 import { ReplyView } from '@/components/reply-view';
 import type { Reply, Turn } from '@/lib/api';
+import { AFTER_A_MOVE, follower } from '@/lib/later';
 
 function reply(over: Partial<Reply>): Reply {
   return {
@@ -80,4 +81,60 @@ test('a picture is drawn from the address the game gave, made whole', async () =
   );
   const picture = screen.getByLabelText('The lamp room');
   expect(picture.props.source).toEqual({ uri: 'http://game/v1/art/x/opening.jpg' });
+});
+
+const soon = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+test('after a move the screen looks again a few times, further apart, and then stops', async () => {
+  // What the game says unasked can come a minute after it was asked for: "your scene is ready".
+  expect(AFTER_A_MOVE.reduce((sum, gap) => sum + gap, 0)).toBeGreaterThanOrEqual(90_000);
+  expect([...AFTER_A_MOVE].sort((a, b) => a - b)).toEqual(AFTER_A_MOVE);
+  let looks = 0;
+  const following = follower(async () => {
+    looks += 1;
+  }, [10, 20, 30]);
+  following.start();
+  expect(looks).toBe(0);
+  await soon(150);
+  expect(looks).toBe(3);
+  await soon(80);
+  expect(looks).toBe(3); // and then it stops by itself
+});
+
+test('a new move starts the looking again, and leaving the screen ends it', async () => {
+  let looks = 0;
+  const following = follower(async () => {
+    looks += 1;
+    if (looks === 2) throw new Error('no connection'); // a look that fails does not end the looking
+  }, [20, 20, 20]);
+  following.start();
+  await soon(30);
+  expect(looks).toBe(1);
+  following.start(); // another move: the count begins again
+  await soon(120);
+  expect(looks).toBe(4);
+  following.start();
+  following.cancel(); // the screen is gone
+  await soon(100);
+  expect(looks).toBe(4);
+});
+
+test('a look that is still in the air when the screen goes starts nothing after it', async () => {
+  let looks = 0;
+  let finish = () => {};
+  const following = follower(
+    () =>
+      new Promise<void>((resolve) => {
+        looks += 1;
+        finish = resolve;
+      }),
+    [10, 10, 10],
+  );
+  following.start();
+  await soon(40);
+  expect(looks).toBe(1); // asked, and not yet answered
+  following.cancel();
+  finish();
+  await soon(60);
+  expect(looks).toBe(1);
 });

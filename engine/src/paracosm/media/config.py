@@ -37,6 +37,7 @@ class WalkConfig:
     grace_seconds: int = 30  # beyond both, the vendor ends it by itself
     places: int = 4  # scenes at once
     tries: int = 3  # times a scene that never played may be opened again
+    misses_a_day: int = 3  # starts that come to nothing, per player: then none until tomorrow
     pass_seconds: int = 120  # how long a tap's pass is good for
     quiet_seconds: int = 20  # a page that says nothing for this long has gone
     usd_per_second: float = 0.007  # booked when the vendor's own list cannot be read
@@ -111,6 +112,7 @@ def _walk(raw: dict[str, Any]) -> WalkConfig:
         grace_seconds=whole("grace_seconds", 10, 120),
         places=whole("places", 1, 100),
         tries=whole("tries", 1, 5),
+        misses_a_day=whole("misses_a_day", 1, 20),
         pass_seconds=whole("pass_seconds", 30, 600),
         quiet_seconds=whole("quiet_seconds", 10, 60),
         usd_per_second=max(0.0, float(raw.get("usd_per_second", base.usd_per_second))),

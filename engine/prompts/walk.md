@@ -9,12 +9,13 @@ Give:
 - `subject`: how the hero is spoken of in every other part, two to four words beginning
   with "the" and saying what they are, never their name: "the bell-ringer", "the old
   smuggler". One person only.
-- `base`: one to three sentences, at most 500 characters. Who stands where: the subject
+- `base`: two to four short sentences, at most 500 characters in all. Who stands where: the subject
   with enough of their look to last the whole scene, the place the story ended in, its
-  light and weather. Name two to four things that define the space and pin each one, in
-  these words: "The world contains EXACTLY ONE <thing> <where> at a fixed position". Include
-  every thing your actions below will touch. Say only what is there. No point of view, no
-  camera, nothing moving, no "stands still", no "no" or "without" or "empty".
+  light and weather. Name two or three things that define the space and pin each one in a
+  sentence of its own, in these words: "The world contains EXACTLY ONE <thing> <where> at a
+  fixed position". Include every thing your actions below will touch. Say only what is
+  there. No point of view, no camera, nothing moving, no "stands still", no "no" or
+  "without" or "empty". Keep it short: a part that runs over is cut at a sentence's end.
 - `idle`: one sentence, at most 300 characters. The subject at rest in that place, with two
   or three small motions of their own (breath, a coat's hem, a lantern's flame). Do not
   describe them or the place again.

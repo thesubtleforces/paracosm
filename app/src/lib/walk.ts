@@ -36,6 +36,17 @@ export function passFrom(hash: string): string {
   return /^[A-Za-z0-9_-]{16,80}$/.test(found) ? found : '';
 }
 
+/**
+ * Whether what a video element holds is the scene's picture. When a picture's connection
+ * fails, a browser shows a black frame two pixels square in its place and reports that it
+ * is "playing". Seen on a real run: the page took that for the scene having begun.
+ */
+export const SMALLEST_PICTURE = 64;
+
+export function isPicture(video: { videoWidth?: number; videoHeight?: number } | null | undefined): boolean {
+  return (video?.videoWidth ?? 0) >= SMALLEST_PICTURE && (video?.videoHeight ?? 0) >= SMALLEST_PICTURE;
+}
+
 /** The one string the model reads, for a moment of play. */
 export function compose(scene: SceneWords, moving: boolean, held: number[] = []): string {
   const parts = [scene.base, moving ? scene.camera.moving : scene.camera.still, moving ? scene.travel : scene.idle];
