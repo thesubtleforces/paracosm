@@ -34,6 +34,8 @@ SWITCHES: dict[str, str] = {
     "only installs already known here, or holding an invitation.",
     "walks": "A finished story's last place can be stepped into (a plan's scenes, or one "
     "bought on its own). Trips off when the vendor's count and the game's disagree.",
+    "steered_clips": "In a chat, a cutscene is first tried as the longer kind, made at the "
+    "video vendor in two beats. Any trouble, and the short kind is made instead.",
 }
 
 _TRUE = "1"

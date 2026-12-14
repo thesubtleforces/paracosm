@@ -52,6 +52,15 @@ seconds = 5
 resolution = "768P"
 wait_seconds = 240
 
+[steered]                # the longer cutscene, made at the video vendor. Off until its
+                         # switch is turned: paracosm switch steered_clips on
+model = "reactor/helios"
+steps = 12               # how long it runs: about twenty seconds
+turn_at = 4              # the step at which the second beat begins
+wait_seconds = 120       # how long the vendor is given before the short kind is made instead
+record_seconds = 40      # how long its recording is waited for after that
+usd_per_second = 0.0017  # booked when the vendor's own list cannot be read
+
 [voices.narration]       # a scene read aloud
 endpoint = "xai/tts/v1"
 usd_per_1000_chars = 0.015

@@ -51,6 +51,21 @@ class WalkConfig:
 
 
 @dataclass(frozen=True)
+class SteeredConfig:
+    """The longer cutscene, made at the video vendor: which model, how long, how much."""
+
+    model: str = "reactor/helios"
+    steps: int = 12  # how long it runs: about twenty seconds
+    turn_at: int = 4  # the step at which the second beat begins
+    wait_seconds: int = 120  # how long the vendor is given before the short kind is made
+    record_seconds: int = 40  # how long its recording is waited for after that
+    usd_per_second: float = 0.0017  # booked when the vendor's own list cannot be read
+    most_pieces: int = 24  # a recording in more pieces than this is not a clip
+    piece_bytes: int = 4 * 1024 * 1024
+    clip_bytes: int = 16 * 1024 * 1024
+
+
+@dataclass(frozen=True)
 class MediaConfig:
     images: dict[str, Piece]
     clips: dict[str, Piece]
@@ -61,6 +76,7 @@ class MediaConfig:
     # Where a made file may be fetched from to be kept: the vendor's own file hosts.
     keep_from: tuple[str, ...] = ("fal.media",)
     walk: WalkConfig = field(default_factory=WalkConfig)
+    steered: SteeredConfig = field(default_factory=SteeredConfig)
 
     def piece(self, name: str) -> Piece | None:
         return self.images.get(name) or self.clips.get(name) or self.voices.get(name)
@@ -95,6 +111,24 @@ def load_media(path: Path | None = None) -> MediaConfig:
         daily_usd=float(defaults.get("daily_usd", 5.0)),
         keep_from=tuple(str(host).lower() for host in defaults.get("keep_from", ["fal.media"])),
         walk=_walk(dict(raw.get("walk") or {})),
+        steered=_steered(dict(raw.get("steered") or {})),
+    )
+
+
+def _steered(raw: dict[str, Any]) -> SteeredConfig:
+    base = SteeredConfig()
+
+    def whole(name: str, least: int, most: int) -> int:
+        return max(least, min(most, int(raw.get(name, getattr(base, name)))))
+
+    steps = whole("steps", 4, 30)
+    return SteeredConfig(
+        model=str(raw.get("model", base.model)),
+        steps=steps,
+        turn_at=min(whole("turn_at", 1, 29), steps - 1),
+        wait_seconds=whole("wait_seconds", 30, 300),
+        record_seconds=whole("record_seconds", 5, 120),
+        usd_per_second=max(0.0, float(raw.get("usd_per_second", base.usd_per_second))),
     )
 
 

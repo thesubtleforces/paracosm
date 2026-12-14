@@ -24,6 +24,7 @@ ACCOUNT = "2a146713-0000-4000-8000-000000000001"
 STORAGE = "https://storage.vendor.test"
 PRICES = {"reactor/lingbot-world-2": "0.0070", "reactor/helios": "0.0017"}
 PIECE_SECONDS = 4.0
+STEP_SECONDS = 1.8  # how long one step of a run takes, and how much recording it leaves
 
 
 def _iso(ts: float) -> str:
@@ -45,6 +46,11 @@ class Vendor:
         self.funds = True
         self.records = True  # whether sessions are recorded
         self.prices = dict(PRICES)
+        # A recording's own bytes: its opening piece and the pieces after it. Left unset,
+        # a piece is a few words saying which piece it is.
+        self.recording: tuple[bytes, list[bytes]] | None = None
+        self.moderates = False  # a run with steps is stopped by the vendor's own checker
+        self.stalls = False  # a run with steps never finishes them
 
     # -- what a test tells it ------------------------------------------------------------------
 
@@ -71,6 +77,16 @@ class Vendor:
             limit = session.get("max_seconds")
             if session["state"] != "CLOSED" and limit and now - session["created_at"] >= limit:
                 self.close(sid, "MAX_DURATION_EXCEEDED")
+            # A run told to start and given a number of steps plays them with nobody
+            # watching, and stops when they are done.
+            steps = session.get("steps") or 0
+            told = [c.get("command") for c in session.get("starting", {}).get("commands", [])]
+            if session["state"] != "CLOSED" and steps and "start" in told:
+                if self.moderates:
+                    self.close(sid, "MODERATED", "the content was not allowed")
+                elif not self.stalls and now - session["created_at"] >= steps * STEP_SECONDS:
+                    session["played"] = steps * STEP_SECONDS
+                    self.close(sid, "STOPPED", "the requested steps are complete")
 
     # -- the two callables the client is handed -------------------------------------------------
 
@@ -150,6 +166,8 @@ class Vendor:
                 if session["state"] == "CLOSED":
                     raise HttpError(410, '{"error": "recording_failed"}')
                 return 202, {"retry-after": "4"}, b'{"status": "recording_in_progress"}'
+            if self.recording is not None:
+                count = len(self.recording[1])
             sid = session["session_id"]
             lines = ["#EXTM3U", "#EXT-X-VERSION:7", "#EXT-X-TARGETDURATION:4",
                      "#EXT-X-PLAYLIST-TYPE:VOD",
@@ -160,6 +178,13 @@ class Vendor:
             return 200, {}, "\n".join(lines).encode()
         found = re.fullmatch(rf"{STORAGE}/chunks/([0-9a-f-]{{36}})/(init\.mp4|\d+\.m4s)\?.*", url)
         if method == "GET" and found:
+            if headers.get("Authorization"):
+                raise HttpError(400, "a signed address takes no other credential")
+            if self.recording is not None:
+                name = found.group(2)
+                part = (self.recording[0] if name == "init.mp4"
+                        else self.recording[1][int(name.split(".")[0])])  # fmt: skip
+                return 200, {"content-type": "video/mp4"}, part
             return 200, {"content-type": "video/mp4"}, f"<{found.group(2)}>".encode()
         raise HttpError(404, "")
 

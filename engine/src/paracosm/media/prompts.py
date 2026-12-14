@@ -118,6 +118,25 @@ def portrait_prompt(style: str, look: str) -> str:
     )[:MAX_PROMPT]  # fmt: skip
 
 
+def beat_prompt(words: str, looks: Mapping[str, str] | None = None) -> str:
+    """One beat of a longer clip: what is seen, or what happens next, in a single shot."""
+    text, _ = without_names(words, dict(looks or {}))
+    return _sentence(text)[:500] + " One continuous shot. No cuts, no lettering."
+
+
+def closing_words(narration: str, limit: int = 320) -> str:
+    """How a scene ends, in its own last sentence or two: the second beat of its clip."""
+    sentences = [part.strip() for part in re.split(r"(?<=[.!?])\s+", " ".join(narration.split()))]
+    kept: list[str] = []
+    for sentence in reversed([part for part in sentences if part]):
+        if kept and len(" ".join([sentence, *kept])) > limit:
+            break
+        kept.insert(0, sentence)
+        if len(kept) == 2:
+            break
+    return " ".join(kept)[:limit]
+
+
 def clip_prompt(scene: str, looks: Mapping[str, str] | None = None) -> str:
     """What moves in a few seconds of motion made from a still."""
     text, _ = without_names(scene, dict(looks or {}))

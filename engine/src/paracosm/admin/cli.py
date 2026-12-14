@@ -72,6 +72,7 @@ from paracosm.media.fal import Fal
 from paracosm.media.keepsake import Illustrator
 from paracosm.media.reactor import KEY_ENV as VIDEO_KEY_ENV
 from paracosm.media.reactor import Reactor, VendorError, VendorRefused
+from paracosm.media.steered import Steered
 from paracosm.media.studio import Studio
 from paracosm.media.walk import SWITCH as WALKS_SWITCH
 from paracosm.media.walk import Walks
@@ -329,7 +330,10 @@ def build_engine(
         # Scenes to step into. Nothing is offered until their switch is turned, the video
         # vendor's key is in place and the site has an address of its own.
         video = os.environ.get(VIDEO_KEY_ENV, "")
-        Walks(engine.studio, Reactor(video) if video else None).install()
+        vendor = Reactor(video) if video else None
+        Walks(engine.studio, vendor).install()
+        # The longer cutscene, made at the same vendor. Off until its switch is turned.
+        Steered(engine.studio, vendor).install()
     # Purchases made in the iPhone app. Nothing is sold there until its switch is turned
     # and the purchase provider's key is in place.
     engine.appstore = AppStore(svc)

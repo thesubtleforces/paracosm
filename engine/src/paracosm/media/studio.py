@@ -34,7 +34,13 @@ from paracosm.game.models import CampaignState, load_state
 from paracosm.llm.costs import BudgetExceeded
 from paracosm.media.config import MediaConfig, Piece, load_media
 from paracosm.media.fal import Fal, MediaError, MediaRefused
-from paracosm.media.prompts import clip_prompt, picture_prompt, portrait_prompt
+from paracosm.media.prompts import (
+    beat_prompt,
+    clip_prompt,
+    closing_words,
+    picture_prompt,
+    portrait_prompt,
+)
 from paracosm.net import HttpError, HttpTimeout, HttpUnreachable, fetch_bytes
 from paracosm.paths import WORLDS_DIR
 from paracosm.safety.classifier import classify
@@ -94,6 +100,9 @@ class Studio:
         # what it is sent (Telegram) has none, and is handed the vendor's own link.
         self.keeps: dict[str, Callable[[str, str], str]] = {}
         self.fetch = fetch_bytes  # how a made file is fetched, to be kept
+        # The longer cutscene, made at the video vendor (media/steered.py), where there is
+        # a key for it. Tried first where it fits; the short kind is made if it fails.
+        self.steered: Any = None
 
     def install(self) -> Studio:
         self.engine.media = self.after_scene
@@ -153,6 +162,9 @@ class Studio:
                     # A chapter's clip is still worth showing a few moves into the next
                     # chapter, which is where it arrives for anyone who plays on.
                     payload.update(then_clip=True, lingers=state.chapter)
+                if payload.get("then_clip"):
+                    # How the scene ends: the second beat of a clip long enough to have one.
+                    payload["then"] = closing_words(narration)
             items.append(self._job(PICTURE_JOB, payload))
         if (
             narration
@@ -583,14 +595,22 @@ class Studio:
         if state is None:
             self._write(job, "clip", "skipped", detail="the story had moved on")
             return
+        payer = str(job.payload.get("player") or "")
+        looks = {seat.name: seat.look for seat in state.seats if seat.look}
+        steered = self.steered if job.table_id else None
+        if steered is not None and steered.waiting(job).is_file():
+            # Made before the game last stopped, and not yet sent: it is sent now.
+            self._send_steered(job, payer)
+            return
         url = str(row["url"]) if row and row.get("url") else ""
         if not url:
             piece = self.config.piece("cutscene")
-            payer = str(job.payload.get("player") or "")
             if piece is None or self._left(payer, "cutscenes") <= 0:
                 self._write(job, "clip", "skipped", detail="no cutscenes left")
                 return
-            looks = {seat.name: seat.look for seat in state.seats if seat.look}
+            if steered is not None and self._steer(job, looks):
+                self._send_steered(job, payer)
+                return
             payload = {
                 "prompt": clip_prompt(str(job.payload.get("scene") or ""), looks),
                 "image_url": str(job.payload.get("still") or ""),
@@ -608,6 +628,35 @@ class Studio:
             self._write(job, "clip", "made", url=url, cost=made.cost)
             self.engine.record_use(payer, "cutscenes", 1, f"media:{job.id}")
         self._deliver(job, "clip", "video", url)
+
+    def _steer(self, job: Job, looks: dict[str, str]) -> bool:
+        """Try the longer kind of clip. True if one was made and is waiting to be sent.
+        Whatever goes wrong, the short kind is still to be made: nothing here may cost
+        a player their cutscene."""
+        table = self.svc.identities.get_table(job.table_id or "")
+        still = str(job.payload.get("still") or "")
+        if table is None or not self.steered.fits(table.platform) or not self._from_vendor(still):
+            return False
+        first = beat_prompt(str(job.payload.get("scene") or ""), looks)
+        after = str(job.payload.get("then") or "")
+        then = beat_prompt(after, looks) if after.strip() else ""
+        if any(words and classify(words, "world_prompt") is not None for words in (first, then)):
+            return False
+        try:
+            data, kind = self.fetch(still, max_bytes=mediastore.MAX_BYTES, timeout=20.0)
+            made = self.steered.make(job, data, kind, first, then)
+        except Exception as failed:
+            self.svc.events.log("media.failed", table_id=job.table_id, kind="steered",
+                                why=str(failed)[:80] or type(failed).__name__)  # fmt: skip
+            return False
+        self._write(job, "clip", "made", cost=made.cost, detail=f"steered, {made.seconds:g} s")
+        return True
+
+    def _send_steered(self, job: Job, payer: str) -> None:
+        """Send a clip that was made as a file, count it, and let the file go."""
+        self.engine.record_use(payer, "cutscenes", 1, f"media:{job.id}")
+        self._deliver(job, "clip", "video", self.steered.waiting(job))
+        self.steered.sent(job)
 
     def voice_job(self, job: Job) -> None:
         row = self._row(job.id)
