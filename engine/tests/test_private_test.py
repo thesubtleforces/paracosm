@@ -277,6 +277,34 @@ def test_a_python_that_was_asked_for_and_is_not_one_stops_the_look(box: Box) -> 
     assert "--apply cannot do that part" in done.stdout
 
 
+def test_an_administrators_tools_are_found_where_an_ordinary_user_does_not_look(
+    box: Box,
+) -> None:
+    """Debian and Raspberry Pi OS keep useradd in /usr/sbin, which is not in an ordinary
+    user's PATH. The look said it was missing and --apply refused to begin, on machines
+    where the administrator it asks for would have found it."""
+    for name in ("useradd", "runuser"):
+        (box.bin / name).unlink()
+    kept = box.tmp / "sbin"
+    kept.mkdir()
+    for name in ("useradd", "runuser"):
+        (kept / name).write_text("#!/bin/sh\nexit 0\n")
+        (kept / name).chmod(0o755)
+    title = "What fetching and installing need"
+    # An ordinary user's PATH: the stand-ins, and where everyday commands are kept.
+    plain = f"{box.bin}{os.pathsep}/usr/bin{os.pathsep}/bin"
+    if shutil.which("useradd", path=plain) or shutil.which("runuser", path=plain):
+        pytest.skip("this system keeps the administrator's tools with everyone's")
+
+    nowhere = box.run(PATH=plain, PARACOSM_SBIN=str(box.tmp / "empty"))
+    assert rows(nowhere.stdout)[title] == "STOP"
+    assert "Missing: useradd runuser." in nowhere.stdout
+
+    found = box.run(PATH=plain, PARACOSM_SBIN=f"{box.tmp / 'empty'} {kept}")
+    assert rows(found.stdout)[title] == "ok"
+    assert "systemctl, useradd, runuser" in found.stdout
+
+
 def test_a_missing_tool_is_named(box: Box) -> None:
     """Hidden from the script, not removed: the look itself needs none of these."""
     needed = "for tool in systemctl useradd runuser"
@@ -458,14 +486,38 @@ def test_in_a_folder_of_your_own_apply_starts_the_game(box: Box) -> None:
     box.command("pgrep", "#!/bin/sh\nexit 1\n")
     assert rows(box.run(layout=where).stdout)["The game, running in a terminal"] == "to do"
 
-    # The real start.sh becomes the game here and does not come back. The stand-in does,
-    # so the game is said to be running by the time the script looks again.
-    box.command("pgrep", '#!/bin/sh\n[ -f "$STATE/start.log" ] && echo 4242\n')
+    # In a terminal the real start.sh becomes the game, and comes back when the game is
+    # stopped with Ctrl+C. So the script that started it looks again at a game that has
+    # stopped: it used to call that a step left undone, and end as if something had failed.
     done = box.run("--apply", "--foreground", layout=where)
 
     assert done.returncode == 0, done.stdout + done.stderr
     assert box.started == [f"--layout home --base {base} --foreground"]
+    assert "The game has stopped. Looking again at what is set up:" in done.stdout
+    again = done.stdout.split("Looking again at what is set up:")[1]
+    assert rows(again)["The game, running in a terminal"] == "ok"
+    assert "It ran in this window until it was stopped." in again
+    assert "It is set up, and it is not running now" in again
+    assert "--apply --foreground" in again.split("To start it again:")[1]
+    assert "Not every step shows as done" not in done.stdout
+
+    # Run again with nothing changed, it is one step to do: the game is started once more.
+    stand = rows(box.run(layout=where).stdout)
+    assert stand["The game, running in a terminal"] == "to do"
+    # (The network is not looked at in these tests: that step shows as unseen.)
+    assert [mark for mark in stand.values() if mark not in ("ok", "?")] == ["to do"]
+
+
+def test_a_game_running_in_another_window_is_seen(box: Box) -> None:
+    base = box.tmp / "me"
+    where = ("--layout", "home", "--base", str(base))
+    box.run("--apply", "--foreground", layout=where)
+    box.command("pgrep", "#!/bin/sh\necho 4242\n")
+
+    done = box.run(layout=where)
+
     assert "It is running now (process 4242)." in done.stdout
+    assert "there is nothing for --apply to do" in done.stdout
 
 
 # -- the network --------------------------------------------------------------------------------

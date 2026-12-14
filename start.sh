@@ -91,6 +91,13 @@ main() {
     */*|start.sh) [ -f "${BASH_SOURCE[0]}" ] && PIPED=0 ;;
   esac
 
+  # The administrator's own tools (useradd, runuser) are kept where an ordinary user's
+  # PATH does not look on some systems. Run as the administrator, this looks there too.
+  if [ "$(id -u)" -eq 0 ]; then
+    PATH="$PATH:/usr/local/sbin:/usr/sbin:/sbin"
+    export PATH
+  fi
+
   find_python
   find_source
 
@@ -186,7 +193,8 @@ find_python() {
         if [ "$(id -u)" -eq 0 ]; then SUDO=""; else SUDO="sudo"; fi
         case "$install" in apt-get*) $SUDO apt-get update -qq ;; esac
         # shellcheck disable=SC2086  # the command and its options are separate words
-        $SUDO $install
+        $SUDO $install \
+          || fail "The package manager did not install Python: its own words are above. Put that right, or install Python 3.11 or newer yourself, then run the same command again."
         pick_python && return 0
         case "$install" in
           apt-get*)
@@ -221,22 +229,33 @@ find_source() {
   chmod 755 "$FETCHED"
   say "Fetching Paracosm..."
   packed="$FETCHED/.fetched.tar.gz"
+  whole=1
   if command -v curl >/dev/null 2>&1; then
-    curl -fsSL "$ARCHIVE" -o "$packed"
+    curl -fsSL "$ARCHIVE" -o "$packed" || whole=0
   elif command -v wget >/dev/null 2>&1; then
-    wget -qO "$packed" "$ARCHIVE"
+    wget -qO "$packed" "$ARCHIVE" || whole=0
   else
     fail "This needs curl or wget to fetch the game, and neither is here."
   fi
-  [ -s "$packed" ] && tar -xzf "$packed" -C "$FETCHED" --strip-components=1
+  # The whole of it or none of it. A download cut short still unpacks as far as it goes,
+  # which can be far enough to look like the game: put in place of a game that works,
+  # that would be worse than no update.
+  [ -s "$packed" ] || whole=0
+  if [ "$whole" -eq 1 ] && command -v gzip >/dev/null 2>&1; then
+    gzip -t "$packed" 2>/dev/null || whole=0
+  fi
+  if [ "$whole" -eq 1 ]; then
+    tar -xzf "$packed" -C "$FETCHED" --strip-components=1 2>/dev/null || whole=0
+  fi
   # A download made by GitHub says which version it holds, in its first lines. That is
   # written down beside the game, so that what is on this machine can be told from what
   # is newest (private-test.sh reads it, and so does `paracosm report`).
   version=$(gzip -dc "$packed" 2>/dev/null | head -c 1024 | tr -d '\000' \
     | sed -n 's/.*comment=\([0-9a-f]\{40\}\).*/\1/p' | head -1)
   rm -f "$packed"
-  [ -d "$FETCHED/engine/src/paracosm" ] \
-    || fail "The game could not be fetched. Check this machine's connection and run the same command again."
+  if [ "$whole" -eq 0 ] || [ ! -d "$FETCHED/engine/src/paracosm" ]; then
+    fail "The game could not be fetched whole. Nothing on this machine was changed. Check its connection and run the same command again."
+  fi
   if [ -n "$version" ]; then printf '%s\n' "$version" > "$FETCHED/VERSION"; fi
   SOURCE="$FETCHED"
 }

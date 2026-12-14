@@ -1051,6 +1051,100 @@ def test_a_fetched_copy_is_marked_with_the_version_github_says_it_is(tmp_path: P
 
 
 @needs_bash
+def test_a_download_cut_short_is_not_taken_for_the_game(tmp_path: Path) -> None:
+    """A download that stops part of the way still unpacks as far as it got, and that can
+    be far enough to hold the game's folder. It was then put in place of a game that
+    worked. Now it is the whole download or none of it."""
+    whole = tmp_path / "whole.tar.gz"
+    subprocess.run(
+        ["tar", "-czf", str(whole), "--exclude=data", "--exclude=__pycache__",
+         "--exclude=.git", "--exclude=.*_cache", "--transform", "s,^\\.,paracosm-branch,",
+         "-C", str(REPO), "./engine/src", "./start.sh"],
+        check=True,
+    )  # fmt: skip
+    short = tmp_path / "game.tar.gz"
+    short.write_bytes(whole.read_bytes()[: whole.stat().st_size * 3 // 5])
+    # Unpacked as far as it goes, it does hold the folder the script looks for.
+    partly = tmp_path / "partly"
+    partly.mkdir()
+    subprocess.run(["tar", "-xzf", str(short), "-C", str(partly), "--strip-components=1"],
+                   check=False, capture_output=True)  # fmt: skip
+    assert (partly / "engine" / "src" / "paracosm").is_dir()
+    work = tmp_path / "tmp"
+    work.mkdir()
+
+    done = subprocess.run(
+        ["bash", "-s", "--", "--dry-run", "--root", str(tmp_path / "root")],
+        input=(REPO / "start.sh").read_text(), capture_output=True, text=True, timeout=120,
+        check=False, cwd=tmp_path,
+        env={**os.environ, "PARACOSM_ARCHIVE": f"file://{short}", "TMPDIR": str(work)},
+    )  # fmt: skip
+
+    assert done.returncode == 1
+    assert "The game could not be fetched whole. Nothing on this machine was changed." in (
+        done.stdout
+    )
+    assert "[dry-run]" not in done.stdout  # the game was never handed over to
+    assert list(work.iterdir()) == []  # and what was fetched is cleared away
+
+    # A download that never arrives at all is said in the same words.
+    gone = subprocess.run(
+        ["bash", "-s", "--", "--dry-run"],
+        input=(REPO / "start.sh").read_text(), capture_output=True, text=True, timeout=120,
+        check=False, cwd=tmp_path,
+        env={**os.environ, "PARACOSM_ARCHIVE": f"file://{tmp_path}/nothing.tar.gz",
+             "TMPDIR": str(work)},
+    )  # fmt: skip
+    assert gone.returncode == 1 and "could not be fetched whole" in gone.stdout
+    assert list(work.iterdir()) == []
+
+
+@needs_bash
+def test_a_package_manager_that_fails_is_not_said_to_have_installed_python(
+    tmp_path: Path,
+) -> None:
+    """Somebody says yes to installing Python and the package manager fails (no network,
+    a lock held, a password refused). The script went on to say the system was too old,
+    or that Python "was installed"."""
+    import pty
+
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    failing = "#!/bin/sh\necho 'E: Could not get lock'\nexit 100\n"
+    for name in ("pacman", "apt-get", "dnf", "zypper"):
+        (tools / name).write_text(failing)
+        (tools / name).chmod(0o755)
+    (tools / "sudo").write_text('#!/bin/sh\nexec "$@"\n')
+    (tools / "sudo").chmod(0o755)
+    env = {**os.environ, "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
+           "PARACOSM_PYTHON_CANDIDATES": "/nowhere/python3"}  # fmt: skip
+
+    # With a terminal of its own, as it has when a person runs it: it asks, and is told yes.
+    pid, terminal = pty.fork()
+    if pid == 0:  # pragma: no cover - the child becomes the script
+        os.execvpe("bash", ["bash", str(REPO / "start.sh"), "--dry-run"], env)
+    os.write(terminal, b"y\n")
+    said = b""
+    while True:
+        try:
+            more = os.read(terminal, 4096)
+        except OSError:
+            break
+        if not more:
+            break
+        said += more
+    code = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+    os.close(terminal)
+    words = said.decode(errors="replace")
+
+    assert code == 1, words
+    assert "Install it now with the system package manager" in words
+    assert "Could not get lock" in words
+    assert "The package manager did not install Python" in words
+    assert "too old" not in words and "Python was installed" not in words
+
+
+@needs_bash
 def test_on_arch_a_missing_python_is_asked_for_in_pacmans_words(tmp_path: Path) -> None:
     """Nobody is at the terminal here to say yes, so the script names the command and
     stops. On Arch and Omarchy that command is pacman's, not apt-get's."""

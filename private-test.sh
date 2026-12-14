@@ -67,6 +67,7 @@ WORDS
 
 main() {
   APPLY=0; FOREGROUND=0; OFFLINE=0; CHEAP=0; ROOT=""; BASE=""; LAYOUT="auto"; SHOWN=""
+  RAN_HERE=0
   PARACOSM_PYTHON="${PARACOSM_PYTHON:-}"
   PASS=()
   while [ $# -gt 0 ]; do
@@ -146,11 +147,25 @@ main() {
     exit "$code"
   fi
   say ""
-  say "Looking again, now that it is done:"
+  if [ "$AS_SERVICE" -eq 0 ]; then
+    # In a terminal the game runs inside this very command, until Ctrl+C or until its
+    # window closes. Being back here means it ran and has stopped. That is how a game in
+    # a terminal ends, and not a step left undone.
+    RAN_HERE=1
+    say "The game has stopped. Looking again at what is set up:"
+  else
+    say "Looking again, now that it is done:"
+  fi
   look
   say ""
   if [ "$N_TODO" -eq 0 ] && [ "$N_STOP" -eq 0 ]; then
-    say "$(tally): nothing is left."
+    if [ "$RAN_HERE" -eq 1 ]; then
+      say "$(tally). It is set up, and it is not running now: in a terminal the"
+      say "game runs only while its window is open. To start it again:"
+      say "  $AGAIN --apply$SHOWN"
+    else
+      say "$(tally): nothing is left."
+    fi
     how_to_use
     exit 0
   fi
@@ -213,6 +228,19 @@ row() {
 }
 
 note() { printf '  %-15s %s\n' "$1" "$2"; }
+
+# Whether a tool is on this machine. An administrator's tools are kept where an ordinary
+# user's PATH does not look on some systems (Debian and Raspberry Pi OS keep useradd in
+# /usr/sbin). --apply runs them as the administrator, who is shown those folders, so a
+# look by an ordinary user looks there too.
+SBIN="${PARACOSM_SBIN:-/usr/local/sbin /usr/sbin /sbin}"
+has_tool() {
+  command -v "$1" >/dev/null 2>&1 && return 0
+  for folder in $SBIN; do
+    [ -x "$folder/$1" ] && return 0
+  done
+  return 1
+}
 
 # Whether a Python is new enough and whole. Some systems ship one with parts left out.
 good_python() {
@@ -394,7 +422,7 @@ look_tools() {
   done
   if [ "$AS_SERVICE" -eq 1 ]; then
     for tool in systemctl useradd runuser; do
-      if command -v "$tool" >/dev/null 2>&1; then have="$have, $tool"; else missing="$missing $tool"; fi
+      if has_tool "$tool"; then have="$have, $tool"; else missing="$missing $tool"; fi
     done
   fi
   if [ -n "$missing" ]; then
@@ -547,6 +575,8 @@ look_running() {
   fi
   if [ -n "$running" ]; then
     row ok "$title" "It is running now (process $running)."
+  elif [ "$RAN_HERE" -eq 1 ]; then
+    row ok "$title" "It ran in this window until it was stopped. The same command starts it again."
   else
     row todo "$title" "--apply starts it in this window. It runs until you press Ctrl+C or close it."
   fi
