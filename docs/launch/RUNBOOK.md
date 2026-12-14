@@ -466,6 +466,30 @@ line or an alarm says so, restricts an account that crosses a hard line, and ref
 charge for something already held. It never bans for good, refunds anything else, or
 deletes anything without you.
 
+## The seed budget, as it stands
+
+$100 was set aside for the one-off tests between starting to build and the public launch,
+on top of everything else. This is what the build itself spent of it, to 14 December
+2026. Every call is in [`prelaunch-spend.csv`](prelaunch-spend.csv), which holds tests
+only: no player, and none of anyone's words.
+
+| Line | Set aside | Spent on your keys | Spent from the bundled credit | What it bought |
+| --- | --- | --- | --- | --- |
+| The bake-off | $8 | $1.71 | $3.15 | Every model on the list played the same guided story, and was scored |
+| Prompt tuning | $15 | $0.50 | $0.11 | Real models during the build: R-rated scenes, a host that began reasoning, a story played through the app |
+| Media tests | $12 | $1.95 | | Pictures, a chronicle, a voice, clips, the App Store's screenshots, and the video vendor: scenes and a longer cutscene |
+| Starter content | $8 | $0.71 | $2.06 | The six starter stories' hidden plans, and the Daily's first week, written twice |
+| The pilot | $25 | | | Not begun: it is your players' |
+| Payment tests | $10 | | | Not begun: it needs your bot and a few Stars |
+| Nightly checks | $6 | $0.06 | | |
+| Kept back | $16 | | | |
+| **In all** | **$100** | **$4.94** | **$5.32** | **$10.26 spent, $89.74 left** |
+
+From here the spending is on your server, in its own ledger: `paracosm budget` shows it
+line by line, tells you at half, at four-fifths and at the limit, and stops paid test
+calls at the limit. `paracosm budget export <file>` writes the same kind of file for the
+treasury. The budget closes at the public launch.
+
 ## When something goes wrong
 
 `docs/launch/INCIDENTS.md`. If a rights holder writes: `docs/launch/TAKEDOWN.md`.
