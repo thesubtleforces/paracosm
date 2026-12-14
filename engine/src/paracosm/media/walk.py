@@ -1,0 +1,1025 @@
+"""Stepping inside: the last place of a finished story, to walk around in for a minute.
+
+A scene is the most expensive thing the game makes, and the only one a vendor bills by
+the second whether or not anyone is looking. So every part of its life is the engine's
+to decide, and nothing is left to the page that shows it:
+
+- It is *built* from the story's own record, by the top writer and the picture service,
+  and nothing is taken for the building.
+- It is *opened* by a pass. There is no standing link: a tap by the signed-in buyer
+  makes a pass that is good for two minutes and for one opening. The page trades the
+  pass for a token of its own, and only the hashes of either are ever written down.
+- It is *started* by the engine, at the vendor, with its picture and its description
+  already in place and a length after which the vendor ends it by itself. The page is
+  handed a token that reaches that one scene and nothing else. The vendor's key stays
+  here.
+- It is *paid for* only when the vendor's own recording shows it playing. A scene that
+  never plays costs its player nothing, and can be opened again.
+- It is *ended* by the engine: at its time, when its page goes quiet, when its player
+  leaves. The vendor's own limit is behind that, for a day the engine is down.
+- It is *booked* at the seconds the vendor reports times the vendor's listed price, and
+  each day the vendor's count is set beside the game's.
+
+A scene never changes a story. Nothing seen in one is written anywhere.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import secrets
+import threading
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from paracosm.core.actions import Action, Choice, Reply
+from paracosm.core.commons import SAY, WALK
+from paracosm.core.deadline import Deadline
+from paracosm.core.jobs import Job
+from paracosm.core.outcome import TurnOutcome
+from paracosm.game.models import CampaignState, load_state
+from paracosm.ids import WALK as WALK_ID
+from paracosm.ids import is_id, new_id
+from paracosm.llm.base import LLMError
+from paracosm.llm.costs import BudgetExceeded
+from paracosm.media.fal import MediaError
+from paracosm.media.keepsake import ONEOFFS_ON_INSPIRED
+from paracosm.media.reactor import (
+    Reactor,
+    Session,
+    VendorBusy,
+    VendorError,
+    VendorRefused,
+    pieces,
+)
+from paracosm.media.studio import Studio, _named
+from paracosm.media.walk_scene import (
+    Act,
+    Scene,
+    SceneInvalid,
+    scene_from,
+    scene_request,
+    still_prompt,
+)
+from paracosm.paths import WORLDS_DIR
+from paracosm.store import mediastore
+from paracosm.store.identities import TableRef
+from paracosm.store.tables import CampaignRow, TableStore
+
+if TYPE_CHECKING:
+    from paracosm.core.engine import Engine
+
+WALK_JOB = "walk"  # builds a scene
+ALLOWANCE = "walks"  # what a plan gives
+CREDIT = "walk"  # what is bought on its own
+SWITCH = "walks"
+BUILDING, READY, ENTERED, LIVE = "building", "ready", "entered", "live"
+DONE, FAILED, EXPIRED = "done", "failed", "expired"
+OPEN = (BUILDING, READY, ENTERED, LIVE)  # not yet over
+RUNNING = (ENTERED, LIVE)  # a scene is held at the vendor
+WRITER_SECONDS = 75.0
+PRICE_KEY, PLACES_KEY, AUDIT_KEY = "walk.price", "walk.places", "walk.audit"
+FRESH_SECONDS = 6 * 3600.0  # how long the vendor's word on price and places is kept
+LINE_FRESH = 12.0  # a page that has not asked for this long has left the line
+TRY_SECONDS = 600  # how long the maker's own test pass is good for
+MODERATED = "MODERATED"
+# The vendor's count may run this far past the game's before an alarm is raised.
+DRIFT_SECONDS, DRIFT_SHARE = 60, 0.10
+
+
+class WalkRefused(Exception):
+    """What a page asked for cannot be done. ``code`` is for the page, the words for a
+    person."""
+
+    def __init__(self, code: str, words: str, status: int = 403) -> None:
+        super().__init__(words)
+        self.code, self.words, self.status = code, words, status
+
+
+@dataclass(frozen=True)
+class Walk:
+    id: str
+    player_id: str
+    table_id: str
+    campaign_id: str
+    means: str
+    status: str
+    cap_seconds: int
+    tries: int
+    pass_expires: float | None
+    page_seen: float | None
+    page_live: float | None
+    waiting_since: float | None
+    session_id: str | None
+    session_made: float | None
+    token: str | None
+    live_at: float | None
+    ends_at: float | None
+    seconds: float
+    cost_usd: float
+    ended_reason: str | None
+    created_at: float
+
+
+def _hash(secret: str) -> str:
+    return hashlib.sha256(secret.encode("utf-8")).hexdigest()
+
+
+def _walk(row: Any) -> Walk:
+    return Walk(
+        id=row["id"], player_id=row["player_id"], table_id=row["table_id"],
+        campaign_id=row["campaign_id"], means=row["means"], status=row["status"],
+        cap_seconds=int(row["cap_seconds"]), tries=int(row["tries"]),
+        pass_expires=row["pass_expires"], page_seen=row["page_seen"],
+        page_live=row["page_live"], waiting_since=row["waiting_since"],
+        session_id=row["session_id"], session_made=row["session_made"], token=row["token"],
+        live_at=row["live_at"], ends_at=row["ends_at"], seconds=float(row["seconds"]),
+        cost_usd=float(row["cost_usd"]), ended_reason=row["ended_reason"],
+        created_at=float(row["created_at"]),
+    )  # fmt: skip
+
+
+# A scene with no story behind it, for the maker's own test: a starter world's opening
+# picture, and words written by hand to go with it.
+TRY_WORLD = "silent-bell"
+TRY_SCENE = Scene(
+    subject="the great bronze bell",
+    base=(
+        "A great bronze bell hung in an open timber bell tower above a snowy mountain "
+        "village in clear winter light. The world contains EXACTLY ONE great bronze bell "
+        "straight ahead at a fixed position AND EXACTLY ONE snowy village in the valley "
+        "below at a fixed position. Soft painted illustration."
+    ),
+    idle="Meltwater gathers along the bell's rim and falls in slow bright drops.",
+    travel="The timbers pass on either side as the way leads on around the bell.",
+    acts=(
+        Act(
+            "Ring the bell",
+            "The great bronze bell swings once on its beam and sounds, "
+            "shedding its meltwater in a bright spray, and hangs still again.",
+        ),
+        Act(
+            "Let it snow",
+            "Snow begins to fall past the timbers and over the village "
+            "below, thickening the white on every roof, and thins to a few slow flakes.",
+        ),
+    ),
+    still="A great bronze bell in a timber tower above a snowy village.",
+)
+
+
+class Walks:
+    def __init__(self, studio: Studio, reactor: Reactor | None, *, site: str = "") -> None:
+        self.studio = studio
+        self.e: Engine = studio.engine
+        self.svc = studio.svc
+        self.reactor = reactor
+        self.config = studio.config.walk
+        configured = str(self.svc.config.section("api").get("site") or "")
+        self.site = (site or configured).rstrip("/")
+        self.worlds_dir: Path = WORLDS_DIR
+        self._admit = threading.Lock()  # one page at a time is shown to a place
+
+    def install(self) -> Walks:
+        self.e.walks = self
+        self.e.extra_jobs[WALK_JOB] = self.job
+        self.e.counter.also_forget.append(self.forget)
+        return self
+
+    def _t(self, key: str, /, **values: Any) -> str:
+        return self.svc.strings.t(key, **values)
+
+    def _notice(self, key: str, /, **values: Any) -> TurnOutcome:
+        return TurnOutcome(Reply(kind="notice", text=self._t(key, **values), extra={"aside": True}))
+
+    def _log(self, name: str, walk: Walk, **props: Any) -> None:
+        self.svc.events.log(name, player_id=walk.player_id or None, table_id=walk.table_id or None,
+                            walk=walk.id, **props)  # fmt: skip
+
+    # -- the rows ------------------------------------------------------------------------------
+
+    def get(self, walk_id: str) -> Walk | None:
+        if not is_id(walk_id, WALK_ID):
+            return None
+        row = self.svc.db.query_one("SELECT * FROM walks WHERE id = ?", (walk_id,))
+        return _walk(row) if row else None
+
+    def _set(self, walk_id: str, **fields: Any) -> None:
+        fields["updated_at"] = self.svc.clock.now()
+        names = ", ".join(f"{name} = ?" for name in fields)
+        with self.svc.db.tx() as conn:
+            conn.execute(f"UPDATE walks SET {names} WHERE id = ?", (*fields.values(), walk_id))
+
+    def _where(self, clause: str, params: tuple[Any, ...] = ()) -> list[Walk]:
+        rows = self.svc.db.query(f"SELECT * FROM walks WHERE {clause}", params)
+        return [_walk(row) for row in rows]
+
+    def _open_for(self, table_id: str, campaign_id: str) -> Walk | None:
+        """The scene of a story that is not yet over, if it has one."""
+        marks = ", ".join("?" for _ in OPEN)
+        found = self._where(
+            f"table_id = ? AND campaign_id = ? AND status IN ({marks}) "
+            "ORDER BY created_at DESC LIMIT 1",
+            (table_id, campaign_id, *OPEN),
+        )
+        return found[0] if found else None
+
+    def _open_of(self, player_id: str) -> list[Walk]:
+        marks = ", ".join("?" for _ in OPEN)
+        return self._where(
+            f"player_id = ? AND status IN ({marks}) AND means != 'maker' ORDER BY created_at",
+            (player_id, *OPEN),
+        )
+
+    # -- may one be made? ----------------------------------------------------------------------
+
+    def on(self) -> bool:
+        """Whether scenes are open at all: the switch, the vendor's key, and an address
+        for the page that shows them."""
+        return bool(self.reactor is not None and self.site and self.svc.switches.get(SWITCH))
+
+    def can_make(self, platform: str) -> bool:
+        studio = self.studio
+        return (
+            self.on()
+            and studio.fal is not None
+            and platform in studio.shows
+            and studio.config.piece("walk_still") is not None
+            and not self.svc.switches.get("media_paused")
+        )
+
+    def _sold_on(self, state: CampaignState) -> bool:
+        """Nothing is sold one at a time on a story built on someone else's property."""
+        return not state.notes.get("inspired") or bool(self.svc.switches.get(ONEOFFS_ON_INSPIRED))
+
+    def _means(self, player_id: str, state: CampaignState | None) -> str:
+        """How this player would pay for one more scene: "plan", "credit", or "". A scene
+        already asked for and not yet over holds its place: nobody builds five scenes on
+        the strength of one."""
+        player = self.svc.identities.get_player(player_id)
+        held = self._open_of(player_id)
+        from_plan = sum(1 for walk in held if walk.means == "plan")
+        from_credit = sum(1 for walk in held if walk.means == "credit")
+        if player is not None:
+            left = self.svc.entitlements.standing(player).left(ALLOWANCE)
+            if left - from_plan > 0:
+                return "plan"
+        sold = state is None or self._sold_on(state)
+        if sold and self.svc.allowances.unused(player_id, CREDIT) - from_credit > 0:
+            return "credit"
+        return ""
+
+    def _still_good(self, walk: Walk) -> bool:
+        """Whether the way a scene was to be paid for is still there, now that it is
+        about to be started."""
+        if walk.means == "maker":
+            return True
+        player = self.svc.identities.get_player(walk.player_id)
+        if player is None or player.status != "active":
+            return False
+        if walk.means == "plan":
+            return self.svc.entitlements.standing(player).left(ALLOWANCE) > 0
+        return self.svc.allowances.unused(walk.player_id, CREDIT) > 0
+
+    def _on_sale(self, player_id: str, platform: str, state: CampaignState) -> bool:
+        product = self.svc.catalogue.products.get(CREDIT)
+        player = self.svc.identities.get_player(player_id)
+        return (
+            product is not None
+            and product.enabled
+            and bool(self.e.shop.open(platform, player))
+            and self._sold_on(state)
+        )
+
+    def within_reach(
+        self, player_id: str, platform: str, state: CampaignState, table: TableRef | None,
+        campaign_id: str = "",
+    ) -> bool:  # fmt: skip
+        """Would asking lead anywhere: to a scene being made, to one that is waiting, or
+        to one that can be bought? A button that leads nowhere is not shown."""
+        if not state.ended or state.form == "daily" or not self.can_make(platform):
+            return False
+        if table is None or table.kind == "group":
+            return False
+        if campaign_id and self._open_for(table.id, campaign_id) is not None:
+            return True
+        return bool(self._means(player_id, state)) or self._on_sale(player_id, platform, state)
+
+    # -- asking for one ------------------------------------------------------------------------
+
+    def ask(
+        self, store: TableStore, action: Action, row: CampaignRow, state: CampaignState
+    ) -> TurnOutcome:
+        if not state.ended:
+            return self._notice("walk.not_finished")
+        table = self.e.table_of(action)
+        if table is None or table.kind == "group":
+            return self._notice("walk.private_only")
+        if not self.can_make(action.platform):
+            return self._notice("walk.not_open")
+        held = self._open_for(table.id, row.id)
+        if held is not None:
+            return self._standing(held, state.title)
+        means = self._means(action.player_id, state)
+        if not means:
+            waiting = self._open_of(action.player_id)
+            if waiting:
+                return self._notice("walk.waiting", title=self._title_of(waiting[0]))
+            return self._offer(action, state)
+        walk_id = new_id(WALK_ID)
+        now = self.svc.clock.now()
+        with self.svc.db.tx() as conn:
+            conn.execute(
+                "INSERT INTO walks (id, player_id, table_id, campaign_id, means, status, "
+                "cap_seconds, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (walk_id, action.player_id, table.id, row.id, means, BUILDING,
+                 self.config.seconds, now, now),
+            )  # fmt: skip
+        self.svc.events.log("walk.asked", player_id=action.player_id, table_id=table.id,
+                            walk=walk_id, means=means)  # fmt: skip
+        return TurnOutcome(
+            Reply(kind="notice", text=self._t("walk.started", title=state.title),
+                  extra={"aside": True}),
+            outbox=[{"kind": "job", "job": WALK_JOB, "priority": 6,
+                     "payload": {"walk": walk_id, "campaign": row.id,
+                                 "player": action.player_id}}],
+        )  # fmt: skip
+
+    def _title_of(self, walk: Walk) -> str:
+        state = self._state(walk)
+        return state.title if state is not None else ""
+
+    def _standing(self, walk: Walk, title: str) -> TurnOutcome:
+        """Where a scene that is not yet over stands, said to its player."""
+        if walk.status == BUILDING:
+            return self._notice("walk.on_its_way", title=title)
+        if walk.status in RUNNING:
+            return self._notice("walk.open_now", title=title)
+        return self._ready_card(walk, title)
+
+    def _ready_card(self, walk: Walk, title: str) -> TurnOutcome:
+        go = Choice(key=f"wk:go:{walk.id}", label=self._t("walk.button"), emoji="🚪")
+        text = self._t("walk.ready", title=title, seconds=walk.cap_seconds)
+        return TurnOutcome(Reply(kind="card", text=text, choices=(go,), extra={"aside": True}))
+
+    def _offer(self, action: Action, state: CampaignState) -> TurnOutcome:
+        product = self.svc.catalogue.products.get(CREDIT)
+        if product is None or not self._on_sale(action.player_id, action.platform, state):
+            key = "walk.not_on_inspired" if not self._sold_on(state) else "walk.not_open"
+            return self._notice(key)
+        self.svc.events.log("offer.shown", player_id=action.player_id,
+                            table_id=action.table_id, where="walk")  # fmt: skip
+        text = self._t("walk.offer", title=state.title, stars=product.stars,
+                       seconds=self.config.seconds)  # fmt: skip
+        if action.platform in self.e.shop.stores:
+            # In the app a thing is bought on the Plans screen, with the store's own price.
+            return TurnOutcome(Reply(kind="card", text=text.rsplit(". ", 1)[0] + ".",
+                                     extra={"aside": True, "open": "plans"}))  # fmt: skip
+        label = self._t("plans.buy", name=product.name, stars=product.stars)
+        buy = Choice(key=f"buy:{CREDIT}", emoji="⭐", label=label)
+        return TurnOutcome(Reply(kind="card", text=text, choices=(buy,), extra={"aside": True}))
+
+    def worth_saying(self, action: Action) -> bool:
+        """Whether the scene the game is about to announce is still there to open."""
+        walk = self.get(str(action.data.get("walk") or ""))
+        return walk is not None and walk.status == READY
+
+    def said(self, action: Action) -> TurnOutcome:
+        """The game's own word at a table that a scene is ready."""
+        walk = self.get(str(action.data.get("walk") or ""))
+        if walk is None or walk.status != READY:
+            return TurnOutcome(Reply(kind="none", text=""))
+        return self._ready_card(walk, self._title_of(walk))
+
+    def menu(self, action: Action, key: str) -> TurnOutcome | None:
+        if not key.startswith("wk:go:"):
+            return None
+        walk = self.get(key.split(":", 2)[2])
+        if walk is None or walk.player_id != action.player_id or walk.table_id != action.table_id:
+            return self._notice("walk.gone")
+        title = self._title_of(walk)
+        if walk.status != READY:
+            if walk.status in (BUILDING, *RUNNING):
+                return self._standing(walk, title)
+            return self._notice("walk.used" if walk.status == DONE else "walk.gone", title=title)
+        if not self.on():
+            return self._notice("walk.not_open")
+        url = self.pass_for(walk)
+        opens = Choice(key="open", label=self._t("walk.open"), emoji="🚪", url=url)
+        text = self._t("walk.pass", minutes=max(1, self.config.pass_seconds // 60))
+        return TurnOutcome(Reply(kind="card", text=text, choices=(opens,), extra={"aside": True}))
+
+    # -- building it ---------------------------------------------------------------------------
+
+    def _queue(self, table_id: str, work: Any) -> Any:
+        """Do something to a table's own files behind whatever the table is doing."""
+        return self.svc.queues.submit(table_id, work).result(timeout=90)
+
+    def _state(self, walk: Walk) -> CampaignState | None:
+        home = self.svc.config.home
+        if not walk.campaign_id or not TableStore.exists(home, walk.table_id):
+            return None
+        with TableStore(home, walk.table_id, self.svc.clock) as store:  # a look: it only reads
+            row = store.campaign(walk.campaign_id)
+        if row is None or not row.state:
+            return None
+        return load_state(row.state)
+
+    def job(self, job: Job) -> None:
+        walk = self.get(str(job.payload.get("walk") or ""))
+        if walk is None or walk.status != BUILDING:
+            return
+        home = self.svc.config.home
+        if not TableStore.exists(home, walk.table_id):
+            self._set(walk.id, status=EXPIRED, ended_reason="its table is gone")
+            return
+        with TableStore(home, walk.table_id, self.svc.clock) as store:
+            row = store.campaign(walk.campaign_id)
+            if row is None or not row.state:
+                self._set(walk.id, status=EXPIRED, ended_reason="its story is gone")
+                return
+            state = load_state(row.state)
+            journal = store.journal_tail(row.id, limit=100_000)
+            kept = store.meta_get(f"walk:{row.id}")
+        scene, still = self._kept(walk, kept)
+        try:
+            if scene is None:
+                scene = self._write(job, walk, state, journal)
+            if still is None:
+                still = self._draw(job, walk, state, scene)
+        except (LLMError, SceneInvalid, MediaError, BudgetExceeded) as failed:
+            self._set(walk.id, status=FAILED, ended_reason=type(failed).__name__)
+            self._log("walk.failed", walk, why=type(failed).__name__, step="build")
+            self.e.system_action(
+                walk.table_id, SAY, key=f"say:{job.id}", data={"say": "walk.failed"}
+            )
+            return
+        words = json.dumps({"scene": scene.to_json(), "still": still}, ensure_ascii=False)
+        campaign = walk.campaign_id
+
+        def keep() -> bool:
+            if not TableStore.exists(home, walk.table_id):
+                return False
+            with TableStore(home, walk.table_id, self.svc.clock) as table:
+                found = table.campaign(campaign)
+                if found is None or found.status == "deleted":
+                    return False
+                table.meta_set(f"walk:{campaign}", words)
+            return True
+
+        if not self._queue(walk.table_id, keep):
+            self._set(walk.id, status=EXPIRED, ended_reason="its story is gone")
+            return
+        self._set(walk.id, status=READY)
+        self._log("walk.ready", walk)
+        self.e.system_action(walk.table_id, WALK, key=f"walk:{walk.id}:ready",
+                             data={"walk": walk.id, "story": campaign})  # fmt: skip
+
+    def _kept(self, walk: Walk, kept: str | None) -> tuple[Scene | None, str | None]:
+        """A scene written for this story before, and its still, if both are still here:
+        a second scene of the same story is the same place."""
+        if not kept:
+            return None, None
+        try:
+            raw = json.loads(kept)
+            scene = Scene.from_json(raw["scene"])
+        except (ValueError, KeyError, TypeError):
+            return None, None
+        name = str(raw.get("still") or "")
+        home = self.svc.config.home
+        there = mediastore.find(home, walk.table_id, walk.campaign_id, name) is not None
+        return scene, name if there else None
+
+    def _write(
+        self, job: Job, walk: Walk, state: CampaignState, journal: list[dict[str, Any]]
+    ) -> Scene:
+        """Have the top writer turn the story's own record into a scene's parts."""
+        player = self.svc.identities.get_player(walk.player_id)
+        deadline = Deadline(self.svc.clock, WRITER_SECONDS)
+        request = scene_request(
+            state, journal, budget=self.e.line_for(player),
+            timeout_s=deadline.allow(WRITER_SECONDS, reserve=1.0),
+            meta={"player_id": walk.player_id, "table_id": walk.table_id, "turn_id": job.id},
+        )  # fmt: skip
+        last: Exception = SceneInvalid("no answer")
+        for skip in (0, 1):
+            result = self.e.models.call("planner", request, tier="top", deadline=deadline,
+                                        skip=skip)  # fmt: skip
+            if result.refused:
+                raise SceneInvalid("the writer declined")
+            try:
+                return scene_from(result.data, state)
+            except SceneInvalid as bad:
+                last = bad
+                self.svc.events.log("turn.invalid_output", role="walk", why=str(bad)[:200])
+        raise last
+
+    def _draw(self, job: Job, walk: Walk, state: CampaignState, scene: Scene) -> str:
+        """Draw the wide still the scene opens on, and keep it beside its story. Returns
+        the name it is kept under."""
+        studio = self.studio
+        part = _named(Job(id=f"walk:{walk.id}", kind=WALK_JOB, table_id=walk.table_id,
+                          payload={"campaign": walk.campaign_id, "player": walk.player_id},
+                          priority=job.priority, attempts=job.attempts), "still")  # fmt: skip
+        done = studio._row(part.id)
+        url = str(done["url"]) if done is not None and done["url"] else ""
+        if not url:
+            piece = studio.config.piece("walk_still")
+            assert piece is not None
+            asked = studio._image_payload(piece, still_prompt(state, scene))
+            made = studio._make(part, "walk_still", asked)
+            url = made.url
+            studio._write(part, "walk", "made", url=url, cost=made.cost)
+        name = studio._copy(part, url)
+        if not name:
+            raise MediaError("the still could not be kept")
+        return name
+
+    # -- the pass ------------------------------------------------------------------------------
+
+    def pass_for(self, walk: Walk, lasts: int = 0) -> str:
+        """A way in, for whoever is handed it, once, soon. Making a new one ends the last,
+        and signs out any page that held the scene before it began."""
+        secret = secrets.token_urlsafe(24)
+        self._set(
+            walk.id, pass_hash=_hash(secret), page_hash=None, waiting_since=None,
+            pass_expires=self.svc.clock.now() + (lasts or self.config.pass_seconds),
+        )  # fmt: skip
+        return f"{self.site}/walk#{secret}"
+
+    def _by_page(self, token: str) -> Walk:
+        found = self._where("page_hash = ?", (_hash(token),)) if token else []
+        if not found:
+            raise WalkRefused("signed_out", "this page no longer holds a scene", 401)
+        return found[0]
+
+    def _material(self, walk: Walk) -> tuple[Scene, bytes, str, str]:
+        """A scene's words, its still, the still's kind, and the title to show."""
+        home = self.svc.config.home
+        if walk.means == "maker" and not walk.campaign_id:
+            art = self.worlds_dir / TRY_WORLD / "opening.jpg"
+            if not art.is_file():
+                raise WalkRefused("gone", "the test scene's picture is not here", 404)
+            return TRY_SCENE, art.read_bytes(), "image/jpeg", "A test scene"
+        if TableStore.exists(home, walk.table_id):
+            with TableStore(home, walk.table_id, self.svc.clock) as store:  # only reads
+                kept = store.meta_get(f"walk:{walk.campaign_id}")
+                row = store.campaign(walk.campaign_id)
+            scene, name = self._kept(walk, kept)
+            found = mediastore.read(home, walk.table_id, walk.campaign_id, name) if name else None
+            if scene is not None and found is not None and row is not None and row.state:
+                return scene, found[0], found[1], load_state(row.state).title
+        self._set(walk.id, status=EXPIRED, ended_reason="its story is gone")
+        raise WalkRefused("gone", "that scene is no longer here", 404)
+
+    def open(self, secret: str) -> dict[str, Any]:
+        """Trade a pass for a page's own token, once. What comes back is what the page
+        needs to show the scene: its words, and how long it runs."""
+        if not self.on():
+            raise WalkRefused("not_open", "scenes are not open just now", 404)
+        now = self.svc.clock.now()
+        found = self._where("pass_hash = ?", (_hash(secret),)) if secret else []
+        walk = found[0] if found else None
+        if walk is None or walk.status != READY:
+            self.svc.events.log("walk.refused", why="pass")
+            raise WalkRefused("pass_used", "this link has been used, or was never good")
+        if walk.pass_expires is None or walk.pass_expires < now:
+            self._set(walk.id, pass_hash=None, pass_expires=None)
+            self._log("walk.refused", walk, why="stale")
+            raise WalkRefused("pass_stale", "this link has run out: ask for the scene again")
+        scene, _, _, title = self._material(walk)
+        token = secrets.token_urlsafe(32)
+        with self.svc.db.tx() as conn:
+            # Only one of two pages that show the same pass in the same instant gets in.
+            took = conn.execute(
+                "UPDATE walks SET pass_hash = NULL, pass_expires = NULL, page_hash = ?, "
+                "page_seen = ?, page_live = NULL, updated_at = ? WHERE id = ? AND pass_hash = ?",
+                (_hash(token), now, now, walk.id, _hash(secret)),
+            ).rowcount
+        if took != 1:
+            self._log("walk.refused", walk, why="raced")
+            raise WalkRefused("pass_used", "this link has been used, or was never good")
+        self._log("walk.opened", walk)
+        return {"token": token, "title": title, "seconds": walk.cap_seconds,
+                "model": self.config.model, "scene": scene.for_page()}  # fmt: skip
+
+    # -- a place, and the scene started at the vendor ------------------------------------------
+
+    def places(self) -> int:
+        """How many scenes may be held at once: what the settings say, and never more
+        than the vendor's own limit for the account less one."""
+        limit = self.config.places
+        known = self.svc.db.kv_get(PLACES_KEY)
+        if known and known.split("|")[0].isdigit() and int(known.split("|")[0]) > 0:
+            limit = min(limit, max(1, int(known.split("|")[0]) - 1))
+        return limit
+
+    def price(self) -> float:
+        """What a second of a scene costs: the vendor's own list when it has been read,
+        the settings' figure until then."""
+        known = self.svc.db.kv_get(PRICE_KEY)
+        try:
+            listed = float(known.split("|")[0]) if known else 0.0
+        except ValueError:
+            listed = 0.0
+        return listed if listed > 0 else self.config.usd_per_second
+
+    def refresh(self, force: bool = False) -> None:
+        """Read the vendor's own word on price and places, a few times a day."""
+        reactor = self.reactor
+        if reactor is None:
+            return
+        now = self.svc.clock.now()
+        asks = ((PRICE_KEY, lambda: reactor.price(self.config.model)),
+                (PLACES_KEY, reactor.places))  # fmt: skip
+        for key, read in asks:
+            known = self.svc.db.kv_get(key)
+            try:
+                read_at = float(known.split("|")[1]) if known else 0.0
+            except (ValueError, IndexError):
+                read_at = 0.0
+            if not force and now - read_at < FRESH_SECONDS:
+                continue
+            try:
+                value = read()
+            except VendorError:
+                continue
+            if value:
+                self.svc.db.kv_set(key, f"{value}|{now:.0f}")
+
+    def spent_today(self) -> float:
+        since = self.svc.clock.now() - 86_400.0
+        value = self.svc.db.scalar(
+            "SELECT COALESCE(SUM(cost_usd), 0) FROM usage_ledger WHERE kind = 'walk' AND ts >= ?",
+            (since,),
+        )
+        return float(value or 0.0)
+
+    def _line(self, walk: Walk) -> str:
+        if walk.means == "maker":
+            return "media_tests" if self.svc.config.env != "prod" else self.e.spend_line
+        return self.e.line_for(self.svc.identities.get_player(walk.player_id))
+
+    def enter(self, token: str) -> dict[str, Any]:
+        """A page asks for its scene to begin. It is told to go, with a token that
+        reaches that one scene, or to wait, with how many are ahead of it."""
+        walk = self._by_page(token)
+        now = self.svc.clock.now()
+        if not self.on():
+            raise WalkRefused("not_open", "scenes are not open just now", 404)
+        if walk.status in RUNNING and walk.session_id and walk.token:
+            # The same page asking twice (a reload) is given the same scene.
+            self._set(walk.id, page_seen=now)
+            return self._go(walk)
+        if walk.status != READY:
+            raise WalkRefused("over", "this scene is over", 410)
+        if not self._still_good(walk):
+            raise WalkRefused("no_means", "there is nothing left to open this scene with")
+        with self._admit:
+            self._set(walk.id, page_seen=now, waiting_since=walk.waiting_since or now)
+            marks = ", ".join("?" for _ in RUNNING)
+            held = int(self.svc.db.scalar(
+                f"SELECT COUNT(*) FROM walks WHERE status IN ({marks})", RUNNING) or 0)  # fmt: skip
+            ahead = int(self.svc.db.scalar(
+                "SELECT COUNT(*) FROM walks WHERE status = ? AND id != ? AND waiting_since IS NOT "
+                "NULL AND waiting_since <= ? AND page_seen >= ?",
+                (READY, walk.id, walk.waiting_since or now, now - LINE_FRESH)) or 0)  # fmt: skip
+            free = self.places() - held
+            if free <= ahead:
+                return {"status": "wait", "ahead": ahead, "again_in": 4}
+            return self._start(walk)
+
+    def _start(self, walk: Walk) -> dict[str, Any]:
+        """Start the scene at the vendor, with its picture and its words in place."""
+        assert self.reactor is not None
+        config, now = self.config, self.svc.clock.now()
+        scene, still, kind, _ = self._material(walk)
+        line = self._line(walk)
+        worst = config.longest * self.price()
+        try:
+            self.svc.ledger.check(line, worst)
+            if self.spent_today() + worst > config.daily_usd:
+                raise BudgetExceeded("scenes today", self.spent_today(), config.daily_usd)
+        except BudgetExceeded:
+            self._log("walk.refused", walk, why="budget")
+            raise WalkRefused("resting", self._t("walk.resting"), 503) from None
+        try:
+            file_id = self.reactor.create_file("still.jpg", still, kind)
+            token = self.reactor.mint_token(
+                config.model, lasts=config.longest + 300, session_seconds=config.longest
+            )
+            session = self.reactor.create_session(
+                config.model, token=token, files=[file_id], state={"prompt": scene.prompt()},
+                commands=[{"command": "set_image", "data": {"image": {"upload_id": file_id}}}],
+            )  # fmt: skip
+        except VendorBusy as busy:
+            return {"status": "wait", "ahead": 0, "again_in": int(busy.retry_after or 6)}
+        except VendorError as failed:
+            self._log("walk.failed", walk, why=str(failed)[:80], step="start")
+            raise WalkRefused(
+                "vendor_away", "the scene could not be started just now. Nothing was taken", 503
+            ) from None
+        with self.svc.db.tx() as conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO vendor_runs (session_id, model, what, walk_id, made_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (session.id, config.model, "test" if walk.means == "maker" else "walk", walk.id,
+                 now),
+            )  # fmt: skip
+        self._set(
+            walk.id, status=ENTERED, tries=walk.tries + 1, session_id=session.id,
+            session_made=now, token=token.jwt, waiting_since=None, live_at=None, page_live=None,
+            page_seen=now, ends_at=now + config.attach_seconds + walk.cap_seconds,
+        )  # fmt: skip
+        self._log("walk.entered", walk, attempt=walk.tries + 1)
+        fresh = self.get(walk.id)
+        assert fresh is not None
+        return self._go(fresh)
+
+    def _go(self, walk: Walk) -> dict[str, Any]:
+        now = self.svc.clock.now()
+        return {"status": "go", "jwt": walk.token, "session": walk.session_id,
+                "model": self.config.model, "seconds": walk.cap_seconds,
+                "left": max(0, int((walk.ends_at or now) - now))}  # fmt: skip
+
+    def beat(self, token: str, live: bool = False) -> dict[str, Any]:
+        """The page says it is still there, and whether its picture is moving. It is told
+        how long the scene has left, or that it is over."""
+        walk = self._by_page(token)
+        now = self.svc.clock.now()
+        if walk.status not in RUNNING:
+            return {"status": "over" if walk.status != READY else "ready", "left": 0}
+        fields: dict[str, Any] = {"page_seen": now}
+        ends = walk.ends_at or now
+        if live and walk.page_live is None:
+            # The scene's time is counted from when its player saw it move, and never from
+            # later than the engine itself would have allowed.
+            ends = min(ends, now + walk.cap_seconds)
+            fields.update(page_live=now, ends_at=ends)
+        self._set(walk.id, **fields)
+        return {"status": "live", "left": max(0, int(ends - now))}
+
+    def leave(self, token: str) -> dict[str, Any]:
+        """The player has left: the scene is ended now."""
+        walk = self._by_page(token)
+        if walk.status in RUNNING:
+            self._end(walk, "its player left")
+            self._watch(walk)
+        return {"ok": True}
+
+    # -- watching, ending, booking ---------------------------------------------------------------
+
+    def _end(self, walk: Walk, why: str) -> None:
+        if self.reactor is None or not walk.session_id:
+            return
+        try:
+            self.reactor.end(walk.session_id, why)
+        except VendorError:
+            pass  # asked again at the next look; the vendor's own limit is behind this
+
+    def _playing(self, walk: Walk) -> bool:
+        """Whether the vendor's own recording shows the scene playing. Where the vendor
+        keeps no recording, the page's word is what there is."""
+        assert self.reactor is not None and walk.session_id
+        try:
+            listed, _ = self.reactor.playlist(walk.session_id)
+        except VendorRefused:
+            return walk.page_live is not None
+        except VendorError:
+            return False
+        return bool(listed and pieces(listed)[1])
+
+    def _watch(self, walk: Walk) -> None:
+        """One look at one scene held at the vendor."""
+        fresh = self.get(walk.id)
+        if fresh is None or fresh.status not in RUNNING or not fresh.session_id:
+            return
+        walk = fresh
+        assert self.reactor is not None
+        config, now = self.config, self.svc.clock.now()
+        made = walk.session_made or now
+        try:
+            session = self.reactor.session(walk.session_id or "")
+        except VendorRefused:
+            # The vendor no longer knows it: it is over, and its length is ours to say.
+            self._close(walk, None)
+            return
+        except VendorError:
+            if now > made + config.longest + 120:
+                self._close(walk, None)  # the vendor's own limit has ended it by now
+            return
+        if session.closed:
+            self._close(walk, session)
+            return
+        if walk.live_at is None and self._playing(walk):
+            ends = min(walk.ends_at or now, (walk.page_live or now) + walk.cap_seconds)
+            self._set(walk.id, status=LIVE, live_at=now, ends_at=ends)
+            self._spend(walk)
+            self._log("walk.started", walk, waited=round(now - made, 1))
+            walk = self.get(walk.id) or walk
+        why = ""
+        if walk.live_at is None and now >= made + config.attach_seconds:
+            why = "it never began"
+        elif now >= (walk.ends_at or now):
+            why = "its time was up"
+        elif now - (walk.page_seen or made) > config.quiet_seconds:
+            why = "its page went away"
+        if why:
+            self._end(walk, why)
+            try:
+                over = self.reactor.session(walk.session_id or "")
+            except VendorError:
+                return  # asked again at the next look
+            if over.closed:
+                self._close(walk, over)
+
+    def _spend(self, walk: Walk) -> None:
+        """The scene is playing: now it is paid for, once."""
+        name = f"walk:{walk.id}"
+        if walk.means == "credit":
+            self.svc.allowances.spend_credit(walk.player_id, CREDIT, used_for=name)
+        elif walk.means == "plan":
+            self.e.record_use(walk.player_id, ALLOWANCE, 1, name)
+
+    def _give_back(self, walk: Walk) -> None:
+        """Undo the paying: the scene was stopped by the vendor's own checker."""
+        name = f"walk:{walk.id}"
+        with self.svc.db.tx() as conn:
+            conn.execute("DELETE FROM allowance_use WHERE idem = ?", (name,))
+            conn.execute(
+                "UPDATE credits SET used_at = NULL, used_for = NULL WHERE used_for = ? "
+                "AND revoked_at IS NULL",
+                (name,),
+            )
+
+    def _close(self, walk: Walk, session: Session | None) -> None:
+        """A scene is over at the vendor: book it, and say where that leaves its player."""
+        config, now = self.config, self.svc.clock.now()
+        made = walk.session_made or now
+        seconds = session.seconds if session is not None and session.seconds > 0 else now - made
+        seconds = round(max(0.0, min(seconds, config.longest + 300.0)), 1)
+        cost = round(seconds * self.price(), 6)
+        played = walk.live_at is not None
+        reason = (session.ended_reason if session is not None else "") or "unknown"
+        self.svc.ledger.record(
+            budget=self._line(walk), kind="walk", cost_usd=cost,
+            player_id=walk.player_id or None, table_id=walk.table_id or None, role="walk",
+            model=config.model, units=seconds, ok=played,
+            idem=f"walk:{walk.id}:{walk.tries}",
+        )  # fmt: skip
+        with self.svc.db.tx() as conn:
+            conn.execute(
+                "UPDATE vendor_runs SET seconds = ?, cost_usd = ?, closed = 1 WHERE session_id = ?",
+                (seconds, cost, walk.session_id),
+            )
+        fields: dict[str, Any] = {
+            "seconds": walk.seconds + seconds, "cost_usd": walk.cost_usd + cost,
+            "session_id": None, "token": None, "ended_reason": reason, "waiting_since": None,
+        }  # fmt: skip
+        say = ""
+        if played and reason == MODERATED:
+            self._give_back(walk)
+            fields["status"], say = FAILED, "walk.stopped"
+        elif played:
+            fields["status"], say = DONE, "walk.done"
+        elif walk.tries < config.tries:
+            fields["status"], say = READY, "walk.never_began"
+        else:
+            fields["status"], say = FAILED, "walk.out_of_tries"
+        # The page keeps its token: all it can still be told with it is that the scene is over.
+        self._set(walk.id, **fields)
+        self._log("walk.ended" if played else "walk.failed", walk, seconds=seconds,
+                  reason=reason, cost=cost)  # fmt: skip
+        if walk.means != "maker" and walk.table_id:
+            self.e.system_action(walk.table_id, SAY, key=f"walk:{walk.id}:{walk.tries}:over",
+                                 data={"say": say})  # fmt: skip
+
+    def tick(self) -> int:
+        """One look at every scene held at the vendor. Returns how many were looked at."""
+        if self.reactor is None:
+            return 0
+        marks = ", ".join("?" for _ in RUNNING)
+        held = self._where(f"status IN ({marks}) ORDER BY session_made", RUNNING)
+        for walk in held:
+            try:
+                self._watch(walk)
+            except Exception as failed:  # one scene's trouble is not the others'
+                self._log("walk.failed", walk, why=type(failed).__name__, step="watch")
+        return len(held)
+
+    def run(self, stop: threading.Event, pause: float = 2.0) -> None:
+        """The watcher: its own thread, so that nothing else the game is doing can make
+        a scene run on past its time."""
+        while not stop.is_set():
+            try:
+                self.tick()
+            except Exception:  # the watcher outlives any one look
+                pass
+            stop.wait(pause)
+
+    def sweep(self) -> int:
+        """Let go of what was never opened: a scene made ready and left for days, and a
+        scene still "building" long after its job gave up."""
+        now = self.svc.clock.now()
+        old = self._where("status = ? AND updated_at < ?",
+                          (READY, now - self.config.keep_days * 86_400.0))  # fmt: skip
+        old += self._where("status = ? AND updated_at < ?", (BUILDING, now - 3600.0))
+        for walk in old:
+            self._set(walk.id, status=EXPIRED, pass_hash=None, page_hash=None,
+                      ended_reason="never opened")  # fmt: skip
+        return len(old)
+
+    # -- the day's count, beside the vendor's ----------------------------------------------------
+
+    def audit(self, day: date | None = None) -> dict[str, Any]:
+        """Set the vendor's own count for a day beside the game's, model by model. The
+        day is yesterday (UTC) unless one is named. Returns what was found; ``drift``
+        names the models where the vendor counted clearly more than the game did."""
+        if self.reactor is None:
+            return {"day": "", "models": {}, "drift": []}
+        now = datetime.fromtimestamp(self.svc.clock.now(), tz=UTC)
+        day = day or (now.date() - timedelta(days=1))
+        start = datetime(day.year, day.month, day.day, tzinfo=UTC).timestamp()
+        rows = self.svc.db.query(
+            "SELECT model, COUNT(*) AS sessions, COALESCE(SUM(seconds), 0) AS seconds "
+            "FROM vendor_runs WHERE made_at >= ? AND made_at < ? GROUP BY model",
+            (start, start + 86_400.0),
+        )
+        ours = {row["model"]: (int(row["sessions"]), float(row["seconds"])) for row in rows}
+        models = sorted({self.config.model, *ours})
+        found: dict[str, Any] = {}
+        drift = []
+        for model in models:
+            theirs = self.reactor.day_totals(day, model)
+            mine = ours.get(model, (0, 0.0))
+            found[model] = {"vendor_sessions": theirs.sessions, "vendor_seconds": theirs.seconds,
+                            "sessions": mine[0], "seconds": round(mine[1])}  # fmt: skip
+            over = theirs.seconds - mine[1]
+            if theirs.sessions > mine[0] or over > max(DRIFT_SECONDS, DRIFT_SHARE * mine[1]):
+                drift.append(model)
+        self.svc.db.kv_set(AUDIT_KEY, json.dumps({"day": day.isoformat(), "models": found,
+                                                  "drift": drift}))  # fmt: skip
+        if drift:
+            self.svc.events.log("alarm.raised", alarm="walk_drift", day=day.isoformat(),
+                                models=", ".join(drift))  # fmt: skip
+            self.svc.switches.set(SWITCH, False, by="audit",
+                                  reason="the vendor's count ran past the game's")  # fmt: skip
+        return {"day": day.isoformat(), "models": found, "drift": drift}
+
+    # -- the maker's own test, and an account that goes ------------------------------------------
+
+    def try_it(self, player_id: str = "", table_id: str = "") -> str:
+        """A scene with no story behind it, for the maker to open on their own phone:
+        returns its link, good for ten minutes."""
+        walk_id = new_id(WALK_ID)
+        now = self.svc.clock.now()
+        with self.svc.db.tx() as conn:
+            conn.execute(
+                "INSERT INTO walks (id, player_id, table_id, campaign_id, means, status, "
+                "cap_seconds, created_at, updated_at) VALUES (?, ?, ?, '', 'maker', ?, ?, ?, ?)",
+                (walk_id, player_id, table_id, READY, self.config.seconds, now, now),
+            )
+        walk = self.get(walk_id)
+        assert walk is not None
+        return self.pass_for(walk, lasts=TRY_SECONDS)
+
+    def forget(self, player_id: str) -> None:
+        """An account is going: any scene of theirs is ended, and its rows go."""
+        marks = ", ".join("?" for _ in RUNNING)
+        for walk in self._where(f"player_id = ? AND status IN ({marks})", (player_id, *RUNNING)):
+            self._end(walk, "its account was deleted")
+            self._close(walk, None)
+        with self.svc.db.tx() as conn:
+            conn.execute("DELETE FROM walks WHERE player_id = ?", (player_id,))
+
+    def standing(self) -> dict[str, Any]:
+        """Where scenes stand, for the maker."""
+        db, now = self.svc.db, self.svc.clock.now()
+        marks = ", ".join("?" for _ in RUNNING)
+        day = db.query_one(
+            "SELECT COUNT(*) AS runs, COALESCE(SUM(seconds), 0) AS seconds, "
+            "COALESCE(SUM(cost_usd), 0) AS usd FROM vendor_runs WHERE made_at >= ?",
+            (now - 86_400.0,),
+        )
+        audit = db.kv_get(AUDIT_KEY)
+        return {
+            "switch": bool(self.svc.switches.get(SWITCH)),
+            "key": self.reactor is not None,
+            "site": self.site,
+            "held": int(db.scalar(f"SELECT COUNT(*) FROM walks WHERE status IN ({marks})",
+                                  RUNNING) or 0),
+            "places": self.places(),
+            "ready": int(db.scalar("SELECT COUNT(*) FROM walks WHERE status = ?", (READY,)) or 0),
+            "price": self.price(),
+            "runs_today": int(day["runs"]) if day else 0,
+            "seconds_today": round(float(day["seconds"])) if day else 0,
+            "usd_today": round(float(day["usd"]), 2) if day else 0.0,
+            "audit": json.loads(audit) if audit else None,
+        }  # fmt: skip
+
+
+__all__ = [
+    "ALLOWANCE", "CREDIT", "SWITCH", "WALK", "WALK_JOB", "Walk", "WalkRefused", "Walks",
+]  # fmt: skip

@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Any
 
 from paracosm.core.actions import Action, Choice, Deliverer, Reply, amend, parse_callback
 from paracosm.core.commons import COMMANDS as COMMONS_COMMANDS
-from paracosm.core.commons import MEDIA, SAY, SHARE
+from paracosm.core.commons import MEDIA, SAY, SHARE, WALK
 from paracosm.core.counter import RATINGS
 from paracosm.core.daily import DAILY
 from paracosm.core.deadline import Deadline
@@ -176,6 +176,9 @@ class Party:
                 return not self.e.nudges.worth_saying(store, action)
             if action.data.get("name") in (DAILY, MEDIA):
                 return False
+            if action.data.get("name") == WALK:
+                walks = self.e.walks
+                return walks is None or not walks.worth_saying(action)
             return not self._due(store, action)
         if action.kind != "tap":
             return False

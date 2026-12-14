@@ -137,6 +137,9 @@ class Shelf:
         if verb == "i" and self.e.illustrator is not None:
             asked: TurnOutcome = self.e.illustrator.ask(store, action, *saved)
             return asked
+        if verb == "w" and self.e.walks is not None:
+            stepped: TurnOutcome = self.e.walks.ask(store, action, *saved)
+            return stepped
         return self.shelf(store, action)
 
     def _is_host(self, table: TableRef | None, action: Action) -> bool:
@@ -234,6 +237,12 @@ class Shelf:
             if state.ended and self.e.illustrator is not None:
                 choices.append(Choice(key=f"sv:i:{row.id}", label=self._t("chronicle.button"),
                                       emoji="🖼"))  # fmt: skip
+            walks = self.e.walks
+            if walks is not None and walks.within_reach(
+                action.player_id, action.platform, state, table, row.id
+            ):
+                choices.append(Choice(key=f"sv:w:{row.id}", label=self._t("walk.button"),
+                                      emoji="🚪"))  # fmt: skip
         choices.append(Choice(key=f"sv:d:{row.id}", label=self._t("saves.delete"), emoji="🗑"))
         choices.append(Choice(key="saves", label=self._t("saves.back_to_shelf"), emoji="📚"))
         return self._card(lines, choices)

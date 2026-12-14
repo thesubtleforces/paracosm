@@ -26,7 +26,7 @@ from paracosm.billing.sales import BILL_TELL_JOB
 from paracosm.community import legal
 from paracosm.community.desk import DESK_DELIVER_JOB
 from paracosm.core.actions import Action, Choice, Deliverer, Reply, amend, parse_callback
-from paracosm.core.commons import ANSWER, MEDIA, SAY, SHARE, UNASKED_JOB, Commons
+from paracosm.core.commons import ANSWER, MEDIA, SAY, SHARE, UNASKED_JOB, WALK, Commons
 from paracosm.core.counter import DESK_NOTIFY_JOB, FORGET_JOB, LEGAL_JOB, Counter
 from paracosm.core.daily import DAILY, DailyRoom
 from paracosm.core.deadline import Deadline
@@ -203,6 +203,9 @@ class Engine:
         self.studio: Any = None
         # What makes an illustrated chronicle, once there is a studio to make it with.
         self.illustrator: Any = None
+        # Scenes a player steps into at a story's end, when this game has them
+        # (media/walk.py).
+        self.walks: Any = None
         # Purchases made in the iPhone app, when this game has them (billing/appstore.py).
         self.appstore: Any = None
         # Notifications on a player's phone, when this game has them (notify/push.py).
@@ -589,6 +592,12 @@ class Engine:
                 return TurnOutcome(
                     Reply(kind="media", text=str(action.data.get("caption") or ""), extra=shown)
                 )
+            if action.data.get("name") == WALK:
+                # A scene to step into is ready: said with the button that opens it.
+                if self.walks is None:
+                    return TurnOutcome(Reply(kind="none", text=""))
+                said: TurnOutcome = self.walks.said(action)
+                return said
             if action.data.get("name") == NUDGE:
                 return self.nudges.remind(store, action)
             if action.data.get("name") == DAILY:
@@ -1196,6 +1205,7 @@ class Engine:
             or self.shop.menu(turn, action, key)
             or self.commons.menu(action, key)
             or self.shelf.menu(store, turn, action, key)
+            or (self.walks.menu(action, key) if self.walks is not None else None)
         )
         if asked is not None:
             return asked
@@ -1491,6 +1501,12 @@ class Engine:
                 # wanted most, as well as on its card in the saves.
                 keep = (Choice(key=f"sv:i:{campaign.id}", label=self._t("chronicle.button"),
                                emoji="🖼"),)  # fmt: skip
+            if self.walks is not None and self.walks.within_reach(
+                action.player_id, action.platform, state, self.table_of(action), campaign.id
+            ):
+                # And its last place, to step into: offered where the story has just ended.
+                keep = (*keep, Choice(key=f"sv:w:{campaign.id}", label=self._t("walk.button"),
+                                      emoji="🚪"))  # fmt: skip
             reply = _with(
                 reply,
                 choices=(

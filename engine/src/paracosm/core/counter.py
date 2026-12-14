@@ -42,6 +42,9 @@ class Counter:
         self.svc = services
         # Whether a file can be handed to a player on a platform. The engine says.
         self.sends_files: Callable[[str], bool] = lambda platform: False
+        # What else holds something of a player's, and lets go of it when their account
+        # is deleted. Whatever is installed on the engine adds itself here.
+        self.also_forget: list[Callable[[str], None]] = []
 
     def _t(self, key: str, /, **values: Any) -> str:
         return self.svc.strings.t(key, **values)
@@ -286,6 +289,8 @@ class Counter:
         svc.daily.forget_player(player_id)
         Sessions(svc.db, svc.clock).end_all(player_id)  # and the app is signed out
         svc.sales.forget(player_id)  # a deleted account must not be charged again
+        for forget in self.also_forget:
+            forget(player_id)  # a scene held at the video vendor is ended, and its rows go
         if player.status in ("restricted", "blocked"):
             # A closed account stays closed: only a scrambled marker of the id is kept.
             reason = svc.flags.get(player_id, "restricted_for") or player.status

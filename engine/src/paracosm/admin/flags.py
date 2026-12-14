@@ -32,6 +32,8 @@ SWITCHES: dict[str, str] = {
     "daily": "The Daily is open: one approved chapter a day, for everyone (/daily).",
     "app_devices": "Any install of the app, or a browser on the site, may sign in. Off: "
     "only installs already known here, or holding an invitation.",
+    "walks": "A finished story's last place can be stepped into (a plan's scenes, or one "
+    "bought on its own). Trips off when the vendor's count and the game's disagree.",
 }
 
 _TRUE = "1"

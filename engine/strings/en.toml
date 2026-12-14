@@ -354,7 +354,7 @@ architect = "Everything in Worldbuilder, with the premium Game Master on {premiu
 
 [plans.about]
 chronicle = "Your finished story as an illustrated keepsake."
-walk = "Step inside one scene of your story for about a minute."
+walk = "Step inside the last place of a finished story for about ninety seconds."
 daypass = "A day of the Worldbuilder plan."
 
 [billing]
@@ -604,6 +604,30 @@ not_open = "Illustrated chronicles are not open yet."
 not_on_inspired = "An illustrated chronicle is not sold on a story built on someone else's world. One comes with a plan."
 failed = "The chronicle could not be made this time. Nothing was taken for it: ask for it again from /saves."
 failed_partly = "The rest of the chronicle could not be made this time. Ask for it again from /saves and it carries on from where it stopped, at no further cost."
+
+[walk]
+button = "Step inside"
+open = "Open the scene"
+again = "Step inside again"
+not_finished = "A scene to step into is made of a story's last place. This story is still being told."
+private_only = "A scene is stepped into from a story of your own, in our own chat. Not at a table of several, yet."
+not_open = "Stepping inside a scene is not open yet."
+on_its_way = "The scene from {title} is being built. It will be said here when it is ready."
+started = "The last place of {title} is being built for you to step into: about a minute. I will say here when it is ready."
+ready = "🚪 Your scene from {title} is ready. It runs for about {seconds} seconds, once, in your browser. You walk, you look around, and there are a few things to do. Nothing you see there changes the story: that stays as you left it."
+pass = "This opens your scene. It is good for {minutes} minutes and for one opening, and only you can make another."
+open_now = "Your scene from {title} is open now, in your browser."
+used = "You have stepped inside {title}. The story is as you left it."
+gone = "That scene is no longer here to open. Ask for it again from /saves."
+waiting = "You have a scene waiting already, from {title}. Open that one first, from /saves."
+offer = "Step inside the last place of {title}: about {seconds} seconds to walk around in it, with a few things to do there. {stars} Stars, once."
+not_on_inspired = "A scene is not sold on a story built on someone else's world. Scenes come with a plan."
+failed = "The scene could not be built this time. Nothing was taken for it: ask for it again from /saves."
+never_began = "The scene did not start. Nothing was taken for it: open it again from here, or from /saves."
+out_of_tries = "The scene would not start, three times over. Nothing was taken for it. If it goes on, tell me with /feedback."
+stopped = "The scene was stopped by the video service's own checker. Nothing was taken for it."
+done = "You are back. The story is as you left it."
+resting = "Scenes are resting for today. Yours is kept: open it tomorrow."
 
 [nudge]
 first = "🕯 {title} is as you left it."

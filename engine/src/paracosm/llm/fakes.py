@@ -336,10 +336,53 @@ def fake_factions(request: LLMRequest) -> dict[str, Any]:
     }
 
 
+def fake_walk_scene(request: LLMRequest) -> dict[str, Any]:
+    """The parts of a place to step into, plain enough to pass every check."""
+    return {
+        "subject": "the lone traveller",
+        "base": (
+            "A lone traveller in a weathered coat on a stone quay at dusk. The world contains "
+            "EXACTLY ONE iron lamp post straight ahead at a fixed position AND EXACTLY ONE "
+            "moored rowing boat on the left at a fixed position. Low mist over dark water."
+        ),
+        "idle": (
+            "The lone traveller stands on the wet stones, coat hem stirring, breath showing "
+            "in the cold air."
+        ),
+        "travel": (
+            "The lone traveller walks on along the quay, moving directly away from the "
+            "viewer, boots ringing on the wet stones."
+        ),
+        "actions": [
+            {
+                "label": "Light the lamp",
+                "clause": (
+                    "The lone traveller reaches up and lights the iron lamp, its glow "
+                    "spreading over the stones, and lowers a hand to stand as before."
+                ),
+            },
+            {
+                "label": "Untie the boat",
+                "clause": (
+                    "The lone traveller crouches by the rowing boat and frees its rope, the "
+                    "boat drifting a hand's width, then rises and stands as before."
+                ),
+            },
+        ],
+        "still": (
+            "A lone traveller in a weathered coat seen from behind at the centre of a stone "
+            "quay at dusk, an iron lamp post ahead, a rowing boat moored to the left, mist "
+            "on dark water."
+        ),
+    }
+
+
 def fake_planner(request: LLMRequest) -> dict[str, Any]:
     kind = request.meta.get("context", {}).get("kind")
     if kind == "chronicle":
         return fake_retelling(request)
+    if kind == "walk":
+        return fake_walk_scene(request)
     if kind == "factions":
         return fake_factions(request)
     return fake_opening(request) if kind == "opening" else fake_plan(request)

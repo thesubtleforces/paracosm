@@ -539,6 +539,7 @@ CREATE TABLE walks (
     pass_expires REAL,
     page_hash TEXT,                                 -- of the token its page holds
     page_seen REAL,                                 -- when its page last said it was there
+    page_live REAL,                                 -- when its page said the scene was playing
     waiting_since REAL,                             -- in the line since
     session_id TEXT,                                -- the vendor's name for the running scene
     session_made REAL,
@@ -556,6 +557,19 @@ CREATE INDEX walks_story ON walks (table_id, campaign_id);
 CREATE INDEX walks_status ON walks (status);
 CREATE UNIQUE INDEX walks_pass ON walks (pass_hash) WHERE pass_hash IS NOT NULL;
 CREATE UNIQUE INDEX walks_page ON walks (page_hash) WHERE page_hash IS NOT NULL;
+-- Every scene the game has started at the vendor, a walk or a clip, by the vendor's own
+-- name for it: what the vendor's count for a day is set beside.
+CREATE TABLE vendor_runs (
+    session_id TEXT PRIMARY KEY,
+    model TEXT NOT NULL,
+    what TEXT NOT NULL,                             -- walk | clip | test
+    walk_id TEXT,
+    made_at REAL NOT NULL,
+    seconds REAL NOT NULL DEFAULT 0,                -- by the vendor's record, once it is over
+    cost_usd REAL NOT NULL DEFAULT 0,
+    closed INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX vendor_runs_made ON vendor_runs (made_at);
 """
 
 MIGRATIONS: list[tuple[int, str]] = [

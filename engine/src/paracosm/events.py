@@ -99,6 +99,15 @@ EVENTS: frozenset[str] = frozenset(
         "jam.voted",
         "media.shown",
         "media.refused",
+        # scenes stepped into
+        "walk.asked",
+        "walk.ready",
+        "walk.opened",
+        "walk.entered",
+        "walk.started",
+        "walk.ended",
+        "walk.failed",
+        "walk.refused",
     }
 )
 

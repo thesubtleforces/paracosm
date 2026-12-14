@@ -1,0 +1,635 @@
+"""Stepping inside a finished story: every part of a scene's life is the engine's to decide."""
+
+from __future__ import annotations
+
+import json
+import threading
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from paracosm.app import Services, build_services
+from paracosm.clock import FakeClock
+from paracosm.config import load_config
+from paracosm.llm.base import LLMRequest
+from paracosm.media.reactor import Reactor
+from paracosm.media.walk import CREDIT, DONE, ENTERED, FAILED, LIVE, READY, WalkRefused, Walks
+from paracosm.media.walk_scene import CAMERA_STILL
+from paracosm.store.tables import TableStore
+from test_keepsake import Desk
+from test_media import ALICE, BOB
+from vendor import KEY
+from vendor import Vendor as Projector
+
+SITE = "https://play.test"
+WIDE = b"\xff\xd8\xff\xe0 a wide still of the story's last place"
+SECRET_IN_THE_PLAN = "the-drowned-bell-rings-thrice"
+WALK_MODEL = "reactor/lingbot-world-2"
+
+
+class Stage(Desk):
+    """A table with a studio, a video vendor that keeps its own books, and scenes."""
+
+    def __init__(self, svc: Services, tmp_path: Path, **kw: Any) -> None:
+        super().__init__(svc, tmp_path, **kw)
+        self.clock: FakeClock = svc.clock  # type: ignore[assignment]
+        self.video = Projector(self.clock)
+        self.reactor = Reactor(KEY, http=self.video.http, raw=self.video.raw, clock=svc.clock)
+        self.studio.fetch = lambda url, **kwargs: (WIDE, "image/jpeg")
+        self.walks = Walks(self.studio, self.reactor, site=SITE).install()
+        svc.switches.set("walks", True)
+        self.asked: list[LLMRequest] = []
+        models = self.bench.engine.models
+        call = models.call
+
+        def recorded(role: str, request: LLMRequest, **kwargs: Any) -> Any:
+            self.asked.append(request)
+            return call(role, request, **kwargs)
+
+        models.call = recorded  # type: ignore[method-assign]
+
+    # -- what a player does --------------------------------------------------------------------
+
+    def player(self, user: int = ALICE) -> str:
+        return self.svc.identities.player_for("telegram", user).id
+
+    def step_inside(self, user: int = ALICE, *, jobs: bool = True) -> str:
+        """Tap "Step inside" on the card the story ended on. Returns what was said."""
+        card = self.ending_card(user)
+        data = next((b["callback_data"] for b in card.buttons() if b["text"].endswith("inside")),
+                    None)  # fmt: skip
+        if data is None:
+            return "no button"
+        self.bench.tg.user_taps(user, user, card.message_id, data)
+        self.bench.pump(jobs=jobs)
+        return self.said(user)
+
+    def said(self, user: int = ALICE) -> str:
+        return next(m.text for m in reversed(self.bench.tg.bot_messages(user)) if not m.media)
+
+    def secret(self, user: int = ALICE) -> str:
+        """Tap the ready card's button and take the pass out of the link it answers with."""
+        self.bench.tap_label(user, user, "Step inside")
+        link = self.bench.link(user)
+        assert link.startswith(f"{SITE}/walk#")
+        return link.split("#", 1)[1]
+
+    def ready(self, user: int = ALICE) -> str:
+        """A finished story, a scene asked for and built, and the pass that opens it."""
+        self.finish(user)
+        assert self.step_inside(user).startswith("🚪 Your scene from The Drowned Light is ready")
+        return self.secret(user)
+
+    def walk(self, status: str | None = None) -> Any:
+        found = self.walks._where("1 = 1 ORDER BY created_at DESC LIMIT 1")
+        assert found, "no scene was made"
+        if status is not None:
+            assert found[0].status == status, found[0]
+        return found[0]
+
+    def table_id(self, user: int = ALICE) -> str:
+        found = self.svc.identities.find_table("telegram", str(user))
+        assert found is not None
+        return found.id
+
+    def table_meta(self, user: int = ALICE) -> dict[str, Any]:
+        """What a table keeps beside the story its newest scene is of."""
+        walk = self.walk()
+        with TableStore(self.svc.config.home, walk.table_id, self.svc.clock) as store:
+            kept = store.meta_get(f"walk:{walk.campaign_id}")
+        assert kept, "nothing was kept for the scene"
+        found: dict[str, Any] = json.loads(kept)
+        return found
+
+    def booked(self) -> list[tuple[float, float, int]]:
+        rows = self.svc.db.query(
+            "SELECT cost_usd, units, ok FROM usage_ledger WHERE kind = 'walk' ORDER BY id"
+        )
+        return [(round(r["cost_usd"], 4), float(r["units"]), int(r["ok"])) for r in rows]
+
+    def give_credit(self, user: int = ALICE) -> None:
+        held = len(self.svc.allowances.credits(self.player(user), CREDIT))
+        assert self.svc.allowances.add_credit(
+            f"walk-charge-{user}-{held}", self.player(user), CREDIT
+        )
+
+    def pass_time(self, seconds: float, *, page: str = "", every: float = 5.0) -> None:
+        """Let time go by, with the engine looking and the page saying it is there."""
+        gone = 0.0
+        while gone < seconds:
+            step = min(every, seconds - gone)
+            self.clock.advance(step)
+            gone += step
+            if page:
+                try:
+                    self.walks.beat(page)
+                except WalkRefused:
+                    page = ""
+            self.walks.tick()
+        self.bench.pump()
+
+    def playing(self, user: int = ALICE) -> tuple[str, str]:
+        """A scene opened, entered and seen to be playing. Returns (page token, session)."""
+        page = self.walks.open(self.ready(user))["token"]
+        go = self.walks.enter(page)
+        self.video.play(go["session"], 5.0)
+        self.walks.beat(page, live=True)
+        self.walks.tick()
+        self.walk(LIVE)
+        return page, go["session"]
+
+
+@pytest.fixture
+def svc(tmp_path: Path, home: Path, clock: FakeClock) -> Iterator[Services]:
+    path = tmp_path / "paracosm.toml"
+    path.write_text('[access]\nmode = "open"\nowner_telegram_id = 999\n')
+    services = build_services(load_config(path, home=home), clock)
+    yield services
+    services.close()
+
+
+@pytest.fixture
+def stage(svc: Services, tmp_path: Path) -> Stage:
+    made = Stage(svc, tmp_path)
+    made.plan(ALICE, "architect")
+    return made
+
+
+# -- asked for, built, opened, played, ended, booked ---------------------------------------------
+
+
+def test_a_scene_is_built_from_the_story_opened_once_played_and_booked(stage: Stage) -> None:
+    secret = stage.ready()
+    assert stage.left(ALICE, "walks") == 2 and stage.booked() == []  # nothing taken to build it
+    assert stage.table_meta()["still"] and stage.spent("image") > 0
+    opened = stage.walks.open(secret)
+    assert opened["title"] == "The Drowned Light" and opened["seconds"] == 90
+    scene = opened["scene"]
+    assert scene["camera"]["still"] == CAMERA_STILL.format(subject="the lone traveller")
+    assert [act["label"] for act in scene["acts"]] == ["Light the lamp", "Untie the boat"]
+    go = stage.walks.enter(opened["token"])
+    assert go["status"] == "go" and go["seconds"] == 90
+    # The scene was started by the engine, with its picture and its words in place, by a
+    # token that reaches that one scene and sets the length the vendor ends it at.
+    held = stage.video.sessions[go["session"]]
+    assert held["by"] == go["jwt"] != KEY and held["max_seconds"] == 40 + 90 + 30
+    assert stage.video.files[held["files"][0]]["data"] == WIDE
+    assert held["starting"]["state"]["prompt"].startswith("A lone traveller in a weathered coat")
+    assert held["starting"]["commands"] == [
+        {"command": "set_image", "data": {"image": {"upload_id": held["files"][0]}}}
+    ]
+    assert stage.video.tokens[go["jwt"]]["left"] == 0  # and can start no second
+    stage.walk(ENTERED)
+    assert stage.left(ALICE, "walks") == 2  # still nothing taken: it has not played
+    stage.walks.tick()
+    stage.walk(ENTERED)
+    stage.video.play(go["session"], 5.0)  # the vendor's own recording shows it playing
+    stage.walks.beat(opened["token"], live=True)
+    stage.walks.tick()
+    assert stage.walk(LIVE).live_at is not None and stage.left(ALICE, "walks") == 1
+    stage.pass_time(84, page=opened["token"])
+    stage.walk(LIVE)
+    stage.pass_time(8, page=opened["token"])
+    over = stage.walk(DONE)
+    ended = stage.video.sessions[go["session"]]
+    assert ended["state"] == "CLOSED" and ended["ended"]["message"] == "its time was up"
+    seconds = ended["updated_at"] - ended["created_at"]
+    assert 90 <= seconds <= 96
+    # Booked at the vendor's own count of seconds, times the vendor's own price.
+    assert stage.booked() == [(round(seconds * 0.007, 4), seconds, 1)]
+    assert over.seconds == seconds and over.session_id is None and over.token is None
+    assert stage.said() == "You are back. The story is as you left it."
+    assert stage.left(ALICE, "walks") == 1  # paid for once, however often it is looked at
+    stage.walks.tick()
+    assert len(stage.booked()) == 1
+
+
+def test_the_hidden_plan_never_leaves_the_engine(stage: Stage) -> None:
+    stage.finish()
+    home, table_id = stage.svc.config.home, stage.table_id()
+    with TableStore(home, table_id, stage.svc.clock) as store:
+        row = next(c for c in store.campaigns() if c.spine)
+        spine = dict(row.spine)
+        spine["truth"] = SECRET_IN_THE_PLAN
+        spine["endings"] = [{**e, "title": SECRET_IN_THE_PLAN} for e in spine.get("endings", [])]
+        store.save_spine(row.id, spine)
+    stage.asked.clear()
+    assert stage.step_inside().startswith("🚪 Your scene")
+    page = stage.walks.open(stage.secret())
+    stage.walks.enter(page["token"])
+    writers = [r for r in stage.asked if r.meta.get("context", {}).get("kind") == "walk"]
+    assert len(writers) == 1 and "The Drowned Light" in writers[0].user
+    everything = json.dumps(
+        [writers[0].user, [b.text for b in writers[0].system], stage.vendor.prompts(),
+         stage.video.sent, page, stage.table_meta()]
+    )  # fmt: skip
+    assert SECRET_IN_THE_PLAN not in everything
+
+
+def test_a_second_scene_of_the_same_story_is_the_same_place_and_is_not_written_twice(
+    stage: Stage,
+) -> None:
+    stage.pass_time(0)
+    page, _ = stage.playing()
+    stage.walks.leave(page)
+    stage.walk(DONE)
+    written = len([r for r in stage.asked if r.meta.get("context", {}).get("kind") == "walk"])
+    drawn = stage.spent("image")
+    stage.bench.say(ALICE, ALICE, "/saves")
+    stage.bench.tap_label(ALICE, ALICE, "1. ")
+    stage.bench.tap_label(ALICE, ALICE, "Step inside")
+    assert stage.said().startswith("🚪 Your scene from The Drowned Light is ready")
+    assert (
+        len([r for r in stage.asked if r.meta.get("context", {}).get("kind") == "walk"]) == written
+    )
+    assert stage.spent("image") == drawn
+
+
+# -- the pass ------------------------------------------------------------------------------------
+
+
+def test_a_pass_opens_once_and_a_stale_forged_or_replaced_one_does_not(stage: Stage) -> None:
+    first = stage.ready()
+    second = stage.secret()  # asking again makes a new pass, and ends the first
+    for bad, code in ((first, "pass_used"), ("made-up-by-someone", "pass_used"), ("", "pass_used")):
+        with pytest.raises(WalkRefused) as refused:
+            stage.walks.open(bad)
+        assert refused.value.code == code
+    opened = stage.walks.open(second)
+    with pytest.raises(WalkRefused) as again:
+        stage.walks.open(second)
+    assert again.value.code == "pass_used"
+    # A pass left unused runs out.
+    third = stage.secret()
+    with pytest.raises(WalkRefused):
+        stage.walks.enter(opened["token"])  # the new pass signed the old page out
+    stage.clock.advance(121)
+    with pytest.raises(WalkRefused) as stale:
+        stage.walks.open(third)
+    assert stale.value.code == "pass_stale"
+    # Neither a pass nor a page's token is written down: only what they hash to.
+    row = stage.svc.db.query_one("SELECT * FROM walks")
+    assert row is not None
+    for secret in (first, second, third, opened["token"]):
+        assert secret not in json.dumps(dict(row))
+
+
+def test_two_pages_showing_one_pass_in_the_same_instant_and_only_one_gets_in(stage: Stage) -> None:
+    secret = stage.ready()
+    results: list[Any] = []
+    start = threading.Barrier(2)
+
+    def show() -> None:
+        start.wait()
+        try:
+            results.append(stage.walks.open(secret)["token"])
+        except WalkRefused as refused:
+            results.append(refused)
+
+    threads = [threading.Thread(target=show) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert sorted(type(r).__name__ for r in results) == ["WalkRefused", "str"]
+
+
+def test_only_its_buyer_can_make_a_pass(stage: Stage) -> None:
+    stage.finish()
+    stage.step_inside()
+    ready = next(m for m in reversed(stage.bench.tg.bot_messages(ALICE)) if m.buttons())
+    data = ready.buttons()[0]["callback_data"]
+    stage.bench.say(BOB, BOB, "/start")
+    stage.bench.pump()
+    theirs = stage.bench.last(BOB)
+    stage.bench.tg.user_taps(BOB, BOB, theirs.message_id, data)
+    stage.bench.pump()
+    assert stage.said(BOB).startswith("That scene is no longer here to open")
+    assert not any("url" in b for m in stage.bench.tg.bot_messages(BOB) for b in m.buttons())
+
+
+# -- nothing is taken for a scene that does not play ---------------------------------------------
+
+
+def test_a_scene_that_never_begins_costs_its_player_nothing_and_can_be_opened_again(
+    stage: Stage,
+) -> None:
+    page = stage.walks.open(stage.ready())["token"]
+    first = stage.walks.enter(page)["session"]
+    stage.pass_time(45, page=page)  # the page is there, and nothing ever plays
+    walk = stage.walk(READY)
+    assert stage.video.sessions[first]["ended"]["message"] == "it never began"
+    assert walk.tries == 1 and stage.left(ALICE, "walks") == 2
+    assert stage.booked()[0][2] == 0  # booked as a cost to the game, and as nothing played
+    assert stage.said().startswith("The scene did not start. Nothing was taken for it")
+    # The same page asks again, and gets a scene of its own again.
+    second = stage.walks.enter(page)["session"]
+    assert second != first and stage.walk(ENTERED).tries == 2
+    stage.pass_time(45, page=page)
+    stage.walks.enter(page)
+    stage.pass_time(45, page=page)
+    assert stage.walk(FAILED).tries == 3 and stage.left(ALICE, "walks") == 2
+    assert stage.said().startswith("The scene would not start, three times over")
+    with pytest.raises(WalkRefused):
+        stage.walks.enter(page)
+    assert len(stage.booked()) == 3 and not stage.video.open_sessions()
+
+
+def test_where_the_vendor_keeps_no_recording_the_pages_word_is_what_there_is(stage: Stage) -> None:
+    stage.video.records = False
+    page = stage.walks.open(stage.ready())["token"]
+    stage.walks.enter(page)
+    stage.walks.tick()
+    stage.walk(ENTERED)
+    stage.walks.beat(page, live=True)
+    stage.walks.tick()
+    stage.walk(LIVE)
+    assert stage.left(ALICE, "walks") == 1
+
+
+# -- it ends at its time, however the page behaves -----------------------------------------------
+
+
+def test_a_page_that_goes_quiet_has_its_scene_ended(stage: Stage) -> None:
+    _, session = stage.playing()
+    stage.pass_time(25)  # no word from the page
+    assert stage.video.sessions[session]["ended"]["message"] == "its page went away"
+    assert stage.walk(DONE).seconds <= 30
+
+
+def test_a_player_who_leaves_ends_the_scene_at_once(stage: Stage) -> None:
+    page, session = stage.playing()
+    stage.clock.advance(12)
+    assert stage.walks.leave(page) == {"ok": True}
+    assert stage.video.sessions[session]["ended"]["message"] == "its player left"
+    assert stage.walk(DONE).seconds == 12 and stage.booked() == [(0.084, 12.0, 1)]
+    assert stage.walks.beat(page) == {"status": "over", "left": 0}
+
+
+def test_a_page_that_lies_about_when_it_began_gains_nothing(stage: Stage) -> None:
+    page = stage.walks.open(stage.ready())["token"]
+    go = stage.walks.enter(page)
+    stage.video.play(go["session"], 5.0)
+    stage.walks.tick()  # the recording shows it playing; the page has said nothing
+    stage.walk(LIVE)
+    # It is ended ninety seconds from when it was seen to play, whatever the page says.
+    stage.pass_time(86, page=page)
+    stage.walk(LIVE)
+    stage.pass_time(6, page=page)
+    assert stage.walk(DONE).seconds <= 96
+
+
+def test_an_engine_that_restarts_mid_scene_picks_it_up_and_ends_it_on_time(stage: Stage) -> None:
+    page, session = stage.playing()
+    stage.pass_time(30, page=page)
+    again = Walks(stage.studio, stage.reactor, site=SITE)  # the engine has come back
+    stage.walks = again
+    stage.pass_time(62, page=page)
+    assert stage.video.sessions[session]["ended"]["message"] == "its time was up"
+    assert stage.walk(DONE).seconds <= 96
+
+
+def test_with_the_engine_down_the_vendor_ends_the_scene_by_itself(stage: Stage) -> None:
+    _, session = stage.playing()
+    stage.clock.advance(400)  # nobody is looking
+    stage.walks.tick()
+    ended = stage.video.sessions[session]
+    assert ended["ended"]["reason"] == "MAX_DURATION_EXCEEDED"
+    assert stage.walk(DONE).ended_reason == "MAX_DURATION_EXCEEDED"
+    assert stage.booked()[0][1] == 400.0  # booked at what the vendor counted
+
+
+def test_a_vendor_that_cannot_be_read_is_asked_again_and_given_up_on_only_long_after(
+    stage: Stage,
+) -> None:
+    _, session = stage.playing()
+    stage.video.down = True
+    stage.clock.advance(60)
+    stage.walks.tick()
+    stage.walk(LIVE)  # not known to be over: it is asked again
+    stage.clock.advance(300)
+    stage.walks.tick()
+    assert stage.walk(DONE).ended_reason == "unknown"
+    assert stage.booked()[0][1] <= 160 + 300  # at most what the vendor's own limit allows
+
+
+# -- the line ------------------------------------------------------------------------------------
+
+
+def test_scenes_beyond_the_places_free_wait_in_order(stage: Stage) -> None:
+    stage.video.quota = 3
+    stage.walks.refresh(force=True)
+    assert stage.walks.places() == 2  # the vendor's own limit, less one
+    pages = []
+    for _ in range(4):
+        secret = stage.walks.try_it().split("#", 1)[1]
+        pages.append(stage.walks.open(secret)["token"])
+    assert [stage.walks.enter(p)["status"] for p in pages[:2]] == ["go", "go"]
+    assert stage.walks.enter(pages[2]) == {"status": "wait", "ahead": 0, "again_in": 4}
+    stage.clock.advance(2)
+    assert stage.walks.enter(pages[3]) == {"status": "wait", "ahead": 1, "again_in": 4}
+    stage.walks.leave(pages[0])
+    # A place is free, and it is the one who has waited longest who gets it.
+    assert stage.walks.enter(pages[3])["status"] == "wait"
+    assert stage.walks.enter(pages[2])["status"] == "go"
+    assert stage.walks.enter(pages[3])["status"] == "wait"
+    stage.walks.leave(pages[1])
+    assert stage.walks.enter(pages[3])["status"] == "go"
+    # One who stops asking has left the line: nobody waits behind an empty place.
+    late = stage.walks.open(stage.walks.try_it().split("#", 1)[1])["token"]
+    gone = stage.walks.open(stage.walks.try_it().split("#", 1)[1])["token"]
+    assert stage.walks.enter(gone)["status"] == "wait"
+    stage.clock.advance(1)
+    assert stage.walks.enter(late) == {"status": "wait", "ahead": 1, "again_in": 4}
+    stage.clock.advance(15)
+    stage.walks.leave(pages[2])
+    assert stage.walks.enter(late)["status"] == "go"
+
+
+def test_a_busy_vendor_is_a_wait_and_a_vendor_that_is_away_takes_nothing(stage: Stage) -> None:
+    page = stage.walks.open(stage.ready())["token"]
+    stage.video.busy = 1
+    assert stage.walks.enter(page) == {"status": "wait", "ahead": 0, "again_in": 6}
+    stage.video.funds = False
+    with pytest.raises(WalkRefused) as away:
+        stage.walks.enter(page)
+    assert away.value.code == "vendor_away" and away.value.status == 503
+    walk = stage.walk(READY)
+    assert walk.tries == 0 and stage.booked() == [] and stage.left(ALICE, "walks") == 2
+    stage.video.funds = True
+    assert stage.walks.enter(page)["status"] == "go"
+
+
+def test_scenes_rest_when_the_day_has_cost_enough(stage: Stage) -> None:
+    page = stage.walks.open(stage.ready())["token"]
+    stage.svc.ledger.record(budget="free_play", kind="walk", cost_usd=14.5)
+    with pytest.raises(WalkRefused) as resting:
+        stage.walks.enter(page)
+    assert resting.value.code == "resting" and "kept" in resting.value.words
+    assert stage.walk(READY).tries == 0 and not stage.video.sessions
+
+
+# -- how it is paid for --------------------------------------------------------------------------
+
+
+def test_a_scene_bought_on_its_own_is_spent_when_it_plays_and_one_refunded_is_not_opened(
+    svc: Services, tmp_path: Path
+) -> None:
+    stage = Stage(svc, tmp_path)  # a Visitor: no plan
+    stage.finish()
+    assert stage.step_inside() == "no button"  # nothing to open one with, and none on sale
+    stage.give_credit()
+    stage.bench.say(ALICE, ALICE, "/saves")
+    stage.bench.tap_label(ALICE, ALICE, "1. ")
+    stage.bench.tap_label(ALICE, ALICE, "Step inside")
+    assert stage.said().startswith("🚪 Your scene from The Drowned Light is ready")
+    page = stage.walks.open(stage.secret())["token"]
+    credit = stage.svc.allowances.credits(stage.player(), CREDIT)[0]
+    assert stage.svc.allowances.revoke_credit(credit.id)  # its payment was refunded
+    with pytest.raises(WalkRefused) as nothing:
+        stage.walks.enter(page)
+    assert nothing.value.code == "no_means" and not stage.video.sessions
+    stage.give_credit()
+    go = stage.walks.enter(page)
+    assert stage.svc.allowances.unused(stage.player(), CREDIT) == 1
+    stage.video.play(go["session"], 5.0)
+    stage.walks.tick()
+    assert stage.svc.allowances.unused(stage.player(), CREDIT) == 0
+
+
+def test_one_scene_is_built_on_the_strength_of_one(stage: Stage, svc: Services) -> None:
+    stage.plan(BOB, "resident")  # a plan with no scenes in it
+    stage.finish(BOB)
+    assert stage.step_inside(BOB) == "no button"
+    stage.give_credit(BOB)
+    stage.bench.say(BOB, BOB, "/saves")
+    stage.bench.tap_label(BOB, BOB, "1. ")
+    stage.bench.tap_label(BOB, BOB, "Step inside")
+    assert stage.said(BOB).startswith("🚪 Your scene")
+    assert stage.walks._means(stage.player(BOB), None) == ""  # the one credit is spoken for
+
+
+def test_a_scene_the_vendors_checker_stops_is_given_back(stage: Stage) -> None:
+    _, session = stage.playing()
+    assert stage.left(ALICE, "walks") == 1
+    stage.clock.advance(8)
+    stage.video.close(session, "MODERATED")
+    stage.walks.tick()
+    stage.bench.pump()
+    assert stage.walk(FAILED).ended_reason == "MODERATED" and stage.left(ALICE, "walks") == 2
+    assert stage.said().startswith("The scene was stopped by the video service's own checker")
+    assert stage.booked() == [(0.056, 8.0, 1)]  # the game still paid for those seconds
+
+
+# -- where it is not offered ---------------------------------------------------------------------
+
+
+def test_with_the_switch_off_nothing_is_offered_opened_or_started(stage: Stage) -> None:
+    secret = stage.ready()
+    stage.svc.switches.set("walks", False)
+    with pytest.raises(WalkRefused) as shut:
+        stage.walks.open(secret)
+    assert shut.value.code == "not_open"
+    stage.bench.tap_label(ALICE, ALICE, "Step inside")
+    assert stage.said() == "Stepping inside a scene is not open yet."
+    stage.finish(BOB)
+    assert stage.step_inside(BOB) == "no button"
+    stage.svc.switches.set("walks", True)
+    page = stage.walks.open(stage.secret())["token"]
+    stage.svc.switches.set("walks", False)
+    with pytest.raises(WalkRefused):
+        stage.walks.enter(page)
+    assert not stage.video.sessions
+
+
+def test_without_a_key_or_an_address_for_the_page_there_are_no_scenes(stage: Stage) -> None:
+    assert Walks(stage.studio, None, site=SITE).on() is False
+    assert Walks(stage.studio, stage.reactor, site="").on() is False
+    assert stage.walks.on() is True
+
+
+def test_a_scene_whose_story_is_deleted_is_gone(stage: Stage) -> None:
+    secret = stage.ready()
+    stage.bench.say(ALICE, ALICE, "/saves")
+    stage.bench.tap_label(ALICE, ALICE, "1. ")
+    stage.bench.tap_label(ALICE, ALICE, "Delete it")
+    stage.bench.tap_label(ALICE, ALICE, "Delete it")  # and again, to the question "delete?"
+    with pytest.raises(WalkRefused) as gone:
+        stage.walks.open(secret)
+    assert gone.value.code == "gone" and stage.walk().status == "expired"
+
+
+def test_a_deleted_account_has_its_scene_ended_and_its_rows_go(stage: Stage) -> None:
+    _, session = stage.playing()
+    stage.walks.forget(stage.player())
+    assert stage.video.sessions[session]["state"] == "CLOSED"
+    assert stage.svc.db.scalar("SELECT COUNT(*) FROM walks") == 0
+    assert len(stage.booked()) == 1  # what it cost stays on the books, under a bare id
+
+
+def test_a_scene_never_opened_is_let_go_after_a_week(stage: Stage) -> None:
+    secret = stage.ready()
+    stage.clock.advance(8 * 86_400)
+    assert stage.walks.sweep() == 1 and stage.walk().status == "expired"
+    with pytest.raises(WalkRefused):
+        stage.walks.open(secret)
+    assert stage.left(ALICE, "walks") == 2
+
+
+# -- the day's count, beside the vendor's --------------------------------------------------------
+
+
+def test_each_day_the_vendors_count_is_set_beside_the_games(stage: Stage) -> None:
+    page, _ = stage.playing()
+    stage.pass_time(20, page=page)
+    stage.walks.leave(page)
+    day = datetime.fromtimestamp(stage.clock.now(), tz=UTC).date()
+    found = stage.walks.audit(day)
+    mine = found["models"][WALK_MODEL]
+    assert found["drift"] == [] and mine["sessions"] == mine["vendor_sessions"] == 1
+    assert mine["seconds"] == mine["vendor_seconds"] == 20
+    assert stage.svc.switches.get("walks") is True
+    # A scene the game knows nothing of, run on the same key.
+    stray = stage.reactor.create_session(WALK_MODEL)
+    stage.clock.advance(200)
+    stage.reactor.end(stray.id)
+    found = stage.walks.audit(day)
+    assert found["drift"] == [WALK_MODEL]
+    assert stage.svc.switches.get("walks") is False  # scenes pause until the maker has looked
+    raised = stage.svc.db.query("SELECT props FROM events WHERE name = 'alarm.raised'")
+    assert any("walk_drift" in str(row["props"]) for row in raised)
+
+
+def test_the_vendors_own_price_is_what_is_booked_once_it_has_been_read(stage: Stage) -> None:
+    assert stage.walks.price() == 0.007
+    stage.video.prices[WALK_MODEL] = "0.0090"
+    stage.walks.refresh()
+    assert stage.walks.price() == 0.009
+    stage.video.prices[WALK_MODEL] = "0.0100"
+    stage.walks.refresh()  # read a few times a day, not at every look
+    assert stage.walks.price() == 0.009
+    stage.clock.advance(7 * 3600)
+    stage.video.down = True
+    stage.walks.refresh()  # a vendor that is away changes nothing
+    assert stage.walks.price() == 0.009
+    stage.video.down = False
+    stage.walks.refresh()
+    assert stage.walks.price() == 0.01
+
+
+def test_the_maker_can_open_a_scene_with_no_story_behind_it(stage: Stage) -> None:
+    link = stage.walks.try_it()
+    assert link.startswith(f"{SITE}/walk#")
+    opened = stage.walks.open(link.split("#", 1)[1])
+    assert opened["title"] == "A test scene" and len(opened["scene"]["acts"]) == 2
+    go = stage.walks.enter(opened["token"])
+    stage.video.play(go["session"], 5.0)
+    stage.walks.tick()
+    stage.pass_time(95, page=opened["token"])
+    assert stage.walk(DONE).means == "maker"
+    assert stage.left(ALICE, "walks") == 2  # nobody's plan pays for the maker's test
+    standing = stage.walks.standing()
+    assert standing["runs_today"] == 1 and standing["held"] == 0 and standing["switch"] is True

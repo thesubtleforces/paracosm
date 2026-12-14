@@ -37,6 +37,7 @@ SAY = "say"  # the game's own word to a table, by the name of one of its own lin
 UNASKED_JOB = "said_unasked"
 REMINDER, ANSWER, CHRONICLE = "reminder", "answer", "chronicle"
 MEDIA = "media"  # the game's own move where a picture is an item in a feed (the app)
+WALK = "walk"  # the game's own move: a scene to step into is ready (media/walk.py)
 WALL_FLAG = "wall_name"  # "1" when a Founder has said their name may be shown
 MAX_VOTE_BUTTONS = 6
 DAY = 86_400.0
