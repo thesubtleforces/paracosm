@@ -50,7 +50,7 @@ outage_hours = 4         # down for longer than this, every plan gets the days b
 [apple]                  # plans bought in the iPhone app, through Apple
 # sdk_key = ""           # the app's public key at the purchase provider, if it is not in the keys file (`paracosm purchases on` puts it there)
 # bundle_id = ""         # the app's own id at Apple (as in app.json): Sign in with Apple is off until it is set
-# accept_sandbox = false # the beta: testers' sandbox purchases give what they would, and are worth nothing
+# accept_sandbox = true  # Apple's test purchases give what a real one would and are booked as worth nothing. Only testers and Apple's reviewers can make one. False only if a test build has got out
 # commission = 0.15      # Apple's share: for an estimate, until the store's own figure for a charge arrives
 
 [sell]                   # what is on sale beyond Resident and Worldbuilder

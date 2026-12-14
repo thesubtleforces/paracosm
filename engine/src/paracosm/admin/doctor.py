@@ -334,11 +334,12 @@ class Doctor:
                 "store with, so its Plans screen has nothing to show. `paracosm purchases "
                 "on` asks for it",
             )  # fmt: skip
-        elif config.section("apple").get("accept_sandbox"):
+        elif on and config.section("apple").get("accept_sandbox", True) is False:
             self.add(
                 WARN, "app purchases",
-                "sandbox purchases count (apple.accept_sandbox): right for the beta, and to "
-                "be turned off before the launch: paracosm set apple.accept_sandbox false",
+                "Apple's test purchases do not count (apple.accept_sandbox is false). Apple's "
+                "reviewers buy that way, so a version sent for review now would be sent "
+                "back: paracosm set apple.accept_sandbox true",
             )  # fmt: skip
         else:
             state = "on sale" if on else "ready, and not on sale (apple_payments is off)"

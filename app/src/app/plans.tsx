@@ -81,7 +81,6 @@ export default function PlansScreen() {
           <Body key={line}>{line}</Body>
         ))}
       </Card>
-      {view.sandbox && store ? <Muted>Test purchases: nothing bought here is charged.</Muted> : null}
 
       {store
         ? view.plans.map((plan) => {

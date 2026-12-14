@@ -263,7 +263,11 @@ class AppStore:
         self.jobs = Jobs(services.db, services.clock)
         section = services.config.section("apple")
         self.api = str(section.get("api") or API).rstrip("/")
-        self.accept_sandbox = bool(section.get("accept_sandbox", False))
+        # Apple's test purchases. Only someone handed a test build can make one, and so
+        # can Apple's own reviewers, who buy this way on the very build that goes on sale:
+        # an app whose test purchase gives nothing is sent back. So they count unless the
+        # maker says otherwise, and are booked as worth nothing.
+        self.accept_sandbox = bool(section.get("accept_sandbox", True))
         self.commission = float(section.get("commission", DEFAULT_COMMISSION))
         self._refused_noted = float("-inf")
 

@@ -235,7 +235,7 @@ def shop(svc: Services, tmp_path: Path, clock: FakeClock) -> Iterator[Shop]:
 
 def test_the_plans_screen_is_told_what_there_is_and_the_name_to_buy_under(shop: Shop) -> None:
     told = shop.plans()
-    assert told["selling"] and told["may_buy_plan"] and not told["sandbox"]
+    assert told["selling"] and told["may_buy_plan"] and told["sandbox"]
     # A name made up for buying and nothing else: a random UUID, which is the shape the
     # provider can pass on to Apple with each purchase.
     import uuid
@@ -597,16 +597,21 @@ def test_with_no_way_to_prove_a_notice_none_is_listened_to(
 # -- the sandbox, a store that is down, and two phones ---------------------------------------------
 
 
-def test_a_sandbox_purchase_is_nothing_unless_the_maker_says_it_counts(
+def test_a_test_purchase_gives_what_a_real_one_would_and_is_worth_nothing(
     svc: Services, tmp_path: Path, clock: FakeClock
 ) -> None:
+    """Apple's reviewers buy in the sandbox on the build that goes on sale. If that gave
+    nothing, the app would be sent back. So it counts, unless the maker says otherwise."""
     shop = Shop(svc, tmp_path, clock)
     try:
+        assert shop.store.accept_sandbox  # as the game ships
+        # A maker whose test build has got out can say that test purchases count for nothing.
+        shop.store.accept_sandbox = False
         shop.provider.buy(shop.buyer, WORLDBUILDER, sandbox=True)
         shop.provider.once(shop.buyer, CHRONICLE, sandbox=True)
         assert shop.sync()["found"] == {"plans": 0, "once": 0, "ended": 0}
         assert shop.payments() == [] and shop.standing() == "Visitor"
-        # During the beta the maker lets testers' sandbox purchases give what they would.
+        # As it ships: a tester's, or a reviewer's, test purchase gives what it would.
         shop.store.accept_sandbox = True
         told = shop.sync()
         assert told["sandbox"] and told["found"] == {"plans": 1, "once": 1, "ended": 0}
@@ -614,7 +619,7 @@ def test_a_sandbox_purchase_is_nothing_unless_the_maker_says_it_counts(
         assert {p.found_by for p in shop.payments()} == {"sandbox"}
         assert shop.svc.sales.receipts_usd(0.0) == 0.0  # worth nothing, and booked as nothing
         assert shop.svc.sales.founder(shop.player) is None  # and it earns no Founder number
-        # At the launch the sandbox stops counting, and what it gave ends at the next ask.
+        # Switched off again, what a test purchase gave ends at the next ask.
         shop.store.accept_sandbox = False
         assert shop.sync()["found"] == {"plans": 0, "once": 0, "ended": 1}
         assert shop.standing() == "Visitor" and shop.plan_row().status == "ended"

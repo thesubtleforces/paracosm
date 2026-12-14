@@ -324,9 +324,9 @@ def _check(svc: Services, gate: Gate, sight: Sight) -> Result:
         if isinstance(refused, dict) and float(refused.get("at", 0)) > float(heard.get("at", 0)):
             return no("the last notice was turned away: paracosm purchases")
         return yes()
-    if what == "sandbox_off":
-        if cfg.section("apple").get("accept_sandbox"):
-            return no("apple.accept_sandbox is still on, as it was for the beta")
+    if what == "sandbox_counts":
+        if cfg.section("apple").get("accept_sandbox", True) is False:
+            return no("apple.accept_sandbox is false, and Apple's reviewers buy that way")
         return yes()
     if what == "app_door":
         section = cfg.section("api")

@@ -259,14 +259,14 @@ def test_the_beta_waits_for_a_drill_with_phones_and_a_provider_that_has_been_hea
     assert found()["sandbox_purchase"].state == gates.UNSAID
 
 
-def test_the_launch_waits_for_the_sandbox_to_stop_counting(
+def test_the_launch_wants_apples_test_purchases_to_count_because_its_reviewers_buy_that_way(
     tmp_path: Path, home: Path, clock: FakeClock
 ) -> None:
-    for extra, holds in (("", True), ("[apple]\naccept_sandbox = true\n", False)):
+    for extra, holds in (("", True), ("[apple]\naccept_sandbox = false\n", False)):
         one = services_with(tmp_path, home, clock, extra)
         try:
             launch = by_id(gates.judge(one, step(gates.steps_for(one), "launch"), FINE))
-            assert launch["sandbox_off"].holds is holds
+            assert launch["sandbox_counts"].holds is holds
             assert launch["age_signal"].state == gates.UNSAID
         finally:
             one.close()

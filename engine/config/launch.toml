@@ -226,10 +226,10 @@ window_days = 14
   say = "The build Apple approved asks the phone its holder's age where the law has apps ask"
 
   [[step.gate]]
-  id = "sandbox_off"
-  check = "sandbox_off"
-  say = "Sandbox purchases no longer count"
-  how = "paracosm set apple.accept_sandbox false"
+  id = "sandbox_counts"
+  check = "sandbox_counts"
+  say = "Apple's test purchases count, because Apple's reviewers buy that way"
+  how = "paracosm set apple.accept_sandbox true"
 
   [[step.gate]]
   id = "beta_week"
