@@ -610,6 +610,66 @@ def test_a_crash_at_any_step_of_an_app_turn_leaves_one_turn_and_asking_again_ret
         rig.api.stop()
 
 
+def test_what_the_game_says_late_still_reaches_an_app_that_has_read_past_its_place(
+    svc: Services, tmp_path: Path
+) -> None:
+    """The game has something to say unasked ("your scene is ready"), and saying it
+    fails once. The player plays on, and the app reads the new scene. When the game comes
+    back and says it at last, it was said in the place it had been given the first time:
+    behind what the app had already read, where the app never looks again. Found by the
+    drill, once in two runs at full size."""
+    from paracosm.core.commons import SAY
+
+    rig = Rig(svc, tmp_path, dice=FixedDice([13]))
+    try:
+        app = rig.client()
+        app.sign_in()
+        scene = app.tap(app.turn("start")["reply"], "The Drowned Light")["reply"]
+        read_to = max(turn["seq"] for turn in app.feed(after=0))
+        table = rig.svc.identities.find_table("app", device_id(app.install) or "")
+        assert table is not None
+
+        class Broke(Exception):
+            """Something went wrong while the game was speaking."""
+
+        def breaks(step: str) -> None:
+            if step == "played":
+                raise Broke(step)
+
+        engine = rig.bench.engine
+        engine.checkpoint = breaks
+        engine.system_action(table.id, SAY, key="said-late", data={"say": "walk.failed"})
+        assert rig.svc.queues.join(timeout=20)
+        engine.checkpoint = lambda step: None
+
+        # The player plays on, and the app reads what is new.
+        assert app.turn("tap", data=scene["choices"][1]["data"])["status"] == "done"
+        new = app.feed(after=read_to)
+        assert [turn["reply"]["kind"] for turn in new] == ["scene"]
+        read_to = new[-1]["seq"]
+
+        # The game comes back, and says what it had to say.
+        rig.restart(app)
+        rig.bench.engine.recover()
+        assert rig.svc.queues.join(timeout=20)
+
+        late = app.feed(after=read_to)
+        assert [turn["reply"]["kind"] for turn in late] == ["notice"]
+        assert late[0]["reply"]["text"].startswith("The scene could not be built")
+        assert late[0]["seq"] > read_to
+        # Read whole, the table is in order and holds it once.
+        whole = app.feed(after=0)
+        seqs = [turn["seq"] for turn in whole]
+        assert seqs == sorted(set(seqs))
+        assert sum(1 for turn in whole if turn["reply"]["kind"] == "notice") == 1
+        # Picked up once more, nothing is said twice and nothing moves again.
+        rig.bench.engine.recover()
+        assert rig.svc.queues.join(timeout=20)
+        assert app.feed(after=0) == whole
+    finally:
+        rig.api.stop()
+
+
 # -- Telegram's own sign-in ----------------------------------------------------------------------
 
 

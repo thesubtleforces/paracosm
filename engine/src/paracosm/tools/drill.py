@@ -678,6 +678,7 @@ class Drill:
         seen: set[str],
         told: set[str],
         latencies: list[float],
+        moved: bool = False,
     ) -> list[tuple[int, str]] | None:
         """What one table's own store says of itself: nothing typed elsewhere, nothing
         unfinished, nothing out of sequence, no dice rolled twice. ``own`` is the words
@@ -701,7 +702,11 @@ class Drill:
                 report.violations.append(f"{name}: {len(open_turns)} turns were left unfinished")
             rows = store.db.query("SELECT * FROM turns ORDER BY seq")
             seqs = [int(r["seq"]) for r in rows]
-            if seqs != list(range(1, len(seqs) + 1)):
+            # A chat's turns are numbered with nothing left out. At a phone's table,
+            # something the game said late is moved to the end, which leaves its old
+            # place empty: there, no number is used twice and none is out of order.
+            whole = seqs == list(range(1, len(seqs) + 1))
+            if not (whole or (moved and seqs == sorted(set(seqs)) and seqs[:1] == [1])):
                 report.violations.append(f"{name}: turns are out of sequence")
             report.turns += len(rows)
             for row in rows:
@@ -762,7 +767,7 @@ class Drill:
             own = {phone.canary for phone in phones}
             name = f"phone {phones[0].number}"
             written[table_id] = (
-                self._check_table(name, table_id, own, 1, seen, told, latencies) or []
+                self._check_table(name, table_id, own, 1, seen, told, latencies, moved=True) or []
             )
             for _, snippet in written[table_id]:
                 phone_owner[snippet] = table_id

@@ -522,6 +522,27 @@ class TableStore:
         )
         return row is not None
 
+    def move_to_end(self, turn_id: str) -> TurnRow:
+        """Give a turn that has not been played at all the next place in the table's
+        order. Its old place is left empty.
+
+        A place is taken when a turn is accepted, and a turn that fails can be played
+        long after, when later turns have been. Whoever reads a table in order, from the
+        last place they have (the app does), would never be shown it in its old place.
+        What is said now is said after everything already said.
+
+        Only a turn that is still as it was accepted: once dice are cast for a turn, its
+        place is written down beside them, and it stays where it is."""
+        with self.db.tx() as conn:
+            conn.execute(
+                "UPDATE turns SET seq = (SELECT MAX(seq) + 1 FROM turns) "
+                "WHERE id = ? AND phase = 'accepted'",
+                (turn_id,),
+            )
+        row = self.turn(turn_id)
+        assert row is not None
+        return row
+
     def open_turns(self) -> list[TurnRow]:
         """Turns that have not finished delivery, oldest first."""
         rows = self.db.query(

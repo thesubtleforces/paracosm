@@ -63,6 +63,10 @@ class Refused(Exception):
 class AppDeliverer:
     """The app's way of being shown a turn: nothing is pushed, the record is fetched."""
 
+    # The app reads a table from the last place it has, and never looks behind it. So
+    # something said late is given a new place, after what the app may already have read.
+    reads_by_place = True
+
     def __init__(self, services: Services) -> None:
         self.clock = services.clock
         self._lock = threading.Lock()

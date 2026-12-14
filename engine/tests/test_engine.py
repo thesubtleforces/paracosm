@@ -686,6 +686,45 @@ def test_a_move_that_comes_back_late_is_not_played_on_a_later_scene(services: Se
     assert stale[0]["props"] == {"why": "overtaken"}
 
 
+def test_in_a_chat_what_the_game_says_late_is_sent_then_and_every_turn_keeps_its_place(
+    services: Services,
+) -> None:
+    """A chat is sent a message whenever it is said, so nothing there is lost by being
+    late, and a chat's turns stay numbered with none left out. (The app reads a table by
+    place, and there a late turn is given a new one: ``test_api.py``.)"""
+    from paracosm.core.commons import SAY
+
+    bench = make_bench(services, allow=[ALICE], confirmed=[ALICE], dice=FixedDice([13, 13]))
+    bench.tg.add_user(ALICE, "Alice")
+    begin_story(bench)
+    with bench.store(ALICE) as store:
+        table_id = store.table_id
+    broken = {"left": 1}
+
+    def stumble(step: str) -> None:
+        if step == "played" and broken["left"]:
+            broken["left"] -= 1
+            raise RuntimeError("the game breaks while it is speaking")
+
+    bench.engine.checkpoint = stumble
+    bench.engine.system_action(table_id, SAY, key="said-late", data={"say": "walk.failed"})
+    bench.pump()
+    bench.tap(ALICE, ALICE, 0)  # the player plays on
+    told = [m.text for m in bench.tg.bot_messages(ALICE)]
+    assert not any(text.startswith("The scene could not be built") for text in told)
+
+    revived = bench.restart(dice=FixedDice([1]))
+    assert revived.engine.recover() == 1
+    revived.pump()
+
+    told = [m.text for m in revived.tg.bot_messages(ALICE)]
+    assert sum(1 for text in told if text.startswith("The scene could not be built")) == 1
+    with revived.store(ALICE) as store:
+        assert store.open_turns() == []
+        seqs = [int(row["seq"]) for row in store.db.query("SELECT seq FROM turns ORDER BY seq")]
+    assert seqs == list(range(1, len(seqs) + 1))
+
+
 def test_dice_cast_by_a_turn_that_broke_still_stand(services: Services) -> None:
     dice = FixedDice([13, 2])
     bench = make_bench(services, allow=[ALICE], confirmed=[ALICE], dice=dice)

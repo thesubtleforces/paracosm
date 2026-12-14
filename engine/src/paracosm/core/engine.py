@@ -451,7 +451,7 @@ class Engine:
                 # next at this table is told with them, and nobody gets a second roll.
                 fresh = store.turn(turn.id)
                 if fresh is not None and fresh.phase == "rolled":
-                    store.meta_set(HELD_ROLL, str(turn.seq))
+                    store.meta_set(HELD_ROLL, str(fresh.seq))
                 raise
             return True
 
@@ -493,6 +493,15 @@ class Engine:
         delivery = dict(turn.delivery)
         if turn.phase in ("accepted", "rolled"):
             late = self._overtaken(store, turn, action)
+            by_place = bool(getattr(deliverer, "reads_by_place", False))
+            if by_place and not late and turn.phase == "accepted" and store.overtaken(turn.seq):
+                # Something the game itself has to say, or words for the maker, coming
+                # back after the table has moved on. It is not dropped for being late,
+                # so it is said now: after everything already said. Left in the place
+                # it was given when it was first tried, it would never reach an app
+                # that has read past that place. (A chat is sent a message whenever it
+                # is said, and its turns keep their places.)
+                turn = store.move_to_end(turn.id)
             if late or self.party.quiet(store, action):
                 # Answered in place (a word on the button, an edited message), or not at
                 # all: decided before anything is sent, so nothing is sent to take back.
