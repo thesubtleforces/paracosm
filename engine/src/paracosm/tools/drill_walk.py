@@ -295,8 +295,16 @@ class SceneSide:
                     page.state = "over"
                 return
             self._play(page.session, 5.0)
-            walks.beat(page.token, live=True)
-            page.state, page.seen, page.played = "live", now, 5.0
+            beat = walks.beat(page.token, live=True)
+            # Only a scene the game still holds counts as played here. One the game gave
+            # up on in the meantime (it was slow to be reached, or the engine was down)
+            # is asked for again, as a real page would ask.
+            if beat["status"] == "live":
+                page.state, page.seen, page.played = "live", now, 5.0
+            elif beat["status"] == "ready":
+                page.state = "opened"
+            else:
+                page.state = "over"
             return
         if page.state == "live":
             beat = walks.beat(page.token, live=True)

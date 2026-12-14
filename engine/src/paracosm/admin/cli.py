@@ -1770,6 +1770,11 @@ def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
     print(f"In the last day: {found['runs_today']} started, {found['seconds_today']} seconds, "
           f"${found['usd_today']:.2f} (at ${found['price']:.4f} a second, at most "
           f"${config.daily_usd:.2f} a day).")  # fmt: skip
+    if found["lost_today"]:
+        print(f"Of those, {found['lost_today']} ran at the vendor with nothing in the game "
+              "holding them. Each was ended and booked to the game. One now and then is a "
+              "page closed at the wrong moment. More than that is worth telling whoever "
+              "builds the game.")  # fmt: skip
     audit = found["audit"]
     if audit:
         print(f"The vendor's count beside the game's, for {audit['day']}:")

@@ -161,6 +161,21 @@ def test_the_days_count_is_shown_beside_the_vendors(desk: Terminal) -> None:
             "2 started and 190 seconds  <-- the vendor counted more") in said  # fmt: skip
 
 
+def test_a_run_that_nothing_held_is_said_to_the_maker_and_only_when_there_was_one(
+    desk: Terminal,
+) -> None:
+    desk.run("on", KEY)
+    desk.restart()
+    assert "nothing in the game holding them" not in desk.run()[1]
+    desk.svc.ledger.record(
+        budget="media_tests", kind="walk", cost_usd=0.21, units=30.0, ok=False,
+        note="a run nothing held", idem="orphan:3f2b9c1e-6a1d-4c7e-9b2a-0d5e8f1a2b3c",
+    )  # fmt: skip
+    said = " ".join(desk.run()[1].split())
+    assert ("Of those, 1 ran at the vendor with nothing in the game holding them. Each was "
+            "ended and booked to the game.") in said  # fmt: skip
+
+
 def test_the_checker_says_where_scenes_stand(desk: Terminal) -> None:
     from paracosm.admin import doctor as doctoring
 

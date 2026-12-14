@@ -416,6 +416,201 @@ def test_two_looks_that_find_a_scene_over_in_the_same_moment_close_it_once(stage
     assert sum(1 for text in told if text.startswith("The scene did not start")) == 1
 
 
+def test_a_page_that_asks_twice_at_once_starts_one_scene(stage: Stage) -> None:
+    """A second tap, or a reload, while the first ask is still at the vendor. The second
+    ask used to start a scene of its own: the first played on at the vendor to the
+    vendor's limit, with nothing to end it and nothing to book it."""
+    page = stage.walks.open(stage.ready())["token"]
+    answers: list[dict[str, Any]] = []
+    create = stage.reactor.create_session
+    second: list[threading.Thread] = []
+
+    def slow(*args: Any, **kwargs: Any) -> Any:
+        if not second:  # the first ask is at the vendor: the second arrives now
+            second.append(threading.Thread(target=lambda: answers.append(stage.walks.enter(page))))
+            second[0].start()
+            second[0].join(0.3)  # it waits its turn behind the first, and is not done
+        return create(*args, **kwargs)
+
+    stage.reactor.create_session = slow  # type: ignore[method-assign]
+    answers.append(stage.walks.enter(page))
+    second[0].join(10)
+
+    assert len(answers) == 2 and answers[0]["status"] == answers[1]["status"] == "go"
+    assert answers[0]["session"] == answers[1]["session"]
+    assert len(stage.video.sessions) == 1 and stage.walk(ENTERED).tries == 1
+    assert stage.svc.db.scalar("SELECT COUNT(*) FROM vendor_runs") == 1
+
+
+def test_a_scene_taken_from_its_page_while_it_was_being_started_is_ended_and_booked(
+    stage: Stage,
+) -> None:
+    """A newer link is made in the moment the scene is being started for the older page.
+    What was started is ended at once and booked to the game, and to no player."""
+    page = stage.walks.open(stage.ready())["token"]
+    create = stage.reactor.create_session
+    newer: list[str] = []
+
+    def taken(*args: Any, **kwargs: Any) -> Any:
+        made = create(*args, **kwargs)
+        if not newer:
+            newer.append(stage.walks.pass_for(stage.walk(READY)))
+        stage.clock.advance(3)
+        return made
+
+    stage.reactor.create_session = taken  # type: ignore[method-assign]
+    with pytest.raises(WalkRefused) as refused:
+        stage.walks.enter(page)
+    assert refused.value.code == "signed_out"
+
+    assert stage.video.open_sessions() == [] and len(stage.video.sessions) == 1
+    run = stage.svc.db.query_one("SELECT * FROM vendor_runs")
+    assert run is not None and run["closed"] == 1 and run["seconds"] == 3.0
+    row = stage.svc.db.query_one("SELECT * FROM usage_ledger WHERE kind = 'walk'")
+    assert row is not None and row["idem"].startswith("orphan:") and row["player_id"] is None
+    assert round(row["cost_usd"], 4) == 0.021 and row["ok"] == 0
+    assert stage.walks.misses_today(stage.player()) == 0  # it is nobody's start gone wrong
+    assert stage.walk(READY).tries == 0
+    # The newer link is good, and its scene plays.
+    fresh = stage.walks.open(newer[0].split("#", 1)[1])["token"]
+    go = stage.walks.enter(fresh)
+    stage.video.play(go["session"], 5.0)
+    stage.walks.tick()
+    stage.walk(LIVE)
+
+
+def test_no_pass_is_made_for_a_scene_that_has_begun(stage: Stage) -> None:
+    """A new pass signs the old page out. Made for a scene already running, it would leave
+    that scene with no page to end it."""
+    page = stage.walks.open(stage.ready())["token"]
+    stage.walks.enter(page)
+    assert stage.walks.pass_for(stage.walk(ENTERED)) == ""
+    assert stage.walks.beat(page)["status"] == "live"  # its page still holds it
+    stage.bench.tap_label(ALICE, ALICE, "Step inside")
+    assert stage.said().endswith("is open now, in your browser.")
+
+
+def test_a_look_that_finds_it_playing_after_its_page_left_marks_and_takes_nothing(
+    stage: Stage,
+) -> None:
+    """The watcher reads a scene, asks the vendor, and in that moment the page leaves and
+    the scene is closed as one that never played. The watcher's look then found the
+    recording and marked the scene playing: paid for, and held as running for good with
+    nothing at the vendor."""
+    page = stage.walks.open(stage.ready())["token"]
+    go = stage.walks.enter(page)
+    held = stage.walk(ENTERED)
+    playing = stage.walks._playing
+
+    def meanwhile(walk: Any) -> bool:
+        found = playing(walk)
+        stage.video.close(go["session"], "USER_REQUEST", "its player left")
+        stage.walks._close(held, stage.reactor.session(go["session"]))
+        return found
+
+    stage.video.play(go["session"], 5.0)
+    stage.walks._playing = meanwhile  # type: ignore[method-assign]
+    stage.walks._watch(held)
+    stage.walks._playing = playing  # type: ignore[method-assign]
+    stage.bench.pump()
+
+    walk = stage.walk(READY)
+    assert walk.live_at is None and walk.session_id is None and walk.tries == 1
+    assert stage.left(ALICE, "walks") == 2  # nothing was taken
+    assert stage.svc.db.scalar("SELECT COUNT(*) FROM events WHERE name = 'walk.started'") == 0
+    assert stage.booked() == [(0.0, 0.0, 0)] and stage.walks.tick() == 0
+
+
+def test_a_scene_is_closed_by_what_is_true_of_it_and_not_by_what_its_caller_saw(
+    stage: Stage,
+) -> None:
+    """The page leaves having read the scene before the watcher saw it play. Closed by the
+    page's old copy, a scene that played and was paid for was booked as one that never
+    began."""
+    page = stage.walks.open(stage.ready())["token"]
+    go = stage.walks.enter(page)
+    before = stage.walk(ENTERED)  # as the page's leaving read it
+    stage.video.play(go["session"], 5.0)
+    stage.walks.tick()  # the watcher sees it play: it is paid for
+    stage.walk(LIVE)
+    assert stage.left(ALICE, "walks") == 1
+    stage.clock.advance(10)
+    stage.video.close(go["session"], "USER_REQUEST", "its player left")
+
+    stage.walks._close(before, stage.reactor.session(go["session"]))
+    stage.bench.pump()
+
+    assert stage.walk(DONE).seconds == 10 and stage.booked() == [(0.07, 10.0, 1)]
+    assert stage.left(ALICE, "walks") == 1
+    assert stage.said().startswith("You are back")
+
+
+def test_a_run_at_the_vendor_that_nothing_holds_is_ended_and_booked(stage: Stage) -> None:
+    """There should be none. If there is one, it is found within the half minute, ended,
+    and booked to the game, so the day's count beside the vendor's still agrees."""
+    lost = stage.reactor.create_session(WALK_MODEL)
+    now = stage.clock.now()
+    with stage.svc.db.tx() as conn:
+        conn.execute(
+            "INSERT INTO vendor_runs (session_id, model, what, walk_id, made_at) "
+            "VALUES (?, ?, 'walk', 'wk_gone', ?)",
+            (lost.id, WALK_MODEL, now),
+        )
+    stage.clock.advance(30)
+    stage.walks.tick()
+
+    assert stage.video.sessions[lost.id]["ended"]["message"] == "nothing holds it"
+    run = stage.svc.db.query_one("SELECT * FROM vendor_runs WHERE session_id = ?", (lost.id,))
+    assert run is not None and run["closed"] == 1 and run["seconds"] == 30.0
+    assert stage.booked() == [(0.21, 30.0, 0)]
+    row = stage.svc.db.query_one("SELECT * FROM usage_ledger WHERE kind = 'walk'")
+    assert row is not None and row["player_id"] is None and row["idem"] == f"orphan:{lost.id}"
+    assert stage.svc.db.scalar("SELECT COUNT(*) FROM events WHERE name = 'walk.orphan'") == 1
+    stage.clock.advance(60)
+    stage.walks.tick()
+    assert len(stage.booked()) == 1  # once
+
+
+def test_a_scene_that_is_held_and_a_cutscene_still_being_made_are_not_taken_for_lost(
+    stage: Stage,
+) -> None:
+    page, session = stage.playing()
+    clip = stage.reactor.create_session("reactor/helios")
+    with stage.svc.db.tx() as conn:
+        conn.execute(
+            "INSERT INTO vendor_runs (session_id, model, what, made_at) VALUES (?, ?, 'clip', ?)",
+            (clip.id, "reactor/helios", stage.clock.now()),
+        )
+    assert stage.walks.orphans() == 0
+    assert sorted(stage.video.open_sessions()) == sorted([session, clip.id])
+    # Half an hour on, nobody can still be making that cutscene: its run is ended, and
+    # booked at what the vendor says it ran, which is what the vendor will bill.
+    stage.walks.leave(page)
+    stage.clock.advance(1900)
+    assert stage.walks.orphans() == 1 and stage.video.open_sessions() == []
+    booked = "SELECT * FROM usage_ledger WHERE idem = ?"
+    row = stage.svc.db.query_one(booked, (f"orphan:{clip.id}",))
+    assert row is not None and row["kind"] == "video" and row["model"] == "reactor/helios"
+    assert row["units"] == 1900.0 and round(row["cost_usd"], 4) == round(1900 * 0.0017, 4)
+
+
+def test_a_lost_run_waits_for_a_vendor_that_cannot_be_reached_and_is_booked_in_the_end(
+    stage: Stage,
+) -> None:
+    lost = stage.reactor.create_session(WALK_MODEL)
+    with stage.svc.db.tx() as conn:
+        conn.execute(
+            "INSERT INTO vendor_runs (session_id, model, what, made_at) VALUES (?, ?, 'walk', ?)",
+            (lost.id, WALK_MODEL, stage.clock.now()),
+        )
+    stage.video.down = True
+    stage.clock.advance(60)
+    assert stage.walks.orphans() == 0 and stage.booked() == []
+    stage.clock.advance(300)  # past the vendor's own limit: it has ended it by now
+    assert stage.walks.orphans() == 1
+    assert stage.booked() == [(1.12, 160.0, 0)]
+
+
 def test_where_the_vendor_keeps_no_recording_the_pages_word_is_what_there_is(stage: Stage) -> None:
     stage.video.records = False
     page = stage.walks.open(stage.ready())["token"]
