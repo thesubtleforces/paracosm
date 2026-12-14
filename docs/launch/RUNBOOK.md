@@ -24,7 +24,7 @@ curl -fsSL https://raw.githubusercontent.com/thesubtleforces/paracosm/claude/pra
 paracosm gates
 ```
 
-It lists the seven steps of the launch and how many of each step's gates hold, and marks
+It lists the eight steps of the launch and how many of each step's gates hold, and marks
 where you are. A gate is something that has to be true before a switch is turned.
 
 ```sh
@@ -247,6 +247,55 @@ payment in twenty refunded. If they hold, go on. If not, change one thing and ru
 days again. The two experiment cards in `docs/launch/experiments/` say what is being
 tested and what would end it.
 
+### 8. The ultra tier: scenes to step into, and Architect
+
+A month or so after first payments, once the plans that are on sale have held up.
+
+```sh
+paracosm gates ultra
+```
+
+| Gate | The command, or where it is done |
+| --- | --- |
+| The game has the video vendor's key, and the site has an address of its own | `paracosm walks on`. It asks for the key, hidden, checks whose it is, and says how many scenes the account may run at once and what a second costs |
+| You opened a scene on your own phone, walked around in it, and it ended at its time | `paracosm walks try`, one tap on your phone (about 70 cents of the vendor's balance), then `paracosm gates say walk_seen yes` |
+| A scene has played from this machine and is on the books | That tap is it |
+| The vendor's count for a day has been set beside the game's, and they agree | `paracosm walks`. It is done once a day by itself |
+| On measured costs, with scenes in them, a typical month still keeps half | `paracosm econ --measured` |
+
+Then what is sold:
+
+```sh
+paracosm set sell.walk true         # the single scene, 250 Stars
+paracosm set sell.architect true    # the plan that includes two a month
+```
+
+A scene's own rules are in [`docs/design/WALK.md`](../design/WALK.md). Three things to
+know as its maker:
+
+- **The second gate is the one that has never been passed.** Where this game was built
+  the network refuses the vendor's relay, so a scene has been started, watched, ended and
+  booked for real, and its moving picture has never been seen. Your tap is the first.
+- **If the vendor's count for a day runs past the game's, scenes close by themselves**
+  and you are told. `paracosm walks` shows both counts. `paracosm walks on` opens them
+  again once you know why.
+- **A scene that will not start costs the game about fourteen cents and the player
+  nothing.** After three in a day a player gets no more until tomorrow.
+
+The longer cutscene is a switch of its own, and no gate stands in front of it:
+
+```sh
+paracosm switch steered_clips on
+```
+
+In a chat, a cutscene is then tried first as the longer kind (about twenty seconds, for
+about four cents, made at the same vendor), and the five-second kind is made if anything
+at all goes wrong. It needs the vendor's key and nothing else. That Telegram shows the
+file as a video is expected and has not been tried: send yourself one ending before you
+leave it on.
+
+To step back: `paracosm walks off`, `paracosm switch steered_clips off`.
+
 ## Every switch
 
 `paracosm switch` lists them with their state. All ship off.
@@ -265,6 +314,8 @@ tested and what would end it.
 | `apple_payments` | Plans can be bought in the iPhone app, through Apple | You, at the iPhone beta, once `paracosm purchases on` has set the keys and `paracosm purchases` says a test notice was heard |
 | `app_notifications` | Phones that asked are told when you answer a note, when a chronicle is ready, and when a story waits. Never any of a story's words | You, at the iPhone beta |
 | `founders_pick`, `world_jam` | Founders choose what comes next; players put forward worlds | You, when about thirty players are active |
+| `walks` | A finished story's last place can be stepped into | `paracosm walks on`, at step 8. The game turns it off if the video vendor's count for a day runs past its own |
+| `steered_clips` | In a chat, a cutscene is tried first as the longer kind, made at the video vendor | You, once the vendor's key is in place |
 | `oneoffs_on_inspired` | One-off purchases are sold on stories built on a named property | Leave off |
 
 ## Two jobs done by hand
@@ -425,3 +476,9 @@ Everything here was built and tested against stand-ins for Telegram and for a se
 service manager. Your first run of the installer is the first proof on the real
 Telegram, and `paracosm report` prints a summary that is safe to paste back to whoever
 is building the game: no keys, no ids, none of anyone's words.
+
+A scene to step into has been started, watched, ended and booked at the real video
+vendor, and its moving picture has never been seen: the network this was built on
+refuses the vendor's relay. `paracosm walks try`, and one tap on your phone, is the first
+time it will be. The longer cutscene has been made for real and plays in a browser; that
+Telegram shows its file as a video has not been tried.

@@ -139,12 +139,14 @@ plan's assumption of $0.40 a chronicle until play measures it.
 
 ## Not done here
 
-- **Helios cutscenes.** The plan named a second way to make a clip: thirty seconds,
-  steered mid-clip, on Reactor's Helios. The research is in
-  `docs/research/2026-09-01-reactor-integration.md`. It needs the vendor's own SDK and a
-  live session billed by the connected second, which does not belong in an engine that
-  installs nothing. It is taken up with the step-inside scene, which needs Reactor anyway.
-  Until then a clip is five seconds, from fal.
+- **The longer cutscene is built, and switched off.** The plan named a second way to
+  make a clip: twenty to thirty seconds, steered through a change, on Reactor's Helios.
+  It is `media/steered.py`, made with ordinary web requests and nothing installed, run
+  for real on 14 December 2026: 22 seconds for four cents. It is tried first where it
+  fits (a chat, with `paracosm switch steered_clips on`) and the five-second clip from
+  fal is made if anything goes wrong. See [`WALK.md`](WALK.md), "Cutscenes".
+- **A cutscene where a chapter closes** is Architect's (`chapter_cutscenes` in the price
+  list), out of the same ten a month.
 - **A side-by-side test of picture models.** The plan listed alternatives to try against
   the defaults. The defaults were tried and are good; the alternatives were not.
 - **Keeping art for the app.** On Telegram nothing needs keeping. The app will need the

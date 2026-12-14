@@ -65,7 +65,9 @@ def test_the_defaults_reproduce_the_pricing_tables() -> None:
     # Plan | typical month costs | kept | every allowance used costs | kept
     assert line("resident") == (1.03, 68, 76, 1.95, 40, 54)
     assert line("worldbuilder") == (3.87, 60, 70, 6.30, 35, 51)
-    assert line("architect") == (9.45, 52, 63, 13.30, 32, 48)
+    # Architect's line moved on 14 December 2026: a scene to step into is 80 cents with
+    # its building in it (measured), where the plan had assumed 63 for its seconds alone.
+    assert line("architect") == (9.79, 50, 62, 13.64, 30, 46)
     day = plans["daypass"]
     assert day["full_cost"] == 1.20
     assert round(day["kept_full"]["telegram"] * 100) == 38
@@ -83,10 +85,11 @@ def test_the_defaults_reproduce_the_pricing_tables() -> None:
     assert report.free["newcomers_per_50_usd"]["flash"] > 800
     assert 680 <= report.free["newcomers_per_50_usd"]["haiku"] <= 720
 
-    # "about $6, $19 and $34 on Telegram; about $8, $29 and $55 on iPhone"
+    # "about $6, $19 and $34 on Telegram; about $8, $29 and $55 on iPhone". Architect's
+    # two are a dollar less since a scene's building was counted in (see above).
     worth = by_plan(report.lifetime, "platform")
-    assert [round(v) for v in worth["telegram"]["by_plan"].values()] == [6, 19, 34]
-    assert [round(v) for v in worth["iphone"]["by_plan"].values()] == [8, 29, 55]
+    assert [round(v) for v in worth["telegram"]["by_plan"].values()] == [6, 19, 33]
+    assert [round(v) for v in worth["iphone"]["by_plan"].values()] == [8, 29, 54]
     # "If churn runs 30% faster ... iPhone falls to about $5 and $21 for the first two"
     ai, bad, shock = report.bad_cases
     assert [round(v) for v in list(ai["by_plan"].values())[:2]] == [5, 21]
@@ -102,7 +105,7 @@ def test_the_defaults_reproduce_the_pricing_tables() -> None:
     # "The $375 floor takes about 57 payers on Telegram or 44 on iPhone ... and about 94
     # or 63 to keep $375 after cost of goods"
     assert report.floor["payers_to_receive"] == {"telegram": 57, "iphone": 44}
-    assert report.floor["payers_to_keep"] == {"telegram": 94, "iphone": 63}
+    assert report.floor["payers_to_keep"] == {"telegram": 95, "iphone": 63}
     assert report.gate["holds"] and not report.gate["on_measured_costs"]
 
 
@@ -127,7 +130,7 @@ def test_the_printed_report_says_what_is_assumed() -> None:
     assert "everyday_turn        $0.00120   assumed" in text
     assert "the gate holds" in text and "This is not yet a measurement" in text
     assert "about this many payers: 57 on Telegram or 44 on iPhone" in text
-    assert "To keep it after costs: 94 on Telegram or 63 on iPhone" in text
+    assert "To keep it after costs: 95 on Telegram or 63 on iPhone" in text
 
 
 # -- measuring -------------------------------------------------------------------------------

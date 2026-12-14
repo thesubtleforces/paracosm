@@ -1,0 +1,128 @@
+# Stepping inside a scene: what the vendor's pages say, and what was run
+
+*14 December 2026. Read from the video vendor's own documentation and public price list
+that day, and run against its API with a key on a developer account. An earlier note,
+[`2026-09-01-reactor-integration.md`](2026-09-01-reactor-integration.md), is the research
+this builds on; where the two differ, this one is newer.*
+
+The vendor is Reactor (reactor.inc). It runs video models that are steered while they
+play. The game uses two: one that turns a still picture into a place to walk around in,
+and one that turns a still into a clip that moves through a planned change.
+
+## What the vendor's pages say
+
+| Fact | Where it matters |
+| --- | --- |
+| The walk model (`reactor/lingbot-world-2`) costs $0.0070 a second, $0.42 a minute. The clip model (`reactor/helios`) costs $0.0017 a second. The showpiece (`reactor/genie-4`) costs $0.10 a second | A ninety-second scene is 63 cents of the vendor's time. A twenty-second clip is four |
+| A session is billed from the moment it is ready until it is *terminated*. A connection that drops does not end it | The game ends every scene itself, and never leaves that to the page |
+| A key is sent as `Authorization: Bearer rk_...` with `Reactor-API-Version: 1` | The key stays in the engine |
+| `POST /tokens` makes a token for named models, bound to named sessions, with a longest session length. It lasts an hour by default and six at most, and works only on `/sessions` and `/clips` | The page is handed a token that reaches one scene |
+| `POST /files` returns a file id and a signed address; the bytes are then `PUT` there with the same content type | How a still reaches the vendor |
+| `POST /sessions` takes a model, file ids, a starting state and starting commands, and optionally a number of steps to run | A scene is started from the server with its picture and words already in place. A clip is run with nobody watching |
+| `GET /sessions/{id}` gives its state and, once over, why it ended (`STOPPED`, `USER_REQUEST`, `MAX_DURATION_EXCEEDED`, `MODERATED`). `DELETE` ends it | The game watches and ends scenes with ordinary web requests |
+| `GET /clips?session_id=` gives the recording as a list of pieces (HLS): 200 when ready, 202 while it is being written, 404 if none was kept, 410 if it is gone | The recording is how the game knows a scene really played, and how a clip is fetched |
+| `GET /accounts/{id}/quotas`: five sessions at once on this account. `GET /accounts/{id}/sessions/stats` gives sessions and seconds for a day, model by model | The short line, and the daily check of the game's books against the vendor's |
+| The walk model takes `set_image`, `set_prompt`, `start`, and four steering commands (forward and back, left and right, look left and right, look up and down). Its guide asks for a description in layers: the place, the camera, the movement, and what is happening, under about 2,000 characters, with landmarks pinned in a fixed form of words | What the writer is asked for, and what the page sends as the player moves |
+| The vendor's browser code (`@reactor-team/js-sdk` 3.5.0) is about 1.3 MB as the page loads it | It is in files that only the scene's own page asks for |
+
+## What was run, and what it showed
+
+Everything below ran against the real vendor, the real picture service and real models,
+from this build's own code unless it says "by hand".
+
+**1. Three trial runs by hand, before any code** (12 cents).
+
+- The walk model was started from a server with a picture and a description, told to
+  run three steps, and left. It was ready in 1.7 seconds, ran 2.9 seconds by the
+  vendor's record, and closed by itself. Its recording was fetched: 832 by 480, and
+  its frames showed the still picture moving.
+- A scene made ready and left with no viewer was reported `ACTIVE` at once, and was
+  billed for the nine seconds it waited. **The state says nothing about whether anyone
+  is watching.** The recording only grows once the scene plays.
+- The clip model was given a still, a description, a second description to change to
+  at step 4, and twelve steps. The session ran 23.4 seconds and left a 21.5-second
+  recording, 640 by 384 with sound, whose frames showed the change.
+
+**2. `paracosm walks on`.** The key was accepted; the account may run five scenes at
+once; the price list was read ($0.0070 a second).
+
+**3. The maker's test scene, in a real browser** (`paracosm walks try`, 14 cents).
+
+- The page traded its pass, the game started the scene at the vendor with its still
+  and its words, and the vendor's browser code joined it: it read the session, asked
+  for the relay servers, made a connection and exchanged its terms.
+- The picture never arrived. **This session's network refuses the vendor's relay**
+  (a host named `turn.<region>.prod.reactor.inc`, on ports 3478 and 443), and there
+  is no other way out for video. After sixteen seconds the vendor's code gave up, the
+  page told the game, and said "The scene did not start. Nothing was taken for it."
+- The vendor's record of that scene: closed, 19.26 seconds, "its player left". The
+  game's: 19.3 seconds, $0.1351.
+
+**4. A real story, and its scene** (about 45 cents).
+
+- *The Silent Bell* was played through the app's own pages on real models to its
+  ending: eight turns, thirty-five seconds. Its player was given the Architect plan
+  half-way. The ending carried "Step inside".
+- The scene was built in 28 seconds. The top writer took nine of them and five cents
+  (982 tokens in, 770 out). The still was drawn at 16:9 (1360 by 768) for five cents.
+- What the writer made, from the story's record alone: a subject ("the bell-ringer's
+  apprentice", never her name), the belfry with its bell, its rope and its arched
+  opening each pinned in the vendor's own form of words, how she stands and how she
+  walks, and four things to do: ring the bell, strike the tuning fork, look to the
+  peak, steady the rope.
+- Opened from the app, the scene ran into the same network limit. Nothing was taken
+  from the plan's two scenes.
+
+**5. The daily check.** Run for the same day in a game that had seen one scene, while
+the vendor had counted three (the trial runs were made by hand, outside it). The alarm
+was raised and scenes were closed, as they should be.
+
+**6. The longer clip, through the engine's own code** (4 cents). Twenty-nine seconds
+from asking to a file. The vendor ran 23.2 seconds; $0.039 was booked at its listed
+price. The file is 22.4 seconds, 640 by 384, with sound. Its frames show the still's own
+scene, then its figure standing to ring the bell. Rewritten from the vendor's pieces
+into one ordinary MP4 by `engine/src/paracosm/media/mp4.py`, it decodes to the same
+pictures and the same sound as the recording, frame for frame, and plays in a browser.
+
+## What the real runs put right
+
+| Seen | Now |
+| --- | --- |
+| When the connection failed, the browser showed a black frame two pixels square and called it "playing". The page went live for an instant and told the game its picture was moving | The page counts a picture only when it has the size of one. The game had not believed it anyway: it reads the vendor's recording |
+| The page leaving and the watcher's own look both found the scene over in the same moment, and its ending was written down twice | A scene is closed by whichever gets there first |
+| The writer, asked for 500 characters, wrote more. Cut at a word, the last pinned thing read "at a fixed…" | A part that runs over is cut at a sentence's end, and the writer is asked for less |
+| A pass a newer one had replaced said only that it had been used | It says where to get a fresh one |
+| In the app, "your scene is ready" did not show until the screen was touched | After a move the story screen looks again by itself, six times over a minute and a half |
+| A start that comes to nothing costs the game about fourteen cents and the player nothing | After three in a day, a player gets no more until tomorrow. The scene is kept |
+
+Two more things that were learned and needed no change:
+
+- The game's API allows one address sixty requests a minute. A scene's page asks about
+  fifteen times a minute while it plays.
+- **In this session the network's proxy replaces every credential sent to the vendor
+  with the account's key.** So a page's token was never used as itself here. What a
+  token can and cannot reach, and the vendor ending a scene at the length the token
+  set, are as the vendor documents them and as the tests' stand-in models them; they
+  were not seen on the real thing.
+
+## What could not be shown here
+
+- **The moving picture.** One tap on a phone settles it: `paracosm walks try`.
+- A scene in Telegram's own browser, and in Safari on an iPhone.
+- Telegram taking the longer clip's file. A chat is handed an ordinary MP4; that it
+  shows it as a video is expected and untried.
+- A token's own reach, as above.
+
+## What a scene costs
+
+| Part | Cost |
+| --- | --- |
+| Ninety seconds at the vendor | $0.63 |
+| The seconds between the scene being ready and its picture arriving (five to ten on a good connection) | $0.04 to $0.07 |
+| The writing, by the top writer | $0.05 |
+| The still | $0.05 |
+| **A whole scene** | **about $0.80** |
+| A start that comes to nothing (nineteen seconds here; forty at the longest) | $0.14 to $0.28, and at most three a player a day |
+
+What these runs cost in all: $1.32 of the seed budget, on the lines for media tests and
+prompt tuning.

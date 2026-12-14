@@ -158,8 +158,18 @@ What a plan leaves of what we receive (Telegram / iPhone):
 | --- | --- | --- | --- | --- | --- |
 | Resident | $3.25 / $4.24 | $1.03 | 68% / 76% | $1.95 | 40% / 54% |
 | Worldbuilder | $9.75 / $12.74 | $3.87 | 60% / 70% | $6.30 | 35% / 51% |
-| Architect | $19.50 / $25.49 | $9.45 | 52% / 63% | $13.30 | 32% / 48% |
+| Architect | $19.50 / $25.49 | $9.79 | 50% / 62% | $13.64 | 30% / 46% |
 | Day pass | $1.95 / $2.54 | | | $1.20 | 38% / 53% |
+
+Architect's row moved on 14 December 2026, when a scene to step into was first built and
+run for real. The plan had assumed 63 cents for a scene: its ninety seconds at the
+vendor. With its writing, its still and the seconds before its picture arrives it is
+about 80 (`docs/research/2026-12-14-step-inside.md`). The row was $9.45, 52% / 63%,
+$13.30 and 32% / 48%. Using every allowance now costs 70% of what Telegram pays out,
+which is past the two-thirds the other plans keep to. One lever is already built and
+switched off: the longer cutscene costs about four cents where the short one costs
+twenty (`paracosm switch steered_clips on`, in chats only), which would take about
+$1.60 off that row.
 
 Free play: a newcomer costs about 4.6 cents on a Flash-class model and 11 cents on a
 Haiku-class one, so at 2% paying each Telegram payer carries about $2.30 or $5.60 of other
@@ -169,10 +179,10 @@ What a payer is worth over their stay, after the free play they carry:
 
 | | Resident | Worldbuilder | Architect |
 | --- | --- | --- | --- |
-| Telegram: 2% pay, 27.5% leave a month | $6 | $19 | $34 |
-| iPhone: 1.3% pay, 27.5% leave a month | $8 | $29 | $55 |
-| iPhone, leaving 30% faster | $5 | $21 | $41 |
-| Telegram: 0.5% pay, 45% leave a month | -$4 | $4 | $13 |
+| Telegram: 2% pay, 27.5% leave a month | $6 | $19 | $33 |
+| iPhone: 1.3% pay, 27.5% leave a month | $8 | $29 | $54 |
+| iPhone, leaving 30% faster | $5 | $21 | $40 |
+| Telegram: 0.5% pay, 45% leave a month | -$4 | $4 | $12 |
 
 Reach (payers held = new players a month x the share who pay / monthly churn):
 
@@ -186,7 +196,7 @@ Reach (payers held = new players a month x the share who pay / monthly churn):
 | Both, with an engaged community | 200 + 600 | 160 | about $1,300 |
 
 The $375 floor takes about 57 payers on Telegram or 44 on iPhone at a 60 / 33 / 7 mix, and
-94 or 63 to keep $375 after the cost of serving them.
+95 or 63 to keep $375 after the cost of serving them.
 
 ### Measured so far
 

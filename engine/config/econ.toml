@@ -18,7 +18,8 @@ consistent_picture = 0.009    # one picture that keeps a character recognisable
 key_art = 0.045           # one piece of top key art
 voice = 0.007             # one voice note or voiced turn
 cutscene = 0.20           # one five-second clip with sound
-walk = 0.63               # one step-inside scene, capped at 90 seconds
+walk = 0.80               # one step-inside scene: ninety seconds at the vendor (0.63), and
+                          # the writing, the still and the seconds before its picture arrives
 plan_default = 0.005      # writing a build-your-own world's plan: the everyday planner
 plan_premium = 0.05       # ... the premium planner
 plan_top = 0.15           # ... the top planner
