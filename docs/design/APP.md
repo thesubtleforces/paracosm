@@ -184,7 +184,7 @@ From `app/`, after `npm install`:
 
 | Command | What it shows |
 | --- | --- |
-| `npm test` | 71 component tests: the client (a move by id, asking again, refusals), the first screen and every way of getting in, the front page, beginning a story from the shelf and what is shown when the game says no or asks something first, the story screen's goal header, the table screen for a private chat and for a group, the terms and notices, the Plans screen with the store stood in, deleting an account and reporting a scene, Sign in with Apple and the age signal, notifications, and pictures, clips, voice and the dice |
+| `npm test` | 78 component tests: the client (a move by id, asking again, refusals), the first screen and every way of getting in, the front page, beginning a story from the shelf and what is shown when the game says no or asks something first, the story screen's goal header, the table screen for a private chat and for a group, the terms and notices, the Plans screen with the store stood in, deleting an account and reporting a scene, Sign in with Apple and the age signal, notifications, and pictures, clips, voice and the dice |
 | `npm run typecheck` | The TypeScript compiles |
 | `npm run e2e` | Builds the pages, starts the engine on stand-in models (no keys, nothing spent) serving them from its own address as a server does, and drives them in a real browser at phone size: 33 checks |
 | `npm run site:check` | The pages committed in `site/` are what the app builds now. The build names each module by its path, so the same source gives the same files on every run and every machine |
@@ -209,6 +209,14 @@ stand-in models and the app beside it, and Ctrl-C stops both.
   phone, `docs/launch/iphone/CHECKLIST.md`.
 - **The build service and Apple.** `ios.sh` has run to its end only against a stand-in
   for the build tool: the machine it was written on can reach neither.
+
+What has been checked on real services: one whole story, played in a browser at an
+iPhone's size through these pages, on the real models and the real picture service, from
+the shelf to its ending and the passport (`scripts/store-shots.sh`; the App Store's
+screenshots in `docs/launch/iphone/screenshots` are that story). It found a fault no
+stand-in could: with scenes that take seconds to write, the app could be told of a scene
+before it existed and then never show it. That is mended, and the drill's phones now look
+in the middle of a move the way the app does.
 - **The real Telegram.** Opening as a Mini App was tested with data signed the way
   Telegram documents, against a stand-in. Whether the button under a scene opens it, and
   whether the group link hands over the table's name, wait on the maker's bot.

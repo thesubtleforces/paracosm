@@ -66,9 +66,9 @@ Apple does not let something bought as a consumable run out.
 
 ## What Apple asks for beside each product
 
-- **A screenshot for review**: one picture of where the product is offered. Use
-  `screenshots/review-plans.png` for the plans, and for the chronicle a picture of the
-  offer under a story's ending (take it on your phone during the checklist).
+- **A screenshot for review**: one picture of where the product is offered. Take both on
+  your phone during the checklist, where the store's own prices show: the Plans screen
+  for the plans, and the offer under a story's ending for the chronicle.
 - **Review notes**: paste the "Purchases" paragraph of [`REVIEW-NOTES.md`](REVIEW-NOTES.md).
 - **Tax category**: leave what Apple proposes for an app's digital goods.
 - **Availability**: United States, like the app.

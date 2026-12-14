@@ -162,11 +162,71 @@ Money afterwards: `paracosm plans` (who is paying), `paracosm payments`, and
 `paracosm statement <file.csv> --month 2027-01` for the books. A refund is always a
 command you run: `paracosm refund <charge id> --yes --reason "..."`.
 
-### 5. The iPhone beta, 6. the launch
+### 5. The iPhone beta
 
-These wait on the Apple Developer account, which waits on who the seller is. Their gates
-are listed by `paracosm gates beta` and `paracosm gates launch`, and their own guide is
-`docs/launch/IPHONE.md` once the iPhone milestone is built.
+Everything you do for the iPhone, in order, is in [`IPHONE.md`](IPHONE.md), with the
+words to paste into Apple's forms beside it in [`iphone/`](iphone/). This step and the
+next are that guide's gates.
+
+```sh
+paracosm gates beta
+```
+
+| Gate | The command, or where it is done |
+| --- | --- |
+| The Apple Developer account exists, in the seller's name | Apple's site, then `paracosm gates say apple_account yes` |
+| The app's way in is set up | `paracosm site play.example.com` |
+| The drill passed here in the last 30 days, with phones in it | `paracosm drill --chats 200 --apps 50 --faults` (ten minutes, stand-in models, its own data folder) |
+| The purchase provider is set up and has been heard from | `paracosm purchases on`, then a test event from the provider's page. `paracosm purchases` says whether it arrived |
+| A plan bought in Apple's test store showed, renewed and ended | The checklist's section 7, then `paracosm gates say sandbox_purchase yes` |
+| Every line of the checklist passed on your own iPhone | [`iphone/CHECKLIST.md`](iphone/CHECKLIST.md), then `paracosm gates say device_list yes` |
+
+The app is built and sent to TestFlight by one pasted line (`app/ios.sh`; the line is in
+`IPHONE.md`). Testers get in by invitation: `paracosm invite new --note "<who>"`, and the
+code is pasted into the app's first screen. Two switches are turned at this step:
+
+```sh
+paracosm switch apple_payments on       # plans can be bought in the app
+paracosm switch app_notifications on    # phones that asked are told three things, and no more
+```
+
+Purchases in a test build are Apple's test purchases: free, and they give what a real one
+would. That is deliberate, because Apple's reviewers buy the same way. Keep test builds
+to people you chose.
+
+### 6. The launch
+
+```sh
+paracosm gates launch
+```
+
+| Gate | The command, or where it is done |
+| --- | --- |
+| Apple has approved the app | App Store Connect, then `paracosm gates say apple_approved yes` |
+| The approved build asks the phone's age where the law has apps ask | `IPHONE.md`, "The age signal", then `paracosm gates say age_signal yes` |
+| Apple's test purchases count | They do unless you turned them off: `paracosm set apple.accept_sandbox true` |
+| A week of beta without a crash that lost anyone's turn | `paracosm stats --days 7`, then `paracosm gates say beta_week yes` |
+| 6 in 10 stories begun reached an ending; fewer than 1 move in 100 failed | Counted by the game |
+| The checker finds nothing that stops play | `paracosm doctor --live` |
+
+Then the switch, and the release in App Store Connect:
+
+```sh
+paracosm switch app_devices on          # anyone who installs the app may play
+paracosm set api.ios_url https://apps.apple.com/app/<the address Apple gives it>
+```
+
+From here an install is a stranger with no invitation. What holds the cost of that is
+what already holds it in Telegram: the free-play budget, the daily cap on each free
+account, and the number of new players one connection may make in a day. The game does
+not yet check that an install is one real iPhone (`paracosm doctor` says so), which is
+the first job after the launch.
+
+The first real purchase, and its refund, can only be made once Apple has released the
+app. They are a check for the first day: `IPHONE.md`, "The first day".
+
+To step back: `paracosm switch app_devices off` closes the app to new installs and leaves
+everyone already playing alone. `paracosm purchases off` stops selling in the app.
 
 ### 7. The review, 28 days after first payments
 

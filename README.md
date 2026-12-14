@@ -110,11 +110,11 @@ hermes/, templates/, install.sh, IMPLEMENTATION.md
 
 | | |
 | --- | --- |
-| Built | The game on Telegram, alone and in groups; story structure with goals, clocks and endings; real models with fallbacks; safety and limits in code; Stars payments (switched off); pictures, clips and voice; the board, the desk and Founders; the Daily, the passport and the chronicle; long campaigns; the app's API; the app's pages, served by the engine |
-| Checked | 866 engine tests; a drill of 200 chats at once with crashes and outages injected, and shown failing when isolation is broken on purpose; 29 tests of the app's screens; a real browser playing a story through the pages to its ending, and opening them the way Telegram opens a Mini App (28 checks) |
-| Proven on real services | The models (a bake-off across the roles), pictures, an illustrated chronicle, the Daily's first week (written twice) |
-| Not yet proven | The real Telegram (everything ran against a stand-in), systemd starting the service, a Raspberry Pi, real Stars, the tunnel against Cloudflare, a real phone |
-| Not built yet | The iPhone build and its purchases; the step-inside scene; a check that an app install is one device |
+| Built | The game on Telegram, alone and in groups; story structure with goals, clocks and endings; real models with fallbacks; safety and limits in code; Stars payments (switched off); pictures, clips and voice; the board, the desk and Founders; the Daily, the passport and the chronicle; long campaigns; the app's API; the app's pages, served by the engine; the iPhone app, with purchases through Apple (switched off), Sign in with Apple, notifications, and one command that builds it; the store kit for the App Store ([`docs/launch/IPHONE.md`](docs/launch/IPHONE.md)) |
+| Checked | 982 engine tests; a drill of 200 chats and 62 phones at once with crashes and outages injected, and shown failing when isolation is broken on purpose; 78 tests of the app's screens; a real browser playing a story through the pages to its ending, and opening them the way Telegram opens a Mini App (33 checks); what the iPhone build will declare to Apple, held line by line |
+| Proven on real services | The models (a bake-off across the roles), pictures, an illustrated chronicle, the Daily's first week (written twice), and a whole story played through the app's pages on real models and real pictures (the App Store's screenshots are that story) |
+| Not yet proven | The real Telegram (everything ran against a stand-in), systemd starting the service, a Raspberry Pi, real Stars, the tunnel against Cloudflare, and everything about a real phone: Apple, the build service, the purchase provider, a notification, a purchase |
+| Not built yet | The step-inside scene; a check that an app install is one real device; Android |
 
 Nothing is sold, offered or posted until its switch is turned, and every switch ships
 off.

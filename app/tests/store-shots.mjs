@@ -71,7 +71,8 @@ try {
       );
       await frame.waitForFunction(() => document.images[0].complete);
       mkdirSync(join(OUT, size), { recursive: true });
-      await frame.screenshot({ path: join(OUT, size, `${name}.png`), type: 'png' });
+      // JPEG: Apple takes no picture with transparency in it, and these are a third the size.
+      await frame.screenshot({ path: join(OUT, size, `${name}.jpg`), type: 'jpeg', quality: 90 });
     }
     console.log(`  took ${name}`);
   }

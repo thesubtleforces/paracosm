@@ -83,23 +83,30 @@ whatever the listing says is on sale can be found in the app (2.1(b)):
 
 ## The pictures
 
-Apple asks for at least one screenshot and takes up to ten. They are in
-[`screenshots/`](screenshots/), at the two sizes Apple names for current iPhones, made
-from the app itself with one real story and its real pictures. Upload the larger set;
-Apple scales it for the other sizes.
+Apple asks for at least one screenshot and takes up to ten. Six are in
+[`screenshots/`](screenshots/), at the two sizes Apple names for current iPhones:
+`large/` (1320 by 2868) and `medium/` (1206 by 2622). Upload the large set in this
+order; Apple scales it for the other sizes. If it asks for the medium ones too, they are
+the same six.
 
 | Order | File | What it shows |
 | --- | --- | --- |
-| 1 | `1-story.png` | A scene: the picture, the goal on top, the choices |
-| 2 | `2-dice.png` | A roll: the difficulty, the die, what it changed |
-| 3 | `3-worlds.png` | The six worlds, and "Describe your own" |
-| 4 | `4-table.png` | The map, the inventory and the quest log |
-| 5 | `5-ending.png` | An ending and its card |
-| 6 | `6-passport.png` | The passport, with what the hero kept |
+| 1 | `1-story.jpg` | A story's first scene: the goal on top, the scene, the choices |
+| 2 | `2-dice.jpg` | A roll: the picture, the die and what it beat, what happened |
+| 3 | `3-worlds.jpg` | The worlds to choose from, each with its picture |
+| 4 | `4-table.jpg` | The quest log, the map, the hero and what they carry |
+| 5 | `5-ending.jpg` | An ending, its numbers, and what can follow it |
+| 6 | `6-passport.jpg` | The passport: the ending found, and what the hero kept |
+
+They are not mock-ups. They were taken on 14 December 2026 from the app's own screens,
+during one real story played to its ending on the models and the picture service the
+game uses, and set in a frame the size of the phone with the room an iPhone leaves at
+the top and the bottom. `app/scripts/store-shots.sh` takes them again whenever the app's
+look changes (one story, about twenty cents).
 
 Apple's rule for them (2.3.8) is that they suit every age even though the app does not,
 so the story in them is the mildest of the six, and none shows a weapon or a wound. None
-shows a price (2.3.7) or a real person's name (2.3.9).
+shows a price (2.3.7), a real person's name (2.3.9), or any other place to play (2.3.10).
 
 The app's icon is `app/assets/images/icon.png`, drawn by `app/scripts/icons.mjs`. The
 build carries it; nothing is uploaded by hand.
