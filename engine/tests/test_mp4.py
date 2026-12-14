@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from paracosm.media.mp4 import Box, NotAClip, boxes, child, defragment
+from paracosm.media.mp4 import Box, NotAClip, box, boxes, child, defragment
 
 PIECES = (Path(__file__).parent / "fixtures" / "clip-in-pieces.mp4").read_bytes()
 
@@ -139,6 +139,30 @@ def test_what_is_not_a_recording_in_pieces_is_said_to_be_so() -> None:
                   whole, PIECES[: PIECES.index(b"moof") - 4]):  # fmt: skip
         with pytest.raises(NotAClip):
             defragment(wrong)
+
+
+def test_pieces_that_name_the_same_bytes_over_and_over_are_refused_before_any_are_copied() -> None:
+    """Each piece may name any bytes that are in the file. Two thousand small pieces that
+    all name the same four thousand were joined into eight megabytes from a file of a
+    hundred and fifty thousand bytes, and more of them into as much as would be asked for."""
+    target = len(PIECES) - 4000
+
+    def naming(at: int, size: int) -> bytes:
+        # One piece, of the first track, with one sample: where it is and how long.
+        told = struct.pack(">IIiI", 0x000201, 1, target - at, size)
+        named = box(b"tfhd", struct.pack(">II", 0x020000, 1))
+        return box(b"moof", box(b"mfhd", struct.pack(">II", 0, 1)),
+                   box(b"traf", named, box(b"trun", told)))  # fmt: skip
+
+    one = len(naming(0, 4000))
+    crafted = PIECES + b"".join(naming(len(PIECES) + n * one, 4000) for n in range(2000))
+    assert len(crafted) < 160_000 < 2000 * 4000
+
+    with pytest.raises(NotAClip, match="name more than the file holds"):
+        defragment(crafted)
+    # One such piece, naming a little, is only an odd recording: it is rewritten.
+    odd = PIECES + naming(len(PIECES), 40)
+    assert top(defragment(odd))[-1].kind == b"mdat"
 
 
 def test_a_damaged_recording_is_refused_or_rewritten_and_never_anything_else() -> None:

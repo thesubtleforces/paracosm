@@ -51,6 +51,7 @@ class Vendor:
         self.recording: tuple[bytes, list[bytes]] | None = None
         self.moderates = False  # a run with steps is stopped by the vendor's own checker
         self.stalls = False  # a run with steps never finishes them
+        self.blank = False  # a recording's list comes back with nothing in it
 
     # -- what a test tells it ------------------------------------------------------------------
 
@@ -159,6 +160,8 @@ class Vendor:
                 raise HttpError(403, '{"error": "forbidden"}')
             if not session["recorded"]:
                 raise HttpError(404, '{"error": "not_found"}')
+            if self.blank:
+                return 200, {}, b""
             whole = int(session["played"] // PIECE_SECONDS)
             last = session["played"] - whole * PIECE_SECONDS
             count = whole + (1 if session["state"] == "CLOSED" and last > 0.2 else 0)

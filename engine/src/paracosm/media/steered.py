@@ -22,6 +22,7 @@ address, and this one has none that lasts.
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -63,6 +64,8 @@ class Steered:
         self.reactor = reactor
         self.config = studio.config.steered
         self.raw = reactor.raw if reactor is not None else request_raw
+        # Called as a clip is waited for: the job that is making it is still at work.
+        self.alive: Callable[[Job], None] = lambda job: studio.engine.jobs.touch(job.id)
 
     def install(self) -> Steered:
         self.studio.steered = self
@@ -114,7 +117,8 @@ class Steered:
         self.svc.ledger.record(
             budget=self.studio._line(payer), kind="video", cost_usd=cost,
             player_id=payer or None, table_id=job.table_id, role="cutscene",
-            model=self.config.model, units=seconds, ok=ok, idem=f"media:{job.id}:steered",
+            model=self.config.model, units=seconds, ok=ok,
+            idem=f"media:{job.id}:steered:{session_id}",  # every run is booked, once
         )  # fmt: skip
         with self.svc.db.tx() as conn:
             conn.execute(
@@ -134,6 +138,10 @@ class Steered:
         worst = config.wait_seconds * self.price()
         try:
             self.svc.ledger.check(self.studio._line(payer), worst)
+            # And the day's limit on everything made, as for any other piece.
+            today, most = self.studio.spent_today(), self.studio.config.daily_usd
+            if today + worst > most:
+                raise BudgetExceeded("media today", today, most)
         except BudgetExceeded:
             raise SteeredFailed("the budget is spent") from None
         commands: list[dict[str, Any]] = [
@@ -160,12 +168,12 @@ class Steered:
             )
         over: Session | None = None
         try:
-            over = self._wait(session.id, made + config.wait_seconds)
+            over = self._wait(job, session.id, made + config.wait_seconds)
             if over is None:
                 raise SteeredFailed("the vendor took too long")
             if over.ended_reason == MODERATED:
                 raise SteeredFailed("the vendor's own checker stopped it")
-            data = self._fetch(session.id)
+            data = self._fetch(job, session.id)
         except SteeredFailed:
             self._book(job, session.id, self._ran(over, made), ok=False)
             raise
@@ -188,12 +196,13 @@ class Steered:
             seconds = self.svc.clock.now() - made
         return round(max(0.0, min(seconds, self.config.wait_seconds + 60.0)), 1)
 
-    def _wait(self, session_id: str, until: float) -> Session | None:
+    def _wait(self, job: Job, session_id: str, until: float) -> Session | None:
         """Watch a run to its end. One that is not over in time is ended, and None comes
         back: nothing is left running at the vendor either way."""
         reactor, clock = self.reactor, self.svc.clock
         assert reactor is not None
         while clock.now() < until:
+            self.alive(job)
             try:
                 found = reactor.session(session_id)
             except VendorError:
@@ -207,29 +216,40 @@ class Steered:
             pass  # a run is given a number of steps when it is made: it ends by itself
         return None
 
-    def _fetch(self, session_id: str) -> bytes:
+    def _fetch(self, job: Job, session_id: str) -> bytes:
         """The run's recording, as one ordinary file."""
         reactor, clock, config = self.reactor, self.svc.clock, self.config
         assert reactor is not None
         listed, waited = "", 0.0
         while not listed:
+            self.alive(job)
             try:
                 listed, wait = reactor.playlist(session_id)
             except VendorError as failed:
                 raise SteeredFailed(f"no recording: {str(failed)[:60]}") from None
-            if listed:
+            if listed.strip():
                 break
             if waited >= config.record_seconds:
                 raise SteeredFailed("the recording was not ready in time")
+            # Whatever the answer said, a wait is a wait: an empty list with no wait named
+            # would otherwise be asked for again at once, and without end.
+            listed, wait = "", max(wait, 2.0)
             clock.sleep(wait)
             waited += wait
         first, rest = pieces(listed)
         if not first.startswith("https://") or not rest or len(rest) > config.most_pieces:
             raise SteeredFailed("the recording is not one to fetch")
         whole = bytearray()
+        until = clock.now() + config.fetch_seconds
         for address in (first, *rest):
+            self.alive(job)
+            left = until - clock.now()
+            if left <= 0:
+                raise SteeredFailed("the recording took too long to fetch")
             try:
-                _, _, part = self.raw("GET", address, timeout=30.0, max_bytes=config.piece_bytes)
+                _, _, part = self.raw(
+                    "GET", address, timeout=min(30.0, max(1.0, left)), max_bytes=config.piece_bytes
+                )
             except (HttpError, HttpTimeout, HttpUnreachable) as failed:
                 raise SteeredFailed(
                     f"a piece could not be fetched ({type(failed).__name__})"

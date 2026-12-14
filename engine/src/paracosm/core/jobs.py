@@ -117,6 +117,17 @@ class Jobs:
             attempts=int(row["attempts"]) + 1,
         )
 
+    def touch(self, job_id: str) -> None:
+        """Say that a running job is still being worked on. One that says nothing for
+        ``STUCK_AFTER_SECONDS`` is taken for a job whose process died and is put back in
+        line. So a job that can take longer than that says so as it goes, and is not
+        started a second time beside itself."""
+        with self.db.tx() as conn:
+            conn.execute(
+                "UPDATE jobs SET updated_at = ? WHERE id = ? AND status = 'running'",
+                (self.clock.now(), job_id),
+            )
+
     def finish(self, job_id: str, status: str = "done") -> None:
         with self.db.tx() as conn:
             conn.execute(

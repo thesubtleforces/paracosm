@@ -405,7 +405,8 @@ class Reactor:
 
     def playlist(self, session_id: str) -> tuple[str, float]:
         """The recording of a session, as a list of its pieces. Returns (the list, 0) when
-        it is there, ("", seconds to wait) while it is still being written. Raises
+        it is there, ("", seconds to wait) while it is still being written, the wait never
+        less than a second. Raises
         ``VendorRefused`` when the session was not recorded or the recording is gone."""
         if not ID_RE.match(session_id):
             raise VendorRefused("that is not a session's name")
@@ -422,7 +423,10 @@ class Reactor:
             except ValueError:
                 wait = 5.0
             return "", max(1.0, min(wait, 30.0))
-        return body.decode("utf-8", "replace"), 0.0
+        listed = body.decode("utf-8", "replace").strip()
+        # An answer with nothing in it is not a recording: it is taken for "not yet", with
+        # a wait, so that whoever is waiting for one does not ask again in the same instant.
+        return (listed, 0.0) if listed else ("", 5.0)
 
 
 def _at(session: Session, now: float) -> Session:

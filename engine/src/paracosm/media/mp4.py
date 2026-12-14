@@ -312,7 +312,7 @@ def defragment(data: bytes) -> bytes:
     """One ordinary MP4 from one made in pieces. Raises ``NotAClip`` for anything else."""
     try:
         return _defragment(data)
-    except (struct.error, IndexError, OverflowError, ZeroDivisionError) as wrong:
+    except (struct.error, IndexError, OverflowError, ZeroDivisionError, MemoryError) as wrong:
         raise NotAClip(f"the recording could not be read ({type(wrong).__name__})") from None
 
 
@@ -333,6 +333,12 @@ def _defragment(data: bytes) -> bytes:
     kept = [track for track in tracks.values() if track.sizes]
     if not kept or not scale:
         raise NotAClip("the recording holds nothing")
+
+    # A recording's pieces each name bytes of their own, so all they name is no more than
+    # the file. Pieces that name the same bytes over and over would be joined into a file
+    # many times the size of what was sent: said to be no clip before a byte is copied.
+    if sum(chunk[1] for track in kept for chunk in track.chunks) > len(data):
+        raise NotAClip("the pieces name more than the file holds")
 
     # Picture and sound go into the new file in the order the pieces had them.
     order = sorted((chunk[0], track.id, number)

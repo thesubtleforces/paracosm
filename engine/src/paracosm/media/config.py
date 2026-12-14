@@ -59,6 +59,7 @@ class SteeredConfig:
     turn_at: int = 4  # the step at which the second beat begins
     wait_seconds: int = 120  # how long the vendor is given before the short kind is made
     record_seconds: int = 40  # how long its recording is waited for after that
+    fetch_seconds: int = 90  # and how long fetching its pieces may take in all
     usd_per_second: float = 0.0017  # booked when the vendor's own list cannot be read
     most_pieces: int = 24  # a recording in more pieces than this is not a clip
     piece_bytes: int = 4 * 1024 * 1024
@@ -128,6 +129,7 @@ def _steered(raw: dict[str, Any]) -> SteeredConfig:
         turn_at=min(whole("turn_at", 1, 29), steps - 1),
         wait_seconds=whole("wait_seconds", 30, 300),
         record_seconds=whole("record_seconds", 5, 120),
+        fetch_seconds=whole("fetch_seconds", 10, 300),
         usd_per_second=max(0.0, float(raw.get("usd_per_second", base.usd_per_second))),
     )
 

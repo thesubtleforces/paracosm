@@ -51,6 +51,7 @@ if TYPE_CHECKING:
     from paracosm.core.engine import Engine
 
 PICTURE_JOB, CLIP_JOB, VOICE_JOB = "picture", "clip", "voice"
+STEERING = "steering"  # a clip's row while the longer kind is being made at the video vendor
 # Pictures go out ahead of clips and voices: they are quick, and they are what is missed.
 PRIORITY = {PICTURE_JOB: 3, VOICE_JOB: 6, CLIP_JOB: 7}
 OPENING_FILE = "opening.jpg"
@@ -608,9 +609,14 @@ class Studio:
             if piece is None or self._left(payer, "cutscenes") <= 0:
                 self._write(job, "clip", "skipped", detail="no cutscenes left")
                 return
-            if steered is not None and self._steer(job, looks):
+            # The longer kind is tried once for a clip. A job picked up again after the
+            # game stopped in the middle of one goes straight to the short kind: what the
+            # vendor ran the first time is booked by the watcher of its runs.
+            tried = row is not None and row["status"] == STEERING
+            if steered is not None and not tried and self._steer(job, looks):
                 self._send_steered(job, payer)
                 return
+            self.engine.jobs.touch(job.id)  # still at work: the short kind takes a while too
             payload = {
                 "prompt": clip_prompt(str(job.payload.get("scene") or ""), looks),
                 "image_url": str(job.payload.get("still") or ""),
@@ -644,6 +650,7 @@ class Studio:
             return False
         try:
             data, kind = self.fetch(still, max_bytes=mediastore.MAX_BYTES, timeout=20.0)
+            self._write(job, "clip", STEERING)
             made = self.steered.make(job, data, kind, first, then)
         except Exception as failed:
             self.svc.events.log("media.failed", table_id=job.table_id, kind="steered",

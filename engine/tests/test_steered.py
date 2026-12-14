@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -13,13 +14,15 @@ import pytest
 from paracosm.app import Services, build_services
 from paracosm.clock import FakeClock
 from paracosm.config import load_config
+from paracosm.core.jobs import Job
 from paracosm.llm.costs import BudgetExceeded
 from paracosm.media.mp4 import boxes
 from paracosm.media.prompts import beat_prompt, closing_words
 from paracosm.media.reactor import Reactor
 from paracosm.media.reactor_standin import KEY
 from paracosm.media.reactor_standin import Vendor as Projector
-from paracosm.media.steered import SWITCH, Steered
+from paracosm.media.steered import SWITCH, Steered, SteeredFailed
+from paracosm.media.studio import CLIP_JOB
 from paracosm.media.walk import Walks
 from test_media import ALICE, Table
 
@@ -160,9 +163,11 @@ TROUBLES = {
     "the recording is cut short": lambda video: setattr(
         video, "recording", (in_pieces(PIECES)[0], [in_pieces(PIECES)[1][0][:200]])
     ),
+    "the recording's list comes back empty": lambda video: setattr(video, "blank", True),
 }
 # Where a run was started before the trouble showed, it is booked as having come to nothing.
-RAN_ANYWAY = ("checker", "never finishes", "no recording", "cannot be read", "cut short")
+RAN_ANYWAY = ("checker", "never finishes", "no recording", "cannot be read", "cut short",
+              "comes back empty")  # fmt: skip
 
 
 @pytest.mark.parametrize("trouble", sorted(TROUBLES))
@@ -212,6 +217,106 @@ def test_a_clip_made_just_before_the_game_stopped_is_sent_when_it_is_back_and_no
     assert len(stage.videos()) == 1 and stage.videos()[0].startswith("video:upload:")
     assert len(stage.video.sessions) == 1 and len(stage.clip_runs()) == 1
     assert stage.left(ALICE, "cutscenes") == before - 1 and stage.outbox() == []
+
+
+def test_a_recording_that_is_never_there_is_given_up_on_and_not_asked_for_without_end(
+    stage: Stage,
+) -> None:
+    """An empty list, and no wait named with it: asked for again at once, this never
+    ended, and the clip's job with it."""
+    stage.reactor.playlist = lambda session_id: ("", 0.0)  # type: ignore[method-assign]
+    job = Job(id="job_x", kind=CLIP_JOB, table_id=None, payload={}, priority=7, attempts=1)
+    began = stage.svc.clock.now()
+
+    with pytest.raises(SteeredFailed, match="not ready in time"):
+        stage.steered._fetch(job, "3f2b9c1e-6a1d-4c7e-9b2a-0d5e8f1a2b3c")
+
+    assert 40 <= stage.svc.clock.now() - began <= 45
+
+
+def test_a_job_picked_up_again_after_the_game_stopped_mid_run_does_not_run_the_vendor_twice(
+    stage: Stage,
+) -> None:
+    before = stage.left(ALICE, "cutscenes")
+    wait = stage.steered._wait
+
+    def stop(job: Any, session_id: str, until: float) -> Any:
+        raise SystemExit("the machine went down")
+
+    stage.steered._wait = stop  # type: ignore[method-assign]
+    stage.end_a_story(jobs=False)
+    with pytest.raises(SystemExit):
+        stage.bench.run_jobs()
+    (lost,) = stage.video.sessions
+    assert stage.videos() == [] and stage.clip_runs() == []
+    stage.svc.clock.advance(30)
+    assert stage.reactor.session(lost).closed  # the vendor finished it with nobody waiting
+
+    stage.steered._wait = wait  # type: ignore[method-assign]
+    stage.svc.clock.advance(900)  # the job it was in the middle of is picked up again
+    stage.bench.run_jobs()
+
+    # The player gets their cutscene, the short kind, once. No second run was started.
+    assert len(stage.video.sessions) == 1
+    assert len(stage.videos()) == 1 and stage.videos()[0].startswith("video:https://v3b.fal.media/")
+    assert stage.left(ALICE, "cutscenes") == before - 1
+    # What the vendor ran the first time is found by the watcher of its runs, and booked.
+    watcher = Walks(stage.studio, stage.reactor)
+    assert watcher.orphans() == 0  # not yet: its maker might still be at work
+    stage.svc.clock.advance(1000)
+    assert watcher.orphans() == 1
+    assert stage.clip_runs() == [(round(30.0 * 0.0017, 6), 30.0, 0)]
+    row = stage.svc.db.query_one("SELECT * FROM vendor_runs")
+    assert row is not None and (row["closed"], row["seconds"]) == (1, 30.0)
+
+
+def test_a_clip_that_takes_long_is_not_started_a_second_time_beside_itself(stage: Stage) -> None:
+    """A job that says nothing for five minutes is taken for one whose process died, and
+    is put back in line. A run that is slow and alive says so as it waits: started again
+    beside itself, it ran the vendor twice and sent two clips."""
+    stage.video.stalls = True
+    stage.steered.config = replace(stage.steered.config, wait_seconds=400)
+    jobs = stage.bench.engine.jobs
+    wait, sleep = stage.steered._wait, stage.svc.clock.sleep
+    taken: list[str] = []
+    waiting: list[bool] = []
+
+    def another_worker(seconds: float) -> None:
+        sleep(seconds)
+        if waiting:  # the other worker looks for something to do
+            found = jobs.claim((CLIP_JOB,))
+            if found is not None:
+                taken.append(found.id)
+
+    def watched(job: Any, session_id: str, until: float) -> Any:
+        waiting.append(True)
+        try:
+            return wait(job, session_id, until)
+        finally:
+            waiting.clear()
+
+    stage.steered._wait = watched  # type: ignore[method-assign]
+    stage.svc.clock.sleep = another_worker  # type: ignore[method-assign]
+    stage.end_a_story()
+
+    assert taken == []
+    assert len(stage.video.sessions) == 1 and len(stage.videos()) == 1
+    assert [row[2] for row in stage.clip_runs()] == [0] and stage.clip_runs()[0][1] >= 400
+
+
+def test_the_days_limit_on_what_is_made_holds_for_the_longer_kind_too(
+    stage: Stage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A piece is not made once the day has cost enough. The longer cutscene looked only
+    at its payer's own line, and would have run the vendor on a day already spent."""
+    stage.end_a_story(jobs=False)
+    most = stage.studio.config.daily_usd
+    monkeypatch.setattr(stage.studio, "spent_today", lambda: most - 0.1)
+
+    stage.bench.run_jobs()
+
+    assert ("POST", "/sessions") not in stage.video.calls
+    assert stage.clip_runs() == [] and stage.files == [] and stage.videos() == []
 
 
 def test_only_a_chat_is_handed_the_file_and_only_with_a_key(stage: Stage) -> None:

@@ -150,6 +150,17 @@ def test_a_recording_is_not_there_until_the_scene_has_played(
         reactor.playlist(silent.id)
 
 
+def test_a_recordings_list_with_nothing_in_it_is_not_yet_and_names_a_wait(
+    reactor: Reactor, vendor: Vendor
+) -> None:
+    """Whoever waits for a recording asks again after the wait it is told. An empty
+    answer with no wait would be asked for again at once, without end."""
+    made = reactor.create_session(WALK)
+    vendor.play(made.id, 9.0)
+    vendor.blank = True
+    assert reactor.playlist(made.id) == ("", 5.0)
+
+
 def test_a_piece_the_vendor_could_not_record_is_left_out() -> None:
     listed = "\n".join([
         "#EXTM3U", '#EXT-X-MAP:URI="https://s.test/init.mp4?x=1"',

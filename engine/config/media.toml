@@ -59,6 +59,7 @@ steps = 12               # how long it runs: about twenty seconds
 turn_at = 4              # the step at which the second beat begins
 wait_seconds = 120       # how long the vendor is given before the short kind is made instead
 record_seconds = 40      # how long its recording is waited for after that
+fetch_seconds = 90       # and how long fetching the recording's pieces may take in all
 usd_per_second = 0.0017  # booked when the vendor's own list cannot be read
 
 [voices.narration]       # a scene read aloud
