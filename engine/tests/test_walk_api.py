@@ -1,0 +1,98 @@
+"""The page of a scene being stepped into, over HTTP: four requests, and nobody's session."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+
+from paracosm.api.front import AppFrontend
+from paracosm.api.server import ApiServer
+from paracosm.app import Services, build_services
+from paracosm.clock import FakeClock
+from paracosm.config import load_config
+from paracosm.media.walk import DONE, LIVE
+from test_api import Client
+from test_media import ALICE
+from test_walk import Stage
+
+
+@pytest.fixture
+def svc(tmp_path: Path, home: Path, clock: FakeClock) -> Iterator[Services]:
+    path = tmp_path / "paracosm.toml"
+    path.write_text('[access]\nmode = "open"\nowner_telegram_id = 999\n')
+    services = build_services(load_config(path, home=home), clock)
+    yield services
+    services.close()
+
+
+@pytest.fixture
+def stage(svc: Services, tmp_path: Path) -> Stage:
+    made = Stage(svc, tmp_path)
+    made.plan(ALICE, "architect")
+    return made
+
+
+@pytest.fixture
+def page(stage: Stage) -> Iterator[Client]:
+    api = ApiServer(AppFrontend(stage.svc, stage.bench.engine)).start()
+    yield Client(api.port)
+    api.stop()
+
+
+def test_a_page_trades_its_pass_begins_says_it_is_there_and_leaves(
+    stage: Stage, page: Client
+) -> None:
+    secret = stage.ready()
+    status, opened = page.call("POST", "/v1/walk/open", {"pass": secret})
+    assert status == 200 and opened["title"] == "The Drowned Light" and opened["seconds"] == 90
+    assert len(opened["scene"]["acts"]) == 2 and "idle" in opened["scene"]
+    assert page.headers["Cache-Control"] == "no-store"
+    status, again = page.call("POST", "/v1/walk/open", {"pass": secret})
+    assert (status, again["error"]) == (403, "pass_used")
+    # Without the token the pass was traded for, a page is nobody.
+    status, nobody = page.call("POST", "/v1/walk/enter", {})
+    assert (status, nobody["error"]) == (401, "signed_out")
+    page.token = opened["token"]
+    status, go = page.call("POST", "/v1/walk/enter", {})
+    assert status == 200 and go["status"] == "go" and go["session"] in stage.video.sessions
+    assert go["jwt"] in stage.video.tokens and go["jwt"] != stage.reactor._key
+    stage.video.play(go["session"], 5.0)
+    status, beat = page.call("POST", "/v1/walk/beat", {"live": True})
+    assert status == 200 and beat["status"] == "live" and 85 <= beat["left"] <= 90
+    stage.walks.tick()
+    stage.walk(LIVE)
+    # A page that is closing cannot set a header: its token comes in the body.
+    page.token = ""
+    stage.clock.advance(10)
+    status, left = page.call("POST", "/v1/walk/leave", {"token": opened["token"]})
+    assert (status, left) == (200, {"ok": True})
+    assert stage.walk(DONE).seconds == 10
+    assert stage.video.sessions[go["session"]]["state"] == "CLOSED"
+    status, over = page.call("POST", "/v1/walk/beat", {"token": opened["token"]})
+    assert (status, over) == (200, {"status": "over", "left": 0})
+
+
+def test_the_pages_routes_are_those_four_and_nothing_else(stage: Stage, page: Client) -> None:
+    for method, path in (("GET", "/v1/walk/open"), ("POST", "/v1/walk"),
+                         ("POST", "/v1/walk/open/extra"), ("POST", "/v1/walk/delete")):  # fmt: skip
+        status, body = page.call(method, path, {} if method == "POST" else None)
+        assert status == 401 and body["error"] == "signed_out", (method, path)
+    status, body = page.call("POST", "/v1/walk/open", {"pass": "made-up"})
+    assert (status, body["error"]) == (403, "pass_used")
+    stage.svc.switches.set("walks", False)
+    status, body = page.call("POST", "/v1/walk/open", {"pass": "made-up"})
+    assert (status, body["error"]) == (404, "not_open")
+
+
+def test_a_game_with_no_scenes_has_no_such_address(svc: Services, tmp_path: Path) -> None:
+    from helpers import make_bench
+
+    bench = make_bench(svc)
+    api = ApiServer(AppFrontend(svc, bench.engine)).start()
+    try:
+        status, body = Client(api.port).call("POST", "/v1/walk/open", {"pass": "x"})
+        assert (status, body["error"]) == (404, "not_found")
+    finally:
+        api.stop()

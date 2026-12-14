@@ -1,9 +1,10 @@
 """The HTTP face of the app: its API, and its web build's pages beside it.
 
 It listens on this machine only. The one way in from outside is a tunnel that ends here,
-so the box has no open port. Every route under ``/v1/`` needs a session token but five:
+so the box has no open port. Every route under ``/v1/`` needs a session token but six:
 the health check, the site's front-page facts, the terms and notices, a world's opening
-picture, and the two ways to sign in.
+picture, the two ways to sign in, and the page of a scene being stepped into, which is
+not signed in as anybody and is known by its one-time pass.
 Requests are small, answers are JSON, and anything unexpected is refused with a plain
 reason and no detail about the inside of the game.
 
@@ -39,7 +40,10 @@ PAGES_PER_MINUTE = 600  # the web build's files, which cost nothing to hand over
 SIGN_INS_PER_MINUTE = 6  # new sessions from one address
 ROUTE = re.compile(r"^/v1/([a-z]+)(?:/([A-Za-z0-9_-]{1,64}))?(?:/([A-Za-z0-9_.-]{1,64}))?/?$")
 LOCAL = ("127.0.0.1", "::1", "localhost")
-KNOWN = ("session", "home", "table", "feed", "turns", "link", "plans", "store", "push", "kept")
+KNOWN = (
+    "session", "home", "table", "feed", "turns", "link", "plans", "store", "push", "kept", "walk",
+)  # fmt: skip
+WALK_STEPS = ("open", "enter", "beat", "leave")
 # A picture kept for one player is theirs alone: no cache between the game and their app
 # may hold it. Its name is made from its contents, so their own app never asks twice.
 PRIVATE_FOREVER = "private, max-age=31536000, immutable"
@@ -290,6 +294,10 @@ class ApiServer:
                     str(body.get("install") or ""), str(body.get("source") or ""), address
                 )
             return 200, front.sign_in_telegram(str(body.get("init_data") or ""))
+        if what == "walk" and method == "POST" and first in WALK_STEPS and not second:
+            # The page of a scene being stepped into. It is nobody's session: a pass
+            # opens it once, and after that it is known by the token the pass was traded for.
+            return 200, front.walk(first, self._body(request), self._token(request))
         session = front.session(self._token(request))
         if what == "session" and method == "POST" and first == "apple":
             # A second way back to an account the app is already signed in to.

@@ -32,6 +32,7 @@ from paracosm.game.models import CampaignState, dump_state, load_state
 from paracosm.game.pacing import chapter_count, status_line
 from paracosm.game.saga import place
 from paracosm.ids import TABLE, is_id
+from paracosm.media.walk import WalkRefused
 from paracosm.notify.push import BadAddress
 from paracosm.safety.invites import PREFIX as INVITE_PREFIX
 from paracosm.store import mediastore
@@ -464,6 +465,32 @@ class AppFrontend:
             data={"media": kind, "url": url, "caption": caption[:1024], "story": story},
         )  # fmt: skip
         return url
+
+    # -- the page of a scene being stepped into ------------------------------------------------
+
+    def walk(self, step: str, body: Mapping[str, Any], bearer: str = "") -> dict[str, Any]:
+        """One of the four things a scene's page asks: to trade its pass, to begin, to say
+        it is still there, to say it has left. The page is nobody's session. What it
+        holds is a pass, then the token the pass was traded for; a page that is leaving
+        cannot set a header, so the token may also come in the body."""
+        walks = self.engine.walks
+        if walks is None:
+            raise Refused(404, "not_found", "there is nothing at that address")
+        token = bearer or str(body.get("token") or "")
+        try:
+            if step == "open":
+                opened: dict[str, Any] = walks.open(str(body.get("pass") or ""))
+                return opened
+            if step == "enter":
+                entered: dict[str, Any] = walks.enter(token)
+                return entered
+            if step == "beat":
+                beating: dict[str, Any] = walks.beat(token, body.get("live") is True)
+                return beating
+            left: dict[str, Any] = walks.leave(token)
+            return left
+        except WalkRefused as refused:
+            raise Refused(refused.status, refused.code, refused.words) from None
 
     def kept(self, session: Session, story: str, name: str) -> tuple[bytes, str]:
         """A picture the game keeps beside one of this player's stories. Only their own

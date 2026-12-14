@@ -16,13 +16,13 @@ from paracosm.clock import FakeClock
 from paracosm.config import load_config
 from paracosm.llm.base import LLMRequest
 from paracosm.media.reactor import Reactor
+from paracosm.media.reactor_standin import KEY
+from paracosm.media.reactor_standin import Vendor as Projector
 from paracosm.media.walk import CREDIT, DONE, ENTERED, FAILED, LIVE, READY, WalkRefused, Walks
 from paracosm.media.walk_scene import CAMERA_STILL
 from paracosm.store.tables import TableStore
 from test_keepsake import Desk
 from test_media import ALICE, BOB
-from vendor import KEY
-from vendor import Vendor as Projector
 
 SITE = "https://play.test"
 WIDE = b"\xff\xd8\xff\xe0 a wide still of the story's last place"

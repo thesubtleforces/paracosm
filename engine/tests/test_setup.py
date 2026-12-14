@@ -887,6 +887,16 @@ def test_the_short_command_hands_purchases_to_the_game_and_restarts_only_for_new
         "-m paracosm purchases", "-m paracosm purchases off",
     ]  # fmt: skip
     assert "paracosm purchases on" in run("--help")
+    # The same goes for the video vendor's key: read at start, so a new one restarts the
+    # game, and nothing else about scenes does.
+    log.write_text("")
+    assert "start it again to use it" in run("walks", "on")
+    assert "start it again" not in run("walks") + run("walks", "try") + run("walks", "off")
+    assert log.read_text().splitlines() == [
+        "-m paracosm walks on", "-m paracosm walks", "-m paracosm walks try",
+        "-m paracosm walks off",
+    ]  # fmt: skip
+    assert "paracosm walks try" in run("--help")
 
 
 def run_script(*args: str, stdin: str = "", env: Mapping[str, str] | None = None) -> Any:

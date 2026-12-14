@@ -15,7 +15,7 @@ from paracosm.media.reactor import (
     pieces,
     session_from,
 )
-from vendor import ACCOUNT, KEY, Vendor
+from paracosm.media.reactor_standin import ACCOUNT, KEY, Vendor
 
 WALK = "reactor/lingbot-world-2"
 STILL = b"\xff\xd8\xff\xe0 a wide still of the story's last place"

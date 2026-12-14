@@ -10,6 +10,7 @@ Nothing here changes the game. It reads, and it remembers what the maker said.
 from __future__ import annotations
 
 import json
+import os
 import tomllib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -24,6 +25,8 @@ from paracosm.api.server import site_for
 from paracosm.api.site import SiteError
 from paracosm.app import Services
 from paracosm.billing.appstore import HEARD_KEY, REFUSED_KEY, AppStore
+from paracosm.media.reactor import KEY_ENV as VIDEO_KEY_ENV
+from paracosm.media.walk import AUDIT_KEY as WALK_AUDIT_KEY
 from paracosm.paths import CONFIG_DIR
 
 LAUNCH_PATH = CONFIG_DIR / "launch.toml"
@@ -324,6 +327,25 @@ def _check(svc: Services, gate: Gate, sight: Sight) -> Result:
         if isinstance(refused, dict) and float(refused.get("at", 0)) > float(heard.get("at", 0)):
             return no("the last notice was turned away: paracosm purchases")
         return yes()
+    if what == "walk_key":
+        if not os.environ.get(VIDEO_KEY_ENV):
+            return no("the game has no key for the video vendor: paracosm walks on")
+        if not cfg.section("api").get("site"):
+            return no("the site has no address, so a scene's page cannot be reached")
+        return yes()
+    if what == "walk_played":
+        played = svc.db.scalar("SELECT COUNT(*) FROM usage_ledger WHERE kind = 'walk' AND ok = 1")
+        return yes() if int(played or 0) > 0 else no("no scene has played from here yet")
+    if what == "walk_count":
+        try:
+            audit = json.loads(svc.db.kv_get(WALK_AUDIT_KEY) or "null")
+        except ValueError:
+            audit = None
+        if not isinstance(audit, dict):
+            return no("the vendor's count has not been set beside the game's yet")
+        if audit.get("drift"):
+            return no(f"on {audit.get('day')} the vendor counted more than the game did")
+        return yes(f"they agreed for {audit.get('day')}")
     if what == "sandbox_counts":
         if cfg.section("apple").get("accept_sandbox", True) is False:
             return no("apple.accept_sandbox is false, and Apple's reviewers buy that way")

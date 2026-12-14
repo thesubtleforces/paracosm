@@ -1,9 +1,10 @@
 """A stand-in for the video vendor, speaking its API as its documentation and three real
-runs on 14 December 2026 showed it.
+runs on 14 December 2026 showed it. For the tests, the drill and the app's own browser
+test: it spends nothing and reaches nobody.
 
 It keeps sessions, files and tokens in memory and answers the engine's own client
 (``paracosm.media.reactor.Reactor``) through the two callables the client is handed. What
-a real session does over time is told to it by a test: ``play`` adds seconds of
+a real session does over time is told to it from outside: ``play`` adds seconds of
 recording, ``close`` ends one the way the vendor would.
 """
 
@@ -15,10 +16,10 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from paracosm.clock import FakeClock
+from paracosm.clock import Clock
 from paracosm.net import HttpError
 
-KEY = "rk_test_the_games_own_key"
+KEY = "rk_standin_the_games_own_key"
 ACCOUNT = "2a146713-0000-4000-8000-000000000001"
 STORAGE = "https://storage.vendor.test"
 PRICES = {"reactor/lingbot-world-2": "0.0070", "reactor/helios": "0.0017"}
@@ -30,7 +31,7 @@ def _iso(ts: float) -> str:
 
 
 class Vendor:
-    def __init__(self, clock: FakeClock, *, places: int = 5) -> None:
+    def __init__(self, clock: Clock, *, places: int = 5) -> None:
         self.clock = clock
         self.quota = places
         self.sessions: dict[str, dict[str, Any]] = {}
@@ -257,3 +258,11 @@ class Vendor:
                 for name, row in sorted(by_model.items())
             ],  # fmt: skip
         }
+
+
+def standin_reactor(clock: Clock) -> tuple[Any, Vendor]:
+    """The engine's own client, talking to a stand-in vendor."""
+    from paracosm.media.reactor import Reactor
+
+    vendor = Vendor(clock)
+    return Reactor(KEY, http=vendor.http, raw=vendor.raw, clock=clock), vendor

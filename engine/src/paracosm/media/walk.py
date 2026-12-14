@@ -34,6 +34,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from paracosm.clock import Clock
 from paracosm.core.actions import Action, Choice, Reply
 from paracosm.core.commons import SAY, WALK
 from paracosm.core.deadline import Deadline
@@ -44,6 +45,7 @@ from paracosm.ids import WALK as WALK_ID
 from paracosm.ids import is_id, new_id
 from paracosm.llm.base import LLMError
 from paracosm.llm.costs import BudgetExceeded
+from paracosm.media.config import WalkConfig
 from paracosm.media.fal import MediaError
 from paracosm.media.keepsake import ONEOFFS_ON_INSPIRED
 from paracosm.media.reactor import (
@@ -65,6 +67,7 @@ from paracosm.media.walk_scene import (
 )
 from paracosm.paths import WORLDS_DIR
 from paracosm.store import mediastore
+from paracosm.store.db import MainDB
 from paracosm.store.identities import TableRef
 from paracosm.store.tables import CampaignRow, TableStore
 
@@ -608,23 +611,10 @@ class Walks:
     # -- a place, and the scene started at the vendor ------------------------------------------
 
     def places(self) -> int:
-        """How many scenes may be held at once: what the settings say, and never more
-        than the vendor's own limit for the account less one."""
-        limit = self.config.places
-        known = self.svc.db.kv_get(PLACES_KEY)
-        if known and known.split("|")[0].isdigit() and int(known.split("|")[0]) > 0:
-            limit = min(limit, max(1, int(known.split("|")[0]) - 1))
-        return limit
+        return places_held(self.svc.db, self.config)
 
     def price(self) -> float:
-        """What a second of a scene costs: the vendor's own list when it has been read,
-        the settings' figure until then."""
-        known = self.svc.db.kv_get(PRICE_KEY)
-        try:
-            listed = float(known.split("|")[0]) if known else 0.0
-        except ValueError:
-            listed = 0.0
-        return listed if listed > 0 else self.config.usd_per_second
+        return price_booked(self.svc.db, self.config)
 
     def refresh(self, force: bool = False) -> None:
         """Read the vendor's own word on price and places, a few times a day."""
@@ -970,20 +960,10 @@ class Walks:
 
     # -- the maker's own test, and an account that goes ------------------------------------------
 
-    def try_it(self, player_id: str = "", table_id: str = "") -> str:
+    def try_it(self) -> str:
         """A scene with no story behind it, for the maker to open on their own phone:
         returns its link, good for ten minutes."""
-        walk_id = new_id(WALK_ID)
-        now = self.svc.clock.now()
-        with self.svc.db.tx() as conn:
-            conn.execute(
-                "INSERT INTO walks (id, player_id, table_id, campaign_id, means, status, "
-                "cap_seconds, created_at, updated_at) VALUES (?, ?, ?, '', 'maker', ?, ?, ?, ?)",
-                (walk_id, player_id, table_id, READY, self.config.seconds, now, now),
-            )
-        walk = self.get(walk_id)
-        assert walk is not None
-        return self.pass_for(walk, lasts=TRY_SECONDS)
+        return try_link(self.svc.db, self.svc.clock, self.config, self.site)
 
     def forget(self, player_id: str) -> None:
         """An account is going: any scene of theirs is ended, and its rows go."""
@@ -996,30 +976,73 @@ class Walks:
 
     def standing(self) -> dict[str, Any]:
         """Where scenes stand, for the maker."""
-        db, now = self.svc.db, self.svc.clock.now()
-        marks = ", ".join("?" for _ in RUNNING)
-        day = db.query_one(
-            "SELECT COUNT(*) AS runs, COALESCE(SUM(seconds), 0) AS seconds, "
-            "COALESCE(SUM(cost_usd), 0) AS usd FROM vendor_runs WHERE made_at >= ?",
-            (now - 86_400.0,),
+        found = standing(self.svc.db, self.svc.clock, self.config)
+        return {**found, "switch": bool(self.svc.switches.get(SWITCH)),
+                "key": self.reactor is not None, "site": self.site}  # fmt: skip
+
+
+# -- what needs no running game: the maker's commands use these as they are ----------------------
+
+
+def places_held(db: MainDB, config: WalkConfig) -> int:
+    """How many scenes may be held at once: what the settings say, and never more than
+    the vendor's own limit for the account less one."""
+    limit = config.places
+    known = db.kv_get(PLACES_KEY)
+    if known and known.split("|")[0].isdigit() and int(known.split("|")[0]) > 0:
+        limit = min(limit, max(1, int(known.split("|")[0]) - 1))
+    return limit
+
+
+def price_booked(db: MainDB, config: WalkConfig) -> float:
+    """What a second of a scene costs: the vendor's own list when it has been read, the
+    settings' figure until then."""
+    known = db.kv_get(PRICE_KEY)
+    try:
+        listed = float(known.split("|")[0]) if known else 0.0
+    except ValueError:
+        listed = 0.0
+    return listed if listed > 0 else config.usd_per_second
+
+
+def try_link(db: MainDB, clock: Clock, config: WalkConfig, site: str) -> str:
+    """Make a scene with no story behind it, ready to open, and the link that opens it
+    once in the next ten minutes. The running game does the rest when the link is opened."""
+    walk_id, secret, now = new_id(WALK_ID), secrets.token_urlsafe(24), clock.now()
+    with db.tx() as conn:
+        conn.execute(
+            "INSERT INTO walks (id, player_id, table_id, campaign_id, means, status, "
+            "cap_seconds, pass_hash, pass_expires, created_at, updated_at) "
+            "VALUES (?, '', '', '', 'maker', ?, ?, ?, ?, ?, ?)",
+            (walk_id, READY, config.seconds, _hash(secret), now + TRY_SECONDS, now, now),
         )
-        audit = db.kv_get(AUDIT_KEY)
-        return {
-            "switch": bool(self.svc.switches.get(SWITCH)),
-            "key": self.reactor is not None,
-            "site": self.site,
-            "held": int(db.scalar(f"SELECT COUNT(*) FROM walks WHERE status IN ({marks})",
-                                  RUNNING) or 0),
-            "places": self.places(),
-            "ready": int(db.scalar("SELECT COUNT(*) FROM walks WHERE status = ?", (READY,)) or 0),
-            "price": self.price(),
-            "runs_today": int(day["runs"]) if day else 0,
-            "seconds_today": round(float(day["seconds"])) if day else 0,
-            "usd_today": round(float(day["usd"]), 2) if day else 0.0,
-            "audit": json.loads(audit) if audit else None,
-        }  # fmt: skip
+    return f"{site.rstrip('/')}/walk#{secret}"
+
+
+def standing(db: MainDB, clock: Clock, config: WalkConfig) -> dict[str, Any]:
+    """Where scenes stand, from what is written down."""
+    now = clock.now()
+    marks = ", ".join("?" for _ in RUNNING)
+    day = db.query_one(
+        "SELECT COUNT(*) AS runs, COALESCE(SUM(seconds), 0) AS seconds, "
+        "COALESCE(SUM(cost_usd), 0) AS usd FROM vendor_runs WHERE made_at >= ?",
+        (now - 86_400.0,),
+    )
+    audit = db.kv_get(AUDIT_KEY)
+    held = db.scalar(f"SELECT COUNT(*) FROM walks WHERE status IN ({marks})", RUNNING)
+    return {
+        "held": int(held or 0),
+        "places": places_held(db, config),
+        "ready": int(db.scalar("SELECT COUNT(*) FROM walks WHERE status = ?", (READY,)) or 0),
+        "price": price_booked(db, config),
+        "runs_today": int(day["runs"]) if day else 0,
+        "seconds_today": round(float(day["seconds"])) if day else 0,
+        "usd_today": round(float(day["usd"]), 2) if day else 0.0,
+        "audit": json.loads(audit) if audit else None,
+    }
 
 
 __all__ = [
     "ALLOWANCE", "CREDIT", "SWITCH", "WALK", "WALK_JOB", "Walk", "WalkRefused", "Walks",
+    "places_held", "price_booked", "standing", "try_link",
 ]  # fmt: skip

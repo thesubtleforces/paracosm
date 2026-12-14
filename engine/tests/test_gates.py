@@ -55,7 +55,7 @@ FINE = gates.Sight(doctor=lambda: [Check(PASS, "python", "3.13")], plans_missing
 def test_the_launch_file_is_whole_and_every_gate_in_it_can_be_judged(svc: Services) -> None:
     steps = gates.steps_for(svc)
     assert [s.id for s in steps] == ["pilot", "cold", "opening", "payments", "beta", "launch",
-                                     "review"]  # fmt: skip
+                                     "review", "ultra"]  # fmt: skip
     for one in steps:
         results = gates.judge(svc, one, FINE)  # no check or number is asked for that nobody wrote
         assert len(results) == len(one.gates) and one.turn
@@ -270,3 +270,46 @@ def test_the_launch_wants_apples_test_purchases_to_count_because_its_reviewers_b
             assert launch["age_signal"].state == gates.UNSAID
         finally:
             one.close()
+
+
+def test_the_ultra_tier_waits_for_a_key_a_scene_that_played_and_counts_that_agree(
+    tmp_path: Path, home: Path, clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from paracosm.media.reactor import KEY_ENV
+    from paracosm.media.walk import AUDIT_KEY
+
+    monkeypatch.delenv(KEY_ENV, raising=False)
+    one = services_with(tmp_path, home, clock, '[api]\nsite = "https://play.example"\n')
+    try:
+        ultra = step(gates.steps_for(one), "ultra")
+
+        def found() -> dict[str, gates.Result]:
+            return by_id(gates.judge(one, ultra, FINE))
+
+        assert "paracosm walks on" in found()["walk_key"].detail
+        monkeypatch.setenv(KEY_ENV, "rk_the_games_own")
+        assert found()["walk_key"].holds
+        assert found()["walk_seen"].state == gates.UNSAID  # only the maker can say so
+        assert found()["walk_played"].detail == "no scene has played from here yet"
+        one.ledger.record(budget="free_play", kind="walk", cost_usd=0.63, ok=False)
+        assert not found()["walk_played"].holds  # one that never played is not one that played
+        one.ledger.record(budget="free_play", kind="walk", cost_usd=0.63)
+        assert found()["walk_played"].holds
+        assert "not been set beside" in found()["walk_count"].detail
+        one.db.kv_set(AUDIT_KEY, '{"day": "2027-01-14", "drift": ["reactor/x"], "models": {}}')
+        assert (
+            found()["walk_count"].detail
+            == "on 2027-01-14 the vendor counted more than the game did"
+        )
+        one.db.kv_set(AUDIT_KEY, '{"day": "2027-01-15", "drift": [], "models": {}}')
+        assert found()["walk_count"].holds
+        said = gates.render(ultra, list(found().values()))
+        assert "paracosm walks try" in said and "paracosm econ --measured" in said
+    finally:
+        one.close()
+    bare = services_with(tmp_path, home, clock)
+    try:
+        key = by_id(gates.judge(bare, step(gates.steps_for(bare), "ultra"), FINE))["walk_key"]
+        assert key.detail == "the site has no address, so a scene's page cannot be reached"
+    finally:
+        bare.close()

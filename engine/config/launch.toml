@@ -280,3 +280,38 @@ window_days = 28
   at_most = 0.05
   needs = 5
   say = "Fewer than 1 payment in 20 was refunded"
+
+[[step]]
+id = "ultra"
+name = "The ultra tier: Architect, and scenes to step into"
+turn = "paracosm walks on      (then: paracosm set sell.walk true)"
+window_days = 28
+
+  [[step.gate]]
+  id = "walk_key"
+  check = "walk_key"
+  say = "The game has the video vendor's key, and the site has an address of its own"
+  how = "paracosm walks on"
+
+  [[step.gate]]
+  id = "walk_seen"
+  word = true
+  say = "You opened a scene on your own phone, walked around in it, and it ended at its time"
+  how = "paracosm walks try"
+
+  [[step.gate]]
+  id = "walk_played"
+  check = "walk_played"
+  say = "A scene has played from this machine and is on the books"
+
+  [[step.gate]]
+  id = "walk_count"
+  check = "walk_count"
+  say = "The video vendor's count for a day has been set beside the game's, and they agree"
+  how = "paracosm walks      (it is done once a day by itself)"
+
+  [[step.gate]]
+  id = "econ_ultra"
+  check = "econ"
+  say = "On measured costs, with scenes in them, a typical month still keeps half"
+  how = "paracosm econ --measured"

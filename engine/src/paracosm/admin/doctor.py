@@ -304,6 +304,37 @@ class Doctor:
                 "`paracosm media on` adds the rest",
             )  # fmt: skip
 
+    def scenes(self) -> None:
+        """Scenes to step into: whether one could be started, and whether the video
+        vendor's count has kept step with the game's."""
+        from paracosm.media.config import load_media
+        from paracosm.media.reactor import KEY_ENV as VIDEO_KEY
+        from paracosm.media.walk import SWITCH, standing
+
+        on, key = self.svc.switches.get(SWITCH), bool(self.env.get(VIDEO_KEY))
+        site = str(self.svc.config.section("api").get("site") or "")
+        if not on and not key:
+            self.add(PASS, "scenes", "none can be stepped into (walks is off): `paracosm walks on`")
+            return
+        if on and not key:
+            self.add(WARN, "scenes", f"walks is on, but {VIDEO_KEY} is not set: none is offered. "
+                     "`paracosm walks on` asks for the key")  # fmt: skip
+            return
+        if on and not site:
+            self.add(WARN, "scenes", "walks is on, but the site has no address (api.site), so "
+                     "the page that shows a scene cannot be reached: none is offered")  # fmt: skip
+            return
+        found = standing(self.svc.db, self.svc.clock, load_media().walk)
+        audit = found["audit"]
+        if audit and audit.get("drift"):
+            self.add(WARN, "scenes", f"on {audit['day']} the video vendor counted more scene "
+                     f"time than the game did ({', '.join(audit['drift'])}): `paracosm walks` "
+                     "shows both counts")  # fmt: skip
+            return
+        state = "open" if on else "closed (the key is here: `paracosm walks on` opens them)"
+        self.add(PASS, "scenes", f"{state}: {found['places']} at once at most, booked at "
+                 f"${found['price']:.4f} a second")  # fmt: skip
+
     def app_purchases(self) -> None:
         """Plans bought in the iPhone app: whether the game can ask about them, and
         whether it is told when one changes."""
@@ -586,6 +617,11 @@ class Doctor:
         ) or 0)  # fmt: skip
         if media == 0 and self.env.get("FAL_KEY"):
             untested.append("pictures, clips and voice")
+        played = int(self.svc.db.scalar(
+            "SELECT COUNT(*) FROM usage_ledger WHERE kind = 'walk' AND ok = 1"
+        ) or 0)  # fmt: skip
+        if played == 0 and self.env.get("REACTOR_API_KEY"):
+            untested.append("a scene to step into (`paracosm walks try`, on your phone)")
         if untested:
             self.add(WARN, "never run for real", "; ".join(untested))
         else:
@@ -688,7 +724,8 @@ class Doctor:
         for step in (
             self.storage, self.databases, self.settings, self.secrets, self.models,
             self.hidden_reasoning, self.worlds,
-            self.pictures, self.app_door, self.app_purchases, self.app_notifications,
+            self.pictures, self.scenes, self.app_door, self.app_purchases,
+            self.app_notifications,
             self.money_and_desk, self.backups,
             self.never_verified,
             self.nightly, self.running,

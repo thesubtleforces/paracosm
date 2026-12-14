@@ -33,6 +33,9 @@ paracosm media on      pictures, clips and voice: asks for a fal.ai key, once
 paracosm media off     pause them (starter pictures still show)
 paracosm purchases on  plans bought in the iPhone app: asks for the provider's two keys
 paracosm purchases     where that stands, and whether the provider's notices arrive
+paracosm walks on      scenes to step into: asks for the video vendor's key, once
+paracosm walks try     one link to tap on your phone, to see a scene yourself
+paracosm walks         how scenes stand, beside the vendor's own count
 paracosm paytest on    every price 1 Star, for you alone; then /paytest in Telegram
 paracosm paytest off   the real prices back
 paracosm help       every other command
@@ -169,6 +172,21 @@ case "${1:-}" in
     fi
     exit 0
     ;;
+  walks)
+    # The key is read when the game starts, so setting it restarts it. Closing scenes,
+    # trying one, or asking how they stand does not.
+    shift
+    "$0" _walks "$@" || exit $?
+    if [ "${1:-}" = on ]; then
+      echo
+      if [ -n "$SERVICE" ]; then
+        as_admin systemctl restart "$SERVICE" && echo "The game has been restarted with its key."
+      else
+        echo "Stop the game (Ctrl+C in its window) and start it again to use it."
+      fi
+    fi
+    exit 0
+    ;;
   paytest|media)
     # These take effect when the game starts, so switching them restarts it.
     "$0" "_$1" "${2:-status}" || exit $?
@@ -207,6 +225,7 @@ case "$1" in
   _paytest) shift; set -- paytest "$@" ;;
   _media)   shift; set -- media "$@" ;;
   _purchases) shift; set -- purchases "$@" ;;
+  _walks)   shift; set -- walks "$@" ;;
 esac
 export PYTHONPATH="$APP/engine/src" PARACOSM_ROOT="$APP/engine" PARACOSM_CONFIG="$CONFIG"
 export PARACOSM_KEYS_FILE="$KEYS"

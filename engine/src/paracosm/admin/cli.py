@@ -70,7 +70,11 @@ from paracosm.llm.registry import build_router, load_router_config
 from paracosm.media.fal import KEY_ENV as FAL_KEY_ENV
 from paracosm.media.fal import Fal
 from paracosm.media.keepsake import Illustrator
+from paracosm.media.reactor import KEY_ENV as VIDEO_KEY_ENV
+from paracosm.media.reactor import Reactor, VendorError, VendorRefused
 from paracosm.media.studio import Studio
+from paracosm.media.walk import SWITCH as WALKS_SWITCH
+from paracosm.media.walk import Walks
 from paracosm.notify.push import Push
 from paracosm.paths import WORLDS_DIR
 from paracosm.store.tables import TableStore
@@ -322,6 +326,10 @@ def build_engine(
         key = os.environ.get(FAL_KEY_ENV, "")
         engine.studio = Studio(engine, Fal(key) if key else None).install()
         Illustrator(engine.studio).install()
+        # Scenes to step into. Nothing is offered until their switch is turned, the video
+        # vendor's key is in place and the site has an address of its own.
+        video = os.environ.get(VIDEO_KEY_ENV, "")
+        Walks(engine.studio, Reactor(video) if video else None).install()
     # Purchases made in the iPhone app. Nothing is sold there until its switch is turned
     # and the purchase provider's key is in place.
     engine.appstore = AppStore(svc)
@@ -539,6 +547,7 @@ def cmd_run(args: argparse.Namespace, svc: Services) -> int:
     frontend.deliver_answers()
     chores = build_chores(svc, frontend, poller)
     threading.Thread(target=chores.run, args=(stop,), name="chores", daemon=True).start()
+    watch_scenes(engine, stop)
     sd_notify("READY=1")
     svc.events.log("ops.started", resumed=resumed, bot=str(frontend.me.get("username")))
     print(f"running as @{frontend.me.get('username')}; resumed {resumed} unfinished turns")
@@ -582,6 +591,7 @@ def cmd_api(args: argparse.Namespace, svc: Services) -> int:
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
+    watch_scenes(engine, stop)
     note = " (stand-in models: no keys, nothing spent)" if args.fake_llm else ""
     print(f"the app's API is listening on 127.0.0.1:{api.port}{note}", flush=True)
     if api.site is not None:
@@ -683,7 +693,33 @@ def build_chores(svc: Services, frontend: TelegramFrontend, poller: Poller) -> S
 
     chores.every(900, "the morning digest", morning)
     chores.every(3600, "reminders of a story left waiting", frontend.engine.nudges.sweep)
+    walks = frontend.engine.walks
+    if walks is not None and walks.reactor is not None:
+
+        def count_scenes() -> None:
+            """Set the video vendor's count for yesterday beside the game's own."""
+            found = walks.audit()
+            if found["drift"]:
+                tell_maker(
+                    "The video vendor counted more scene time yesterday than the game did "
+                    f"({', '.join(found['drift'])}). Scenes are paused. `paracosm walks` shows "
+                    "both counts; `paracosm walks on` opens them again once you have looked."
+                )
+
+        chores.every(3600, "scenes: the vendor's price and places", walks.refresh)
+        chores.every(3600, "scenes: let go of what was never opened", walks.sweep)
+        chores.every(86_400, "scenes: the vendor's count beside the game's", count_scenes)
     return chores
+
+
+def watch_scenes(engine: Engine, stop: threading.Event) -> None:
+    """Start the watcher of scenes held at the video vendor, if this game can hold any.
+    It has a thread of its own: nothing else the game is doing may make a scene run on
+    past its time."""
+    walks = engine.walks
+    if walks is None or walks.reactor is None:
+        return
+    threading.Thread(target=walks.run, args=(stop,), name="scenes", daemon=True).start()
 
 
 def backup_dir(svc: Services) -> Path | None:
@@ -1610,6 +1646,128 @@ def _keep_left(svc: Services, check: KeyCheck) -> None:
         check.left.clear()
 
 
+def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
+    """Scenes to step into: give the game the video vendor's key, open or close them, see
+    how they stand beside the vendor's own count, and open one yourself."""
+    from paracosm.admin.setup import Console, SetupStopped, read_env, write_env
+    from paracosm.media.config import load_media
+    from paracosm.media.walk import standing, try_link
+
+    config = load_media().walk
+    site = str(svc.config.section("api").get("site") or "").rstrip("/")
+    key = os.environ.get(VIDEO_KEY_ENV, "")
+    if args.action == "off":
+        svc.switches.set(WALKS_SWITCH, False, reason="paracosm walks off", by="cli")
+        print("Scenes are closed: none is offered, opened or started. One that is playing")
+        print("now plays out and is ended at its time, as ever.")
+        return 0
+    if args.action == "on":
+        keys_file = os.environ.get("PARACOSM_KEYS_FILE", "")
+        if not key or args.again:
+            print("A scene to step into is run by a video vendor, Reactor (reactor.inc). A key")
+            print("from its dashboard is all it needs; it begins rk_. It is checked by asking the")
+            print("vendor whose key it is, which costs nothing.")
+            try:
+                key = Console().secret("Reactor key (hidden): ").strip()
+            except SetupStopped as stop:
+                print(stop, file=sys.stderr)
+                return 2
+        if not key:
+            print("No key was given.", file=sys.stderr)
+            return 2
+        vendor = Reactor(key)
+        try:
+            who = vendor.me()
+            places = vendor.places()
+            price = vendor.price(config.model)
+        except VendorRefused as refused:
+            print(f"The vendor would not take that key ({refused}).", file=sys.stderr)
+            return 1
+        except VendorError as down:
+            print(f"The vendor could not be reached just now ({str(down)[:80]}). Try again in a "
+                  "minute.", file=sys.stderr)  # fmt: skip
+            return 1
+        if "developer" not in who["roles"]:
+            print("That key may not start scenes: its account gives it no 'developer' role. Make "
+                  "the key again in the vendor's dashboard with that role.",
+                  file=sys.stderr)  # fmt: skip
+            return 1
+        if keys_file and os.environ.get(VIDEO_KEY_ENV, "") != key:
+            try:
+                write_env(Path(keys_file), {**read_env(Path(keys_file)), VIDEO_KEY_ENV: key})
+            except OSError as exc:
+                print(f"The key works, but could not be saved in {keys_file} "
+                      f"({type(exc).__name__}). Add this line to that file yourself:\n"
+                      f"  {VIDEO_KEY_ENV}=<the key>", file=sys.stderr)  # fmt: skip
+                return 1
+            print("The key works, and is saved where only the game can read it.")
+        else:
+            print("The key works." + ("" if keys_file else f" Keep it in {VIDEO_KEY_ENV}."))
+        now = svc.clock.now()
+        if places:
+            svc.db.kv_set("walk.places", f"{places}|{now:.0f}")
+        if price:
+            svc.db.kv_set("walk.price", f"{price}|{now:.0f}")
+        held = standing(svc.db, svc.clock, config)["places"]
+        print(f"Its account may run {places or '?'} scenes at once; the game will hold {held} "
+              "at most, and the rest wait in line.")  # fmt: skip
+        if price:
+            whole = price * (config.seconds + 15)
+            print(f"The vendor lists a second of a scene at ${price:.4f}: about ${whole:.2f} for "
+                  f"a whole one of {config.seconds} seconds.")  # fmt: skip
+        else:
+            print(f"The vendor's price list does not name {config.model}: scenes would be booked "
+                  f"at ${config.usd_per_second:.4f} a second, from the settings.")  # fmt: skip
+        if not site:
+            print()
+            print("Scenes are not open yet. The page that shows one needs an address of its own:")
+            print("run `paracosm site <address>`, then this command again.")
+            return 0
+        svc.switches.set(WALKS_SWITCH, True, reason="paracosm walks on", by="cli")
+        print()
+        print("Scenes are open. It takes effect when the game restarts.")
+        print("Nobody is offered one yet: a plan must include them, or one must be on sale")
+        print("(`paracosm set sell.walk true`). To see one yourself: paracosm walks try")
+        return 0
+    if args.action == "try":
+        if not key or not site or not svc.switches.get(WALKS_SWITCH):
+            print("Scenes are not open here yet. Run `paracosm walks on` first.", file=sys.stderr)
+            return 1
+        link = try_link(svc.db, svc.clock, config, site)
+        print("Open this on your phone within ten minutes. It works once:")
+        print()
+        print(f"  {link}")
+        print()
+        print(f"It is a ready-made place with no story behind it, and plays for {config.seconds}")
+        print("seconds. The game must be running. It costs you about "
+              f"${standing(svc.db, svc.clock, config)['price'] * (config.seconds + 15):.2f} at "
+              "the vendor.")  # fmt: skip
+        return 0
+    found = standing(svc.db, svc.clock, config)
+    if not key:
+        state = "no key (run `paracosm walks on`)"
+    elif not site:
+        state = "the key is here, but the site has no address yet (`paracosm site <address>`)"
+    else:
+        state = "open" if svc.switches.get(WALKS_SWITCH) else "closed"
+    print(f"Scenes: {state}.")
+    print(f"Held at the vendor now: {found['held']} of {found['places']} places. Built and "
+          f"waiting to be opened: {found['ready']}.")  # fmt: skip
+    print(f"In the last day: {found['runs_today']} started, {found['seconds_today']} seconds, "
+          f"${found['usd_today']:.2f} (at ${found['price']:.4f} a second, at most "
+          f"${config.daily_usd:.2f} a day).")  # fmt: skip
+    audit = found["audit"]
+    if audit:
+        print(f"The vendor's count beside the game's, for {audit['day']}:")
+        for model, row in sorted(audit["models"].items()):
+            mark = "  <-- the vendor counted more" if model in audit["drift"] else ""
+            print(f"  {model}: vendor {row['vendor_sessions']} scenes, {row['vendor_seconds']} s; "
+                  f"game {row['sessions']} scenes, {row['seconds']} s{mark}")  # fmt: skip
+    else:
+        print("The vendor's count has not been set beside the game's yet: that is done once a day.")
+    return 0
+
+
 def cmd_purchases(args: argparse.Namespace, svc: Services) -> int:
     """Purchases in the iPhone app: give the game the provider's keys, stop selling, or
     see where things stand. Setting up never starts selling: that is the maker's switch."""
@@ -2128,6 +2286,16 @@ def build_parser() -> argparse.ArgumentParser:
     media_cmd = sub.add_parser("media", help="pictures, clips and voice: on, off, what was made")
     media_cmd.add_argument("action", nargs="?", choices=["status", "on", "off"], default="status")
     media_cmd.set_defaults(func=cmd_media)
+
+    walks_cmd = sub.add_parser(
+        "walks", help="scenes to step into: set up, open, close, how they stand, try one"
+    )
+    walks_cmd.add_argument("action", nargs="?", choices=["status", "on", "off", "try"],
+                           default="status")  # fmt: skip
+    walks_cmd.add_argument(
+        "--again", action="store_true", help="ask for the key again, in place of the one held"
+    )
+    walks_cmd.set_defaults(func=cmd_walks)
 
     purchases = sub.add_parser(
         "purchases", help="plans bought in the iPhone app: set up, stop selling, how it stands"
