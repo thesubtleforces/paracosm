@@ -76,6 +76,29 @@ about $1 once, on your OpenRouter key, to write the six starter stories, and rou
 cents a story to play. To see that it runs on your machine first, with no keys and nothing
 installed, add ` -s -- --demo` to the end of the line.
 
+### To look before anything is changed
+
+There is a second script for that. It is the same setup, one step at a time. Without
+`--apply` it only looks: it writes no file, installs nothing, and asks for no password
+and no key.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/thesubtleforces/paracosm/claude/practical-euler-fhbdi8/private-test.sh | bash
+```
+
+It lists every step (Python, the network, the game's files and which version they are,
+the two keys, the settings, the starter stories, the service, the short command), says
+which are done, and says what it would do about the rest. Then
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/thesubtleforces/paracosm/claude/practical-euler-fhbdi8/private-test.sh | bash -s -- --apply
+```
+
+does the steps that are left, and only those: run it a second time and it finds nothing to
+do and changes nothing. It is written for Linux with systemd (Arch and Omarchy, Debian,
+Ubuntu, Raspberry Pi OS, Fedora). So far it has been run from end to end on Ubuntu only,
+against a stand-in for Telegram.
+
 Afterwards one short command does everything else, with no flags or paths to remember:
 
 | To | Run |
@@ -98,6 +121,8 @@ app/              the app: one Expo project for the web pages and the iPhone
 site/             the app's web build as plain files, served by the engine itself
 deploy/           the service files and the short `paracosm` command
 start.sh          the one command
+private-test.sh   the same, one step at a time: it looks first, and changes nothing
+                  without --apply
 docs/launch/      the runbook, incidents, takedown, the first fifty players, metrics
 docs/legal/       terms, privacy, content policy, refunds: drafts for approval
 docs/design/      how the engine, the stories, the prices, the media and the app work

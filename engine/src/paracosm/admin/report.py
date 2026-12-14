@@ -23,6 +23,7 @@ from paracosm import __version__
 from paracosm.admin import doctor as doctoring
 from paracosm.app import Services
 from paracosm.game.worlds import WorldLibrary
+from paracosm.paths import code_version
 
 WEEK_SECONDS = 7 * 86_400.0
 RECENT = 5000
@@ -83,6 +84,7 @@ def build_report(
         f"engine {__version__}, schema {svc.db.schema_version()}, "
         f"python {sys.version.split()[0]}, {platform.system()} {platform.release()} "
         f"{platform.machine()}",
+        f"code {code_version()[:7] or 'version not written down (a working copy)'}",
         f"env {svc.config.env}, doors {svc.config.access_mode}, {svc.config.workers} workers",
     ]
     on = sorted(name for name, value in svc.switches.all().items() if value)

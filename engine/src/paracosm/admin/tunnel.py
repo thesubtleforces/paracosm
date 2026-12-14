@@ -94,6 +94,8 @@ class Tunnel:
         if code == 0:
             return found or "cloudflared"
         if self.run(["apt-get", "--version"])[0] != 0:
+            if self.run(["pacman", "--version"])[0] == 0:
+                return self._from_pacman()
             raise TunnelStopped(
                 "Cloudflare's tunnel program (cloudflared) is not installed, and this system "
                 f"has no apt-get to install it with.\nInstall it from {DOWNLOADS}\n"
@@ -113,6 +115,22 @@ class Tunnel:
                     f"Could not install Cloudflare's tunnel program ({' '.join(command)}):\n"
                     f"  {said[-400:]}"
                 )
+        found = shutil.which("cloudflared") or "cloudflared"
+        if self.run([found, "--version"])[0] != 0:
+            raise TunnelStopped("Cloudflare's tunnel program was installed but does not run.")
+        return found
+
+    def _from_pacman(self) -> str:
+        """Arch, and what is built on it, carries Cloudflare's program in its own package
+        list: there is no list of Cloudflare's to add."""
+        self.say("Installing Cloudflare's tunnel program with this system's package manager.")
+        command = ["pacman", "-S", "--needed", "--noconfirm", "cloudflared"]
+        code, said = self.run(command)
+        if code != 0:
+            raise TunnelStopped(
+                f"Could not install Cloudflare's tunnel program ({' '.join(command)}):\n"
+                f"  {said[-400:]}\nInstall it from {DOWNLOADS}\nthen run the same command again."
+            )
         found = shutil.which("cloudflared") or "cloudflared"
         if self.run([found, "--version"])[0] != 0:
             raise TunnelStopped("Cloudflare's tunnel program was installed but does not run.")

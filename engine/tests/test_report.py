@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from helpers import make_bench
 from paracosm.admin.report import build_report, scrub
 from paracosm.app import Services
@@ -59,6 +61,17 @@ def test_a_report_holds_no_key_no_id_no_name_and_none_of_anyones_words(
     assert bench.tg.me["username"] not in report  # not even the bot's own name
     assert "turn failed at narrate: NarratorError" in report  # what failed is still said
     assert "Telegram said: Bad Request: chat [id] not found for @[name] using [token]" in report
+
+
+def test_a_report_says_which_version_of_the_code_it_is(
+    services: Services, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """So that a report pasted back says which pushed version was played."""
+    monkeypatch.setattr("paracosm.admin.report.code_version", lambda: "0123abc" + "d" * 33)
+    assert "\ncode 0123abc\n" in build_report(services)
+
+    monkeypatch.setattr("paracosm.admin.report.code_version", lambda: "")
+    assert "code version not written down (a working copy)" in build_report(services)
 
 
 def test_a_report_without_a_bot_token_still_reports(services: Services) -> None:

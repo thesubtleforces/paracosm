@@ -10,6 +10,14 @@ the installer yet, that is step zero:
 curl -fsSL https://raw.githubusercontent.com/thesubtleforces/paracosm/claude/practical-euler-fhbdi8/start.sh | bash
 ```
 
+To see every step of it first, with nothing changed, run the look instead. It says what
+is done, what is not, and which version is on the machine beside the newest one. Add
+` -s -- --apply` to the end of the line to do what is left:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/thesubtleforces/paracosm/claude/practical-euler-fhbdi8/private-test.sh | bash
+```
+
 ## The map
 
 ```sh

@@ -13,6 +13,33 @@ Before you paste it, get a token for a **new** bot from @BotFather (`/newbot`): 
 gives a token only to a person, and only one program may run a bot, so the bot your
 friends use today is left alone. Have your OpenRouter key to hand too.
 
+### Looking first
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/thesubtleforces/paracosm/claude/practical-euler-fhbdi8/private-test.sh | bash
+```
+
+`private-test.sh` is the same setup with a look in front of it. Run like this it changes
+nothing: it writes no file, installs nothing, starts and stops nothing, and asks for no
+password and no key. It fetches the first few kilobytes of the game's download, to read
+which version is the newest, and asks Telegram and OpenRouter for one answer each, to see
+that the machine can reach them.
+
+It prints one line for every step below, marked `ok`, `to do`, `STOP` (something only you
+can put right, such as a machine that cannot reach Telegram) or `?` (kept where only the
+game's own user can read, and so not visible to you). With ` -s -- --apply` on the end of
+the line it does the steps marked `to do` by handing over to `start.sh`, then looks again.
+When nothing is marked `to do`, `--apply` changes nothing: it does not fetch the code
+again and does not restart the game.
+
+Which version is on the machine is written in `/opt/paracosm/VERSION` when the code is
+fetched, and is the first thing `paracosm report` says after the engine's own number. A
+new version being pushed is what turns "The game's files" back to `to do`.
+
+Where there is no Python, both scripts offer to install it with the system's own package
+manager: `pacman` on Arch and Omarchy, `apt-get` on Debian, Ubuntu and Raspberry Pi OS,
+`dnf` on Fedora.
+
 In order, the command:
 
 1. Finds Python 3.11 or newer, and offers to install it if there is none. The engine

@@ -18,6 +18,9 @@ REPO="${PARACOSM_REPO:-thesubtleforces/paracosm}"
 BRANCH="${PARACOSM_BRANCH:-claude/practical-euler-fhbdi8}"
 ARCHIVE="${PARACOSM_ARCHIVE:-https://github.com/$REPO/archive/refs/heads/$BRANCH.tar.gz}"
 NEEDED_MODULES="sqlite3, ssl, tomllib, json, hashlib, getpass"
+# Where a Python is looked for, in order. The system's own comes first: a service cannot
+# use one that lives in somebody's home folder.
+PYTHONS="${PARACOSM_PYTHON_CANDIDATES:-/usr/bin/python3 /usr/bin/python3.13 /usr/bin/python3.12 /usr/bin/python3.11 /usr/local/bin/python3 python3 python3.13 python3.12 python3.11}"
 
 say()  { printf '%s\n' "$*"; }
 fail() { say ""; say "Stopped: $*"; tidy; exit 1; }
@@ -46,6 +49,9 @@ Paracosm: one command that puts the game on this machine and starts it.
   bash start.sh --python /path/to/python3     use this Python, not the system's
 
 The first run asks for two things: a bot token from @BotFather and an OpenRouter key.
+
+To look at every step first, with nothing changed, there is private-test.sh beside this
+script: it says what is done and what is not, and does the rest only with --apply.
 WORDS
 }
 
@@ -136,8 +142,7 @@ sys.exit(0 if sys.version_info >= (3, 11) else 1)" 2>/dev/null || return 1
   "$1" -c "import $NEEDED_MODULES" 2>/dev/null
 }
 
-# Python 3.11 or newer; the game needs nothing else. The system's own comes first: a
-# service cannot use one that lives in somebody's home folder.
+# Python 3.11 or newer; the game needs nothing else.
 pick_python() {
   PY=""
   if [ -n "${PARACOSM_PYTHON:-}" ]; then  # somebody who knows which Python they want
@@ -145,8 +150,7 @@ pick_python() {
     PY=$(command -v "$PARACOSM_PYTHON")
     return 0
   fi
-  for candidate in /usr/bin/python3 /usr/bin/python3.13 /usr/bin/python3.12 /usr/bin/python3.11 \
-                   /usr/local/bin/python3 python3 python3.13 python3.12 python3.11; do
+  for candidate in $PYTHONS; do
     if good_python "$candidate"; then
       PY=$(command -v "$candidate")
       return 0
@@ -155,29 +159,46 @@ pick_python() {
   return 1
 }
 
+# How this system installs Python, in its own package manager's words. Nothing, if the
+# package manager is not one of these.
+python_install() {
+  if command -v pacman >/dev/null 2>&1; then echo "pacman -S --needed --noconfirm python"
+  elif command -v apt-get >/dev/null 2>&1; then echo "apt-get install -y python3"
+  elif command -v dnf >/dev/null 2>&1; then echo "dnf install -y python3"
+  elif command -v zypper >/dev/null 2>&1; then echo "zypper --non-interactive install python3"
+  fi
+}
+
 find_python() {
   pick_python && return 0
   if [ -n "${PARACOSM_PYTHON:-}" ]; then
     fail "$PARACOSM_PYTHON is not a Python 3.11 or newer with everything the game needs."
   fi
   say "Paracosm needs Python 3.11 or newer, and this machine does not have it."
-  if command -v apt-get >/dev/null 2>&1; then
-    printf 'Install it now with the system package manager? [Y/n] '
+  install=$(python_install)
+  if [ -n "$install" ]; then
+    printf 'Install it now with the system package manager (%s)? [Y/n] ' "${install%% *}"
     answer=""
     read -r answer </dev/tty 2>/dev/null || answer="n"
     case "$answer" in
       n|N|no|NO|No) ;;
       *)
         if [ "$(id -u)" -eq 0 ]; then SUDO=""; else SUDO="sudo"; fi
-        $SUDO apt-get update -qq
-        $SUDO apt-get install -y -qq python3
+        case "$install" in apt-get*) $SUDO apt-get update -qq ;; esac
+        # shellcheck disable=SC2086  # the command and its options are separate words
+        $SUDO $install
         pick_python && return 0
-        $SUDO apt-get install -y -qq python3.11
-        pick_python && return 0
-        fail "This system is too old to have Python 3.11. Raspberry Pi OS 12, Debian 12 and Ubuntu 22.04 or newer all have it."
+        case "$install" in
+          apt-get*)
+            $SUDO apt-get install -y -qq python3.11
+            pick_python && return 0
+            fail "This system is too old to have Python 3.11. Raspberry Pi OS 12, Debian 12 and Ubuntu 22.04 or newer all have it."
+            ;;
+        esac
+        fail "Python was installed, and is still not a Python 3.11 or newer with everything the game needs. Paste this line back to Claude."
         ;;
     esac
-    fail "Install Python with: sudo apt-get install -y python3   Then run the same command again."
+    fail "Install Python with: sudo $install   Then run the same command again."
   fi
   fail "Install Python 3.11 or newer (python.org, or your system's package manager), then run the same command again."
 }
@@ -199,15 +220,24 @@ find_source() {
   FETCHED=$(mktemp -d "${TMPDIR:-/tmp}/paracosm-setup.XXXXXX") || fail "No temporary folder could be made."
   chmod 755 "$FETCHED"
   say "Fetching Paracosm..."
+  packed="$FETCHED/.fetched.tar.gz"
   if command -v curl >/dev/null 2>&1; then
-    curl -fsSL "$ARCHIVE" | tar -xz -C "$FETCHED" --strip-components=1
+    curl -fsSL "$ARCHIVE" -o "$packed"
   elif command -v wget >/dev/null 2>&1; then
-    wget -qO- "$ARCHIVE" | tar -xz -C "$FETCHED" --strip-components=1
+    wget -qO "$packed" "$ARCHIVE"
   else
     fail "This needs curl or wget to fetch the game, and neither is here."
   fi
+  [ -s "$packed" ] && tar -xzf "$packed" -C "$FETCHED" --strip-components=1
+  # A download made by GitHub says which version it holds, in its first lines. That is
+  # written down beside the game, so that what is on this machine can be told from what
+  # is newest (private-test.sh reads it, and so does `paracosm report`).
+  version=$(gzip -dc "$packed" 2>/dev/null | head -c 1024 | tr -d '\000' \
+    | sed -n 's/.*comment=\([0-9a-f]\{40\}\).*/\1/p' | head -1)
+  rm -f "$packed"
   [ -d "$FETCHED/engine/src/paracosm" ] \
     || fail "The game could not be fetched. Check this machine's connection and run the same command again."
+  if [ -n "$version" ]; then printf '%s\n' "$version" > "$FETCHED/VERSION"; fi
   SOURCE="$FETCHED"
 }
 

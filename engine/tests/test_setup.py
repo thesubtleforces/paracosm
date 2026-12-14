@@ -27,12 +27,14 @@ from paracosm.admin.setup import (
     System,
     default_layout,
     read_env,
+    system_python_command,
     write_env,
 )
 from paracosm.app import build_services
 from paracosm.clock import FakeClock
 from paracosm.config import load_config
 from paracosm.net import HttpError, HttpUnreachable
+from paracosm.paths import code_version
 from paracosm.telegram.client import BotAPI, TelegramError
 from paracosm.telegram.fake import FakeTelegram
 from paracosm.telegram.standin import StandIn
@@ -129,6 +131,7 @@ class FakeSystem(System):
         self.systemd = systemd
         self.cloudflare: Cloudflare | None = None  # Cloudflare's program, on machines with it
         self.apt = True  # whether this system installs packages with apt-get
+        self.pacman = False  # whether it installs them with pacman (Arch, Omarchy)
         self.shown: list[list[str]] = []  # commands the person watched and answered
         self.fetched: list[str] = []
         self.commands: list[list[str]] = []
@@ -151,6 +154,12 @@ class FakeSystem(System):
             if not self.apt:
                 return 127, "apt-get: command not found"
             if cmd[1:3] == ["install", "-y"] and self.cloudflare is not None:
+                self.cloudflare.installed = True
+            return 0, ""
+        if cmd[0] == "pacman":
+            if not self.pacman:
+                return 127, "pacman: command not found"
+            if cmd[1] == "-S" and cmd[-1] == "cloudflared" and self.cloudflare is not None:
                 self.cloudflare.installed = True
             return 0, ""
         if cmd[:2] == ["id", "-u"]:
@@ -634,7 +643,7 @@ def test_an_update_that_falls_over_brings_the_game_back(server: Machine) -> None
 def test_a_python_in_somebodys_home_folder_is_refused_for_a_service(server: Machine) -> None:
     assert server.run([TOKEN, KEY], python="/home/ada/.pyenv/versions/3.12.1/bin/python3") == 1
     assert "inside one person's own folder" in server.console.text
-    assert "apt-get install -y python3" in server.console.text
+    assert system_python_command() in server.console.text
     assert server.console.asked == []  # said before anything is asked for
 
 
@@ -760,6 +769,47 @@ def test_the_real_code_is_copied_without_data_tests_or_caches(tmp_path: Path) ->
     assert not list(app.rglob("__pycache__"))
     assert not (app / ".incoming").exists()
     assert os.readlink(app / "python") == SYSTEM_PYTHON
+
+
+def test_a_fetched_copy_keeps_the_version_it_was_fetched_at(tmp_path: Path) -> None:
+    """start.sh writes the version beside a copy it fetches. It goes with the game, so
+    that what is on the machine can be told from what is newest."""
+    machine = Machine(tmp_path)
+    (machine.source / "VERSION").write_text("c" * 40 + "\n")
+
+    machine.setup().install()
+
+    kept = machine.layout.app / "VERSION"
+    assert kept.read_text().strip() == "c" * 40
+    assert code_version(kept) == "c" * 40
+
+
+def test_a_working_copy_leaves_no_old_version_to_speak_for_new_code(tmp_path: Path) -> None:
+    machine = Machine(tmp_path)
+    (machine.source / "VERSION").write_text("c" * 40 + "\n")
+    machine.setup().install()
+    (machine.source / "VERSION").unlink()  # the next copy comes from a working copy
+
+    machine.setup().install()
+
+    assert not (machine.layout.app / "VERSION").exists()
+    assert code_version(machine.layout.app / "VERSION") == ""
+
+
+def test_what_is_not_a_version_is_not_taken_for_one(tmp_path: Path) -> None:
+    for words in ("", "main", "c" * 39, "C" * 40, "c" * 40 + " and more", "../../etc/passwd"):
+        (tmp_path / "VERSION").write_text(words)
+        assert code_version(tmp_path / "VERSION") == ""
+
+
+def test_the_way_to_install_python_is_said_in_the_systems_own_words() -> None:
+    def on(*managers: str) -> Any:
+        return lambda name: f"/usr/bin/{name}" if name in managers else None
+
+    assert system_python_command(on("pacman")) == "sudo pacman -S --needed python"
+    assert system_python_command(on("apt-get")) == "sudo apt-get install -y python3"
+    assert system_python_command(on("dnf")) == "sudo dnf install -y python3"
+    assert "your system's own way" in system_python_command(on())
 
 
 def test_the_short_command_knows_this_machines_paths(server: Machine) -> None:
@@ -964,6 +1014,62 @@ def test_the_script_fetches_the_game_when_it_is_piped_in(tmp_path: Path) -> None
     assert list(work.iterdir()) == []  # the fetched copy is cleared away
 
 
+@needs_bash
+def test_a_fetched_copy_is_marked_with_the_version_github_says_it_is(tmp_path: Path) -> None:
+    """A download made by GitHub carries its version in its first lines. The script
+    writes it beside the game before handing over. The game here is a stand-in that says
+    what it was handed."""
+    import io
+    import tarfile
+
+    version = "d" * 40
+    archive = tmp_path / "game.tar.gz"
+    teller = (
+        "import pathlib\n"
+        "print('handed version', (pathlib.Path(__file__).parents[3] / 'VERSION').read_text())\n"
+    )
+    with tarfile.open(
+        archive, "w:gz", format=tarfile.PAX_FORMAT, pax_headers={"comment": version}
+    ) as packed:
+        for name, words in (("__init__.py", ""), ("__main__.py", teller)):
+            entry = tarfile.TarInfo(f"paracosm-branch/engine/src/paracosm/{name}")
+            entry.size = len(words.encode())
+            packed.addfile(entry, io.BytesIO(words.encode()))
+    work = tmp_path / "tmp"
+    work.mkdir()
+
+    done = subprocess.run(
+        ["bash", "-s", "--", "--dry-run"],
+        input=(REPO / "start.sh").read_text(), capture_output=True, text=True, timeout=120,
+        check=False, cwd=tmp_path,
+        env={**os.environ, "PARACOSM_ARCHIVE": f"file://{archive}", "TMPDIR": str(work)},
+    )  # fmt: skip
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert f"handed version {version}" in done.stdout
+    assert list(work.iterdir()) == []
+
+
+@needs_bash
+def test_on_arch_a_missing_python_is_asked_for_in_pacmans_words(tmp_path: Path) -> None:
+    """Nobody is at the terminal here to say yes, so the script names the command and
+    stops. On Arch and Omarchy that command is pacman's, not apt-get's."""
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    (tools / "pacman").write_text("#!/bin/sh\nexit 0\n")
+    (tools / "pacman").chmod(0o755)
+
+    done = run_script(
+        "--dry-run",
+        env={"PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
+             "PARACOSM_PYTHON_CANDIDATES": "/nowhere/python3"},
+    )  # fmt: skip
+
+    assert done.returncode == 1
+    assert "this machine does not have it" in done.stdout
+    assert "Install Python with: sudo pacman -S --needed --noconfirm python" in done.stdout
+
+
 # -- the stand-in over HTTP --------------------------------------------------------------------
 
 
@@ -1098,6 +1204,24 @@ def test_cloudflares_program_is_installed_from_its_own_package_list_when_it_is_m
     )
     assert system.order("apt-get", "update") < system.order("apt-get", "install", "-y")
     assert "Installing Cloudflare's tunnel program" in machine.console.text
+
+
+def test_on_arch_cloudflares_program_comes_from_the_systems_own_package_list(
+    with_site: Machine,
+) -> None:
+    machine, system = with_site, with_site.system
+    assert system.cloudflare is not None and machine.layout.units is not None
+    system.cloudflare.installed = False
+    system.apt, system.pacman = False, True
+    root = machine.layout.units.parents[2]
+
+    assert machine.setup().site(ADDRESS) == 0
+
+    assert system.ran("pacman", "-S", "--needed", "--noconfirm", "cloudflared")
+    assert "with this system's package manager" in machine.console.text
+    # Nothing of apt's is written on a system that has no apt.
+    assert system.fetched == []
+    assert not (root / "etc/apt").exists() and not (root / "usr/share/keyrings").exists()
 
 
 def test_without_the_program_or_a_way_to_install_it_nothing_is_changed(with_site: Machine) -> None:

@@ -65,6 +65,9 @@ LOW_CREDIT_USD = 2.0
 # What is copied onto the machine: the game, its service files, this script, and the
 # documents (the terms and notices are sent to players from there; the runbook is for you).
 APP_PARTS = ("engine", "deploy", "docs", "site", "start.sh")
+# Which version the copy is: start.sh writes it into a copy it fetches. A working copy has
+# none, and then none is kept, so that an old one is never left to speak for new code.
+VERSION_FILE = "VERSION"
 SITE_WAIT_SECONDS = 120.0
 NOT_COPIED = (
     "data", "tests", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "*.pyc",
@@ -227,6 +230,19 @@ def write_env(path: Path, values: Mapping[str, str]) -> None:
 
 def money(value: float) -> str:
     return f"${value:,.2f}"
+
+
+def system_python_command(which: Callable[[str], str | None] = shutil.which) -> str:
+    """How this system installs its own Python, in its package manager's words."""
+    for manager, command in (
+        ("pacman", "sudo pacman -S --needed python"),
+        ("apt-get", "sudo apt-get install -y python3"),
+        ("dnf", "sudo dnf install -y python3"),
+        ("zypper", "sudo zypper install -y python3"),
+    ):
+        if which(manager):
+            return command
+    return "sudo apt-get install -y python3   (or your system's own way of installing python3)"
 
 
 class Setup:
@@ -607,7 +623,7 @@ class Setup:
             raise SetupStopped(
                 f"The Python found here ({real}) is inside one person's own folder, and a\n"
                 "service cannot use it. Install the system's own, then run the same command\n"
-                "again:\n  sudo apt-get install -y python3"
+                f"again:\n  {system_python_command()}"
             )
         if not (lay.user and self.system.is_admin()):
             return
@@ -620,7 +636,7 @@ class Setup:
                 f"The Python at {real} cannot run the game as the service's user:\n"
                 f"  {said[-300:]}\n"
                 "Install the system's whole Python, then run the same command again:\n"
-                "  sudo apt-get install -y python3"
+                f"  {system_python_command()}"
             )
 
     def _copy_app(self) -> None:
@@ -651,6 +667,11 @@ class Setup:
             new.rename(live)
             shutil.rmtree(old, ignore_errors=True)
         shutil.rmtree(incoming, ignore_errors=True)
+        said, kept = self.source / VERSION_FILE, lay.app / VERSION_FILE
+        kept.unlink(missing_ok=True)
+        if said.is_file():
+            shutil.copy2(said, kept)
+            os.chmod(kept, 0o644)
 
     # -- 2. the two keys -----------------------------------------------------------------------
 
