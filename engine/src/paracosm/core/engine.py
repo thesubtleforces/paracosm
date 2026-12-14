@@ -655,19 +655,20 @@ class Engine:
         return TurnOutcome(Reply(kind="notice", text=self._t("system.unknown_command")))
 
     # -- the shelf ---------------------------------------------------------------------------
+    # (``shelf_line`` and ``world_card``, at the foot of this file, word it.)
 
     def _lobby(self, lead: str = "", *, table: bool = False) -> TurnOutcome:
         """The shelf of stories. ``table`` words it for a group, where whoever picks hosts."""
         worlds = self.worlds.playable()
-        lines = [lead] if lead else [self._t("table.welcome" if table else "lobby.welcome")]
-        if worlds:
-            lines.append("")
-            lines.extend(
-                self._t("lobby.card", emoji=w.emoji, title=w.title, pitch=w.pitch) for w in worlds
-            )
-        lines.extend(
-            ["", self._t("lobby.adults"), self._t("table.pick" if table else "lobby.pick")]
-        )
+        where = "table" if table else "lobby"
+        lines = [lead] if lead else [self._t(f"{where}.welcome")]
+        # One line before the stories says what they are and asks for one to be chosen:
+        # a new player shown a blurb and then six openings did not know what they were
+        # looking at.
+        lines.extend(["", shelf_line(self.svc.strings, len(worlds), where)])
+        for world in worlds:
+            lines.extend(["", world_card(self.svc.strings, world)])
+        lines.extend(["", self._t("lobby.adults")])
         choices = [Choice(key=f"start:{w.id}", label=w.title, emoji=w.emoji) for w in worlds]
         choices.append(Choice(key="build", label=self._t("build.button"), emoji="✨"))
         choices.append(Choice(key="surprise", label=self._t("build.surprise"), emoji="🎲"))
@@ -1834,3 +1835,28 @@ class Engine:
 
 
 _with = amend
+
+
+COUNT_WORDS = ("No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine",
+               "Ten", "Eleven", "Twelve")  # fmt: skip
+
+
+def shelf_line(strings: Any, count: int, where: str = "lobby") -> str:
+    """The line before the stories on the shelf: what they are, and that one is chosen.
+    With none ready, the way on is a world of the player's own."""
+    if count <= 0:
+        return str(strings.t(f"{where}.pick"))
+    if count == 1:
+        return str(strings.t(f"{where}.shelf_one"))
+    word = COUNT_WORDS[count] if count < len(COUNT_WORDS) else str(count)
+    return str(strings.t(f"{where}.shelf", count=word))
+
+
+def world_card(strings: Any, world: World) -> str:
+    """A story as the shelf shows it: its title and kind, then who the player is, what
+    they must do and what is at stake."""
+    if world.genre:
+        return str(strings.t("lobby.card", emoji=world.emoji, title=world.title,
+                             genre=world.genre, pitch=world.pitch))  # fmt: skip
+    return str(strings.t("lobby.card_plain", emoji=world.emoji, title=world.title,
+                         pitch=world.pitch))  # fmt: skip

@@ -53,8 +53,9 @@ class Opening:
 class World:
     id: str
     title: str
-    pitch: str  # one or two lines for the card
+    pitch: str  # for the card: who the player is, what they must do, what is at stake
     goal: str
+    genre: str = ""  # the kind of story, in two or three words, beside its title
     stakes: str = ""
     tone: str = ""
     rating: str = "PG-13"
@@ -149,6 +150,7 @@ def world_from_toml(raw: dict[str, Any]) -> World:
         title=str(raw["title"]),
         pitch=str(raw["pitch"]),
         goal=str(raw["goal"]),
+        genre=shorten(str(raw.get("genre", "")), 40),
         stakes=str(raw.get("stakes", "")),
         tone=str(raw.get("tone", "")),
         rating=rating,

@@ -576,7 +576,7 @@ def test_the_maker_can_look_pause_and_close_the_table_from_their_own_chat(owned:
     owned.say(ALICE, ALICE, "/start")
     assert "stepped away from the table" in owned.last(ALICE).text
     owned.say(OWNER, OWNER, "/start")  # the maker can still get in to look
-    assert "Choose a story to begin." in owned.last(OWNER).text
+    assert "ready to play" in owned.last(OWNER).text
     owned.say(OWNER, OWNER, "/maintenance off")
     assert svc.switches.get("maintenance") is False
 
@@ -789,7 +789,7 @@ def test_an_invitation_lets_its_holder_in_and_nobody_else(owned: Bench) -> None:
     payload = link.rsplit("start=", 1)[1].strip()
 
     owned.say(carol, carol, f"/start {payload}")
-    assert "Choose a story to begin." in owned.last(carol).text
+    assert "ready to play" in owned.last(carol).text
     owned.say(carol, carol, f"/start {payload}")  # opening the link twice spends it once
     owned.tap(carol, carol, 0)
     assert owned.state(carol).turn == 0  # and she is in for good: Scene 1 is on the table
@@ -831,7 +831,7 @@ def test_the_maker_lets_a_group_in_from_inside_it_and_sees_who_was_turned_away(
     owned.say(GROUP, OWNER, "/allowhere")
     assert "This chat is on the list now." in owned.last(GROUP).text
     owned.say(GROUP, eve, "/start")
-    assert "Choose a story for this table." in owned.last(GROUP).text
+    assert "whoever chooses it is the host" in owned.last(GROUP).text
 
     owned.say(OWNER, OWNER, "/allow 777 a friend")
     assert "777 is on the list." in owned.last(OWNER).text

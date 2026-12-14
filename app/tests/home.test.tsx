@@ -30,12 +30,20 @@ const home: Home = {
   player: { new: true, stories_finished: 0, plan: 'Visitor', founder: null, linked: ['app'] },
   open: null,
   worlds: [
-    { id: 'drowned-light', title: 'The Drowned Light', pitch: 'A lighthouse has gone dark.', emoji: '🌊', art: '', data: 'c1:0:start:drowned-light' },
+    {
+      id: 'drowned-light', title: 'The Drowned Light', genre: 'storm-night mystery', emoji: '🌊', art: '',
+      pitch: 'You are the keeper’s apprentice. Relight the lamp before a ship strikes the reef.',
+      data: 'c1:0:start:drowned-light',
+    },
   ],
   daily: null,
   news: [],
   last_seq: 0,
-  words: { welcome: 'A Game Master at your table.', adults: 'For adults.' },
+  words: {
+    welcome: 'Paracosm is a story game.',
+    adults: 'For adults.',
+    shelf: 'One story is ready to play, written by the AI as you go. Choose it below, or describe a world of your own.',
+  },
 };
 
 function reply(over: Partial<Reply>): Reply {
@@ -52,9 +60,9 @@ function Opened() {
   return state === 'ready' ? <HomeScreen /> : null;
 }
 
-async function open(turns: { status: number; body: unknown }[]) {
+async function open(turns: { status: number; body: unknown }[], body: unknown = home) {
   const made = game({
-    'GET /v1/home': [{ status: 200, body: home }, { status: 200, body: home }, { status: 200, body: home }],
+    'GET /v1/home': [{ status: 200, body }, { status: 200, body }, { status: 200, body }],
     'POST /v1/turns': turns,
   });
   await render(
@@ -74,8 +82,21 @@ beforeEach(() => {
 test('opened by an invitation, the app shows the shelf: the invitation has done its work', async () => {
   mockOpened.code = 'inv-abc123';
   const { calls } = await open([]);
-  expect(screen.getByText('Choose a story')).toBeTruthy();
+  expect(screen.getByTestId('shelf')).toBeTruthy();
   expect(calls.filter((call) => call.method === 'POST')).toEqual([]); // nothing was begun for them
+});
+
+test('the first screen says what the stories are before it shows them, and what kind each is', async () => {
+  await open([]);
+  // From the live test: a blurb, then stories, and nothing to say what they were or that one is chosen.
+  expect(screen.getByTestId('shelf').props.children).toContain('written by the AI as you go');
+  expect(screen.getByText('storm-night mystery')).toBeTruthy();
+  expect(screen.getByText(/^You are the keeper’s apprentice\./)).toBeTruthy();
+});
+
+test('a game that does not yet send the line still has a heading over its stories', async () => {
+  await open([], { ...home, words: { welcome: 'Paracosm.', adults: 'For adults.' } });
+  expect(screen.getByTestId('shelf').props.children).toContain('Choose a story');
 });
 
 test('opened by a card someone passed on, the app goes straight to what the card opens', async () => {

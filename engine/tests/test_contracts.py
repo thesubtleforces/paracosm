@@ -772,7 +772,7 @@ def test_a_scripted_story_plays_to_its_ending_in_a_terminal(
     args = ["--home", str(home), "play", "--fake-llm", "--seed", "7", "--script", str(script)]
     assert main(args) == 0
     out = capsys.readouterr().out
-    assert "Choose a story to begin." in out
+    assert "ready to play" in out
     assert "> Rain comes sideways off the sea" in out
     assert "[Chapter 1 of 3 · 0 of 2 lamp faults found · 3 hours until" in out
     assert "🎲 Wits: d20(" in out and "…or do anything. Just type it." in out

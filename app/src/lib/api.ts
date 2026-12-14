@@ -52,11 +52,12 @@ export type Home = {
     linked: string[];
   };
   open: Summary | null;
-  worlds: { id: string; title: string; pitch: string; emoji: string; art: string; data: string }[];
+  worlds: { id: string; title: string; pitch: string; genre?: string; emoji: string; art: string; data: string }[];
   daily: { serial: string; chapter: number; title: string; begun: boolean; finished: boolean } | null;
   news: { title: string; kind: string; at: number }[];
   last_seq: number;
-  words: { welcome: string; adults: string };
+  /** `shelf` is the line before the stories: what they are, and that one is chosen. */
+  words: { welcome: string; adults: string; shelf?: string };
 };
 
 export type Summary = {

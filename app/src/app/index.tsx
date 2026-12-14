@@ -104,7 +104,9 @@ export default function HomeScreen() {
               />
             </Card>
           ) : null}
-          <Body style={styles.strong}>Choose a story</Body>
+          <Body testID="shelf" style={styles.strong}>
+            {home.words.shelf ?? 'Choose a story'}
+          </Body>
           {home.worlds.map((world) => (
             <Pressable
               key={world.id}
@@ -121,6 +123,7 @@ export default function HomeScreen() {
                   <Body style={styles.strong}>
                     {world.emoji} {world.title}
                   </Body>
+                  {world.genre ? <Muted style={styles.genre}>{world.genre}</Muted> : null}
                   <Muted>{world.pitch}</Muted>
                 </View>
               </Card>
@@ -161,6 +164,7 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   problem: { color: Colors.danger },
   strong: { fontWeight: '700' },
+  genre: { textTransform: 'uppercase', letterSpacing: 0.6, fontSize: 12 },
   goal: { color: Colors.accent },
   world: { padding: 0, overflow: 'hidden' },
   worldText: { padding: Spacing.three, gap: Spacing.one },

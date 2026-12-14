@@ -133,8 +133,8 @@ def everything_on_disk(home: Path) -> bytes:
 def test_a_host_opens_a_table_and_the_others_take_their_seats(bench: Bench) -> None:
     bench.say(GROUP, ALICE, "/start")
     shelf = bench.last(GROUP)
-    assert "An AI Game Master for this table" in shelf.text
-    assert "Whoever chooses it is the host." in shelf.text and "18 or older" in shelf.text
+    assert "a story game for this table" in shelf.text
+    assert "whoever chooses it is the host." in shelf.text and "18 or older" in shelf.text
 
     press(bench, ALICE, "The Drowned Light")
     card = bench.last(GROUP)
@@ -489,7 +489,7 @@ def test_only_the_host_puts_the_story_back_on_the_shelf_and_nothing_is_deleted(
     assert "Only the host can do that" in bench.last(GROUP).text
     assert bench.state_or_none(GROUP) is not None
     bench.say(GROUP, ALICE, "/new")
-    assert "Choose a story for this table" in bench.last(GROUP).text
+    assert "whoever chooses it is the host" in bench.last(GROUP).text
     assert bench.state_or_none(GROUP) is None
     with bench.store(GROUP) as store:
         assert len(store.campaigns()) == 1  # shelved, not deleted
@@ -525,7 +525,7 @@ def test_only_the_host_can_delete_a_table_and_it_deletes_no_other(bench: Bench) 
     assert bench.state(OTHER_GROUP).round is not None
     # The group can simply start again, at a new table.
     bench.say(GROUP, CARA, "/start")
-    assert "Choose a story for this table" in bench.last(GROUP).text
+    assert "whoever chooses it is the host" in bench.last(GROUP).text
     again = bench.services.identities.find_table("telegram", GROUP)
     assert again is not None and again.id != mine.id
 
@@ -787,7 +787,7 @@ def test_a_table_plays_a_story_to_its_ending_inside_its_rounds(bench: Bench) -> 
     ratings = bench.services.events.recent("feedback.rating")
     assert sorted(r["props"]["value"] for r in ratings) == [2, 3]
     press(bench, CARA, "Tell another story")
-    assert "Choose a story for this table" in bench.last(GROUP).text
+    assert "whoever chooses it is the host" in bench.last(GROUP).text
 
 
 def test_a_table_builds_its_own_world_with_a_hero_for_every_seat(bench: Bench) -> None:

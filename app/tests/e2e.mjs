@@ -109,7 +109,9 @@ try {
   const guest = await invited.newPage();
   await guest.goto(invitation);
   await guest.getByTestId('agree').click();
-  await guest.getByText('Choose a story').waitFor();
+  await guest.getByTestId('shelf').waitFor();
+  check((await guest.getByTestId('shelf').innerText()).includes('written by the AI as you go'),
+    'the first screen says what the stories are, and asks for one, before it shows them');
   check(true, 'the invitation lets its holder in, through the same first screen');
   await invited.close();
   const late = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -133,7 +135,7 @@ try {
   check(await page.getByText('Anthropic', { exact: false }).isVisible(), 'the first screen names who the words are sent to');
   await shot(page, '1-first-run');
   await page.getByTestId('agree').click();
-  await page.getByText('Choose a story').waitFor();
+  await page.getByTestId('shelf').waitFor();
   check(await page.getByText('The Drowned Light').first().isVisible(), 'the shelf shows the starter story');
   await shot(page, '2-home');
 
@@ -183,7 +185,7 @@ try {
 
   // Coming back later: the same install is the same player, with no sign-in screen.
   await page.goto(base + '/');
-  await page.getByText('Choose a story').waitFor();
+  await page.getByTestId('shelf').waitFor();
   check(!(await page.getByText('An AI writes the story.').isVisible().catch(() => false)), 'a returning player is not asked to agree again');
 
   // A scene can be reported from where it is read, and the player chooses what is sent.

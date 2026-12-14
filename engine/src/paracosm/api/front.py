@@ -27,7 +27,7 @@ from paracosm.billing.sales import IN_THE_WAY, MAX_REFUNDS_FOR_ONE_OFFS, REFUNDS
 from paracosm.community import legal
 from paracosm.core.actions import Action, Reply, make_callback
 from paracosm.core.commons import MEDIA
-from paracosm.core.engine import Engine
+from paracosm.core.engine import Engine, shelf_line
 from paracosm.game.models import CampaignState, dump_state, load_state
 from paracosm.game.pacing import chapter_count, status_line
 from paracosm.game.saga import place
@@ -550,7 +550,7 @@ class AppFrontend:
             # the player's confirmation of their age, as it is in Telegram.
             begin = make_callback(RULES_VERSION, 0, f"start:{world.id}")
             worlds.append({"id": world.id, "title": world.title, "pitch": world.pitch,
-                           "emoji": world.emoji, "data": begin,
+                           "genre": world.genre, "emoji": world.emoji, "data": begin,
                            "art": f"/v1/art/{world.id}/{ART_FILE}" if has_art else ""})  # fmt: skip
         daily = None
         if self.engine.daily.on():
@@ -575,7 +575,8 @@ class AppFrontend:
             "news": [{"title": n.title, "kind": n.kind, "at": n.created_at}
                      for n in svc.news.latest(3)],
             "last_seq": last_seq,
-            "words": {"welcome": self._t("lobby.welcome"), "adults": self._t("lobby.adults")},
+            "words": {"welcome": self._t("lobby.welcome"), "adults": self._t("lobby.adults"),
+                      "shelf": shelf_line(svc.strings, len(worlds))},
         }  # fmt: skip
 
     # -- plans, and what was bought in the app ---------------------------------------------------

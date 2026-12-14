@@ -219,7 +219,7 @@ def test_the_maker_can_list_and_close_items_and_still_play(bench: Bench) -> None
     assert "could not match" in bench.last(OWNER).text
     # A reply to anything that is not a desk card is the maker playing the game.
     bench.say(OWNER, OWNER, "/start")
-    assert "Choose a story to begin." in bench.last(OWNER).text
+    assert "ready to play" in bench.last(OWNER).text
     # And /desk belongs to the maker alone.
     bench.say(ALICE, ALICE, "/desk")
     assert "I do not know that command" in bench.last(ALICE).text
@@ -277,7 +277,7 @@ def test_deleting_removes_the_stories_the_account_and_what_was_said_to_the_desk(
 
     # The same person coming back is a stranger, with nothing carried over.
     bench.say(ALICE, ALICE, "/start")
-    assert "Choose a story to begin." in bench.last(ALICE).text
+    assert "ready to play" in bench.last(ALICE).text
     assert (
         player_id(bench) != old_id and not svc.identities.get_player(player_id(bench)).age_confirmed
     )  # type: ignore[union-attr]

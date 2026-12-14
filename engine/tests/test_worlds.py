@@ -67,7 +67,14 @@ def test_there_are_six_starter_worlds_one_for_each_story_shape() -> None:
 def test_a_starter_world_is_ready_to_play_from_its_first_line(world_id: str) -> None:
     world = briefs().get(world_id)
     assert world is not None and world.rating == "PG-13"
-    assert len(world.pitch) <= 110 and len(world.goal) <= 100, "must fit a card and a pin"
+    assert len(world.goal) <= 100, "must fit a pin"
+    # What a new player reads before they choose: the kind of story, who they are in it,
+    # what they must do and what is lost if they do not. A line of atmosphere told a
+    # player in the live test nothing about what they were looking at.
+    assert 1 <= len(world.genre.split()) <= 4 and world.genre == world.genre.lower()
+    assert world.pitch.startswith("You "), "a description begins with who the player is"
+    assert 2 <= world.pitch.count(". ") + 1 <= 3 and len(world.pitch) <= 230
+    assert " or " in world.pitch or " before " in world.pitch, "it says what is at stake"
     assert world.goal.endswith(".") and world.stakes and world.tone and world.style
     assert world.clock is not None and 3 <= int(world.clock["steps"]) <= 5
 

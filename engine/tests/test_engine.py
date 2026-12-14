@@ -39,7 +39,7 @@ def begin_story(bench: Bench, chat: int = ALICE, user: int = ALICE) -> None:
 def test_one_tap_from_the_card_to_scene_one_with_the_goal_in_view(bench: Bench) -> None:
     bench.say(ALICE, ALICE, "/start")
     card = bench.last(ALICE)
-    assert "An AI Game Master" in card.text and "18 or older" in card.text
+    assert "an AI Game Master" in card.text and "18 or older" in card.text
     assert [b["text"] for b in card.buttons()] == [
         "🗼 The Drowned Light", "✨ Build your own world", "🎲 Surprise me",
     ]  # fmt: skip
@@ -65,6 +65,44 @@ def test_one_tap_from_the_card_to_scene_one_with_the_goal_in_view(bench: Bench) 
     assert chat.pinned is not None and "Relight the lamp" in chat.messages[chat.pinned].text
 
 
+def test_the_welcome_says_what_the_stories_are_and_asks_for_one_before_it_lists_them(
+    services: Services,
+) -> None:
+    """From the live test: the welcome gave a blurb and then went straight to the stories.
+    It never said what they were, or that the player picks one to start."""
+    bench = make_bench(services, allow=[ALICE])
+    bench.tg.add_user(ALICE, "Alice")
+    bench.say(ALICE, ALICE, "/start")
+    text = bench.last(ALICE).text
+
+    blurb = text.index("Paracosm is a story game.")
+    asks = text.index("One story is ready to play, written by the AI as you go. Choose it below")
+    story = text.index("🗼 The Drowned Light · storm-night mystery")
+    adults = text.index("Stories can turn dark.")
+    assert blurb < asks < story < adults
+    # Under its title, the story says who the player is in it.
+    assert text[story:].split("\n")[1].startswith("You are the lighthouse keeper's apprentice")
+    assert "an AI Game Master writes what happens" in text and "real dice" in text
+
+
+def test_the_line_before_the_shelf_counts_the_stories_and_points_on_when_there_are_none(
+    services: Services,
+) -> None:
+    from paracosm.core.engine import shelf_line, world_card
+    from paracosm.game.demo import demo_world
+
+    strings = services.strings
+    assert shelf_line(strings, 6).startswith("Six stories are ready to play, each written by")
+    assert shelf_line(strings, 6).endswith("Choose one below, or describe a world of your own.")
+    assert shelf_line(strings, 14).startswith("14 stories are ready")
+    assert shelf_line(strings, 0) == "Describe a world of your own below, or ask to be surprised."
+    assert "whoever chooses it is the host" in shelf_line(strings, 6, "table")
+    # A world somebody built has no kind beside its title.
+    built = demo_world()
+    built.genre = ""
+    assert world_card(strings, built).split("\n")[0] == "🗼 The Drowned Light"
+
+
 # -- who may play: one tap confirms it, whichever way a story is started -------------------------
 
 
@@ -77,7 +115,7 @@ def _player(bench: Bench, user: int = ALICE) -> Any:
 def test_the_tap_that_begins_a_first_story_is_the_age_confirmation(bench: Bench) -> None:
     bench.say(ALICE, ALICE, "/start")
     card = bench.last(ALICE).text
-    assert "An AI Game Master" in card  # it says an AI writes the story
+    assert "an AI Game Master writes what happens" in card  # it says an AI writes the story
     assert "you confirm you are 18 or older and accept the terms (/terms)" in card
     assert not _player(bench).age_confirmed  # looking at the shelf confirms nothing
     bench.tap(ALICE, ALICE, 0)
@@ -211,7 +249,7 @@ def test_a_whole_story_reaches_its_ending(bench: Bench) -> None:
     assert bench.services.events.count("story.ended") == 1
     # After the ending, the table is back at the shelf.
     bench.say(ALICE, ALICE, "hello?")
-    assert "Choose a story" in bench.last(ALICE).text
+    assert "ready to play" in bench.last(ALICE).text
 
 
 # -- never twice -------------------------------------------------------------------------
@@ -627,7 +665,7 @@ def test_new_puts_a_story_back_on_the_shelf_without_deleting_it(bench: Bench) ->
     begin_story(bench)
     bench.tap(ALICE, ALICE, 0)
     bench.say(ALICE, ALICE, "/new")
-    assert "Choose a story" in bench.last(ALICE).text
+    assert "ready to play" in bench.last(ALICE).text
     with bench.store(ALICE) as store:
         assert store.active_campaign_id() is None
         (kept,) = store.campaigns()

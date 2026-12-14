@@ -373,10 +373,18 @@ def test_a_story_is_played_through_the_api_from_the_shelf_to_its_ending(rig: Rig
     assert status == 200 and home["player"]["new"] is True and home["open"] is None
     assert home["worlds"] == [{
         "id": DEMO_ID, "title": "The Drowned Light", "emoji": "🗼",
-        "pitch": "A storm, a dark lighthouse, and a ship that cannot see the reef.",
+        "pitch": (
+            "You are the lighthouse keeper's apprentice on the night the lamp goes dark. "
+            "A ship is feeling its way toward the reef with forty people aboard. Relight "
+            "the lamp before it strikes."
+        ),
+        "genre": "storm-night mystery",
         "art": f"/v1/art/{DEMO_ID}/opening.jpg", "data": f"c1:0:start:{DEMO_ID}",
     }]  # fmt: skip
     assert app.call("GET", home["worlds"][0]["art"], raw=True) == (200, ART)
+    # The app's first screen says what the stories are before it shows them, as the chat does.
+    assert home["words"]["shelf"].startswith("One story is ready to play, written by the AI")
+    assert home["words"]["welcome"].startswith("Paracosm is a story game.")
 
     shelf = app.turn("start")
     assert shelf["status"] == "done" and shelf["reply"]["kind"] == "card"

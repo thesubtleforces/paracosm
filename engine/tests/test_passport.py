@@ -109,7 +109,7 @@ def test_an_ending_stamps_the_passport_and_leaves_a_card_to_pass_on(bench: Bench
     assert event["props"] == {"world": DEMO_ID} and event["player_id"] == pid(bench, ALICE)
     # The ending's own buttons still work with the card below them.
     bench.tap_label(ALICE, ALICE, "Tell another story")
-    assert "Choose a story to begin." in bench.last(ALICE).text
+    assert "ready to play" in bench.last(ALICE).text
 
 
 def test_the_same_story_finished_twice_makes_the_same_code(bench: Bench) -> None:
@@ -152,7 +152,7 @@ def test_a_word_that_only_says_where_someone_came_from_opens_the_shelf(
 ) -> None:
     bench.say(BOB, BOB, f"/start {word}")
     shelf = bench.last(BOB)
-    assert shelf.text.startswith("Paracosm. An AI Game Master at your table.")
+    assert shelf.text.startswith("Paracosm is a story game.")
     assert "not on the shelf" not in shelf.text and "The Drowned Light" in shelf.text
     bob = bench.services.identities.find_player("telegram", BOB)
     assert bob is not None and bob.source == word
@@ -311,7 +311,7 @@ def test_at_a_table_everyone_is_stamped_and_the_table_gets_one_card(svc: Service
     assert bench.services.events.recent("share.card_made")[0]["player_id"] == pid(bench, ALICE)
     # The table's own buttons are still the ones that answer.
     press(bench, CARA, "Tell another story")
-    assert "Choose a story for this table" in bench.last(GROUP).text
+    assert "whoever chooses it is the host" in bench.last(GROUP).text
 
 
 def test_in_a_terminal_there_is_a_stamp_and_no_card(services: Services) -> None:

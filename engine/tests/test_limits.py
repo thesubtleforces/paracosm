@@ -96,7 +96,7 @@ def test_when_the_doors_are_open_but_full_a_stranger_gets_a_place_in_line(
     for user, name in ((ALICE, "Alice"), (BOB, "Bob"), (CARA, "Cara")):
         bench.tg.add_user(user, name)
     bench.say(ALICE, ALICE, "/start")
-    assert "Choose a story to begin." in bench.last(ALICE).text  # today's one place
+    assert "ready to play" in bench.last(ALICE).text  # today's one place
     bench.say(BOB, BOB, "/start")
     assert "You are number 1 in line" in bench.last(BOB).text
     bench.say(CARA, CARA, "/start")
@@ -109,7 +109,7 @@ def test_when_the_doors_are_open_but_full_a_stranger_gets_a_place_in_line(
     assert bench.last(BOB).text == "Your seat at the table is ready. Send /start to begin."
     assert "number 2 in line" in bench.last(CARA).text  # Cara has heard nothing new yet
     bench.say(BOB, BOB, "/start")
-    assert "Choose a story to begin." in bench.last(BOB).text
+    assert "ready to play" in bench.last(BOB).text
     assert bench.frontend.notify_seated() == 0  # told once
 
 
@@ -121,7 +121,7 @@ def test_people_who_were_playing_before_the_doors_opened_never_wait(open_doors: 
     bench.say(BOB, BOB, "/start")  # was on the pilot's list
     bench.say(CARA, CARA, "/start")  # had already begun a story once
     for user in (BOB, CARA):
-        assert "Choose a story to begin." in bench.last(user).text
+        assert "ready to play" in bench.last(user).text
     assert open_doors.admissions.waiting() == 0
 
 

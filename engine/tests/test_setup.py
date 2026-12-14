@@ -380,7 +380,7 @@ def test_the_start_that_was_pressed_is_answered_not_lost(machine: Machine) -> No
         machine.press_start(999, "Stranger")
         bench.pump()
         shown = machine.tg.everything_shown(999)
-        assert "Choose a story" not in shown
+        assert "ready to play" not in shown
     finally:
         svc.close()
 
