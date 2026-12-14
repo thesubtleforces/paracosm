@@ -12,7 +12,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -133,6 +133,30 @@ const wouldBeSent = mustKeepBack.filter((pattern) => !keptBack.has(pattern));
 if (existsSync(join(here, '.easignore'))) wouldBeSent.push('.easignore is there, and replaces .gitignore');
 hold(wouldBeSent.length === 0, 'what is sent to be built leaves out the packages, anything built and any key',
   wouldBeSent.join(', '));
+
+// -- what the iPhone build must not carry ---------------------------------------------------------
+// A scene is shown by the video vendor's own code, which is a browser's (a megabyte of it).
+// One file may import it, and that file's name ends in .web.ts, which the bundler leaves
+// out of an iPhone build: there the app opens the scene in the browser instead.
+
+const VENDOR = /['"]@reactor-team\//; // any import of it, however it is written
+function sourcesIn(folder) {
+  const found = [];
+  for (const entry of readdirSync(folder, { withFileTypes: true })) {
+    const path = join(folder, entry.name);
+    if (entry.isDirectory()) found.push(...sourcesIn(path));
+    else if (/\.(ts|tsx|js|jsx|mjs)$/.test(entry.name)) found.push(path);
+  }
+  return found;
+}
+const importers = sourcesIn(join(here, 'src'))
+  .filter((file) => VENDOR.test(readFileSync(file, 'utf8')))
+  .map((file) => relative(here, file));
+hold(importers.length === 1 && importers[0] === join('src', 'lib', 'projector.web.ts'),
+  "the video vendor's code is the browser's alone", importers.filter((file) => !file.endsWith('.web.ts')).join(', '));
+hold(existsSync(join(here, 'src', 'lib', 'projector.ts')) &&
+  !/@reactor-team/.test(readFileSync(join(here, 'src', 'lib', 'projector.ts'), 'utf8')),
+  'on the phone a scene opens in the browser');
 
 console.log('');
 if (id === PLACEHOLDER) {

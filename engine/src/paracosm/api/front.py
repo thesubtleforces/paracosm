@@ -476,7 +476,9 @@ class AppFrontend:
         walks = self.engine.walks
         if walks is None:
             raise Refused(404, "not_found", "there is nothing at that address")
-        token = bearer or str(body.get("token") or "")
+        # A browser that is also signed in to the game sends its own session's token as
+        # a header on every request. That is not the scene's: the body's is.
+        token = str(body.get("token") or "") or bearer
         try:
             if step == "open":
                 opened: dict[str, Any] = walks.open(str(body.get("pass") or ""))

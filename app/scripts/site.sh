@@ -48,6 +48,21 @@ if grep -rlE "getExpoPushTokenAsync|ExpoPushTokenManager" "$out" > /dev/null 2>&
   exit 1
 fi
 
+# The video vendor's code is for the one page that shows a scene (src/lib/projector.web.ts).
+# The bundler gives it files of its own, which only that page asks for. If any of it is in
+# a file the other pages load, something imported it from the wrong place, and every
+# visitor would download a megabyte they never use.
+scene_files='/_expo/static/js/web/(walk|reactor_wasm|hls|mp4box)-[0-9a-f]+\.js$'
+if grep -rlE "@reactor-team|reactor_wasm" "$out" | grep -vE "$scene_files" | grep -q .; then
+  echo "The video vendor's code is in pages that are not a scene's. It must not be: see src/lib/projector.ts." >&2
+  grep -rlE "@reactor-team|reactor_wasm" "$out" | grep -vE "$scene_files" | head -5 >&2 || true
+  exit 1
+fi
+if [ ! -f "$out/walk.html" ] || ! grep -rlE "@reactor-team" "$out/_expo/static/js/web" | grep -qE "$scene_files"; then
+  echo "The scene's page (walk.html) or the code that shows a scene is missing from the web build." >&2
+  exit 1
+fi
+
 if [ "$check" = 1 ]; then
   if diff -r "$out" "$kept" > /dev/null 2>&1; then
     echo "site/ is up to date with the app."

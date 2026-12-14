@@ -1,0 +1,244 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+
+import WalkScreen from '@/app/walk';
+import * as projector from '@/lib/projector';
+import { clock, compose, MAX_PROMPT, passFrom, type SceneWords } from '@/lib/walk';
+
+import { game } from './support';
+
+// The video vendor's own code runs only in a browser. Here it is stood in for: what the
+// page asks of it, and what the page does with what it says, are what is tested.
+jest.mock('@/lib/projector', () => ({ CAN_PROJECT: true, project: jest.fn() }));
+jest.mock('@/lib/session', () => ({ API_URL: 'http://game' }));
+
+const showing = projector as jest.Mocked<typeof projector>;
+
+const scene: SceneWords = {
+  base: 'A bell-ringer in a long grey coat in a timber bell tower at dusk.',
+  camera: { still: 'Third-person view, the bell-ringer centred.', moving: 'Strict third-person rear view.' },
+  idle: 'The bell-ringer stands on the worn boards, breath steaming.',
+  travel: 'The bell-ringer walks on across the boards.',
+  acts: [
+    { label: 'Ring the bell', clause: 'The bell-ringer hauls the rope and the bell sounds once.' },
+    { label: 'Raise the lantern', clause: 'The bell-ringer lifts the lantern high, then lowers it.' },
+  ],
+};
+const PASS = 'p'.repeat(32);
+const opened = { status: 200, body: { token: 'page-token', title: 'The Silent Bell', seconds: 90, model: 'reactor/lingbot-world-2', scene } };
+const go = { status: 200, body: { status: 'go', jwt: 'jwt.for.one.scene', session: 'sess-1', model: 'reactor/lingbot-world-2', seconds: 90, left: 130 } };
+const live = { status: 200, body: { status: 'live', left: 90 } };
+const done = { status: 200, body: { ok: true } };
+
+type Watching = Parameters<typeof projector.project>[1];
+
+/** The stand-in picture: what the page told it, and a way to speak back as the vendor would. */
+function picture() {
+  const said: [string, Record<string, unknown> | undefined][] = [];
+  const state: { watch: Watching | null; left: number } = { watch: null, left: 0 };
+  showing.project.mockImplementation(async (_go, watch) => {
+    state.watch = watch;
+    return {
+      command: async (name, data) => {
+        said.push([name, data]);
+      },
+      leave: async () => {
+        state.left += 1;
+      },
+    };
+  });
+  return { said, state };
+}
+
+/** The page's own pace, quickened: nothing here waits on a real clock for long. */
+const QUICK = { beat: 60, tick: 20, prompt: 10, act: 120 };
+const pause = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+
+async function open(answers: Record<string, { status: number; body: unknown }[]>, pass = PASS) {
+  const made = game(answers);
+  await render(<WalkScreen api={made.api} pass={pass} wait={async () => undefined} timing={QUICK} />);
+  return made;
+}
+
+/** Open a scene and bring it to the moment its picture moves. */
+async function playing(more: Record<string, { status: number; body: unknown }[]> = {}) {
+  const shown = picture();
+  const made = await open({
+    'POST /v1/walk/open': [opened],
+    'POST /v1/walk/enter': [go],
+    'POST /v1/walk/beat': [live],
+    'POST /v1/walk/leave': [done],
+    ...more,
+  });
+  await waitFor(() => expect(showing.project).toHaveBeenCalled());
+  await act(async () => {
+    shown.state.watch?.onStatus('ready');
+    shown.state.watch?.onMessage('generation_started', {});
+  });
+  await screen.findByTestId('walk-left');
+  return { ...shown, ...made };
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+});
+
+test('a pass is traded once, the scene is joined, and its first frame starts the clock', async () => {
+  const { said, calls } = await playing();
+  expect(calls.map((c) => [c.url.replace('http://game', ''), c.body])).toEqual([
+    ['/v1/walk/open', { pass: PASS }],
+    ['/v1/walk/enter', { token: 'page-token' }],
+    ['/v1/walk/beat', { token: 'page-token', live: true }],
+  ]);
+  // The page is nobody's session: what it holds goes in the body, never as a header.
+  expect(calls.every((c) => c.auth === '')).toBe(true);
+  // It joins the one scene its token reaches, and tells it to begin.
+  expect(showing.project.mock.calls[0][0]).toMatchObject({ jwt: 'jwt.for.one.scene', session: 'sess-1' });
+  expect(said).toEqual([['start', undefined]]);
+  expect(screen.getByTestId('walk-left').props.children).toBe('1:30');
+  expect(screen.getByText('Ring the bell')).toBeTruthy();
+  expect(screen.getByText('Raise the lantern')).toBeTruthy();
+});
+
+test('walking, looking and acting are sent as the model takes them, and the words keep step', async () => {
+  const { said } = await playing({ 'POST /v1/walk/beat': Array(40).fill(live) });
+  said.length = 0;
+  await fireEvent(screen.getByTestId('walk-forward'), 'pressIn');
+  expect(said).toEqual([['set_move_longitudinal', { move_longitudinal: 'forward' }]]);
+  await pause(40);
+  expect(said[1]).toEqual(['set_prompt', { prompt: compose(scene, true) }]);
+  await fireEvent(screen.getByTestId('look-left'), 'pressIn');
+  await fireEvent(screen.getByTestId('look-left'), 'pressOut');
+  expect(said.slice(2)).toEqual([
+    ['set_look_horizontal', { look_horizontal: 'left' }],
+    ['set_look_horizontal', { look_horizontal: 'idle' }],
+  ]);
+  await fireEvent(screen.getByTestId('walk-forward'), 'pressOut');
+  await pause(40);
+  expect(said.slice(-2)).toEqual([
+    ['set_move_longitudinal', { move_longitudinal: 'idle' }],
+    ['set_prompt', { prompt: compose(scene, false) }],
+  ]);
+  // A tapped action is in the words for a moment, and then out of them again.
+  await fireEvent.press(screen.getByTestId('walk-act-1'));
+  await pause(40);
+  expect(said.at(-1)).toEqual(['set_prompt', { prompt: compose(scene, false, [1]) }]);
+  await pause(200);
+  expect(said.at(-1)).toEqual(['set_prompt', { prompt: compose(scene, false) }]);
+});
+
+test('with every place taken the page waits its turn and says how many are ahead', async () => {
+  picture();
+  const waits: (() => void)[] = [];
+  const made = game({
+    'POST /v1/walk/open': [opened],
+    'POST /v1/walk/enter': [
+      { status: 200, body: { status: 'wait', ahead: 2, again_in: 4 } },
+      { status: 200, body: { status: 'wait', ahead: 0, again_in: 4 } },
+      go,
+    ],
+  });
+  await render(<WalkScreen api={made.api} pass={PASS} wait={() => new Promise<void>((next) => waits.push(next))} />);
+  expect(await screen.findByText('2 ahead of you')).toBeTruthy();
+  expect(showing.project).not.toHaveBeenCalled();
+  await act(async () => waits.shift()?.());
+  expect(await screen.findByText('You are next')).toBeTruthy();
+  await act(async () => waits.shift()?.());
+  await waitFor(() => expect(showing.project).toHaveBeenCalledTimes(1));
+});
+
+test('a pass that was used is answered in the game’s own words, and nothing more is asked', async () => {
+  picture();
+  const { calls } = await open({
+    'POST /v1/walk/open': [{ status: 403, body: { error: 'pass_used', message: 'this link has been used, or was never good' } }],
+  });
+  expect(await screen.findByText('This link has been used, or was never good.')).toBeTruthy();
+  expect(calls).toHaveLength(1);
+  expect(showing.project).not.toHaveBeenCalled();
+  expect(screen.queryByTestId('walk-again')).toBeNull();
+});
+
+test('a page opened with no pass says where it opens from, and asks the game nothing', async () => {
+  picture();
+  const { calls } = await open({}, '');
+  expect(await screen.findByText(/This page opens from the game/)).toBeTruthy();
+  expect(calls).toHaveLength(0);
+});
+
+test('trouble on the way to the picture takes nothing, and the scene can be tried again', async () => {
+  const shown = picture();
+  showing.project.mockRejectedValueOnce(new Error('ice failed'));
+  const { calls } = await open({
+    'POST /v1/walk/open': [opened],
+    'POST /v1/walk/enter': [go, go],
+    'POST /v1/walk/leave': [done],
+  });
+  expect(await screen.findByText('The scene did not start. Nothing was taken for it.')).toBeTruthy();
+  // The game is told at once, so that the scene it started is not left running.
+  expect(calls.at(-1)?.url).toBe('http://game/v1/walk/leave');
+  await fireEvent.press(screen.getByTestId('walk-again'));
+  await waitFor(() => expect(showing.project).toHaveBeenCalledTimes(2));
+  // The pass was traded once: trying again asks only for the scene to begin.
+  expect(calls.filter((c) => c.url.endsWith('/open'))).toHaveLength(1);
+  expect(shown.state.watch).not.toBeNull();
+});
+
+test('a scene the game will not start is said in its words, with no way to hammer at it', async () => {
+  picture();
+  await open({
+    'POST /v1/walk/open': [opened],
+    'POST /v1/walk/enter': [{ status: 503, body: { error: 'resting', message: 'Scenes are resting for today. Yours is kept: open it tomorrow.' } }],
+  });
+  expect(await screen.findByText('Scenes are resting for today. Yours is kept: open it tomorrow.')).toBeTruthy();
+  expect(screen.queryByTestId('walk-again')).toBeNull();
+});
+
+test('when its time runs out the page leaves, and says the story is as it was', async () => {
+  // The game says two seconds are left, and goes on saying how long is left.
+  const short = { status: 200, body: { status: 'live', left: 1 } };
+  const { state, calls } = await playing({ 'POST /v1/walk/beat': [short, ...Array(30).fill(short)] });
+  expect(screen.getByTestId('walk-left')).toBeTruthy();
+  expect(await screen.findByText('You are back', {}, { timeout: 4000 })).toBeTruthy();
+  expect(state.left).toBe(1);
+  expect(calls.at(-1)).toMatchObject({ url: 'http://game/v1/walk/leave', body: { token: 'page-token' } });
+});
+
+test('when the game says the scene is over, the page believes it', async () => {
+  const { state } = await playing({ 'POST /v1/walk/beat': [live, { status: 200, body: { status: 'over', left: 0 } }] });
+  expect(await screen.findByText('You are back')).toBeTruthy();
+  expect(state.left).toBe(1);
+});
+
+test('the player can leave before the time is up', async () => {
+  const { state, calls } = await playing();
+  await fireEvent.press(screen.getByTestId('walk-leave'));
+  expect(await screen.findByText('You are back')).toBeTruthy();
+  await waitFor(() => expect(calls.at(-1)?.url).toBe('http://game/v1/walk/leave'));
+  expect(state.left).toBe(1);
+});
+
+test('the words are put together as the engine puts them together', () => {
+  expect(compose(scene, false)).toBe(`${scene.base} ${scene.camera.still} ${scene.idle}`);
+  expect(compose(scene, true, [1, 0])).toBe(
+    `${scene.base} ${scene.camera.moving} ${scene.travel} ${scene.acts[1].clause} ${scene.acts[0].clause}`,
+  );
+  expect(compose(scene, false, [7])).toBe(compose(scene, false)); // no such action
+  const long = { ...scene, base: 'x'.repeat(3000) };
+  expect(compose(long, true)).toHaveLength(MAX_PROMPT);
+});
+
+test('a pass is read from the address only if it is one, and a clock reads as a clock', () => {
+  expect(passFrom(`#${PASS}`)).toBe(PASS);
+  expect(passFrom(PASS)).toBe(PASS);
+  for (const bad of ['', '#', '#short', '#has spaces in it and more', `#${'p'.repeat(200)}`, '#<script>alert(1)</script>']) {
+    expect(passFrom(bad)).toBe('');
+  }
+  expect([clock(90), clock(65.4), clock(9), clock(0), clock(-3)]).toEqual(['1:30', '1:05', '0:09', '0:00', '0:00']);
+});
+
+test('on a phone’s own build there is no vendor code: a scene opens in the browser', async () => {
+  const real = jest.requireActual<typeof projector>('@/lib/projector');
+  expect(real.CAN_PROJECT).toBe(false);
+  await expect(real.project({ jwt: 'j', session: 's', model: 'm' }, {} as Watching)).rejects.toThrow(
+    'A scene opens in a browser.',
+  );
+});

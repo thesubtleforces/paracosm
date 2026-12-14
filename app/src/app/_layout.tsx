@@ -14,8 +14,11 @@ import { Body, Busy, Button, Screen, Title } from '@/components/ui';
 import { Colors } from '@/constants/theme';
 import { SessionProvider, useSession } from '@/lib/session';
 
-/** The site's own pages are for anyone, signed in or not. */
-const OPEN_PAGES = ['/terms', '/privacy', '/support', '/content', '/refunds'];
+/**
+ * The site's own pages are for anyone, signed in or not. So is the page of a scene being
+ * stepped into, which is nobody's session: it is opened by a pass that works once.
+ */
+const OPEN_PAGES = ['/terms', '/privacy', '/support', '/content', '/refunds', '/walk'];
 
 function Gate() {
   const { state, problem, retry, inTelegram, table, tapped, clearTapped } = useSession();

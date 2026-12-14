@@ -5,6 +5,8 @@
  * same turn, so a lost connection is answered by asking again, never by playing twice.
  */
 
+import type { Beat, Entered, Opened } from './walk';
+
 export type Choice = { key: string; label: string; emoji: string; url: string; data: string };
 
 export type Reply = {
@@ -290,6 +292,28 @@ export class Api {
   /** Something was bought or restored: the game asks the store now, and says where things stand. */
   async storeSync(): Promise<PlansView> {
     return (await this.call<PlansView>('POST', '/v1/store/sync', {})).body;
+  }
+
+  // -- a scene being stepped into. Its page is nobody's session: what it holds is a pass,
+  // then the token the pass was traded for, which goes in the body and never as a header.
+
+  /** Trade a pass for the page's own token and the scene's words. Works once. */
+  async walkOpen(pass: string): Promise<Opened> {
+    return (await this.call<Opened>('POST', '/v1/walk/open', { pass })).body;
+  }
+
+  /** Ask for the scene to begin: told to go, or to wait and how many are ahead. */
+  async walkEnter(token: string): Promise<Entered> {
+    return (await this.call<Entered>('POST', '/v1/walk/enter', { token })).body;
+  }
+
+  /** Say the page is still there, and whether its picture is moving. */
+  async walkBeat(token: string, live: boolean): Promise<Beat> {
+    return (await this.call<Beat>('POST', '/v1/walk/beat', { token, live })).body;
+  }
+
+  async walkLeave(token: string): Promise<void> {
+    await this.call('POST', '/v1/walk/leave', { token });
   }
 
   /**
