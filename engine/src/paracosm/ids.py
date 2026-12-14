@@ -21,6 +21,7 @@ GRANT = "gr"
 JOB = "jb"
 ORDER = "or"
 DESK = "dk"
+WALK = "wk"
 
 
 def new_id(prefix: str) -> str:

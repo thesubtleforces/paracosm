@@ -520,9 +520,47 @@ CREATE TABLE push_tickets (
 );
 """
 
+# Scenes a player steps into (media/walk.py). One row is one scene made for one finished
+# story and one buyer. What opens it is never kept: only the hash of a pass that is good
+# for one opening, and the hash of the token its page then holds. ``seconds`` and
+# ``cost_usd`` are the vendor's own count, every try of it added up.
+_V15 = """
+CREATE TABLE walks (
+    id TEXT PRIMARY KEY,
+    player_id TEXT NOT NULL,                        -- whose scene it is
+    table_id TEXT NOT NULL,
+    campaign_id TEXT NOT NULL,                      -- the story it is a scene of
+    means TEXT NOT NULL,                            -- plan | credit | maker
+    status TEXT NOT NULL,                           -- building | ready | entered | live |
+                                                    -- done | failed | expired
+    cap_seconds INTEGER NOT NULL,                   -- how long it may play
+    tries INTEGER NOT NULL DEFAULT 0,               -- scenes started at the vendor for it
+    pass_hash TEXT,                                 -- of a pass not yet used
+    pass_expires REAL,
+    page_hash TEXT,                                 -- of the token its page holds
+    page_seen REAL,                                 -- when its page last said it was there
+    waiting_since REAL,                             -- in the line since
+    session_id TEXT,                                -- the vendor's name for the running scene
+    session_made REAL,
+    token TEXT,                                     -- the page's way to that one scene
+    live_at REAL,                                   -- when the vendor showed it playing
+    ends_at REAL,                                   -- when it is to be ended
+    seconds REAL NOT NULL DEFAULT 0,
+    cost_usd REAL NOT NULL DEFAULT 0,
+    ended_reason TEXT,
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL
+);
+CREATE INDEX walks_player ON walks (player_id, created_at);
+CREATE INDEX walks_story ON walks (table_id, campaign_id);
+CREATE INDEX walks_status ON walks (status);
+CREATE UNIQUE INDEX walks_pass ON walks (pass_hash) WHERE pass_hash IS NOT NULL;
+CREATE UNIQUE INDEX walks_page ON walks (page_hash) WHERE page_hash IS NOT NULL;
+"""
+
 MIGRATIONS: list[tuple[int, str]] = [
     (1, _V1), (2, _V2), (3, _V3), (4, _V4), (5, _V5), (6, _V6), (7, _V7), (8, _V8), (9, _V9),
-    (10, _V10), (11, _V11), (12, _V12), (13, _V13), (14, _V14),
+    (10, _V10), (11, _V11), (12, _V12), (13, _V13), (14, _V14), (15, _V15),
 ]  # fmt: skip
 
 

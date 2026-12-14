@@ -40,6 +40,11 @@ usd = 0.048
 # itself it chooses, and three chapters of one chronicle came out in two shapes.
 aspect_ratio = "4:3"
 
+[images.walk_still]      # the wide still a step-inside scene opens on
+endpoint = "blackforestlabs/flux-3/text-to-image"
+usd = 0.048
+aspect_ratio = "16:9"    # the walk model's own shape
+
 [clips.cutscene]         # a few seconds of motion with sound, from a still
 endpoint = "minimax/h3-max-turbo/image-to-video"
 usd = 0.20
@@ -53,3 +58,20 @@ usd_per_1000_chars = 0.015
 voice = "ara"
 language = "en"
 wait_seconds = 60
+
+# A scene a player steps into at a story's end (media/walk.py), run by a second vendor
+# (one key: REACTOR_API_KEY) on its walk model. It ships switched off: `paracosm walks on`.
+# The price and the number of places are the vendor's own, read on 14 Dec 2026; its public
+# price list is read again every day, and what it says then is what is booked.
+[walk]
+model = "reactor/lingbot-world-2"
+seconds = 90             # how long a scene plays
+attach_seconds = 40      # a scene made ready waits this long for its page, then is ended
+grace_seconds = 30       # beyond both, the vendor ends the scene by itself
+places = 4               # scenes at once: never more than the account's own limit, less one
+tries = 3                # times a scene that never played may be opened again
+pass_seconds = 120       # how long the pass a tap makes is good for
+quiet_seconds = 20       # a page that says nothing for this long has gone: its scene is ended
+usd_per_second = 0.007   # booked when the vendor's own list cannot be read
+daily_usd = 15.00        # more than this on scenes in a day rests them until tomorrow
+keep_days = 7            # a scene made ready and never opened is let go after this long

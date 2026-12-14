@@ -28,6 +28,28 @@ class Piece:
 
 
 @dataclass(frozen=True)
+class WalkConfig:
+    """A scene a player steps into: which model runs it, for how long, and what bounds it."""
+
+    model: str = "reactor/lingbot-world-2"
+    seconds: int = 90  # how long a scene plays
+    attach_seconds: int = 40  # a scene made ready waits this long for its page
+    grace_seconds: int = 30  # beyond both, the vendor ends it by itself
+    places: int = 4  # scenes at once
+    tries: int = 3  # times a scene that never played may be opened again
+    pass_seconds: int = 120  # how long a tap's pass is good for
+    quiet_seconds: int = 20  # a page that says nothing for this long has gone
+    usd_per_second: float = 0.007  # booked when the vendor's own list cannot be read
+    daily_usd: float = 15.0  # more than this on scenes in a day rests them until tomorrow
+    keep_days: int = 7  # a scene made ready and never opened is let go after this long
+
+    @property
+    def longest(self) -> int:
+        """The longest a scene can be held at the vendor, whatever else happens."""
+        return self.attach_seconds + self.seconds + self.grace_seconds
+
+
+@dataclass(frozen=True)
 class MediaConfig:
     images: dict[str, Piece]
     clips: dict[str, Piece]
@@ -37,6 +59,7 @@ class MediaConfig:
     daily_usd: float = 5.0
     # Where a made file may be fetched from to be kept: the vendor's own file hosts.
     keep_from: tuple[str, ...] = ("fal.media",)
+    walk: WalkConfig = field(default_factory=WalkConfig)
 
     def piece(self, name: str) -> Piece | None:
         return self.images.get(name) or self.clips.get(name) or self.voices.get(name)
@@ -70,4 +93,27 @@ def load_media(path: Path | None = None) -> MediaConfig:
         expire_seconds=int(defaults.get("expire_seconds", 86_400)),
         daily_usd=float(defaults.get("daily_usd", 5.0)),
         keep_from=tuple(str(host).lower() for host in defaults.get("keep_from", ["fal.media"])),
+        walk=_walk(dict(raw.get("walk") or {})),
+    )
+
+
+def _walk(raw: dict[str, Any]) -> WalkConfig:
+    """The scene's settings, each kept inside what the vendor and good sense allow."""
+    base = WalkConfig()
+
+    def whole(name: str, least: int, most: int) -> int:
+        return max(least, min(most, int(raw.get(name, getattr(base, name)))))
+
+    return WalkConfig(
+        model=str(raw.get("model", base.model)),
+        seconds=whole("seconds", 30, 180),
+        attach_seconds=whole("attach_seconds", 15, 120),
+        grace_seconds=whole("grace_seconds", 10, 120),
+        places=whole("places", 1, 100),
+        tries=whole("tries", 1, 5),
+        pass_seconds=whole("pass_seconds", 30, 600),
+        quiet_seconds=whole("quiet_seconds", 10, 60),
+        usd_per_second=max(0.0, float(raw.get("usd_per_second", base.usd_per_second))),
+        daily_usd=max(0.0, float(raw.get("daily_usd", base.daily_usd))),
+        keep_days=whole("keep_days", 1, 60),
     )
