@@ -2048,6 +2048,7 @@ def drill(args: argparse.Namespace, home: Path | None = None) -> int:
     print(
         f"drill: {args.chats} chats, {args.turns} turns each"
         + (f", {args.apps} phones through the app" if args.apps else "")
+        + (f", {args.scenes} scenes to step into" if args.scenes else "")
         + (", with faults" if args.faults else "")
         + (f", isolation broken on purpose ({args.break_})" if args.break_ else "")
         + (", on the real models" if args.real else "")
@@ -2055,7 +2056,7 @@ def drill(args: argparse.Namespace, home: Path | None = None) -> int:
     report = run_drill(
         chats=args.chats, turns=args.turns, faults=args.faults, seed=args.seed,
         speed=args.speed, workers=args.workers, breakage=args.break_ or "", real=args.real,
-        line=args.line, keep=args.keep, apps=args.apps,
+        line=args.line, keep=args.keep, apps=args.apps, scenes=args.scenes,
     )  # fmt: skip
     print(report.render())
     # A drill broken on purpose, or run on the real models, is a different question.
@@ -2393,8 +2394,14 @@ def build_parser() -> argparse.ArgumentParser:
         default=0,
         help="installs of the app playing beside the chats, through the API",
     )
-    drilling.add_argument("--break", dest="break_", choices=["delivery", "storage", "feed"],
-                          default=None,
+    drilling.add_argument(
+        "--scenes",
+        type=int,
+        default=0,
+        help="links to a scene to step into, opened beside the chats at a stand-in vendor",
+    )
+    drilling.add_argument("--break", dest="break_",
+                          choices=["delivery", "storage", "feed", "pass"], default=None,
                           help="break isolation on purpose: the drill must then fail")  # fmt: skip
     drilling.add_argument("--real", action="store_true", help="the real models, at real speed")
     drilling.add_argument("--line", default="nightly", help="budget line for --real")

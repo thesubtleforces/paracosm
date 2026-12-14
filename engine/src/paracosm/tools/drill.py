@@ -59,9 +59,10 @@ from paracosm.telegram.frontend import TelegramFrontend
 from paracosm.telegram.poller import Poller
 from paracosm.telegram.sender import PacedSender
 from paracosm.tools.drill_app import SETTINGS, AppSide
+from paracosm.tools.drill_walk import SceneSide
 
 PLATFORM = "telegram"
-BREAKAGES = ("delivery", "storage", "feed")
+BREAKAGES = ("delivery", "storage", "feed", "pass")
 SNIPPET = 64  # how much of a scene's opening words identifies it
 CRASH_STEPS = ("accepted", "begun", "rolled", "played", "committed", "shown")
 TELEGRAM_FAULTS = (
@@ -139,6 +140,12 @@ class DrillReport:
     refunds: int = 0
     notices: int = 0  # notices from the store that were listened to
     forged: int = 0  # and ones nobody signed, which were not
+    scene_pages: int = 0  # pages that were handed, or made up, a link to a scene
+    scene_runs: int = 0  # scenes started at the vendor
+    scenes_played: int = 0
+    scene_refusals: int = 0  # passes that opened nothing: made up, used, or raced and lost
+    scene_seconds: int = 0  # what the vendor ran, by its own count
+    vendor_faults: int = 0  # times the vendor was busy, or away
     models: dict[str, int] = field(default_factory=dict)
     violations: list[str] = field(default_factory=list)
 
@@ -166,6 +173,15 @@ class DrillReport:
                 f"refunded, {self.notices} notices from the store heard and {self.forged} "
                 "forged ones refused",
             )
+        if self.scene_pages:
+            lines.insert(
+                2 if self.phones else 1,
+                f"and {self.scene_pages} pages with a link to a scene: {self.scene_runs} scenes "
+                f"started at a stand-in for the video vendor ({self.scene_seconds} seconds by "
+                f"its count), {self.scenes_played} played, {self.scene_refusals} links refused "
+                f"(made up, used before, or raced), the vendor busy or away "
+                f"{self.vendor_faults} times",
+            )
         if self.spent_usd:
             used = ", ".join(f"{name} {calls}" for name, calls in sorted(self.models.items()))
             lines.append(f"real model calls: {used}; cost ${self.spent_usd:.4f}")
@@ -177,6 +193,11 @@ class DrillReport:
             if self.phones:
                 lines.append(
                     "        On the phones too, and the game's books say what the store's say."
+                )
+            if self.scene_pages:
+                lines.append(
+                    "        No link to a scene opened twice, none was left running, and the "
+                    "game's seconds are the vendor's."
                 )
         else:
             lines.append(f"FAILED: {len(self.violations)} problems")
@@ -241,11 +262,14 @@ class Drill:
         home: Path | None = None,
         say: Callable[[str], None] = print,
         apps: int = 0,
+        scenes: int = 0,
     ) -> None:
         if breakage and breakage not in BREAKAGES:
             raise ValueError(f"unknown way to break isolation: {breakage}")
         if breakage == "feed" and apps < 2:
             raise ValueError("crossing two phones' feeds needs at least two phones (--apps)")
+        if breakage == "pass" and scenes < 8:
+            raise ValueError("honouring a pass twice needs scenes to step into (--scenes 8)")
         self.n_chats, self.turns, self.faults = max(1, chats), max(1, turns), faults
         self.rng = random.Random(seed)
         self.breakage, self.real, self.line, self.say = breakage, real, line, say
@@ -264,6 +288,7 @@ class Drill:
         self.report = DrillReport()
         self.apps: AppSide | None = AppSide(self, apps) if apps > 0 else None
         self.report.phones = max(0, apps)
+        self.scenes: SceneSide | None = SceneSide(self, scenes) if scenes > 0 else None
         self._planned = 0
         self.chats: list[Chat] = []
         self._lock = threading.Lock()
@@ -352,6 +377,8 @@ class Drill:
         self.frontend = TelegramFrontend(self.svc, self.engine, Bot(self.tg), self.deliverer)
         if self.apps is not None:
             self.apps.start(self.engine)  # the app's way in, on the same engine
+        if self.scenes is not None:
+            self.scenes.start(self.engine)  # scenes to step into, at a stand-in vendor
         self.poller = Poller(
             Bot(self.tg), self.svc.db, self.frontend.on_update, clock=self.clock,
             long_poll_seconds=1, wanted=self.frontend.wanted,
@@ -374,6 +401,8 @@ class Drill:
             self._thread.join(timeout=30)
         if self.apps is not None:
             self.apps.stop()
+        if self.scenes is not None:
+            self.scenes.stop()
         self.runner.stop()
         self.svc.queues.join(timeout=60)
 
@@ -406,6 +435,10 @@ class Drill:
         if self.breakage == "feed":
             assert self.apps is not None
             self.apps.break_feeds()
+            return
+        if self.breakage == "pass":
+            assert self.scenes is not None
+            self.scenes.break_passes()
             return
         solo = [c for c in self.chats if not c.group]
         if len(solo) < 2:
@@ -596,6 +629,8 @@ class Drill:
                     self._act(chat)
                 if self.apps is not None:
                     self.apps.act(wave)
+                if self.scenes is not None:
+                    self.scenes.act(wave)
                 if not self._settle():
                     report.violations.append(f"wave {wave}: the tables never went quiet")
                     break
@@ -620,6 +655,8 @@ class Drill:
                 self._settle()
             if self.apps is not None and not report.violations:
                 self.apps.finish()  # the store's last notices, and every phone's feed read
+            if self.scenes is not None and not report.violations:
+                self.scenes.finish()  # every scene that is open runs to its end
             self._stop_engine()
             self._unbreak()
             self.say(f"  played in {time.monotonic() - started:.0f} seconds; checking every reply")
@@ -765,6 +802,8 @@ class Drill:
                 )
         if self.apps is not None:
             self.apps.verify(written, phone_owner, owner_of, snippet_of)
+        if self.scenes is not None:
+            report.violations.extend(self.scenes.verify())
         for chat_id, scenes in order.items():
             positions = [
                 min(p for c, p in shown_in[snippet] if c == chat_id)
@@ -807,8 +846,12 @@ class Drill:
         if not self.real and not any(_CANARY_RE.search(self.tg.everything_shown(c.chat_id).lower())
                                      for c in self.chats):  # fmt: skip
             report.violations.append("no player's own words were ever shown back to them")
+        # What the models cost. A scene's seconds are a stand-in vendor's, and cost nothing.
         report.spent_usd = float(
-            svc.db.scalar("SELECT COALESCE(SUM(cost_usd), 0) FROM usage_ledger") or 0.0
+            svc.db.scalar(
+                "SELECT COALESCE(SUM(cost_usd), 0) FROM usage_ledger WHERE kind != 'walk'"
+            )
+            or 0.0
         )
         for row in svc.db.query(
             "SELECT model, COUNT(*) AS calls FROM usage_ledger WHERE kind = 'llm' GROUP BY model"
@@ -825,6 +868,8 @@ class Drill:
         self._stop.set()
         if self.apps is not None:
             self.apps.close()
+        if self.scenes is not None:
+            self.scenes.close()
         self.svc.close()
         if self.owns_home and not keep:
             shutil.rmtree(self.home, ignore_errors=True)

@@ -67,6 +67,27 @@ def test_one_phone_answered_from_another_phones_table_fails_the_drill() -> None:
         run_drill(chats=2, turns=1, apps=1, breakage="feed")
 
 
+def test_scenes_are_stepped_into_beside_the_chats_and_the_books_say_what_the_vendor_says() -> None:
+    """Pages that open, wait, play, leave and vanish; passes made up, shown twice and
+    raced; a vendor that is busy or away; the engine killed in the middle."""
+    report = run_drill(chats=6, turns=6, scenes=16, faults=True, speed=200, seed=3)
+    assert report.ok, report.render()
+    assert report.scene_pages >= 16 and report.scene_runs >= 8
+    assert report.scenes_played >= 3 and report.scene_refusals >= 1
+    assert report.scene_seconds > 100 and report.restarts >= 2
+    text = report.render()
+    assert "No link to a scene opened twice" in text
+    assert "real model calls" not in text  # a stand-in vendor's seconds cost nothing
+
+
+def test_a_pass_honoured_twice_fails_the_drill() -> None:
+    report = run_drill(chats=6, turns=6, scenes=8, speed=200, seed=3, breakage="pass")
+    assert not report.ok
+    assert "one pass opened a scene 2 times" in report.render()
+    with pytest.raises(ValueError):
+        run_drill(chats=2, turns=1, scenes=1, breakage="pass")
+
+
 def test_the_drill_from_the_command_line(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["drill", "--chats", "5", "--turns", "3", "--speed", "200"]) == 0
     assert "PASSED" in capsys.readouterr().out
