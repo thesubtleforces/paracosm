@@ -82,6 +82,19 @@ Free play and pictures pause by themselves; players in the middle of a story fin
 | One account is costing far more than the others | `paracosm player show <id>`. `paracosm player restrict <id>` pauses it while you look; `unrestrict` lifts it |
 | You want everything to stop spending now | `/pause` (no new free stories), `paracosm media off`, and if need be `/maintenance on` |
 
+## Scenes have closed by themselves, or will not start
+
+```sh
+paracosm walks
+```
+
+| What you see | Do |
+| --- | --- |
+| "Scenes: closed", and a line marked `<-- the vendor counted more` | Once a day the game sets the video vendor's count of scenes and seconds beside its own. The vendor's ran clearly past it, so the game closed scenes and told you. Look for a scene started outside the game (by hand, or by another program holding the same key). If there is none, make a new key at the vendor and give it to the game: `paracosm walks on --again`. That also opens scenes again |
+| Players say "The scene did not start. Nothing was taken for it" | It is nearly always their connection: a scene's picture needs a kind of connection some office and school networks refuse. Nothing is taken from them. Each try costs you about 14 cents, and after three in a day a player gets no more until tomorrow. If it is everyone, try one yourself: `paracosm walks try` |
+| "Scenes are resting for today" | Scenes cost more than the day's limit (`paracosm walks` says what). They open again tomorrow by themselves |
+| You want them shut now | `paracosm walks off`. A scene that is playing plays out and is ended at its time |
+
 ## Money looks wrong
 
 The game checks its own books against Telegram's list of Star transactions every day and
