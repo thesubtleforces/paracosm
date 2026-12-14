@@ -52,6 +52,7 @@ class Plan:
     form: str = "full"
     planner: str = "default"
     consistent_characters: bool = False
+    chapter_cutscenes: bool = False  # a clip where a chapter closes, not only at the ending
     table_size: int = 4
     backstop_usd_per_day: float = 0.0  # 0 means no backstop
     saves: int = 10  # unfinished stories to move between, and to branch
@@ -218,6 +219,7 @@ def load_catalogue(path: Path | None = None) -> Catalogue:
             form=str(body.get("form", "full")),
             planner=str(body.get("planner", "default")),
             consistent_characters=bool(body.get("consistent_characters", False)),
+            chapter_cutscenes=bool(body.get("chapter_cutscenes", False)),
             table_size=_whole(body, "table_size", where, 4),
             backstop_usd_per_day=float(body.get("backstop_usd_per_day", 0.0)),
             saves=max(1, _whole(body, "saves", where, 10)),

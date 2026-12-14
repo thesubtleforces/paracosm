@@ -94,6 +94,7 @@ key_art = 10               # pictures made by the top image model
 consistent_characters = true
 voice = 70
 cutscenes = 10
+chapter_cutscenes = true   # a clip where a chapter closes too, out of the same ten
 walks = 2
 chronicles = 2
 table_size = 6

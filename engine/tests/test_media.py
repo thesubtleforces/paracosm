@@ -16,12 +16,14 @@ from paracosm.clock import FakeClock
 from paracosm.config import Config, load_config
 from paracosm.core.jobs import Job
 from paracosm.game.demo import DEMO_ID
+from paracosm.game.models import dump_state, load_state
 from paracosm.llm.costs import BudgetExceeded
 from paracosm.media.config import load_media
 from paracosm.media.fal import Fal, MediaRefused, MediaUnavailable
 from paracosm.media.prompts import clip_prompt, picture_prompt, portrait_prompt, short_look
 from paracosm.media.studio import CLIP_JOB, PICTURE_JOB, VOICE_JOB, Studio, _url_of
 from paracosm.net import HttpError, HttpUnreachable
+from paracosm.store.tables import TableStore
 from paracosm.telegram.client import Upload, _form
 
 FIXTURES = Path(__file__).parent / "fixtures" / "fal"
@@ -498,6 +500,109 @@ def test_an_ending_gets_a_picture_and_then_a_clip_when_the_plan_has_one(table: T
                 if s["method"] == "POST" and "image-to-video" in s["url"])  # fmt: skip
     assert clip["image_url"].startswith("https://v3b.fal.media/")
     assert clip["prompt_expansion_mode"] == "disabled" and clip["duration"] == 5
+
+
+def tap_only(table: Table, user: int = ALICE) -> None:
+    """A move, with nothing made behind it yet: pictures and clips wait until asked for."""
+    table.bench.tg.tap_button(user, user, 0)
+    table.bench.pump(jobs=False)
+
+
+def play_to_a_chapters_close(table: Table, user: int = ALICE) -> int:
+    """Tap until a chapter closes with the story still going. Returns the chapter it opens."""
+    table.begin(user)
+    opened = table.bench.state(user).chapter
+    for _ in range(12):
+        tap_only(table, user)
+        state = table.bench.state(user)
+        if state.chapter != opened and not state.ended:
+            return int(state.chapter)
+    raise AssertionError("no chapter closed")
+
+
+def test_the_top_plan_follows_a_chapters_picture_with_a_clip_out_of_the_same_ten(
+    table: Table,
+) -> None:
+    table.plan(ALICE, "architect")
+    before = table.left(ALICE, "cutscenes")
+
+    play_to_a_chapters_close(table)
+    table.bench.run_jobs()
+
+    assert table.media(ALICE)[-2].startswith("photo:") and table.media(ALICE)[-1].startswith(
+        "video:"
+    )
+    assert table.left(ALICE, "cutscenes") == before - 1 and table.spent("video") == 0.20
+    clip = next(m for m in reversed(table.bench.tg.bot_messages(ALICE)) if m.media)
+    assert clip.text == "🎬 As the chapter closed."
+
+
+def test_a_plan_without_them_gets_a_chapters_picture_and_no_clip(table: Table) -> None:
+    table.plan(ALICE, "worldbuilder")  # three cutscenes a month, for endings
+    before = table.left(ALICE, "cutscenes")
+
+    play_to_a_chapters_close(table)
+    table.bench.run_jobs()
+
+    assert not [m for m in table.media(ALICE) if m.startswith("video:")]
+    assert table.left(ALICE, "cutscenes") == before and table.spent("video") == 0
+
+
+def moved_on(table: Table, user: int = ALICE, *, chapters: int = 0) -> None:
+    """The story as it stands one move later, and that many chapters later, without
+    playing it: how far a chapter runs is the story's business, not these tests'."""
+    found = table.svc.identities.find_table("telegram", user)
+    assert found is not None
+    with TableStore(table.svc.config.home, found.id, table.svc.clock) as store:
+        campaign = store.campaign()
+        assert campaign is not None
+        state = load_state(campaign.state)
+        state.pending_seq += 1
+        state.chapter += chapters
+        store.save_state(campaign.id, dump_state(state))
+
+
+def until_a_clip_is_asked_for(table: Table) -> None:
+    """Make what is waiting to be made, one piece at a time, up to the moment the
+    chapter's picture has been shown and its clip is next."""
+    for _ in range(20):
+        asked = table.svc.db.scalar(
+            "SELECT COUNT(*) FROM jobs WHERE kind = ? AND status = 'pending'", (CLIP_JOB,)
+        )
+        if asked:
+            return
+        assert table.bench.jobs.run_one(), "no clip was asked for"
+        assert table.svc.queues.join(timeout=20)
+    raise AssertionError("no clip was asked for")
+
+
+def test_a_chapters_clip_still_arrives_for_a_player_who_played_on(table: Table) -> None:
+    """A clip takes the best part of a minute. Whoever plays on meanwhile is shown it
+    in the chapter that follows, where a turn's picture would be thrown away."""
+    table.plan(ALICE, "architect")
+    play_to_a_chapters_close(table)
+    until_a_clip_is_asked_for(table)
+    moved_on(table)  # another move, while the clip is still to be made
+
+    table.bench.run_jobs()
+
+    assert [m.split(":", 1)[0] for m in table.media(ALICE)].count("video") == 1
+    assert ("clip", "sent") in table.rows()
+
+
+def test_a_chapters_clip_is_not_made_once_the_next_chapter_has_closed_too(table: Table) -> None:
+    table.plan(ALICE, "architect")
+    before = table.left(ALICE, "cutscenes")
+    play_to_a_chapters_close(table)
+    until_a_clip_is_asked_for(table)
+    moved_on(table, chapters=1)
+
+    table.bench.run_jobs()
+
+    assert not [m for m in table.media(ALICE) if m.startswith("video:")]
+    assert ("clip", "skipped") in table.rows()
+    # Nothing was made for it, so nothing was taken for it.
+    assert table.left(ALICE, "cutscenes") == before and table.spent("video") == 0
 
 
 def test_scenes_are_read_aloud_only_when_asked_and_while_the_plan_allows(table: Table) -> None:

@@ -146,8 +146,13 @@ class Studio:
             state.notes[LAST] = state.turn
             state.notes[COUNT] = int(state.notes.get(COUNT, 0)) + 1
             payload = {**common, "kind": kind, "scene": picture, "world": state.world_id}
-            if beat == "ending" and kind != "starter" and self._left(payer, "cutscenes") > 0:
-                payload["then_clip"] = True
+            if kind != "starter" and self._left(payer, "cutscenes") > 0:
+                if beat == "ending":
+                    payload["then_clip"] = True
+                elif beat == "chapter" and self._chapter_clips(payer):
+                    # A chapter's clip is still worth showing a few moves into the next
+                    # chapter, which is where it arrives for anyone who plays on.
+                    payload.update(then_clip=True, lingers=state.chapter)
             items.append(self._job(PICTURE_JOB, payload))
         if (
             narration
@@ -165,6 +170,12 @@ class Studio:
     def _left(self, player_id: str, what: str) -> int:
         player = self.svc.identities.get_player(player_id)
         return self.svc.entitlements.standing(player).left(what) if player else 0
+
+    def _chapter_clips(self, player_id: str) -> bool:
+        """Whether this player's plan follows a chapter's picture with a clip."""
+        player = self.svc.identities.get_player(player_id)
+        plan = self.svc.entitlements.standing(player).plan if player else None
+        return bool(plan is not None and plan.chapter_cutscenes)
 
     def _picture_kind(
         self, state: CampaignState, payer: str, beat: str, picture: str
@@ -235,7 +246,14 @@ class Studio:
             if campaign is None or store.active_campaign_id() != campaign_id:
                 return None
             state = load_state(campaign.state)
-        return state if state.pending_seq == int(job.payload.get("seq", -1)) else None
+        if state.pending_seq == int(job.payload.get("seq", -1)):
+            return state
+        lingers = job.payload.get("lingers")
+        if job.kind == CLIP_JOB and lingers is not None and not state.ended:
+            # A chapter's clip, made while the player played on: shown for as long as the
+            # story is still in the chapter that opened as that one closed.
+            return state if state.chapter == int(lingers) else None
+        return None
 
     def _show(self, job: Job, kind: str, source: str | Path, caption: str = "") -> str | None:
         """Send a piece through the table's own queue, behind whatever it is doing.
@@ -509,8 +527,11 @@ class Studio:
         )  # fmt: skip
 
     def _deliver(self, job: Job, kind: str, as_what: str, source: str | Path) -> None:
+        # A clip that may arrive after its scene says what it is of.
+        late = job.kind == CLIP_JOB and job.payload.get("lingers") is not None
+        caption = self.svc.strings.t("media.chapter_clip") if late else ""
         try:
-            handle = self._show(job, as_what, source)
+            handle = self._show(job, as_what, source, caption)
         except MovedOn:
             self._write(job, kind, "skipped", detail="made, but the story had moved on")
             return

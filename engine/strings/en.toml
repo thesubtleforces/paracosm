@@ -350,7 +350,7 @@ continue_lead = "Continuing a story is what a plan is for: the same hero, in a f
 # One line a plan, saying only what the game does today. The numbers come from the price list.
 resident = "Continue any story, and tell full-length ones. {turns} turns and {builds} worlds of your own every 30 days. Host tables of {table_size}."
 worldbuilder = "Everything in Resident, with the premium Game Master on {premium_turns} turns, the top writer on {top_beats} endings, a deeper plan behind each of your {builds} worlds, and tables of {table_size}."
-architect = "Everything in Worldbuilder, with the premium Game Master on {premium_turns} turns and the top writer on {top_beats} endings and behind each of your {builds} worlds."
+architect = "Everything in Worldbuilder, with the premium Game Master on {premium_turns} turns and the top writer on {top_beats} endings and behind each of your {builds} worlds. A short film where a chapter closes as well as where the story ends ({cutscenes} every 30 days), and {walks} finished stories to step inside."
 
 [plans.about]
 chronicle = "Your finished story as an illustrated keepsake."
@@ -604,6 +604,9 @@ not_open = "Illustrated chronicles are not open yet."
 not_on_inspired = "An illustrated chronicle is not sold on a story built on someone else's world. One comes with a plan."
 failed = "The chronicle could not be made this time. Nothing was taken for it: ask for it again from /saves."
 failed_partly = "The rest of the chronicle could not be made this time. Ask for it again from /saves and it carries on from where it stopped, at no further cost."
+
+[media]
+chapter_clip = "🎬 As the chapter closed."
 
 [walk]
 button = "Step inside"
