@@ -19,7 +19,7 @@ import { Colors, Spacing } from '@/constants/theme';
 import { Api, ApiError } from '@/lib/api';
 import { CAN_PROJECT, project, type Projector } from '@/lib/projector';
 import { API_URL } from '@/lib/session';
-import { clock, compose, isPicture, type Opened, passFrom } from '@/lib/walk';
+import { clock, compose, isPicture, type Opened, passFrom, showIn, wordCounts } from '@/lib/walk';
 
 type Phase = 'opening' | 'waiting' | 'connecting' | 'forming' | 'live' | 'over' | 'stopped';
 
@@ -164,7 +164,13 @@ export default function WalkScreen(props: WalkProps) {
       try {
         for (let tries = 0; here && tries < MOST_WAITS; tries += 1) {
           const answer = await api.walkEnter(scene.token);
-          if (!here) return;
+          if (!here) {
+            // The page went while it was asking. A scene begun for it is handed straight
+            // back: left to be found quiet, it would be held at the vendor meanwhile, at the
+            // game's cost, and counted as a start of this player's that came to nothing.
+            if (answer.status === 'go') void api.walkLeave(scene.token).catch(() => undefined);
+            return;
+          }
           if (answer.status === 'wait') {
             setAhead(answer.ahead);
             go('waiting');
@@ -176,7 +182,7 @@ export default function WalkScreen(props: WalkProps) {
           const showing = await project(answer, {
             onStream: (found) => {
               stream.current = found;
-              if (video.current) video.current.srcObject = found;
+              showIn(video.current, found);
             },
             onStatus: (status) => {
               if (status === 'ready' && phaseNow.current === 'connecting') {
@@ -185,12 +191,14 @@ export default function WalkScreen(props: WalkProps) {
               }
             },
             onMessage: (type) => {
-              if (type === 'generation_started' || type === 'chunk_complete') becameLive();
+              if (type !== 'generation_started' && type !== 'chunk_complete') return;
+              if (wordCounts(Platform.OS, video.current)) becameLive();
             },
             onError: () => undefined,
           });
           if (!here) {
             await showing.leave();
+            void api.walkLeave(scene.token).catch(() => undefined);
             return;
           }
           projector.current = showing;
@@ -360,13 +368,17 @@ export default function WalkScreen(props: WalkProps) {
     </Pressable>
   );
 
+  // One function for as long as the page lives. A new one at every redraw would be handed
+  // the element again each time, and the element its stream again with it.
+  const hang = useCallback((found: Picture | null) => {
+    video.current = found;
+    showIn(found, stream.current);
+  }, []);
+
   const picture =
     Platform.OS === 'web'
       ? createElement('video', {
-          ref: (found: Picture | null) => {
-            video.current = found;
-            if (found && stream.current) found.srcObject = stream.current;
-          },
+          ref: hang,
           autoPlay: true,
           playsInline: true,
           muted: true,

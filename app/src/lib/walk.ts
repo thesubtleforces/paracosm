@@ -47,6 +47,25 @@ export function isPicture(video: { videoWidth?: number; videoHeight?: number } |
   return (video?.videoWidth ?? 0) >= SMALLEST_PICTURE && (video?.videoHeight ?? 0) >= SMALLEST_PICTURE;
 }
 
+/**
+ * Whether the vendor's word that it has begun is the scene having begun. Where there is a
+ * picture to look at (a browser), it is not: on a connection that cannot carry the picture
+ * the vendor's word may still arrive, and only the picture itself is believed. Where the
+ * picture is stood in for, the word is all there is.
+ */
+export function wordCounts(platform: string, video: Parameters<typeof isPicture>[0]): boolean {
+  return platform !== 'web' || isPicture(video);
+}
+
+/**
+ * Hand a video element its stream, once. Handing it the same stream again makes a browser
+ * load it afresh, which shows as the picture catching every time the page redraws: and
+ * the page redraws each second, to count the time down.
+ */
+export function showIn(video: { srcObject: unknown } | null | undefined, stream: unknown): void {
+  if (video && stream && video.srcObject !== stream) video.srcObject = stream;
+}
+
 /** The one string the model reads, for a moment of play. */
 export function compose(scene: SceneWords, moving: boolean, held: number[] = []): string {
   const parts = [scene.base, moving ? scene.camera.moving : scene.camera.still, moving ? scene.travel : scene.idle];

@@ -2,7 +2,16 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 
 import WalkScreen from '@/app/walk';
 import * as projector from '@/lib/projector';
-import { clock, compose, isPicture, MAX_PROMPT, passFrom, type SceneWords } from '@/lib/walk';
+import {
+  clock,
+  compose,
+  isPicture,
+  MAX_PROMPT,
+  passFrom,
+  type SceneWords,
+  showIn,
+  wordCounts,
+} from '@/lib/walk';
 
 import { game } from './support';
 
@@ -243,6 +252,63 @@ test('a black speck where the picture should be is not the scene having begun', 
   expect(isPicture(null)).toBe(false);
   // The scene itself, as the vendor sends it.
   expect(isPicture({ videoWidth: 832, videoHeight: 480 })).toBe(true);
+});
+
+test('in a browser the vendor’s word that it has begun is not believed without the picture', () => {
+  // On a connection that cannot carry the picture, the word can still arrive.
+  expect(wordCounts('web', { videoWidth: 2, videoHeight: 2 })).toBe(false);
+  expect(wordCounts('web', null)).toBe(false);
+  expect(wordCounts('web', { videoWidth: 832, videoHeight: 480 })).toBe(true);
+  // Where the picture is stood in for, the word is all there is.
+  expect(wordCounts('ios', null)).toBe(true);
+});
+
+test('a picture is handed its stream once, however often the page redraws', () => {
+  let handed = 0;
+  let held: unknown = null;
+  const element = {
+    get srcObject() {
+      return held;
+    },
+    set srcObject(next: unknown) {
+      handed += 1; // a browser loads a stream afresh each time it is handed one
+      held = next;
+    },
+  };
+  const stream = { id: 'the scene' };
+  showIn(element, stream);
+  showIn(element, stream);
+  showIn(element, stream);
+  expect(handed).toBe(1);
+  showIn(element, null); // nothing to show yet: what is there is left alone
+  showIn(null, stream);
+  expect([handed, held]).toEqual([1, stream]);
+  showIn(element, { id: 'another' });
+  expect(handed).toBe(2);
+});
+
+test('a scene begun for a page that has gone is handed straight back', async () => {
+  picture();
+  const made = game({ 'POST /v1/walk/open': [opened], 'POST /v1/walk/leave': [done] });
+  // The game takes a moment to start the scene, and the page is closed in that moment.
+  let answer: (value: unknown) => void = () => undefined;
+  const asked = jest.fn(() => new Promise((resolve) => (answer = resolve)));
+  made.api.walkEnter = asked as unknown as typeof made.api.walkEnter;
+  const shown = await render(
+    <WalkScreen api={made.api} pass={PASS} wait={async () => undefined} timing={QUICK} />,
+  );
+  await waitFor(() => expect(asked).toHaveBeenCalled());
+  await shown.unmount();
+  expect(made.calls.some((c) => c.url.endsWith('/v1/walk/leave'))).toBe(false);
+
+  await act(async () => answer(go.body));
+
+  await waitFor(() =>
+    expect(made.calls.filter((c) => c.url.endsWith('/v1/walk/leave')).map((c) => c.body)).toEqual([
+      { token: 'page-token' },
+    ]),
+  );
+  expect(showing.project).not.toHaveBeenCalled();
 });
 
 test('on a phone’s own build there is no vendor code: a scene opens in the browser', async () => {
