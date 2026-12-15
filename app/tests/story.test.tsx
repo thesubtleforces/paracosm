@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { liveFrom, standing } from '@/app/story';
-import { ReplyView, choiceOdds } from '@/components/reply-view';
+import { ReplyView, cardBlocks, choiceIcon, choiceOdds, unmarked } from '@/components/reply-view';
 import { zones } from '@/components/roll-bar';
 import type { Reply, Roll, Turn } from '@/lib/api';
 import { AFTER_A_MOVE, follower } from '@/lib/later';
@@ -61,8 +61,11 @@ test('a scene shows its dice, its words and its choices, and a tap is passed on'
     />,
   );
   expect(screen.getByText('Rain comes sideways.')).toBeTruthy();
-  expect(screen.getByText('🎲 d20(13)')).toBeTruthy();
-  expect(screen.getByText('🎯 Goal: relight the lamp')).toBeTruthy();
+  expect(screen.getByText('d20(13)')).toBeTruthy(); // an older game's line for the roll, without the chat's die
+  // The goal carries the app's own drawn flag, in place of the emoji a chat shows.
+  expect(screen.getByText('Goal: relight the lamp')).toBeTruthy();
+  expect(screen.getByTestId('icon-goal')).toBeTruthy();
+  expect(screen.queryByText(/🎯/)).toBeNull();
   await fireEvent.press(screen.getByTestId('choice-1'));
   expect(chosen).toEqual(['c1:4:1']);
 });
@@ -76,14 +79,66 @@ test('a choice says the chance that it works and what it risks, before it is tap
   expect(choiceOdds(climb)).toBe(''); // an older game sends neither
   const chosen: string[] = [];
   await render(<ReplyView reply={reply({ text: 'Rain.', choices: [risky, sure] })} onChoose={(c) => chosen.push(c.data)} />);
-  // Its own smaller line under the words, so a long choice never wraps mid-number...
-  expect(screen.getByText('🪜 Climb to the lamp room')).toBeTruthy();
-  expect(screen.getByText('45% · risks harm')).toBeTruthy();
-  // ...and one sentence for someone who is listening and not looking.
-  expect(screen.getByLabelText('🪜 Climb to the lamp room · 45% · risks harm')).toBeTruthy();
-  expect(screen.getByLabelText('📖 Read the logbook')).toBeTruthy();
+  // The chance stands at the right of the words with the risk under it, so a long choice
+  // never wraps mid-number...
+  expect(screen.getByText('Climb to the lamp room')).toBeTruthy();
+  expect(screen.getByText('45%')).toBeTruthy();
+  expect(screen.getByText('risks harm')).toBeTruthy();
+  // ...and one sentence for someone who is listening and not looking. No emoji is read out.
+  expect(screen.getByLabelText('Climb to the lamp room · 45% · risks harm')).toBeTruthy();
+  expect(screen.getByLabelText('Read the logbook')).toBeTruthy();
   await fireEvent.press(screen.getByTestId('choice-1'));
   expect(chosen).toEqual(['c1:4:1']);
+});
+
+test('a choice carries a drawn icon for its kind, and one of the game\u2019s own buttons for what it does', async () => {
+  const kinded = { ...climb, key: '3', kind: 'climb' };
+  const unknown = { ...climb, key: '2', kind: 'juggle', label: 'Juggle the lamps' };
+  const again = { key: 'new', label: 'Tell another story', emoji: '📖', url: '', data: 'c1:0:new', chance: null, risk: '' };
+  expect(choiceIcon(kinded)).toBe('climb');
+  expect(choiceIcon(unknown)).toBeNull(); // a kind the app has no drawing for is not an error
+  expect(choiceIcon(climb)).toBeNull(); // an older game says no kind
+  expect(choiceIcon(again)).toBe('shelf');
+  expect(choiceIcon({ ...again, key: 'sv:w:c_1' })).toBe('story'); // a scene to step into: the arch
+  await render(<ReplyView reply={reply({ text: 'Rain.', choices: [kinded, climb, again] })} onChoose={() => undefined} />);
+  expect(screen.getByTestId('icon-climb')).toBeTruthy();
+  expect(screen.getByTestId('icon-shelf')).toBeTruthy();
+  // Until the game says what kind of thing a choice is, its own emoji stands in.
+  expect(screen.getByText('🪜')).toBeTruthy();
+  expect(screen.queryByText('📖')).toBeNull();
+});
+
+test('a card of the game\u2019s is set with headings where a chat leads a short line with an emoji', async () => {
+  const text = [
+    '🛂 Your passport', '', 'Endings found:', '  • The Drowned Light: 1 of 2', '',
+    '🔨 Now', '  • Maps', '',
+    '📋 The board: what is being worked on, and what players have asked for.',
+    '1. The Glass Ledger · chapter 2 of 3 🔒',
+  ].join('\n');
+  expect(cardBlocks(text)).toEqual([
+    { head: true, words: 'Your passport' },
+    { head: false, words: 'Endings found:\n  • The Drowned Light: 1 of 2' },
+    { head: true, words: 'Now' },
+    // A whole sentence is not a heading, and a bullet is not an emoji.
+    {
+      head: false,
+      words:
+        '  • Maps\n\nThe board: what is being worked on, and what players have asked for.\n' +
+        '1. The Glass Ledger · chapter 2 of 3 (closed)',
+    },
+  ]);
+  expect(cardBlocks('Nothing here leads with anything.')).toEqual([
+    { head: false, words: 'Nothing here leads with anything.' },
+  ]);
+  expect(unmarked('✉️ A note from the maker')).toBe('A note from the maker');
+  expect(unmarked('• a bullet stays')).toBe('• a bullet stays');
+  await render(<ReplyView reply={reply({ kind: 'card', text })} />);
+  expect(screen.getByRole('header', { name: 'Your passport' })).toBeTruthy();
+  expect(screen.getByRole('header', { name: 'Now' })).toBeTruthy();
+  expect(screen.queryByText(/🛂|🔨|📋|🔒/u)).toBeNull();
+  // A hero's sheet is columns: it is left exactly as the game set it.
+  await render(<ReplyView reply={reply({ kind: 'sheet', text: '🎭 Mira Voss\nHP 10/10' })} />);
+  expect(screen.getByText('🎭 Mira Voss\nHP 10/10')).toBeTruthy();
 });
 
 const rolled = (over: Partial<Roll>): Roll => ({
@@ -104,7 +159,8 @@ test('a roll is drawn as one number against one threshold', async () => {
   const view = await render(
     <ReplyView reply={reply({ text: 'The hook is bare.', dice: '🎲 Wits · 75% chance · rolled 16', roll: rolled({}) })} />,
   );
-  expect(screen.getByText('🎲 Wits · 75% chance')).toBeTruthy();
+  expect(screen.getByText('Wits · 75% chance')).toBeTruthy();
+  expect(screen.getByTestId('icon-roll')).toBeTruthy(); // the app's own drawn die
   expect(screen.getByText('it works, cleanly')).toBeTruthy();
   expect(screen.getByText('Rolled 16')).toBeTruthy();
   expect(screen.getByText('Needed 9')).toBeTruthy();
@@ -123,9 +179,9 @@ test('a roll is drawn as one number against one threshold', async () => {
   expect(screen.getByTestId('roll-landed-fails')).toBeTruthy();
   expect(screen.getByText('Rolled 3 (the worse of 3 and 12)')).toBeTruthy();
 
-  // A game that sends no numbers, or hides its dice, is shown as it always was.
+  // A game that sends no numbers, or hides its dice, is shown its line, less the chat's die.
   await view.rerender(<ReplyView reply={reply({ text: 'x', dice: '🎲 the line as sent', roll: null })} />);
-  expect(screen.getByText('🎲 the line as sent')).toBeTruthy();
+  expect(screen.getByText('the line as sent')).toBeTruthy();
   expect(screen.queryByTestId('roll-bar')).toBeNull();
 });
 

@@ -4,15 +4,16 @@ import { router, usePathname } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Colors, MaxContentWidth, Spacing } from '@/constants/theme';
+import { Icon, type IconName } from '@/components/icon';
+import { Colors, Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
 
-const PLACES = [
-  { href: '/', label: 'Home', mark: '🏠' },
-  { href: '/story', label: 'Story', mark: '📖' },
-  { href: '/table', label: 'Table', mark: '🗺' },
-  { href: '/passport', label: 'Passport', mark: '🛂' },
-  { href: '/more', label: 'More', mark: '☰' },
-] as const;
+const PLACES: readonly { href: '/' | '/story' | '/table' | '/passport' | '/more'; label: string; icon: IconName }[] = [
+  { href: '/', label: 'Shelf', icon: 'shelf' },
+  { href: '/story', label: 'Story', icon: 'story' },
+  { href: '/table', label: 'Table', icon: 'table' },
+  { href: '/passport', label: 'Passport', icon: 'passport' },
+  { href: '/more', label: 'More', icon: 'more' },
+];
 
 export function BottomBar() {
   const path = usePathname();
@@ -31,7 +32,7 @@ export function BottomBar() {
               testID={`tab-${place.label.toLowerCase()}`}
               onPress={() => router.navigate(place.href)}
               style={styles.tab}>
-              <Text style={styles.mark}>{place.mark}</Text>
+              <Icon name={place.icon} size={22} colour={here ? Colors.accent : Colors.muted} />
               <Text style={[styles.label, here && styles.here]}>{place.label}</Text>
             </Pressable>
           );
@@ -43,14 +44,13 @@ export function BottomBar() {
 
 const styles = StyleSheet.create({
   bar: {
-    backgroundColor: Colors.surface,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    backgroundColor: Colors.background,
+    borderTopWidth: 1,
     borderTopColor: Colors.line,
     alignItems: 'center',
   },
-  row: { flexDirection: 'row', width: '100%', maxWidth: MaxContentWidth },
-  tab: { flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  mark: { fontSize: 18 },
-  label: { color: Colors.muted, fontSize: 12 },
-  here: { color: Colors.accent, fontWeight: '700' },
+  row: { flexDirection: 'row', width: '100%', maxWidth: MaxContentWidth, paddingTop: Spacing.one + 2 },
+  tab: { flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  label: { color: Colors.muted, fontFamily: Fonts.sansMedium, fontSize: 11, lineHeight: 14 },
+  here: { color: Colors.accent, fontFamily: Fonts.sansBold },
 });

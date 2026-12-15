@@ -3,10 +3,11 @@ import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } 
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Icon } from '@/components/icon';
 import { AskToNotify } from '@/components/notify-card';
-import { ReplyView } from '@/components/reply-view';
+import { ReplyView, unmarked } from '@/components/reply-view';
 import { Body, Busy, Button, Muted } from '@/components/ui';
-import { Colors, MaxContentWidth, Spacing } from '@/constants/theme';
+import { Colors, Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
 import { ApiError, type Choice, type Move, type Reply, type Turn } from '@/lib/api';
 import { diceLanded } from '@/lib/feel';
 import { follower } from '@/lib/later';
@@ -21,7 +22,7 @@ export function standing(turns: Turn[], fallback: { goal: string; status: string
   for (const turn of turns) {
     const reply = turn.reply;
     if (!reply) continue;
-    if (reply.pin) goal = reply.pin.split('\n')[0].replace(/^🎯\s*/, '');
+    if (reply.pin) goal = unmarked(reply.pin.split('\n')[0]);
     if (reply.status && (reply.kind === 'scene' || reply.kind === 'ending')) status = reply.status;
     if (reply.kind === 'ending') status = '';
   }
@@ -131,7 +132,10 @@ export default function StoryScreen() {
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
       {now.goal ? (
         <View style={styles.header} accessibilityRole="summary" testID="goal">
-          <Text style={styles.goal}>🎯 {now.goal}</Text>
+          <View style={styles.goalRow}>
+            <Icon name="goal" size={18} colour={Colors.accent} />
+            <Text style={styles.goal}>{now.goal}</Text>
+          </View>
           {now.status ? <Text style={styles.status}>{now.status}</Text> : null}
         </View>
       ) : null}
@@ -239,8 +243,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three,
     gap: 2,
   },
-  goal: { color: Colors.accent, fontSize: 15, fontWeight: '700' },
-  status: { color: Colors.muted, fontSize: 13 },
+  goalRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
+  goal: { flex: 1, color: Colors.text, fontFamily: Fonts.sansBold, fontSize: 15, lineHeight: 20 },
+  status: { color: Colors.muted, fontFamily: Fonts.sans, fontSize: 13, lineHeight: 18 },
   scroll: { padding: Spacing.three, alignItems: 'center' },
   column: { width: '100%', maxWidth: MaxContentWidth, gap: Spacing.three },
   problem: { color: Colors.danger },

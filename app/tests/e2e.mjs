@@ -176,9 +176,12 @@ try {
   // Before anything is tapped, each choice says the chance that it works and what it
   // risks. One that is not rolled for says neither.
   const onButton = (key) => page.getByTestId(`choice-${key}`).last().innerText();
-  check(/Climb to the lamp room\s+70% · risks harm$/.test(await onButton(1)), 'a choice says its chance and its risk');
-  check(/\s75% · risks time$/.test(await onButton(2)), 'and so does the next, from the hero’s own skill');
+  check(/Climb to the lamp room\s+70%\s+risks harm$/.test(await onButton(1)), 'a choice says its chance and its risk');
+  check(/\s75%\s+risks time$/.test(await onButton(2)), 'and so does the next, from the hero’s own skill');
   check(!(await onButton(3)).includes('%'), 'a choice that cannot fail shows no number');
+  // Someone listening and not looking is told the same in one sentence, with no emoji read out.
+  check((await page.getByTestId('choice-1').last().getAttribute('aria-label')) === 'Climb to the lamp room · 70% · risks harm',
+    'and a screen reader is told it in one sentence');
 
   // A tap, then a typed action, then taps to the ending. The goal stays in view throughout.
   await page.getByTestId('choice-2').last().click();

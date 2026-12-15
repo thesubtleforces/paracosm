@@ -7,7 +7,7 @@
 
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Colors, Spacing } from '@/constants/theme';
+import { Colors, Fonts, Spacing } from '@/constants/theme';
 
 export type StickProps = {
   id: string;
@@ -71,20 +71,20 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 12,
-    backgroundColor: 'rgba(15,17,20,0.72)',
+    backgroundColor: 'rgba(18,20,27,0.72)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sign: { color: Colors.text, fontSize: 18 },
+  sign: { color: Colors.text, fontFamily: Fonts.sans, fontSize: 18 },
   hold: {
     minHeight: 44,
     paddingVertical: Spacing.two,
     paddingHorizontal: Spacing.three,
     borderRadius: 12,
-    backgroundColor: 'rgba(15,17,20,0.72)',
+    backgroundColor: 'rgba(18,20,27,0.72)',
     justifyContent: 'center',
   },
   lit: { backgroundColor: Colors.accent },
-  holdText: { color: Colors.text, fontSize: 15, fontWeight: '600' },
+  holdText: { color: Colors.text, fontSize: 15, fontFamily: Fonts.sansBold },
   litText: { color: Colors.onAccent },
 });

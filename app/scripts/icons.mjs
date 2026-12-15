@@ -1,5 +1,7 @@
-// Draws the app's own mark, a twenty-sided die with a star inside it, and writes every
-// icon the builds need from that one drawing. Run it again after changing the drawing:
+// Draws the app's own mark and writes every icon the builds need from that one drawing.
+// The mark is "Passage": three arches of light, one inside another, each brighter, on ink.
+// It is the same drawing the app draws for itself (src/components/mark.tsx). Run this
+// again after changing it:
 //
 //     node scripts/icons.mjs
 //
@@ -15,58 +17,40 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const here = path.dirname(fileURLToPath(import.meta.url));
 const out = path.join(here, '..', 'assets', 'images');
 
-const DARK = '#0F1114';
-const LAMP = '#E0B25A';
+const INK = '#171A23'; // the ground the mark stands on
+const GROUND = '#12141B'; // the app's own ground, behind the first second of the app
+const LIGHT = '#F6DFA8';
 
-const at = (radius, degrees) => {
-  const turn = (degrees * Math.PI) / 180;
-  return [radius * Math.cos(turn), -radius * Math.sin(turn)].map((n) => n.toFixed(1)).join(' ');
-};
-
-/** The die: its outline, the face turned towards us, and the edges between them. */
-function die({ ink, stroke, scale }) {
-  const outer = 340;
-  const inner = 176;
-  const corners = [90, 30, 330, 270, 210, 150];
-  const outline = corners.map((angle) => at(outer, angle)).join(' ');
-  const edges = [90, 330, 210]
-    .flatMap((angle) => [angle, angle + 60, angle - 60].map((to) => `M ${at(inner, angle)} L ${at(outer, to)}`))
-    .join(' ');
-  const face = `M ${at(inner, 90)} L ${at(inner, 330)} L ${at(inner, 210)} Z`;
-  const star = 'M 0 -76 Q 15 -15 76 0 Q 15 15 0 76 Q -15 15 -76 0 Q -15 -15 0 -76 Z';
+/**
+ * The three arches, on the mark's own 120 grid, drawn ``scale`` times its size about the
+ * middle of the square. ``light`` is the colour of the light.
+ */
+function arches({ light = LIGHT, scale = 1 } = {}) {
   return `
-    <g transform="translate(512 518) scale(${scale})" stroke="${ink}" stroke-width="${stroke}"
-       stroke-linejoin="round" stroke-linecap="round" fill="none">
-      <polygon points="${outline}"/>
-      <path d="${edges}"/>
-      <path d="${face} ${star}" fill="${ink}" fill-rule="evenodd" stroke-width="${stroke * 0.6}"/>
+    <g transform="translate(60 60) scale(${scale}) translate(-60 -60)">
+      <path d="M26,94 V54 A34,34 0 0 1 94,54 V94 Z" fill="${light}" fill-opacity="0.16"/>
+      <path d="M36,94 V58 A24,24 0 0 1 84,58 V94 Z" fill="${light}" fill-opacity="0.42"/>
+      <path d="M46,94 V62 A14,14 0 0 1 74,62 V94 Z" fill="${light}"/>
     </g>`;
 }
 
-const room = `
-  <defs>
-    <radialGradient id="glow" cx="50%" cy="48%" r="62%">
-      <stop offset="0" stop-color="#3B2F18"/>
-      <stop offset="0.5" stop-color="#1B1D20"/>
-      <stop offset="1" stop-color="${DARK}"/>
-    </radialGradient>
-  </defs>
-  <rect width="1024" height="1024" fill="url(#glow)"/>`;
-
-const svg = (inside) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">${inside}</svg>`;
+const ground = (colour) => `<rect width="120" height="120" fill="${colour}"/>`;
+const svg = (inside) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">${inside}</svg>`;
 
 const pictures = [
-  // The icon itself: a full square with no transparency, as the App Store asks.
-  { name: 'icon.png', size: 1024, clear: false, art: svg(room + die({ ink: LAMP, stroke: 30, scale: 1 })) },
-  // A browser tab is tiny: heavier lines, and the die fills the square.
-  { name: 'favicon.png', size: 48, clear: false, art: svg(room + die({ ink: LAMP, stroke: 54, scale: 1.2 })) },
-  // The first second of the app: the die alone, on the app's own background.
-  { name: 'splash-icon.png', size: 512, clear: true, art: svg(die({ ink: LAMP, stroke: 30, scale: 1.3 })) },
-  // Android cuts its icons to its own shapes, so the die stays inside the middle two thirds.
-  { name: 'android-icon-foreground.png', size: 1024, clear: true, art: svg(die({ ink: LAMP, stroke: 30, scale: 0.8 })) },
-  { name: 'android-icon-background.png', size: 1024, clear: false, art: svg(room) },
-  { name: 'android-icon-monochrome.png', size: 1024, clear: true, art: svg(die({ ink: '#FFFFFF', stroke: 30, scale: 0.8 })) },
+  // The icon itself: a full square with no transparency, as the App Store asks. The
+  // phone rounds its corners; the drawing leaves them square.
+  { name: 'icon.png', size: 1024, clear: false, art: svg(ground(INK) + arches({ scale: 1.08 })) },
+  // A browser tab is tiny: the arches fill the square.
+  { name: 'favicon.png', size: 48, clear: false, art: svg(ground(INK) + arches({ scale: 1.3 })) },
+  // The first second of the app: the arches alone, on the app's own ground.
+  { name: 'splash-icon.png', size: 512, clear: true, art: svg(arches({ scale: 1.25 })) },
+  // Android cuts its icons to its own shapes, so the arches stay inside the middle two thirds.
+  { name: 'android-icon-foreground.png', size: 1024, clear: true, art: svg(arches({ scale: 0.86 })) },
+  { name: 'android-icon-background.png', size: 1024, clear: false, art: svg(ground(INK)) },
+  { name: 'android-icon-monochrome.png', size: 1024, clear: true, art: svg(arches({ light: '#FFFFFF', scale: 0.86 })) },
 ];
+void GROUND;
 
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch();

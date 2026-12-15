@@ -10,6 +10,8 @@ import type { Beat, Entered, Opened } from './walk';
 
 export type Choice = {
   key: string;
+  /** What kind of thing the hero would be doing ("climb", "talk"). Absent from an older game. */
+  kind?: string;
   label: string;
   emoji: string;
   url: string;

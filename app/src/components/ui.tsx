@@ -13,7 +13,9 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Colors, MaxContentWidth, Spacing } from '@/constants/theme';
+import { Lantern } from '@/components/lantern';
+import { Lockup } from '@/components/mark';
+import { Colors, Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
 import { twoLines } from '@/lib/words';
 
 export function Screen({ children, footer }: PropsWithChildren<{ footer?: ReactNode }>) {
@@ -35,16 +37,39 @@ export function Title({ children }: PropsWithChildren) {
   );
 }
 
-/** The name, with the word's meaning under it: wherever the name stands by itself. */
+/**
+ * The name: the mark and its lettering, with the word's meaning under it wherever the
+ * name stands by itself.
+ */
 export function Name({ word }: { word?: string }) {
   return (
     <View style={styles.name}>
-      <Title>Paracosm</Title>
+      <Lockup />
       {word ? (
         <Text testID="the-word" style={styles.word}>
           {word}
         </Text>
       ) : null}
+    </View>
+  );
+}
+
+/** What the Game Master tells, in the book face: a scene, or what it says outside one. */
+export function Told({ style, ...props }: TextProps) {
+  return <Text {...props} style={[styles.told, style]} />;
+}
+
+/**
+ * The Game Master speaking outside a story: its face, the lantern, and its words beside
+ * it in the book face. ``dim`` while it is writing and the move is not yours.
+ */
+export function Said({ children, testID, dim }: PropsWithChildren<{ testID?: string; dim?: boolean }>) {
+  return (
+    <View style={styles.said}>
+      <Lantern size={36} dim={dim} />
+      <Told testID={testID} style={styles.saidWords}>
+        {children}
+      </Told>
     </View>
   );
 }
@@ -95,7 +120,7 @@ export function Button({ label, detail, onPress, kind = 'plain', disabled, testI
         (pressed || disabled) && styles.pressed,
       ]}>
       <Text style={[styles.buttonText, kind === 'accent' && styles.accentText]}>{label}</Text>
-      {detail ? <Text style={[styles.buttonDetail, kind === 'accent' && styles.accentText]}>{detail}</Text> : null}
+      {detail ? <Text style={[styles.buttonDetail, kind === 'accent' && styles.accentDetail]}>{detail}</Text> : null}
     </Pressable>
   );
 }
@@ -120,32 +145,37 @@ const styles = StyleSheet.create({
     padding: Spacing.two,
     alignItems: 'center',
   },
-  title: { color: Colors.text, fontSize: 24, fontWeight: '700' },
-  name: { gap: Spacing.half },
-  word: { color: Colors.muted, fontSize: 14, lineHeight: 20, fontStyle: 'italic' },
-  epigraph: { color: Colors.text, fontSize: 20, lineHeight: 28, fontStyle: 'italic' },
-  body: { color: Colors.text, fontSize: 16, lineHeight: 24 },
-  muted: { color: Colors.muted, fontSize: 14, lineHeight: 20 },
+  title: { color: Colors.text, fontFamily: Fonts.bookMedium, fontSize: 27, lineHeight: 32 },
+  name: { gap: Spacing.one + 2 },
+  word: { color: Colors.muted, fontFamily: Fonts.bookItalic, fontSize: 15, lineHeight: 20 },
+  epigraph: { color: Colors.text, fontFamily: Fonts.bookItalic, fontSize: 22, lineHeight: 30 },
+  told: { color: Colors.text, fontFamily: Fonts.book, fontSize: 17, lineHeight: 26 },
+  said: { flexDirection: 'row', gap: Spacing.two + 4, alignItems: 'flex-start' },
+  saidWords: { flex: 1, paddingTop: 5 },
+  body: { color: Colors.text, fontFamily: Fonts.sans, fontSize: 16, lineHeight: 24 },
+  muted: { color: Colors.muted, fontFamily: Fonts.sans, fontSize: 14, lineHeight: 20 },
   card: {
     backgroundColor: Colors.surface,
     borderRadius: 14,
     padding: Spacing.three,
     gap: Spacing.two,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1,
     borderColor: Colors.line,
   },
   button: {
-    minHeight: 48, // a comfortable thing to hit with a thumb
-    borderRadius: 12,
+    minHeight: 50, // a comfortable thing to hit with a thumb
+    borderRadius: 14,
     paddingVertical: Spacing.two + 2,
     paddingHorizontal: Spacing.three,
     justifyContent: 'center',
+    borderWidth: 1,
   },
-  plain: { backgroundColor: Colors.raised },
-  accent: { backgroundColor: Colors.accent },
+  plain: { backgroundColor: Colors.surface, borderColor: Colors.line },
+  accent: { backgroundColor: Colors.accent, borderColor: Colors.accent },
   pressed: { opacity: 0.6 },
-  buttonText: { color: Colors.text, fontSize: 16, fontWeight: '600' },
-  buttonDetail: { color: Colors.muted, fontSize: 13, lineHeight: 18, marginTop: Spacing.half },
+  buttonText: { color: Colors.text, fontFamily: Fonts.sansBold, fontSize: 16, lineHeight: 22 },
+  buttonDetail: { color: Colors.muted, fontFamily: Fonts.sans, fontSize: 13, lineHeight: 18, marginTop: Spacing.half },
   accentText: { color: Colors.onAccent },
+  accentDetail: { color: Colors.onAccent, opacity: 0.8 },
   busy: { flexDirection: 'row', gap: Spacing.two, alignItems: 'center', padding: Spacing.two },
 });

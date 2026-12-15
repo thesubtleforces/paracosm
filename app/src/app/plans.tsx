@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 
 import { Body, Busy, Button, Card, Muted, Screen, Title } from '@/components/ui';
-import { Colors, Spacing } from '@/constants/theme';
+import { Colors, Fonts, Spacing } from '@/constants/theme';
 import { ApiError, type PlansView } from '@/lib/api';
 import { buy, canBuy, openStore, restore, storePrices } from '@/lib/purchases';
 import { useSession } from '@/lib/session';
@@ -189,7 +189,7 @@ export default function PlansScreen() {
 }
 
 const styles = StyleSheet.create({
-  strong: { fontWeight: '700' },
+  strong: { fontFamily: Fonts.sansBold },
   problem: { color: Colors.danger },
   row: { flexDirection: 'row', gap: Spacing.two, flexWrap: 'wrap' },
 });

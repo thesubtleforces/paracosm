@@ -11,6 +11,21 @@ which applies to those remains and to nothing else in this folder.
 The packages the app depends on are listed in `package.json`, and each carries its own
 licence inside `node_modules/` once installed.
 
+## The typefaces, in the app and in the built pages
+
+Three typefaces, each under the SIL Open Font License 1.1. The licence asks that its text
+and each face's copyright notice go wherever the font does, so both are in
+`public/fonts-licence.txt`, which is built into the site as `/fonts-licence.txt`.
+
+| Face | What it is for | How it is carried |
+| --- | --- | --- |
+| Newsreader, by Production Type | What the Game Master tells: scenes, and what it says outside one | Three files (regular, italic, medium), from `@expo-google-fonts/newsreader` |
+| Instrument Sans, by Rodrigo Fuenzalida and Jordan Egstad | Everything tapped or read at a glance | Three files (regular, medium, semibold), from `@expo-google-fonts/instrument-sans` |
+| Bricolage Grotesque, by Mathieu Triay | The name, PARACOSM, and nothing else | No file: the outlines of those eight letters (`src/components/wordmark-path.ts`), drawn from the face at width 78 and weight 700 |
+
+The drawings (the mark, the lantern, the icons) are the app's own. `react-native-svg`,
+which draws them, is MIT.
+
 ## The video vendors' code, in the built pages
 
 The pages in `../site` are built from this app and committed, so that a server running

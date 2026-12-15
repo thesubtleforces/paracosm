@@ -64,7 +64,8 @@ test("opened from a group's chat, the table shown is that group's: its quest log
     'POST http://game/v1/session/telegram',
     'GET http://game/v1/table?at=tb_0123456789abcdef',
   ]);
-  expect(screen.getByText('🎯 Relight the lamp before the fleet comes in')).toBeTruthy();
+  expect(screen.getByText('Relight the lamp before the fleet comes in')).toBeTruthy();
+  expect(screen.getByTestId('icon-goal')).toBeTruthy(); // the app's own drawn flag, not an emoji
   expect(screen.getByText(/lamp faults found \(1 of 2\)/)).toBeTruthy();
   expect(screen.getByText(/2 hours until the fleet rounds the point/)).toBeTruthy();
   expect(screen.getByText(/2\. The lamp room/)).toBeTruthy();

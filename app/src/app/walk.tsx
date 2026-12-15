@@ -26,7 +26,7 @@ import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Body, Busy, Button, Muted, Title } from '@/components/ui';
 import WalkWorld from '@/components/walk-world';
-import { Colors, Spacing } from '@/constants/theme';
+import { Colors, Fonts, Spacing } from '@/constants/theme';
 import { Api, ApiError } from '@/lib/api';
 import { asksFirst, browserName, doorWords, insideOf, type Place, placeOf, sceneLink, type Seen, wayOut } from '@/lib/door';
 import { CAN_PROJECT, project, type Projector } from '@/lib/projector';
@@ -744,19 +744,19 @@ const styles = StyleSheet.create({
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   pill: {
     color: Colors.text,
-    backgroundColor: 'rgba(15,17,20,0.72)',
+    backgroundColor: 'rgba(18,20,27,0.72)',
     paddingVertical: Spacing.two,
     paddingHorizontal: Spacing.three,
     borderRadius: 999,
     fontSize: 16,
-    fontWeight: '600',
+    fontFamily: Fonts.sansBold,
     overflow: 'hidden',
   },
   pillLow: { color: Colors.accent },
   bottom: { gap: Spacing.three },
   acts: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two, justifyContent: 'center' },
   act: {
-    backgroundColor: 'rgba(15,17,20,0.72)',
+    backgroundColor: 'rgba(18,20,27,0.72)',
     borderColor: Colors.line,
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 12,
@@ -766,7 +766,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   actHeld: { backgroundColor: Colors.accent },
-  actText: { color: Colors.text, fontSize: 15, fontWeight: '600' },
+  actText: { color: Colors.text, fontSize: 15, fontFamily: Fonts.sansBold },
   actTextHeld: { color: Colors.onAccent },
   pads: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
   pad: { gap: Spacing.one, alignItems: 'center' },
@@ -775,17 +775,17 @@ const styles = StyleSheet.create({
     width: 52,
     height: 52,
     borderRadius: 12,
-    backgroundColor: 'rgba(15,17,20,0.72)',
+    backgroundColor: 'rgba(18,20,27,0.72)',
     borderColor: Colors.line,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
   },
   keyDown: { backgroundColor: Colors.accent },
-  keyText: { color: Colors.text, fontSize: 20 },
+  keyText: { color: Colors.text, fontFamily: Fonts.sans, fontSize: 20 },
   curtain: {
     ...FILL,
-    backgroundColor: 'rgba(15,17,20,0.94)',
+    backgroundColor: 'rgba(18,20,27,0.94)',
     alignItems: 'center',
     justifyContent: 'center',
     padding: Spacing.four,

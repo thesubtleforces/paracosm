@@ -15,7 +15,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const base = process.env.SITE_URL;
 const OUT = process.env.SHOTS_DIR;
 const WORLD = process.env.SHOTS_WORLD || 'silent-bell';
-const BACKGROUND = '#0F1114'; // the app's own, from src/constants/theme.ts
+const BACKGROUND = '#12141B'; // the app's own, from src/constants/theme.ts
 // What a current iPhone keeps clear, in points: under the island, and above the home bar.
 const TOP = 59;
 const BOTTOM = 34;

@@ -6,7 +6,7 @@ import { AppleButton } from '@/components/apple-button';
 import { CardView } from '@/components/card-screen';
 import { NotifySettings } from '@/components/notify-card';
 import { Body, Button, Card, Muted, Screen, Title } from '@/components/ui';
-import { Colors, Spacing } from '@/constants/theme';
+import { Colors, Fonts, Spacing } from '@/constants/theme';
 import { appleIdentityToken, canSignInWithApple } from '@/lib/apple';
 import { useSession } from '@/lib/session';
 
@@ -132,7 +132,7 @@ export default function SettingsScreen() {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: Spacing.two, flexWrap: 'wrap' },
-  strong: { fontWeight: '700' },
+  strong: { fontFamily: Fonts.sansBold },
   input: {
     minHeight: 48,
     borderRadius: 12,

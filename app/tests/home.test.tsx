@@ -113,7 +113,8 @@ test('the shelf opens on two lines of a story, then the Game Master, with the wo
   expect(screen.getByTestId('epigraph').props.accessibilityLabel).toBe(home.words.opening);
   expect(screen.getByTestId('welcome').props.children).toBe('There you are. I kept a light on.');
   expect(screen.getByTestId('the-word').props.children).toBe('n. a richly detailed imaginary world.');
-  expect(screen.getByText('✨ Or tell me about a world of your own')).toBeTruthy();
+  expect(screen.getByText('Or tell me about a world of your own')).toBeTruthy();
+  expect(screen.getByTestId('lantern')).toBeTruthy(); // the Game Master's face, beside what it says
 });
 
 test('opened by a card someone passed on, the app goes straight to what the card opens', async () => {

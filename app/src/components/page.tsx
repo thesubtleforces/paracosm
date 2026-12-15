@@ -3,7 +3,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Body, Muted, Screen, Title } from '@/components/ui';
-import { Colors, Spacing } from '@/constants/theme';
+import { Colors, Fonts, Spacing } from '@/constants/theme';
 
 function plain(text: string): string {
   return text
@@ -56,7 +56,7 @@ export function Page({ markdown }: { markdown: string }) {
 }
 
 const styles = StyleSheet.create({
-  h2: { color: Colors.accent, fontSize: 18, fontWeight: '700', marginTop: Spacing.two },
+  h2: { color: Colors.accent, fontSize: 18, fontFamily: Fonts.sansBold, marginTop: Spacing.two },
   row: { borderLeftWidth: 2, borderLeftColor: Colors.line, paddingLeft: Spacing.two },
   item: { flexDirection: 'row', gap: Spacing.two },
   grow: { flex: 1 },

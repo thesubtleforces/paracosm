@@ -59,7 +59,7 @@
     "android": {
       "package": "app.paracosm.game",
       "adaptiveIcon": {
-        "backgroundColor": "#0F1114",
+        "backgroundColor": "#171A23",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -103,7 +103,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0F1114",
+          "backgroundColor": "#12141B",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 120
         }

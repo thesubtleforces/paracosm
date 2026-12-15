@@ -4,8 +4,9 @@ import { Image, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { useAsk } from '@/components/card-screen';
 import { ReplyView } from '@/components/reply-view';
-import { Body, Busy, Button, Card, Epigraph, Muted, Name, Screen } from '@/components/ui';
-import { Colors, Spacing } from '@/constants/theme';
+import { Icon } from '@/components/icon';
+import { Body, Busy, Button, Card, Epigraph, Muted, Name, Said, Screen } from '@/components/ui';
+import { Colors, Fonts, Spacing } from '@/constants/theme';
 import type { Choice, Home } from '@/lib/api';
 import { useSession } from '@/lib/session';
 
@@ -73,13 +74,16 @@ export default function HomeScreen() {
     <Screen>
       <Name word={home.words.word} />
       <Epigraph>{home.words.opening}</Epigraph>
-      <Body testID="welcome">{home.words.welcome}</Body>
+      <Said testID="welcome">{home.words.welcome}</Said>
       {problem ? <Body style={styles.problem}>{problem}</Body> : null}
       {home.open ? (
         <Card>
           <Muted>Your story</Muted>
           <Body style={styles.strong}>{home.open.title}</Body>
-          <Body style={styles.goal}>🎯 {home.open.goal}</Body>
+          <View style={styles.own}>
+            <Icon name="goal" size={18} colour={Colors.accent} />
+            <Body style={[styles.goal, styles.ownWords]}>{home.open.goal}</Body>
+          </View>
           {home.open.status ? <Muted>{home.open.status}</Muted> : null}
           <Button kind="accent" testID="continue" label="Go on with it" onPress={() => router.navigate('/story')} />
         </Card>
@@ -93,8 +97,8 @@ export default function HomeScreen() {
         <>
           {home.daily ? (
             <Card>
-              <Muted>
-                🗓 The Daily · {home.daily.serial}, chapter {home.daily.chapter}
+              <Muted style={styles.kicker}>
+                The Daily · {home.daily.serial}, chapter {home.daily.chapter}
               </Muted>
               <Body style={styles.strong}>{home.daily.title}</Body>
               <Muted>One go each. Then see how everyone chose.</Muted>
@@ -119,17 +123,18 @@ export default function HomeScreen() {
                   <Image source={{ uri: api.absolute(world.art) }} style={styles.art} accessibilityLabel="" />
                 ) : null}
                 <View style={styles.worldText}>
-                  <Body style={styles.strong}>
-                    {world.emoji} {world.title}
-                  </Body>
-                  {world.genre ? <Muted style={styles.genre}>{world.genre}</Muted> : null}
+                  {world.genre ? <Muted style={styles.kicker}>{world.genre}</Muted> : null}
+                  <Body style={styles.worldTitle}>{world.title}</Body>
                   <Muted>{world.pitch}</Muted>
                 </View>
               </Card>
             </Pressable>
           ))}
           <Card>
-            <Body style={styles.strong}>✨ Or tell me about a world of your own</Body>
+            <View style={styles.own}>
+              <Icon name="pen" size={20} colour={Colors.accent} />
+              <Body style={styles.ownWords}>Or tell me about a world of your own</Body>
+            </View>
             <Muted>
               A sentence or two will do: your own idea, or something in the spirit of a story
               you love. I'll build it.
@@ -162,12 +167,22 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   problem: { color: Colors.danger },
-  strong: { fontWeight: '700' },
-  genre: { textTransform: 'uppercase', letterSpacing: 0.6, fontSize: 12 },
+  strong: { fontFamily: Fonts.sansBold },
+  kicker: { fontFamily: Fonts.sansBold, textTransform: 'uppercase', letterSpacing: 0.9, fontSize: 11.5, lineHeight: 16 },
   goal: { color: Colors.accent },
-  world: { padding: 0, overflow: 'hidden' },
-  worldText: { padding: Spacing.three, gap: Spacing.one },
-  art: { width: '100%', aspectRatio: 16 / 9, backgroundColor: Colors.raised },
+  // A story on the shelf: its picture in an arch, as every picture in the app is.
+  world: { padding: Spacing.two + 2, paddingBottom: 0, overflow: 'hidden' },
+  worldText: { paddingVertical: Spacing.three - 2, paddingHorizontal: Spacing.two - 2, gap: Spacing.one },
+  worldTitle: { fontFamily: Fonts.bookMedium, fontSize: 21, lineHeight: 26 },
+  art: {
+    width: '100%',
+    aspectRatio: 16 / 9,
+    backgroundColor: Colors.raised,
+    borderTopLeftRadius: 96,
+    borderTopRightRadius: 96,
+  },
+  own: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two + 2 },
+  ownWords: { flex: 1, fontFamily: Fonts.sansBold },
   input: {
     minHeight: 72,
     borderRadius: 12,

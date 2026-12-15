@@ -19,7 +19,7 @@ Five places are always one tap away, in a bar at the bottom.
 
 | Place | What is there |
 | --- | --- |
-| Home | The story in progress, with its goal. Today's Daily. The starter worlds, each with its picture: one tap confirms the player is an adult and begins Scene 1. A box to describe a world of your own |
+| Shelf | The story in progress, with its goal. Today's Daily. The starter worlds, each with its picture: one tap confirms the player is an adult and begins Scene 1. A box to describe a world of your own |
 | Story | The goal and where the story stands, fixed at the top and never scrolled away. Scenes with their dice. Choices as buttons. A box to say what you do instead. Only the newest scene's choices can be taken |
 | Table | The quest log (goal, stakes, chapter, objectives, the clock), the map (every place the story has been, and where it is now), each hero's sheet and bag, and the story so far |
 | Passport | Endings found and what each hero kept |
@@ -157,6 +157,25 @@ What is sent to be built is the app's folder alone, less what its `.gitignore` n
 `eas.json` holds one profile: build numbers kept by the build service and raised each
 build, and the game's address given to the build as `EXPO_PUBLIC_API_URL`.
 
+## The look
+
+Chosen by the owner on a board ([BRAND.md](BRAND.md)); what is built of it so far is
+listed there.
+
+| Part | Where | What holds it |
+| --- | --- | --- |
+| Colours and typefaces | `src/constants/theme.ts`. By itself the app is ink and lamplight. Each weight of a typeface is a file with a name of its own, so a style names its face and never a weight | `Fonts.*` is the only way a face is named |
+| The typeface files | `src/lib/fonts.ts`, loaded once in `src/app/_layout.tsx`. On the web each name is followed by faces every device has, so a slow or missing file falls back to something of the same kind | The built pages carry the faces' licence (`public/fonts-licence.txt`) |
+| The mark and the name | `src/components/mark.tsx`. The name's letters are outlines (`wordmark-path.ts`), generated once from the face | |
+| The Game Master's lantern | `src/components/lantern.tsx`, beside what it says outside a scene (`Said`) and beside an aside | |
+| Icons | `src/components/icon.tsx` draws `icon-paths.ts`: the app's places, the goal, the hero, the clock, the roll, and twenty kinds of thing a hero does | A name the app has no drawing for draws nothing, and is never an error |
+| What the Game Master tells | `Told` in `src/components/ui.tsx`: the book face, on the page itself and not in a card | |
+| A card of the game's | `cardBlocks` in `src/components/reply-view.tsx`: a short line that a chat leads with an emoji is set as a heading, and the emoji is left to the chat | `tests/story.test.tsx` |
+| The app's own pictures | `scripts/icons.mjs` draws the icon, the splash and the page's icon from the mark | |
+
+The app writes no emoji of its own. One still reaches the screen: a choice in a story
+shows the emoji its narrator picked, until the game sends each choice's kind.
+
 ## A move
 
 Every move carries an id the app invents. If the connection drops, or the game is
@@ -169,11 +188,13 @@ the app shows what the game says it is doing ("rolling", "the Game Master is wri
 ```
 app/
   src/app/         the screens, one file each (expo-router)
-  src/components/  the first screen, the front page, a reply drawn, the bottom bar
+  src/components/  the first screen, the front page, a reply drawn, the bottom bar,
+                   the mark, the lantern and the icons
   src/lib/         api.ts (the one client), session.tsx (who is playing), store.ts
                    (what is kept on the device), telegram.ts (what Telegram hands over)
   src/content/     the legal pages, generated from docs/legal/
   assets/images/   the icons, drawn by scripts/icons.mjs
+  public/          files the built pages carry as they are (the typefaces' licence)
   scripts/         e2e.sh (the browser test), legal.mjs, icons.mjs
   tests/           component tests, and the browser test
 ```
@@ -184,11 +205,11 @@ From `app/`, after `npm install`:
 
 | Command | What it shows |
 | --- | --- |
-| `npm test` | 78 component tests: the client (a move by id, asking again, refusals), the first screen and every way of getting in, the front page, beginning a story from the shelf and what is shown when the game says no or asks something first, the story screen's goal header, the table screen for a private chat and for a group, the terms and notices, the Plans screen with the store stood in, deleting an account and reporting a scene, Sign in with Apple and the age signal, notifications, and pictures, clips, voice and the dice |
+| `npm test` | 137 component tests: the client (a move by id, asking again, refusals), the first screen and every way of getting in, the front page, beginning a story from the shelf and what is shown when the game says no or asks something first, the story screen's goal header, the table screen for a private chat and for a group, the terms and notices, the Plans screen with the store stood in, deleting an account and reporting a scene, Sign in with Apple and the age signal, notifications, and pictures, clips, voice and the dice |
 | `npm run typecheck` | The TypeScript compiles |
-| `npm run e2e` | Builds the pages, starts the engine on stand-in models (no keys, nothing spent) serving them from its own address as a server does, and drives them in a real browser at phone size: 33 checks |
+| `npm run e2e` | Builds the pages, starts the engine on stand-in models (no keys, nothing spent) serving them from its own address as a server does, and drives them in a real browser at phone size: 116 checks |
 | `npm run site:check` | The pages committed in `site/` are what the app builds now. The build names each module by its path, so the same source gives the same files on every run and every machine |
-| `bash ios.sh --check` | The types, the component tests, and what the iPhone build will declare to Apple (13 lines), on any machine and with no account |
+| `bash ios.sh --check` | The types, the component tests, and what the iPhone build will declare to Apple (15 lines), on any machine and with no account |
 
 The browser test, in order: a visitor finds the front page, is asked nothing, and its
 button leads to the bot; an invitation lets its holder in and nobody after them; the

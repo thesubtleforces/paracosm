@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { Icon } from '@/components/icon';
 import { Body, Busy, Card, Muted, Screen, Title } from '@/components/ui';
-import { Colors, Spacing } from '@/constants/theme';
+import { Colors, Fonts, Spacing } from '@/constants/theme';
 import { ApiError, type TableView } from '@/lib/api';
 import { useSession } from '@/lib/session';
 
@@ -51,7 +52,10 @@ export default function TableScreen() {
 
       <Card>
         <Text style={styles.heading} accessibilityRole="header">Quest log</Text>
-        <Body style={styles.goal}>🎯 {story.goal}</Body>
+        <View style={styles.top}>
+          <Icon name="goal" size={18} colour={Colors.accent} />
+          <Body style={styles.goal}>{story.goal}</Body>
+        </View>
         {story.stakes ? <Muted>At stake: {story.stakes}</Muted> : null}
         {story.saga ? <Muted>The saga: {story.saga}</Muted> : null}
         <Body>
@@ -59,15 +63,25 @@ export default function TableScreen() {
           {story.chapter.title ? `: ${story.chapter.title}` : ''}
         </Body>
         {story.chapter.objectives.map((objective) => (
-          <Body key={objective.label} testID="objective">
-            {objective.done >= objective.total ? '☑' : '☐'} {objective.label}
-            {objective.total > 1 ? ` (${objective.done} of ${objective.total})` : ''}
-          </Body>
+          <View key={objective.label} style={styles.place}>
+            {objective.done >= objective.total ? (
+              <Icon name="check" size={18} colour={Colors.accent} label="Done" />
+            ) : (
+              <View style={styles.box} />
+            )}
+            <Body testID="objective" style={styles.fill}>
+              {objective.label}
+              {objective.total > 1 ? ` (${objective.done} of ${objective.total})` : ''}
+            </Body>
+          </View>
         ))}
         {story.clock ? (
-          <Muted>
-            ⏳ {story.clock.left} {story.clock.unit} until {story.clock.until}
-          </Muted>
+          <View style={styles.place}>
+            <Icon name="clock" size={16} colour={Colors.muted} />
+            <Muted>
+              {story.clock.left} {story.clock.unit} until {story.clock.until}
+            </Muted>
+          </View>
         ) : null}
         {story.ended ? <Muted>This story has ended.</Muted> : null}
       </Card>
@@ -77,7 +91,7 @@ export default function TableScreen() {
         {story.places.length === 0 ? <Muted>Nowhere yet but where it begins.</Muted> : null}
         {story.places.map((place, index) => (
           <View key={place} style={styles.place}>
-            <Text style={styles.pin}>{place === story.here ? '📍' : '·'}</Text>
+            <View style={[styles.dot, place === story.here && styles.dotHere]} />
             <Body style={place === story.here ? styles.here : undefined}>
               {index + 1}. {place}
             </Body>
@@ -101,9 +115,7 @@ export default function TableScreen() {
               .map(([stat, value]) => `${stat[0].toUpperCase()}${stat.slice(1)} ${signed(value)}`)
               .join(' · ')}
           </Muted>
-          <Body>
-            🎒 {hero.inventory.length ? hero.inventory.join(', ') : 'Carries nothing'}
-          </Body>
+          <Body>{hero.inventory.length ? `Carries: ${hero.inventory.join(', ')}` : 'Carries nothing'}</Body>
         </Card>
       ))}
 
@@ -126,9 +138,13 @@ export default function TableScreen() {
 }
 
 const styles = StyleSheet.create({
-  heading: { color: Colors.text, fontSize: 17, fontWeight: '700' },
-  goal: { color: Colors.accent, fontWeight: '700' },
-  place: { flexDirection: 'row', gap: Spacing.two, alignItems: 'baseline' },
-  pin: { width: 20, textAlign: 'center', color: Colors.muted },
-  here: { fontWeight: '700' },
+  heading: { color: Colors.text, fontFamily: Fonts.bookMedium, fontSize: 20, lineHeight: 25 },
+  goal: { flex: 1, color: Colors.accent, fontFamily: Fonts.sansBold },
+  place: { flexDirection: 'row', gap: Spacing.two, alignItems: 'center' },
+  top: { flexDirection: 'row', gap: Spacing.two, alignItems: 'flex-start' },
+  fill: { flex: 1 },
+  box: { width: 14, height: 14, margin: 2, borderRadius: 3, borderWidth: 1.5, borderColor: Colors.muted },
+  dot: { width: 8, height: 8, borderRadius: 4, marginHorizontal: 6, backgroundColor: Colors.line },
+  dotHere: { backgroundColor: Colors.accent },
+  here: { fontFamily: Fonts.sansBold },
 });

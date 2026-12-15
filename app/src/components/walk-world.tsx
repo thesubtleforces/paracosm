@@ -17,7 +17,7 @@ import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from
 
 import { Body, Busy, Button, Muted, Title } from '@/components/ui';
 import { Hold, Stick } from '@/components/walk-pads';
-import { Colors, Spacing } from '@/constants/theme';
+import { Colors, Fonts, Spacing } from '@/constants/theme';
 import { type Api, ApiError } from '@/lib/api';
 import { CAN_TRAVEL, travel, type Traveller } from '@/lib/oyster';
 import { API_URL } from '@/lib/session';
@@ -526,17 +526,17 @@ const styles = StyleSheet.create({
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   pill: {
     color: Colors.text,
-    backgroundColor: 'rgba(15,17,20,0.72)',
+    backgroundColor: 'rgba(18,20,27,0.72)',
     paddingVertical: Spacing.two,
     paddingHorizontal: Spacing.three,
     borderRadius: 999,
     fontSize: 16,
-    fontWeight: '600',
+    fontFamily: Fonts.sansBold,
     overflow: 'hidden',
   },
   pillLow: { color: Colors.accent },
   bottom: { gap: Spacing.three },
-  hint: { color: Colors.text, opacity: 0.55, fontSize: 13, textAlign: 'center', marginTop: Spacing.three },
+  hint: { color: Colors.text, opacity: 0.55, fontFamily: Fonts.sans, fontSize: 13, textAlign: 'center', marginTop: Spacing.three },
   verbs: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two, justifyContent: 'center' },
   // On its side: between the two sticks, along the bottom, level with them.
   between: {
@@ -552,10 +552,10 @@ const styles = StyleSheet.create({
   pads: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
   pad: { gap: Spacing.two, alignItems: 'center' },
   holds: { flexDirection: 'row', gap: Spacing.two },
-  under: { color: Colors.text, opacity: 0.6, fontSize: 12 },
+  under: { color: Colors.text, opacity: 0.6, fontFamily: Fonts.sans, fontSize: 12 },
   curtain: {
     ...FILL,
-    backgroundColor: 'rgba(15,17,20,0.94)',
+    backgroundColor: 'rgba(18,20,27,0.94)',
     alignItems: 'center',
     justifyContent: 'center',
     padding: Spacing.four,

@@ -6,7 +6,8 @@ to make.
 
 The words are in the game: every line a player reads is in one file,
 `engine/strings/en.toml`, and the app and the site are sent their words from it. The
-look is chosen and not yet built. `engine/tests/test_words.py` holds the game to what is
+look is being built in pieces; the table under "The look" says which are in the game.
+`engine/tests/test_words.py` holds the game to what is
 written here: the promise, the words never used, who speaks in the first person, and
 that every line listed under "Lines to steer by" is really said somewhere.
 
@@ -185,6 +186,28 @@ Rules the look holds to: one shape; the world is the star and the app stays quie
 it; nothing that names or imitates another work; every face drawn, never a photograph and
 never a real person; text readable on every story's colours; movement stops when the
 phone asks for less.
+
+### What of it is in the game
+
+| Part | State |
+| --- | --- |
+| The mark and the name | **In the app and the site** (15 Dec): the app's icon, the page's icon, the top of the front page and the shelf. The name is drawn from the face's own outlines, so no file of that face is carried |
+| The quiet look | **In the app and the site**: ink (`#12141B`), lamplight (`#F6DFA8`) for what can be tapped and for the move that is yours |
+| Type | **In the app and the site**: scenes and everything the Game Master says in the book face, everything tapped in the clean face. Both faces ship with the app (`app/THIRD-PARTY-NOTICES.md`) |
+| The lantern | **In the app and the site**: beside the Game Master's welcome and its asides |
+| Drawn icons | **In the app and the site** for its places, the goal, the hero, the clock, the roll and the game's own buttons. A choice in a story still shows the emoji its narrator picked, until a choice carries its kind |
+| A card's heading | **In the app and the site**: where a chat leads a line with an emoji, the app sets a heading and leaves the emoji to the chat |
+| A story's own colours | Not built |
+| A choice's kind, from a fixed list | Not built |
+| The passport, the ending and choosing a hero, as drawn | Not built |
+| Faces: the people you meet, the hero, emblems | Not built |
+| The five house styles, and the three openings redrawn | Not built |
+| The bot's picture, and its description and About line set by one command | Not built |
+| The store's screenshots and icon in the new look | The icon is. The screenshots are still the old look |
+
+None of it has been seen on a phone: the pages were looked at in a browser at phone
+size, and the iPhone build has not been made since the typefaces and the drawing package
+(`react-native-svg`) were added.
 
 ## How sure this is, and what is open
 

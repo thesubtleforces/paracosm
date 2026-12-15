@@ -9,8 +9,9 @@
 
 import { StyleSheet, Text, View } from 'react-native';
 
+import { Icon } from '@/components/icon';
 import { Muted } from '@/components/ui';
-import { Colors, Spacing } from '@/constants/theme';
+import { Colors, Fonts, Spacing } from '@/constants/theme';
 import type { Roll } from '@/lib/api';
 
 export type Zone = 'fails' | 'close' | 'clean';
@@ -29,7 +30,10 @@ export function RollBar({ roll }: { roll: Roll }) {
   return (
     <View style={styles.strip} testID="roll-bar">
       <View style={styles.row}>
-        <Muted style={styles.small}>{`🎲 ${roll.stat} · ${roll.chance}% chance`}</Muted>
+        <View style={styles.what}>
+          <Icon name="roll" size={18} colour={Colors.muted} />
+          <Muted style={styles.small}>{`${roll.stat} · ${roll.chance}% chance`}</Muted>
+        </View>
         <Text style={[styles.verdict, !roll.works && styles.failed]}>{roll.verdict}</Text>
       </View>
       <View
@@ -58,9 +62,10 @@ export function RollBar({ roll }: { roll: Roll }) {
 
 const styles = StyleSheet.create({
   strip: { gap: Spacing.two },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: Spacing.two },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.two },
+  what: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two - 2, flexShrink: 1 },
   small: { fontSize: 13, flexShrink: 1 },
-  verdict: { color: Colors.accent, fontSize: 13, fontWeight: '700', flexShrink: 1, textAlign: 'right' },
+  verdict: { color: Colors.accent, fontFamily: Fonts.sansBold, fontSize: 13, flexShrink: 1, textAlign: 'right' },
   failed: { color: Colors.muted },
   bar: { flexDirection: 'row', alignItems: 'flex-end', gap: 2, height: 14 },
   face: { flex: 1, height: 8, borderRadius: 2 },

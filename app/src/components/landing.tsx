@@ -15,8 +15,8 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Platform, StyleSheet, TextInput } from 'react-native';
 
-import { Body, Button, Card, Epigraph, Muted, Name, Screen } from '@/components/ui';
-import { Colors, Spacing } from '@/constants/theme';
+import { Body, Button, Card, Epigraph, Muted, Name, Said, Screen } from '@/components/ui';
+import { Colors, Fonts, Spacing } from '@/constants/theme';
 import { useSession } from '@/lib/session';
 import { frontWords } from '@/lib/words';
 
@@ -72,7 +72,7 @@ export function Landing() {
     <Screen>
       <Name word={words.word} />
       <Epigraph>{words.opening}</Epigraph>
-      <Body testID="front-welcome">{words.welcome}</Body>
+      <Said testID="front-welcome">{words.welcome}</Said>
       <Card>
         <Body testID="promise" style={styles.strong}>
           {words.promise}
@@ -110,7 +110,7 @@ export function Landing() {
 }
 
 const styles = StyleSheet.create({
-  strong: { fontWeight: '700' },
+  strong: { fontFamily: Fonts.sansBold },
   input: {
     minHeight: 48,
     borderRadius: 12,

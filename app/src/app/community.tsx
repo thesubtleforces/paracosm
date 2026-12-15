@@ -3,7 +3,7 @@ import { StyleSheet, TextInput, View } from 'react-native';
 
 import { CardView } from '@/components/card-screen';
 import { Body, Button, Muted, Screen, Title } from '@/components/ui';
-import { Colors, Spacing } from '@/constants/theme';
+import { Colors, Fonts, Spacing } from '@/constants/theme';
 import { useSession } from '@/lib/session';
 
 const ROOMS = [
@@ -69,7 +69,7 @@ export default function CommunityScreen() {
 const styles = StyleSheet.create({
   rooms: { flexDirection: 'row', gap: Spacing.two, flexWrap: 'wrap' },
   note: { gap: Spacing.two },
-  strong: { fontWeight: '700' },
+  strong: { fontFamily: Fonts.sansBold },
   input: {
     minHeight: 72,
     borderRadius: 12,

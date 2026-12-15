@@ -11,6 +11,7 @@ import type { PushState } from '@/lib/api';
 import { askToNotify, canNotify, type PushPermission, pushPermission } from '@/lib/push';
 import { useSession } from '@/lib/session';
 import { read, write } from '@/lib/store';
+import { Fonts } from '@/constants/theme';
 
 const ASKED = 'paracosm.push.asked';
 
@@ -156,5 +157,5 @@ export function NotifySettings() {
 }
 
 const styles = StyleSheet.create({
-  strong: { fontWeight: '700' },
+  strong: { fontFamily: Fonts.sansBold },
 });

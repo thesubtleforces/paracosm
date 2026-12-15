@@ -1,5 +1,6 @@
 import '@/global.css';
 
+import { useFonts } from 'expo-font';
 import { router, Slot, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
@@ -12,6 +13,7 @@ import { Consent } from '@/components/consent';
 import { Landing } from '@/components/landing';
 import { Body, Busy, Button, Screen, Title } from '@/components/ui';
 import { Colors } from '@/constants/theme';
+import { FONT_FILES } from '@/lib/fonts';
 import { SessionProvider, useSession } from '@/lib/session';
 
 /**
@@ -74,6 +76,10 @@ function Gate() {
 }
 
 export default function RootLayout() {
+  // The two typefaces are part of the app, not fetched: they are ready in a moment, and
+  // until then the ground is drawn and nothing is set in a face that is about to change.
+  const [ready, failed] = useFonts(FONT_FILES);
+  if (!ready && !failed) return <View style={styles.fill} />;
   return (
     <SafeAreaProvider>
       <SessionProvider>
