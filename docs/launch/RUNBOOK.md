@@ -530,14 +530,14 @@ only: no player, and none of anyone's words.
 | Line | Set aside | Spent on your keys | Spent from the bundled credit | What it bought |
 | --- | --- | --- | --- | --- |
 | The bake-off | $8 | $1.71 | $3.15 | Every model on the list played the same guided story, and was scored |
-| Prompt tuning | $15 | $6.69 | $0.11 | Real models during the build: R-rated scenes, a host that began reasoning, a story played through the app, the six starter stories played through five times over, once more on the new dice rule, a described story played eleven times to find why one could not get past its first turn, and the fixed scenes asked of the three narrators in use to see what kind of thing they call each choice |
+| Prompt tuning | $15 | $6.76 | $0.11 | Real models during the build: R-rated scenes, a host that began reasoning, a story played through the app, the six starter stories played through five times over, once more on the new dice rule, a described story played eleven times to find why one could not get past its first turn, and the fixed scenes asked of the three narrators in use, to see what kind of thing they call each choice and to mend a chapter's closing scene that one of them left without choices |
 | Media tests | $12 | $10.30 | | Pictures, a chronicle, a voice, clips, the App Store's screenshots, and the video vendor: scenes and a longer cutscene. $8.08 of it went on 15 December, on 26 short test scenes across four of the vendor's models, to find why a scene broke down ([what they showed](../research/2026-12-15-scene-models.md)), and 27 cents on pictures for the look's board. Past four-fifths of its line |
 | Starter content | $8 | $2.23 | $2.06 | The six starter stories' hidden plans, written three times over as the way they are written changed, and the Daily's first week, written twice |
 | The pilot | $25 | | | Not begun: it is your players' |
 | Payment tests | $10 | | | Not begun: it needs your bot and a few Stars |
 | Nightly checks | $6 | $0.06 | | |
 | Kept back | $16 | | | |
-| **In all** | **$100** | **$21.00** | **$5.32** | **$26.32 spent, $73.68 left** |
+| **In all** | **$100** | **$21.07** | **$5.32** | **$26.39 spent, $73.61 left** |
 
 From here the spending is on your server, in its own ledger: `paracosm budget` shows it
 line by line, tells you at half, at four-fifths and at the limit, and stops paid test

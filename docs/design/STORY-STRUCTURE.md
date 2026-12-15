@@ -438,6 +438,32 @@ none "other". Read one by one, the kinds fit their labels, with two a person wou
 chosen differently ("Tie Brine up with the chain" as a trick, "Bar the stair against the
 wreckers" as making). Not measured: whether players read the pictures as meant.
 
+### A chapter's closing scene with no choices (15 Dec)
+
+Found while reading the run above, and older than it. The everyday narrator's fallback
+(Haiku), which also writes the second try at any scene, answered the bake-off's
+chapter-closing scene with no choices at all: seven times in seven, on the game as it was
+and as it is. A scene that closes a chapter is told to stop on the threshold of the next
+one and to begin none of its objectives, and it took its choices for a beginning. The
+game adds the plan's own way toward the goal, which made one choice, one short of the two
+a scene must offer. So the scene was refused, and on a second try the player was asked to
+take their turn again. The other two narrators offered their choices, one of them with
+none toward the new chapter.
+
+What changed:
+
+- **The instruction says so.** A scene that closes a chapter "still ends on its choices,
+  two to four as always: the first things the hero might do now, at least one of them
+  marked with an objective of the new chapter". A table's round is told the same.
+- **A second try with one way forward is shown.** One button and the player's own words
+  are enough to go on with. A first try with fewer than two choices is still asked for
+  again, and a scene with no choice of any kind is still refused on any try.
+
+After, on real models, seven cents: the fallback offered three choices on that scene in
+three runs of three, and in 55 scenes asked of the three narrators none was sent back.
+Not measured: how often this cost a player a turn before. It needed the first narrator to
+fail and the story to be closing a chapter at that moment.
+
 ### Sagas (12 Dec)
 
 One Epic arc change and one set of factions were asked of the real models on 12 Dec.

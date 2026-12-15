@@ -590,6 +590,10 @@ def turn_brief() -> list[str]:
         "earned, then the turn the DIRECTION describes. Stop on the threshold of the new "
         "chapter. Its objectives are the player's to do: begin none of them here, and give "
         "nothing of them away.",
+        # Told only to stop on the threshold, one narrator in three offered no choices at
+        # all (seen on real models, every time it was asked), and the turn was lost.
+        "It still ends on its choices, two to four as always: the first things the hero "
+        "might do now, at least one of them marked with an objective of the new chapter.",
     ]
 
 
@@ -862,7 +866,9 @@ def party_request(
                 "who acted, in the order above and true to their outcome, then the turn the "
                 "DIRECTION describes. Stop on the threshold of the new chapter. Its "
                 "objectives are the party's to do: begin none of them here, and give nothing "
-                "of them away. Offer choices that suit different characters.",
+                "of them away. It still ends on its choices, two to four as always, at least "
+                "one of them marked with an objective of the new chapter: offer choices that "
+                "suit different characters.",
             ]
         )
     else:
@@ -1054,8 +1060,9 @@ def validate_scene(
 
     ``lenient`` is the second try at a scene. The first is sent back for a matter of
     quality, and for a sentence that shows the machinery or gives a hidden note away. The
-    second is kept: such a sentence is cut out of it, and it is refused only when it
-    cannot be shown at all (the dice contradicted, too little left, no choices).
+    second is kept: such a sentence is cut out of it, a single choice is enough, and it is
+    refused only when it cannot be shown at all (the dice contradicted, too little left,
+    no choice of any kind).
     """
     objectives = [o.id for o in state.open_objectives()]
     flags = open_flags(state)
@@ -1186,7 +1193,12 @@ def validate_scene(
         for index, choice in enumerate(choices, start=1):
             choice.key = str(index)
         if len(choices) < MIN_CHOICES:
-            raise SceneInvalid("too_few_choices", str(len(choices)))
+            # A first try with one choice or none is asked for again. A second try is
+            # shown if there is any way on at all: one button, and the player's own words.
+            # Refused, it would cost the turn over a menu the player may not even use.
+            if not (lenient and choices):
+                raise SceneInvalid("too_few_choices", str(len(choices)))
+            repairs.append("one_choice_kept")
 
     # Items: at most one gained, and only on a success that was rolled for. At a table
     # the narrator says whose pack it is, and only that character's own roll can earn it.

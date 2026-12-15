@@ -27,6 +27,7 @@ from paracosm.game.narrator import (
     met,
     named_in,
     narrator_request,
+    party_request,
     remember_people,
     same_person,
     validate_scene,
@@ -289,6 +290,51 @@ def test_the_second_try_is_still_refused_when_nothing_would_be_left_to_show() ->
     with pytest.raises(SceneInvalid) as echo:
         checked(lied, state, hero, res, lenient=True)
     assert echo.value.reason == "echo"
+
+
+def test_a_second_try_with_one_way_forward_is_shown_and_with_none_is_refused() -> None:
+    """On real models the everyday narrator's fallback, which also writes every second try,
+    answered a chapter's closing scene with no choices at all. The game adds the plan's own
+    way toward the goal, which made one choice: one short of the two a scene must offer,
+    so the second try was refused as well and the player was asked to try the turn again."""
+    state, hero = fresh()
+    res = rolled(state, hero, 15)
+    with pytest.raises(SceneInvalid) as first:
+        checked(scene(choices=[]), state, hero, res)  # a first try is asked for again
+    assert (first.value.reason, first.value.detail) == ("too_few_choices", "1")
+    kept = checked(scene(choices=[]), state, hero, res, lenient=True)
+    assert [c.objective for c in kept.choices] == ["lamp_faults"] and kept.choices[0].key == "1"
+    assert {"goal_choice_added", "one_choice_kept"} <= set(kept.repairs)
+    # Two or more are nothing to remark on, on either try.
+    assert "one_choice_kept" not in checked(scene(), state, hero, res, lenient=True).repairs
+
+    # With no way on at all there is nothing to show under the scene, on any try.
+    for objective in state.open_objectives():
+        objective.done = objective.total
+    assert state.open_objectives() == []
+    with pytest.raises(SceneInvalid) as nothing:
+        checked(scene(choices=[]), state, hero, res, lenient=True)
+    assert (nothing.value.reason, nothing.value.detail) == ("too_few_choices", "0")
+
+
+def test_a_scene_that_closes_a_chapter_is_still_asked_for_its_choices() -> None:
+    """Told to stop on the threshold of the new chapter and to begin none of its
+    objectives, one narrator in three took its choices for a beginning and offered none
+    (the fallback, seven times in seven on real models; the other two offered theirs, one
+    of them with none toward the new chapter)."""
+    state, hero = fresh()
+    res = rolled(state, hero, 15, objective="lamp_faults")
+    closing = narrator_request(state, SPINE, hero, res, ["This scene closes the chapter: ..."],
+                               turn=True, budget="pilot", timeout_s=10, meta={})  # fmt: skip
+    assert "It still ends on its choices, two to four as always" in closing.user
+    assert "marked with an objective of the new chapter" in closing.user
+    ordinary = narrator_request(state, SPINE, hero, res, [], budget="pilot", timeout_s=10, meta={})
+    assert "It still ends on its choices" not in ordinary.user  # said only where it is needed
+    # A table's round is told the same.
+    table = party_request(state, SPINE, [(hero, res)], ["This scene closes the chapter: ..."],
+                          turn=True, budget="pilot", timeout_s=10, meta={})  # fmt: skip
+    assert "It still ends on its choices, two to four as always" in table.user
+    assert "suit different characters" in table.user
 
 
 def test_a_long_hidden_note_is_guarded_sentence_by_sentence() -> None:
