@@ -497,6 +497,7 @@ bot, the old one is put back and the game restarts as it was.
 | Monthly | The books | `paracosm statement <file.csv> --month <YYYY-MM>` |
 | Monthly | The disk | `paracosm doctor` warns when under 1 GB is free. What grows is pictures kept with stories, about a megabyte each: `du -sh /srv/paracosm/tables` |
 | Before a week away | Say so | `/away 7`. Players who write are told when you are back |
+| When the game has been changed | Bring this machine up to date | `paracosm update`. It fetches the newest version, with its pages, and restarts. Fetching the code any other way changes nothing that is running. `paracosm walks`, `paracosm report` and `paracosm doctor --live` say when a newer version has been pushed than the one here |
 
 While you are away the game pauses free play, pictures and sales by itself if a budget
 line or an alarm says so, restricts an account that crosses a hard line, and refunds a

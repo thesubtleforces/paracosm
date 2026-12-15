@@ -891,6 +891,11 @@ def cmd_doctor(args: argparse.Namespace, svc: Services) -> int:
     )
     checks = doctor.run(fix_commands=args.fix_commands)
     print(doctoring.render(checks))
+    if args.live:
+        # Only where the checker already asks things of the network. It decides nothing.
+        newer = _newer()
+        if newer:
+            print(f"NOTE  {newer}")
     return doctoring.exit_code(checks, strict=args.strict)
 
 
@@ -1778,6 +1783,14 @@ def _send_scene_link(svc: Services, link: str, seconds: int) -> bool:
     return True
 
 
+def _newer() -> str:
+    """One sentence for the maker when a newer version of the game has been pushed than
+    this machine has, and nothing otherwise: also nothing when that cannot be learned."""
+    from paracosm.admin.newest import behind, behind_words
+
+    return behind_words(*behind())
+
+
 def _walks_extra(text: str) -> int | str:
     """What may follow `walks pilot` (a number) or `walks try` (the word "photo")."""
     return text if text == "photo" else int(text)
@@ -1805,6 +1818,13 @@ def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
     config = load_media().walk
     site = str(svc.config.section("api").get("site") or "").rstrip("/")
     key = os.environ.get(VIDEO_KEY_ENV, "")
+    if args.action in ("status", "try"):
+        # Said first: a scene tried on an older copy of the game is not the scene as it
+        # is now, and costs the same.
+        newer = _newer()
+        if newer:
+            print(newer)
+            print()
     if args.action == "off":
         svc.switches.set(WALKS_SWITCH, False, reason="paracosm walks off", by="cli")
         print("Scenes are closed: none is offered, opened or started. One that is playing")
@@ -2300,7 +2320,10 @@ def cmd_report(args: argparse.Namespace, svc: Services) -> int:
     if svc.config.bot_token and not args.offline:
         client = BotAPI(svc.config.bot_token, svc.config.telegram_api_base)
         bot_call = lambda method, params: client.call(method, params, timeout=10.0)  # noqa: E731
-    print(build_report(svc, load_library(svc), bot_call=bot_call, routes=load_router_config()))
+    print(build_report(
+        svc, load_library(svc), bot_call=bot_call, routes=load_router_config(),
+        newer="" if args.offline else _newer(),
+    ))  # fmt: skip
     return 0
 
 

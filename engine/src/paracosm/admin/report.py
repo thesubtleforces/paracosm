@@ -74,7 +74,10 @@ def build_report(
     *,
     bot_call: Callable[[str, dict[str, Any] | None], Any] | None = None,
     routes: dict[str, Any] | None = None,
+    newer: str = "",
 ) -> str:
+    """``newer``: one sentence, when a newer version of the game has been pushed than this
+    machine has. Whoever reads the report needs to know it is of an older copy."""
     now = svc.clock.now()
     since = now - WEEK_SECONDS
     out: list[str] = [
@@ -87,6 +90,8 @@ def build_report(
         f"code {code_version()[:7] or 'version not written down (a working copy)'}",
         f"env {svc.config.env}, doors {svc.config.access_mode}, {svc.config.workers} workers",
     ]
+    if newer:
+        out.insert(len(out) - 1, f"NOT THE NEWEST: {newer}")
     on = sorted(name for name, value in svc.switches.all().items() if value)
     out.append("switches on: " + (", ".join(on) if on else "none"))
 
