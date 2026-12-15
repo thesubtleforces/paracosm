@@ -10,7 +10,7 @@ One Expo project, `app/`, makes three builds from the same screens.
 
 The app holds no rules. It talks to the game only through the API
 ([API.md](API.md)), and most of what it shows is the game's own answer drawn on a screen:
-the passport, the board, the plans and the shelf are the same words the game says in
+the board, the plans and the shelf are the same words the game says in
 Telegram. A rule changed in the engine changes in the app without a new build.
 
 ## Screens
@@ -22,7 +22,7 @@ Five places are always one tap away, in a bar at the bottom.
 | Shelf | The story in progress, with its goal. Today's Daily. The starter worlds, each with its picture: one tap confirms the player is an adult and begins Scene 1. A box to describe a world of your own |
 | Story | The goal and where the story stands, fixed at the top and never scrolled away. Scenes with their dice. Choices as buttons. A box to say what you do instead. Only the newest scene's choices can be taken |
 | Table | The quest log (goal, stakes, chapter, objectives, the clock), the map (every place the story has been, and where it is now), each hero's sheet and bag, and the story so far |
-| Passport | Endings found and what each hero kept |
+| Passport | Every ending found, each in the arch of its story; the ones not found yet as empty arches, which begin the story again; what each hero kept |
 | More | Community (who makes this, the board, the news, and a note to the maker), Plans, Settings (you, your stories, joining a Telegram account, deleting your account, signing out) |
 
 The site's own pages (`/terms`, `/privacy`, `/content`, `/support`) open for anyone,
@@ -208,7 +208,7 @@ From `app/`, after `npm install`:
 
 | Command | What it shows |
 | --- | --- |
-| `npm test` | 146 component tests: the client (a move by id, asking again, refusals), the first screen and every way of getting in, the front page, beginning a story from the shelf and what is shown when the game says no or asks something first, the story screen's goal header, the table screen for a private chat and for a group, the terms and notices, the Plans screen with the store stood in, deleting an account and reporting a scene, Sign in with Apple and the age signal, notifications, and pictures, clips, voice and the dice |
+| `npm test` | 150 component tests: the client (a move by id, asking again, refusals), the first screen and every way of getting in, the front page, beginning a story from the shelf and what is shown when the game says no or asks something first, the story screen's goal header, the table screen for a private chat and for a group, the terms and notices, the Plans screen with the store stood in, deleting an account and reporting a scene, Sign in with Apple and the age signal, notifications, and pictures, clips, voice and the dice |
 | `npm run typecheck` | The TypeScript compiles |
 | `npm run e2e` | Builds the pages, starts the engine on stand-in models (no keys, nothing spent) serving them from its own address as a server does, and drives them in a real browser at phone size: 122 checks |
 | `npm run site:check` | The pages committed in `site/` are what the app builds now. The build names each module by its path, so the same source gives the same files on every run and every machine |

@@ -121,6 +121,42 @@ export type Summary = {
   look?: Look | null;
 };
 
+/** One ending a player has found, as the passport draws it: in the arch of its story. */
+export type FoundEnding = {
+  world: string;
+  story: string;
+  /** The ending's own name. */
+  title: string;
+  turns: number;
+  /** The story's picture, where it has one. */
+  art: string;
+  look: Look | null;
+};
+
+/** A story finished once, with endings still to find. Tapping it begins it again. */
+export type Unfound = { world: string; story: string; left: number; data: string; art: string; look: Look | null };
+
+export type PassportView = {
+  founder: number | null;
+  found: number;
+  of: number;
+  endings: FoundEnding[];
+  unfound: Unfound[];
+  keepsakes: { item: string; story: string }[];
+  /** What the screen says, in the game's own words. */
+  words: {
+    line: string;
+    count: string;
+    not_yet: string;
+    kept: string;
+    /** With ``{title}`` where the story's name goes. */
+    kept_from: string;
+    carried: string;
+    empty: string;
+    founder: string;
+  };
+};
+
 export type Hero = {
   name: string;
   concept: string;
@@ -296,6 +332,11 @@ export class Api {
   }
 
   /** The player's own table, or a group's (``at``) if they are seated at it. */
+  /** The passport as arches to draw. An older game has no such address: a 404. */
+  async passport(): Promise<PassportView> {
+    return (await this.call<PassportView>('GET', '/v1/passport')).body;
+  }
+
   async table(at = ''): Promise<TableView> {
     const where = at ? `?at=${encodeURIComponent(at)}` : '';
     return (await this.call<TableView>('GET', `/v1/table${where}`)).body;

@@ -102,6 +102,7 @@ Everything is JSON. Every route but the first five needs `Authorization: Bearer 
 | `POST /v1/turns` `{id, kind, …}` | Make a move, and wait up to 25 seconds for its turn |
 | `GET /v1/turns/<id>` | The same turn again, by the id the app gave it |
 | `GET /v1/feed?after=<seq>` | The table's turns in order after the last one the app has |
+| `GET /v1/passport` | Every ending this player has found, the ones still to find in stories finished once, and what was kept |
 | `GET /v1/table` | The story's standing: quest log, sheet, bag, places |
 | `GET /v1/table?at=<table>` | The same for a group's table, for a Telegram player seated at it. Anyone else is told there is no such table, in the same words as when there is none |
 | `POST /v1/link` `{code}` | Join this app account to a Telegram account |
@@ -153,6 +154,15 @@ words on a button of that colour. `light` says the page is a light one with dark
 Every set has been checked before it is sent: each pair that is set as words on
 something keeps a contrast of 4.5 to 1 or better. `look` is null when the story has no
 colours of its own, or its set fails that check: the app's quiet look.
+
+`GET /v1/passport` sends the passport as things to draw. `endings` is each ending found
+once, the newest first: its own name (`title`), its `story`, and that story's picture
+(`art`) and colours (`look`) where the story is on the shelf. `unfound` is each shelf
+story finished at least once with endings still to find: how many are `left`, and `data`,
+which begins that story again when sent as a tap. `found` and `of` count endings found
+against all there are to find. `keepsakes` are the newest things kept, each with its
+story. `words` is what the screen says. Nothing in it says which ending is left, and no
+ending's hidden id is sent.
 
 `GET /v1/home` sends the shelf's words in `words`, in the order they are said: `opening`
 (the two lines), `welcome` (at length to someone new, a line to someone who has played),

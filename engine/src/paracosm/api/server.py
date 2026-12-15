@@ -42,6 +42,7 @@ ROUTE = re.compile(r"^/v1/([a-z]+)(?:/([A-Za-z0-9_-]{1,64}))?(?:/([A-Za-z0-9_.-]
 LOCAL = ("127.0.0.1", "::1", "localhost")
 KNOWN = (
     "session", "home", "table", "feed", "turns", "link", "plans", "store", "push", "kept", "walk",
+    "passport",
 )  # fmt: skip
 WALK_STEPS = ("open", "enter", "beat", "leave")
 # A picture kept for one player is theirs alone: no cache between the game and their app
@@ -321,6 +322,8 @@ class ApiServer:
             return 200, front.home(session)
         if what == "table" and method == "GET":
             return 200, front.table_view(session, query.get("at", ""))
+        if what == "passport" and method == "GET":
+            return 200, front.passport(session)
         if what == "feed" and method == "GET":
             after = int(query.get("after", "0")) if query.get("after", "0").isdigit() else 0
             return 200, front.feed(session, after)

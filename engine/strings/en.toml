@@ -596,6 +596,13 @@ keepsakes = "What you kept:"
 keepsake = "  • {item}, from {title}"
 carried = "The newest one goes with your hero into the next story."
 again = "There are endings here you have not found:"
+# The same, as the app draws it: arches, one for each ending found.
+line = "Every ending you have found, and what you carried out of it."
+count = "Endings found · {found} of {of}"
+not_yet = "Not found yet"
+kept = "What you kept"
+kept_from = "Kept from {title}"
+founder = "Founder No. {n}"
 brought = "You still carry {item}, kept from {title}."
 
 [saves]

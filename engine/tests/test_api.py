@@ -502,6 +502,70 @@ def test_the_app_is_told_a_storys_colours_and_told_again_when_another_story_begi
         rig.api.stop()
 
 
+def test_the_passport_is_sent_as_arches_to_draw_and_is_each_players_own(rig: Rig) -> None:
+    app = rig.client()
+    app.sign_in()
+    status, empty = app.call("GET", "/v1/passport")
+    assert status == 200 and empty["found"] == 0 and empty["endings"] == [] == empty["unfound"]
+    assert empty["keepsakes"] == [] and empty["of"] == 2  # the story on the shelf has two
+    assert empty["words"]["empty"].startswith("Your passport is empty.")
+
+    scene = app.tap(app.turn("start")["reply"], "The Drowned Light")["reply"]
+    ending = play_out(rig, app, scene)
+    rig.settle()
+    status, book = app.call("GET", "/v1/passport")
+    assert status == 200 and (book["found"], book["of"]) == (1, 2)
+    (found,) = book["endings"]
+    assert found["world"] == DEMO_ID and found["story"] == "The Drowned Light"
+    assert found["title"] == ending["title"] and found["turns"] == rig.state(app).turn
+    # Drawn with its story's own picture and colours.
+    assert found["art"] == f"/v1/art/{DEMO_ID}/opening.jpg"
+    assert found["look"] == {**DEMO_LOOK, "light": False}
+    # The other ending is an empty arch, and tapping it begins the story again.
+    (left,) = book["unfound"]
+    assert (left["story"], left["left"]) == ("The Drowned Light", 1) and left["art"] == found["art"]
+    again = app.turn("tap", data=left["data"])["reply"]
+    assert again["kind"] == "scene" and again["text"].startswith("Rain comes sideways")
+    # What was kept, and the words the screen says, which are the game's own.
+    assert book["keepsakes"] and book["keepsakes"][0]["story"] == "The Drowned Light"
+    words = book["words"]
+    assert words["count"] == "Endings found · 1 of 2" and words["not_yet"] == "Not found yet"
+    assert words["kept_from"] == "Kept from {title}" and words["founder"] == ""
+    assert "door" not in json.dumps(book).lower()  # a story is never called one
+    # Nothing of which ending is left, or of the plan behind the story.
+    assert set(found) == {"world", "story", "title", "turns", "art", "look"}  # no hidden id
+    assert "Aldous Brine put the lamp out" not in json.dumps(book)
+
+    # The same ending found a second time is still one arch, and a story of the player's
+    # own, which is on no shelf, has an arch with no picture and nothing left to find.
+    player = rig.svc.identities.find_player("app", device_id(app.install) or "")
+    assert player is not None
+    rig.svc.passport.stamp(player.id, world_id=DEMO_ID, title="The Drowned Light", ending_id="x",
+                           ending_title=found["title"], endings_total=2, turns=9)  # fmt: skip
+    first = rig.svc.passport.stamps(player.id)[-1]
+    rig.svc.passport.stamp(player.id, world_id=DEMO_ID, title="The Drowned Light",
+                           ending_id=first.ending_id, ending_title=first.ending_title,
+                           endings_total=2, turns=12)  # fmt: skip
+    rig.svc.passport.stamp(player.id, world_id="w_own", title="A Story Of Their Own",
+                           ending_id="home", ending_title="Home by the long way",
+                           endings_total=1, keepsake="a shell", turns=11)  # fmt: skip
+    book = app.call("GET", "/v1/passport")[1]
+    titles = [(e["story"], e["title"]) for e in book["endings"]]
+    assert ("A Story Of Their Own", "Home by the long way") in titles
+    # Two endings of it, found three times in all.
+    assert sum(1 for story, _ in titles if story == "The Drowned Light") == 2
+    assert (book["found"], book["of"]) == (3, 3)
+    own = next(e for e in book["endings"] if e["world"] == "w_own")
+    assert own["art"] == "" and own["look"] is None
+    assert book["unfound"] == []  # both of the shelf story's endings are found now
+    assert book["keepsakes"][0] == {"item": "a shell", "story": "A Story Of Their Own"}
+
+    other = rig.client()
+    other.sign_in()
+    assert other.call("GET", "/v1/passport")[1]["endings"] == []  # each player's own
+    assert rig.client().call("GET", "/v1/passport")[0] == 401  # and nobody's without signing in
+
+
 def test_asking_twice_for_the_same_turn_returns_the_same_turn(rig: Rig) -> None:
     app = rig.client()
     app.sign_in()

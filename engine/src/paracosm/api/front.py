@@ -733,6 +733,76 @@ class AppFrontend:
         assert table is not None
         return table
 
+    def passport(self, session: Session) -> dict[str, Any]:
+        """The passport as the app draws it: each ending found, in the arch of its story;
+        the endings still unfound in stories the player has finished once; what was kept.
+
+        In a chat the same things are a card of words (``/passport``). Nothing here is
+        told that the card does not tell: how many endings a story has is said under
+        every ending, and which ones remain is not said anywhere.
+        """
+        player = self._player(session)
+        book = self.svc.passport
+        worlds = self.engine.worlds
+        on_shelf = {world.id for world in worlds.playable()}
+        endings: list[dict[str, Any]] = []
+        seen: set[tuple[str, str]] = set()
+        for stamp in book.stamps(player.id, limit=200):  # the newest first
+            which = (stamp.world_id, stamp.ending_id or stamp.ending_title)
+            if which in seen:
+                continue  # found again: one arch
+            seen.add(which)
+            endings.append({"world": stamp.world_id, "story": stamp.title,
+                            "title": stamp.ending_title, "turns": stamp.turns,
+                            **self._dress(stamp.world_id)})  # fmt: skip
+        shelves = book.gallery(player.id)
+        unfound = [
+            {"world": shelf.world_id, "story": shelf.title, "left": shelf.total - shelf.found,
+             # What tapping it sends: the shelf's own button for that story.
+             "data": make_callback(RULES_VERSION, 0, f"start:{shelf.world_id}"),
+             **self._dress(shelf.world_id)}
+            for shelf in shelves if shelf.world_id in on_shelf and shelf.found < shelf.total
+        ]  # fmt: skip
+        # Every ending there is to find: those of each story on the shelf, and those of
+        # anything else this player finished (a story of their own, a Daily).
+        there = sum(len(spine.endings) for world in worlds.playable()
+                    if (spine := worlds.spine(world.id)) is not None)  # fmt: skip
+        there += sum(shelf.total for shelf in shelves if shelf.world_id not in on_shelf)
+        founder = self.svc.sales.founder(player.id)
+        t = self.svc.strings.t
+        return {
+            "founder": founder.number if founder else None,
+            "found": len(endings),
+            "of": max(there, len(endings)),
+            "endings": endings[:60],
+            "unfound": unfound[:12],
+            "keepsakes": [
+                {"item": item, "story": title}
+                for item, title in book.keepsakes(player.id, limit=12)
+            ],  # fmt: skip
+            "words": {
+                "line": t("passport.line"),
+                "count": t("passport.count", found=len(endings), of=max(there, len(endings))),
+                "not_yet": t("passport.not_yet"),
+                "kept": t("passport.kept"),
+                "kept_from": t("passport.kept_from", title="{title}"),
+                "carried": t("passport.carried"),
+                "empty": t("passport.empty"),
+                "founder": t("passport.founder", n=founder.number) if founder else "",
+            },
+        }
+
+    def _dress(self, world_id: str) -> dict[str, Any]:
+        """What a story on the shelf is drawn with: its picture, and its own colours. A
+        story that is not on the shelf has neither here."""
+        world = self.engine.worlds.get(world_id)
+        if world is None:
+            return {"art": "", "look": None}
+        has_art = self.art(world.id, ART_FILE) is not None
+        look = checked(world.look)
+        return {"art": f"/v1/art/{world.id}/{ART_FILE}" if has_art else "",
+                "look": {**look, "light": is_light(look)} if look else None}  # fmt: skip
+
     def table_view(self, session: Session, at: str = "") -> dict[str, Any]:
         """The story's standing, as the map, the sheet, the bag and the quest log show it.
         Only what a player is meant to see: nothing of the plan behind it. ``at`` names a
