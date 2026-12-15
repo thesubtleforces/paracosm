@@ -1,12 +1,17 @@
 /**
  * A scene being stepped into: the last place of a finished story, to walk around in for a
- * minute and a half.
+ * minute.
  *
  * This page is nobody's session. It is opened by a pass in its address, which works once.
  * It trades the pass for a token of its own, waits its turn if every place is taken, and
  * then joins a scene the game itself has started. Everything that matters is the game's to
  * decide: when the scene begins to count, when it ends, and whether anything is taken for
  * it. The page only shows the picture, steers it, and says that it is still here.
+ *
+ * There are two kinds of scene, and the game says which this is when the pass is traded.
+ * A world, built once and then travelled, is shown by its own screen
+ * (src/components/walk-world.tsx). The rest of this file shows the first kind: a picture
+ * kept moving by its words.
  *
  * Nothing seen here changes the story.
  */
@@ -15,17 +20,22 @@ import { createElement, useCallback, useEffect, useMemo, useRef, useState } from
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Body, Busy, Button, Muted, Title } from '@/components/ui';
+import WalkWorld from '@/components/walk-world';
 import { Colors, Spacing } from '@/constants/theme';
 import { Api, ApiError } from '@/lib/api';
 import { CAN_PROJECT, project, type Projector } from '@/lib/projector';
 import { API_URL } from '@/lib/session';
 import {
+  asSentence,
+  CAN,
   clock,
   codeOf,
   compose,
   isPicture,
+  isWorld,
   type ModelSays,
-  type Opened,
+  type OpenedKeys,
+  type OpenedWorld,
   passFrom,
   readModel,
   SAYS_NOTHING,
@@ -107,8 +117,10 @@ export default function WalkScreen(props: WalkProps) {
   const [again, setAgain] = useState(false);
   const [where, setWhere] = useState('');
   const [round, setRound] = useState(0);
+  // A world has a screen of its own: once the pass is traded for one, that screen has it.
+  const [world, setWorld] = useState<OpenedWorld | null>(null);
 
-  const opened = useRef<Opened | null>(null);
+  const opened = useRef<OpenedKeys | null>(null);
   const projector = useRef<Projector | null>(null);
   const video = useRef<Picture | null>(null);
   const stream = useRef<unknown>(null);
@@ -218,9 +230,14 @@ export default function WalkScreen(props: WalkProps) {
           return;
         }
         try {
-          opened.current = await api.walkOpen(secret);
+          const traded = await api.walkOpen(secret);
+          if (isWorld(traded)) {
+            if (here) setWorld(traded);
+            return;
+          }
+          opened.current = traded;
         } catch (error) {
-          if (here) stop(error instanceof ApiError ? sentence(error.message) : NOT_HERE);
+          if (here) stop(error instanceof ApiError ? asSentence(error.message, NOT_HERE) : NOT_HERE);
           return;
         }
         if (!here) return;
@@ -229,7 +246,7 @@ export default function WalkScreen(props: WalkProps) {
       const scene = opened.current;
       try {
         for (let tries = 0; here && tries < MOST_WAITS; tries += 1) {
-          const answer = await api.walkEnter(scene.token);
+          const answer = await api.walkEnter(scene.token, CAN);
           if (!here) {
             // The page went while it was asking. A scene begun for it is handed straight
             // back: left to be found quiet, it would be held at the vendor meanwhile, at the
@@ -301,7 +318,7 @@ export default function WalkScreen(props: WalkProps) {
         if (!refused) whyNow.current = codeOf(error) || whyNow.current;
         await api.walkLeave(scene.token, stepNow.current, whyNow.current).catch(() => undefined);
         // The game's own word is final. Trouble on the way to the picture may be tried again.
-        stop(refused ? sentence(error.message) : DID_NOT_START, !refused, !refused);
+        stop(refused ? asSentence(error.message, NOT_HERE) : DID_NOT_START, !refused, !refused);
       }
     })();
     return () => {
@@ -488,6 +505,9 @@ export default function WalkScreen(props: WalkProps) {
         })
       : null;
 
+  if (world) {
+    return <WalkWorld opened={world} api={api} wait={wait} timing={props.timing} tested={Boolean(props.api)} />;
+  }
   const scene = opened.current;
   return (
     <View style={styles.stage}>
@@ -585,14 +605,6 @@ export default function WalkScreen(props: WalkProps) {
       ) : null}
     </View>
   );
-}
-
-/** The game's own words, as a sentence. */
-function sentence(text: string): string {
-  const trimmed = text.trim();
-  if (!trimmed) return NOT_HERE;
-  const capital = trimmed[0].toUpperCase() + trimmed.slice(1);
-  return /[.!?]$/.test(capital) ? capital : `${capital}.`;
 }
 
 const FILL = { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 } as const;

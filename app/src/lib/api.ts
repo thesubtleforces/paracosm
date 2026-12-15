@@ -308,9 +308,34 @@ export class Api {
     return (await this.call<Opened>('POST', '/v1/walk/open', { pass })).body;
   }
 
-  /** Ask for the scene to begin: told to go, or to wait and how many are ahead. */
-  async walkEnter(token: string): Promise<Entered> {
-    return (await this.call<Entered>('POST', '/v1/walk/enter', { token })).body;
+  /**
+   * Ask for the scene to begin: told to go, or to wait and how many are ahead. The page
+   * says which kinds of scene it can show (``can``, from src/lib/walk.ts), so that a page
+   * from before the game's last update is turned away before anything is started. The
+   * list is the caller's to hand over: this file is loaded by every page, and the scene's
+   * own code is loaded by one.
+   */
+  async walkEnter(token: string, can: readonly string[]): Promise<Entered> {
+    return (await this.call<Entered>('POST', '/v1/walk/enter', { token, can })).body;
+  }
+
+  /**
+   * The picture a world opens on, for the page that holds the scene: asked for only when
+   * the page has to hand it to the model itself.
+   */
+  async walkStill(token: string): Promise<Blob> {
+    let response: Response;
+    try {
+      response = await this.fetcher(`${this.base}/v1/walk/still`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-App-Version': APP_VERSION },
+        body: JSON.stringify({ token }),
+      });
+    } catch {
+      throw new ApiError(0, 'offline', 'The game cannot be reached just now. Check your connection.');
+    }
+    if (!response.ok) throw new ApiError(response.status, 'failed', 'The scene has no picture to open on.');
+    return response.blob();
   }
 
   /**

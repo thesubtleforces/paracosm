@@ -48,20 +48,31 @@ if grep -rlE "getExpoPushTokenAsync|ExpoPushTokenManager" "$out" > /dev/null 2>&
   exit 1
 fi
 
-# The video vendor's code is for the one page that shows a scene (src/lib/projector.web.ts).
-# The bundler gives it files of its own, which only that page asks for. If any of it is in
-# a file the other pages load, something imported it from the wrong place, and every
-# visitor would download a megabyte they never use.
-scene_files='/_expo/static/js/web/(walk|reactor_wasm|hls|mp4box)-[0-9a-f]+\.js$'
-if grep -rlE "@reactor-team|reactor_wasm" "$out" | grep -vE "$scene_files" | grep -q .; then
-  echo "The video vendor's code is in pages that are not a scene's. It must not be: see src/lib/projector.ts." >&2
-  grep -rlE "@reactor-team|reactor_wasm" "$out" | grep -vE "$scene_files" | head -5 >&2 || true
+# The video vendors' code is for the one page that shows a scene (src/lib/projector.web.ts
+# and src/lib/oyster.web.ts). The bundler gives it files of its own, which only that page
+# asks for: the page's own, the first vendor's, and the live-video code a world is shown
+# with ("lib-..."). If any of it is in a file the other pages load, something imported it
+# from the wrong place, and every visitor would download megabytes they never use.
+scene_files='/_expo/static/js/web/(walk|reactor_wasm|hls|mp4box|lib-[A-Z0-9]+)-[0-9a-f]+\.js$'
+vendors="@reactor-team|reactor_wasm|@reactor-models|HappyOysterEngine|AliRtcEngine"
+if grep -rlE "$vendors" "$out" | grep -vE "$scene_files" | grep -q .; then
+  echo "The video vendors' code is in pages that are not a scene's. It must not be: see src/lib/projector.ts and src/lib/oyster.ts." >&2
+  grep -rlE "$vendors" "$out" | grep -vE "$scene_files" | head -5 >&2 || true
   exit 1
 fi
-if [ ! -f "$out/walk.html" ] || ! grep -rlE "@reactor-team" "$out/_expo/static/js/web" | grep -qE "$scene_files"; then
+if [ ! -f "$out/walk.html" ] || ! grep -rlE "@reactor-team" "$out/_expo/static/js/web" | grep -qE "$scene_files" \
+    || ! grep -rlE "HappyOysterEngine" "$out/_expo/static/js/web" | grep -qE "$scene_files"; then
   echo "The scene's page (walk.html) or the code that shows a scene is missing from the web build." >&2
   exit 1
 fi
+# Which kinds of scene these pages can show, for the engine to read: it offers nobody a
+# kind of scene its own pages cannot play. The list is the page's own (src/lib/walk.ts).
+kinds="$(sed -n "s/^export const CAN = \[\(.*\)\] as const;.*/\1/p" "$here/src/lib/walk.ts" | tr "'" '"')"
+if [ -z "$kinds" ]; then
+  echo "src/lib/walk.ts no longer says which kinds of scene the page can show (CAN)." >&2
+  exit 1
+fi
+printf '{"walk": [%s]}\n' "$kinds" > "$out/can.json"
 
 if [ "$check" = 1 ]; then
   # A game is installed from what is committed, not from this folder. A page that an

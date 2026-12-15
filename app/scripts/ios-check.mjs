@@ -135,11 +135,15 @@ hold(wouldBeSent.length === 0, 'what is sent to be built leaves out the packages
   wouldBeSent.join(', '));
 
 // -- what the iPhone build must not carry ---------------------------------------------------------
-// A scene is shown by the video vendor's own code, which is a browser's (a megabyte of it).
-// One file may import it, and that file's name ends in .web.ts, which the bundler leaves
-// out of an iPhone build: there the app opens the scene in the browser instead.
+// A scene is shown by the video vendors' own code, which is a browser's (megabytes of it).
+// Two files may import it, one for each kind of scene, and both names end in .web.ts,
+// which the bundler leaves out of an iPhone build: there the app opens the scene in the
+// browser instead.
 
-const VENDOR = /['"]@reactor-team\//; // any import of it, however it is written
+// Any import of it, however it is written: the first vendor's kit, the world model's kit,
+// and the live-video code that kit brings with it.
+const VENDOR = /['"](@reactor-team\/|@reactor-models\/|@happy-oyster\/|aliyun-rtc-sdk)/;
+const BROWSER_ONLY = [join('src', 'lib', 'oyster.web.ts'), join('src', 'lib', 'projector.web.ts')];
 function sourcesIn(folder) {
   const found = [];
   for (const entry of readdirSync(folder, { withFileTypes: true })) {
@@ -152,10 +156,11 @@ function sourcesIn(folder) {
 const importers = sourcesIn(join(here, 'src'))
   .filter((file) => VENDOR.test(readFileSync(file, 'utf8')))
   .map((file) => relative(here, file));
-hold(importers.length === 1 && importers[0] === join('src', 'lib', 'projector.web.ts'),
-  "the video vendor's code is the browser's alone", importers.filter((file) => !file.endsWith('.web.ts')).join(', '));
-hold(existsSync(join(here, 'src', 'lib', 'projector.ts')) &&
-  !/@reactor-team/.test(readFileSync(join(here, 'src', 'lib', 'projector.ts'), 'utf8')),
+hold(importers.sort().join(',') === BROWSER_ONLY.join(','),
+  "the video vendors' code is the browser's alone",
+  importers.filter((file) => !BROWSER_ONLY.includes(file)).join(', ') || `found in: ${importers.join(', ') || 'no file'}`);
+hold(['projector.ts', 'oyster.ts'].every((name) => existsSync(join(here, 'src', 'lib', name)) &&
+  !VENDOR.test(readFileSync(join(here, 'src', 'lib', name), 'utf8'))),
   'on the phone a scene opens in the browser');
 
 console.log('');

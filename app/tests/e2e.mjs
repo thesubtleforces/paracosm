@@ -35,8 +35,22 @@ function maker(...words) {
   );
 }
 
+/**
+ * What the maker is told of scenes, once it says ``so``. A page tells the game that it has
+ * left and does not wait to hear back, so the game may be a moment behind the page.
+ */
+async function scenesStand(so) {
+  let said = '';
+  for (let tries = 0; tries < 20; tries += 1) {
+    said = maker('walks').replace(/\s+/g, ' ');
+    if (so.test(said)) return said;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  throw new Error(`FAILED: waited for the maker to be told ${so}, and was told: ${said}`);
+}
+
 /** The files a scene's moving picture needs. Nobody who does not step inside fetches them. */
-const SCENE_FILES = /\/(walk|reactor_wasm|hls|mp4box)-[0-9a-f]+\.js$/;
+const SCENE_FILES = /\/(walk|reactor_wasm|hls|mp4box|lib-[A-Z0-9]+)-[0-9a-f]+\.js$/;
 
 function check(condition, what) {
   if (!condition) throw new Error(`FAILED: ${what}`);
@@ -241,79 +255,254 @@ try {
   await forged.close();
 
   // -- a scene to step into -----------------------------------------------------------------------
-  // The game starts each scene itself, here at a stand-in for the video vendor. The vendor's
-  // own address is shut to this browser, so the moving picture never arrives: what is tried
-  // is everything around it, through the pages the game serves.
+  // The game starts each scene itself, here at a stand-in for the video vendor, and a scene
+  // is a world: built once, then walked, looked about and acted in. A game run on stand-ins
+  // tells its page so, and the page draws a picture of its own, which answers what is held.
+  // What is tried is everything else, through the pages the game serves: the pass, the
+  // world's page, the two sticks under two thumbs at once, the buttons, the keys, the clock,
+  // leaving, and the game's books afterwards.
   check(!playerFetched.some((url) => SCENE_FILES.test(url)),
-    "a player who never steps inside fetched none of the video vendor's code");
+    "a player who never steps inside fetched none of the video vendors' code");
+  const can = await (await fetch(base + '/can.json')).json();
+  check(Array.isArray(can.walk) && can.walk.includes('world'),
+    'the pages say which kinds of scene they can show, and a world is one');
   maker('switch', 'walks', 'on');
   // Before it makes a link, the command runs the game's own half of a scene with nobody
   // watching. Run with the stand-in's key, it reaches a stand-in and never the vendor.
   const tried = maker('walks', 'try');
-  check(tried.includes("yes  a scene was started with the token")
-    && tried.includes("yes  the vendor's recording shows it playing"),
+  check(tried.includes('yes  a scene was started with the token')
+    && tried.includes('yes  the scene was told to build its world'),
     "trying a scene first runs the game's own half of one, and says each step that worked");
-  const link = (tried.match(/\S+\/walk#\S+/) || [''])[0];
+  const linkIn = (said) => (said.match(/\S+\/walk#\S+/) || [''])[0];
+  const link = linkIn(tried);
   check(link.startsWith(`${base}/walk#`), "the maker's test scene is a link to the site, with a pass in it");
+
   // Everyone in this test comes from one machine, and the game counts what one address
-  // asks in a minute. This visitor is given an address of their own, the way the tunnel
-  // names each visitor's on a real server.
-  const stage = await browser.newContext({
-    viewport: { width: 390, height: 844 }, deviceScaleFactor: 2,
-    extraHTTPHeaders: { 'CF-Connecting-IP': '203.0.113.9' },
-  });
-  await stage.route(/reactor\.inc/, (route) => route.abort());
-  const scene = await stage.newPage();
+  // asks in a minute. Each visitor here is given an address of their own, the way the
+  // tunnel names each visitor's on a real server. Nothing off the game's own address is
+  // let through, and what was asked for is written down.
+  const visit = async (address, more = {}) => {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 }, deviceScaleFactor: 2,
+      extraHTTPHeaders: { 'CF-Connecting-IP': address }, ...more,
+    });
+    const elsewhere = [];
+    await context.route((url) => !url.href.startsWith(base), (route) => {
+      elsewhere.push(new URL(route.request().url()).host);
+      return route.abort();
+    });
+    const opened = await context.newPage();
+    const fetched = [];
+    const asked = [];
+    opened.on('request', (request) => {
+      fetched.push(request.url());
+      if (request.url().includes('/v1/walk/')) {
+        asked.push([request.url().split('/v1/walk/')[1], request.postData() || '']);
+      }
+    });
+    const times = (step) => asked.filter(([name]) => name === step).length;
+    return { context, page: opened, fetched, asked, elsewhere, times };
+  };
+
+  // A phone held upright, with two thumbs.
+  const play = await visit('203.0.113.9', { hasTouch: true });
+  const scene = play.page;
   scene.on('pageerror', (error) => failures.push(`scene page error: ${error.message}`));
-  const sceneFetched = [];
-  const asked = [];
-  scene.on('request', (request) => {
-    sceneFetched.push(request.url());
-    if (request.url().includes('/v1/walk/')) asked.push([request.url().split('/v1/walk/')[1], request.postData() || '']);
-  });
+  scene.on('console', (message) => message.type() === 'error' && failures.push(`scene console: ${message.text()}`));
   await scene.goto(link);
-  await scene.getByText('The scene did not start. Nothing was taken for it.').waitFor();
-  check((await scene.getByTestId('walk-where').innerText()).startsWith('It stopped while this page was joining the scene.'),
-    'a scene that does not start says how far its page had got');
+  await scene.getByTestId('walk-left').waitFor();
   check(!scene.url().includes('#'), 'the pass is taken out of the address as soon as it is read');
-  check(asked[0][0] === 'open' && asked[1][0] === 'enter', 'the page trades its pass once, then asks for its scene');
-  check(asked.every(([, body]) => !body.includes('rk_')) && !(await scene.content()).includes('rk_'),
+  check(play.asked[0][0] === 'open' && play.asked[1][0] === 'enter', 'the page trades its pass once, then asks for its scene');
+  check(JSON.parse(play.asked[1][1]).can.includes('world'), 'and says that it can show a world, so that an older page is turned away');
+  check(/^(1:00|0:5\d)$/.test(await scene.getByTestId('walk-left').innerText()), 'its world is built and opened, and a minute begins to count down');
+  await until(() => play.asked.some(([step, body]) => step === 'beat' && body.includes('"live":true') && body.includes('"at":"picture"')));
+  check(true, 'the game is told at once that a picture is on the page: that is when the minute is counted from');
+  check(await scene.evaluate(() => {
+    const video = document.querySelector('video');
+    return Boolean(video) && video.videoWidth >= 64 && !video.paused && video.playsInline && video.muted;
+  }), 'the picture is playing in the page itself, muted and in line, as a phone asks');
+  check(play.asked.every(([, body]) => !body.includes('rk_')) && !(await scene.content()).includes('rk_'),
     "the vendor's key is nowhere in what the page sends or holds");
-  check(sceneFetched.some((url) => /\/reactor_wasm-[0-9a-f]+\.js$/.test(url)),
-    "the scene's own page is what fetches the vendor's code");
-  check(asked.some(([step]) => step === 'leave'), 'a scene that cannot start is handed back to the game at once');
-  check(await scene.evaluate(() => window.localStorage.length === 0), 'and the page keeps nothing on the device');
-  await shot(scene, '9-scene-did-not-start');
-  // It took nothing, so it may be tried again: three starts in all, and then no more.
-  const times = (step) => asked.filter(([name]) => name === step).length;
-  for (let again = 2; again <= 3; again += 1) {
-    await scene.getByTestId('walk-again').click();
-    await until(() => times('enter') >= again && times('leave') >= again);
-    await scene.getByText('The scene did not start. Nothing was taken for it.').waitFor();
+  check(play.elsewhere.length === 0, `a world that is stood in for asks nothing of anyone but the game (${play.elsewhere.join(', ') || 'nothing'})`);
+  check(await scene.getByTestId('walk-turn').isVisible(), 'held upright, the page says the picture is bigger with the phone on its side');
+  await shot(scene, '9-world-upright');
+
+  const said = () => scene.evaluate(() => globalThis.__sceneSaid || []);
+  const last = async () => (await said()).at(-1) || [];
+  /** The newest thing the world was asked for is this, within a few seconds. */
+  const heard = async (want, what) => {
+    try {
+      await scene.waitForFunction(
+        (wanted) => ((globalThis.__sceneSaid || []).at(-1) || []).join() === wanted, want, { timeout: 5000 },
+      );
+    } catch {
+      throw new Error(`FAILED: ${what} (the world was last asked for: ${(await last()).join() || 'nothing'})`);
+    }
+    check(true, what);
+  };
+  const middle = async (id) => {
+    const box = await scene.getByTestId(id).boundingBox();
+    return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+  };
+  // Two thumbs at once, as the browser itself hears them.
+  const hands = await play.context.newCDPSession(scene);
+  const touch = (type, points) => hands.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+  const walkAt = await middle('walk-stick');
+  const lookAt = await middle('look-stick');
+  const one = { ...walkAt, id: 1 };
+  const two = { ...lookAt, id: 2 };
+  await touch('touchStart', [one]);
+  await scene.waitForTimeout(150);
+  check((await said()).length === 0, 'a thumb that only rests on a stick asks for nothing');
+  one.y -= 44;
+  await touch('touchMove', [one]);
+  await heard('steer,Front,None', 'a thumb pushed up the walking stick walks forward');
+  await touch('touchStart', [one, two]);
+  two.x -= 44;
+  await touch('touchMove', [one, two]);
+  await heard('steer,Front,Mouse_Left', 'and the other thumb looks left while the first keeps walking');
+  await shot(scene, '10-world-two-thumbs');
+  one.x += 44;
+  await touch('touchMove', [one, two]);
+  await heard('steer,Front_Right,Mouse_Left', 'a thumb between two directions means the one between them');
+  // The browser is told which thumb has lifted: the walking one.
+  await touch('touchEnd', [one]);
+  await heard('steer,None,Mouse_Left', 'a thumb that lifts lets go of its own stick, and of nothing else');
+  await touch('touchEnd', [two]);
+  await heard('steer,None,None', 'and with both lifted nothing is asked for');
+
+  const jumpAt = { ...(await middle('walk-jump')), id: 3 };
+  await touch('touchStart', [jumpAt]);
+  await heard('hold,Jump', 'Jump is held for as long as a thumb is on it');
+  check(await scene.getByTestId('walk-jump').getAttribute('aria-pressed') === 'true', 'and shows that it is held');
+  await touch('touchEnd', [jumpAt]);
+  await heard('hold,', 'and let go when the thumb lifts');
+  // A world says which actions it has. The stand-in names three, one of them jumping.
+  await scene.getByTestId('walk-verb-open_close_door').waitFor();
+  check(await scene.getByTestId('walk-verb-dash').isVisible() && await scene.getByTestId('walk-verb-jump').count() === 0,
+    'the world names its own actions, and each gets a button: but not a second one for jumping');
+  check((await scene.getByTestId('walk-verb-open_close_door').innerText()) === 'Door', 'in plain words');
+  const doorAt = { ...(await middle('walk-verb-open_close_door')), id: 4 };
+  await touch('touchStart', [doorAt]);
+  await touch('touchEnd', [doorAt]);
+  await heard('act,open_close_door', "a tap on one asks the world for it, in the world's own word");
+
+  // Where there is a keyboard, it steers too.
+  await scene.keyboard.down('w');
+  await heard('steer,Front,None', 'W walks forward');
+  await scene.keyboard.down('a');
+  await heard('steer,Front_Left,None', 'W and A together walk forward and left');
+  await scene.keyboard.down('ArrowRight');
+  await heard('steer,Front_Left,Mouse_Right', 'and an arrow looks, at the same time');
+  await scene.keyboard.up('w');
+  await scene.keyboard.up('a');
+  await scene.keyboard.up('ArrowRight');
+  await heard('steer,None,None', 'until the keys are let go');
+  await scene.keyboard.down('Shift');
+  await heard('hold,Sprint', 'Shift sprints');
+  await scene.keyboard.up('Shift');
+  await heard('hold,', 'for as long as it is held');
+  // A key that is still down when the page is looked away from is never heard of again.
+  await scene.keyboard.down('s');
+  await heard('steer,Back,None', 'S walks backwards');
+  await scene.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await heard('rest', 'and looking away from the page lets everything go');
+  await scene.keyboard.up('s');
+
+  // Turned on its side, as a scene is best seen.
+  await scene.setViewportSize({ width: 844, height: 390 });
+  await scene.waitForTimeout(300);
+  const boxes = {};
+  for (const id of ['walk-stick', 'look-stick', 'walk-jump', 'walk-sprint', 'walk-left', 'walk-leave', 'walk-verb-dash']) {
+    boxes[id] = await scene.getByTestId(id).boundingBox();
   }
-  check(times('open') === 1, 'trying again asks only for the scene to begin: the pass was traded once');
-  await scene.getByTestId('walk-again').click();
-  await scene.getByText('This scene is over.').waitFor();
-  check(!(await scene.getByTestId('walk-again').isVisible().catch(() => false)),
-    'after three starts that came to nothing the game says the scene is over, and there is no fourth');
-  const stood = maker('walks');
-  check(stood.includes('Scenes: open.') && stood.includes('In the last day: 4 started'),
-    'the maker is told how scenes stand: the rehearsal and three starts, and none is still held');
-  check(/your test scene: did not play\. Its page could not join the scene at the vendor/.test(stood.replace(/\s+/g, ' ')),
-    'and what became of the scene: its page could not join it, which places the fault in the browser');
-  check(stood.includes('Held at the vendor now: 0 of'), 'and none of them was left running at the vendor');
+  const within = (box) => box && box.x >= 0 && box.y >= 0 && box.x + box.width <= 844 && box.y + box.height <= 390;
+  const apart = (a, b) => a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+  check(Object.values(boxes).every(within), 'on its side, every control is on the screen');
+  const ids = Object.keys(boxes);
+  const clashes = ids.flatMap((a, i) => ids.slice(i + 1).filter((b) => !apart(boxes[a], boxes[b])).map((b) => `${a}/${b}`));
+  check(clashes.length === 0, `and none lies over another (${clashes.join(', ') || 'none'})`);
+  check(boxes['walk-stick'].x < 422 && boxes['look-stick'].x > 422, 'one stick is under each thumb');
+  const dash = boxes['walk-verb-dash'];
+  check(dash.y > 195 && dash.x > boxes['walk-stick'].x + boxes['walk-stick'].width && dash.x + dash.width < boxes['look-stick'].x,
+    "and the world's own actions sit between the sticks, along the bottom, out of the middle of the picture");
+  check(await scene.getByTestId('walk-turn').count() === 0, 'and nothing asks for the phone to be turned');
+  await shot(scene, '11-world-on-its-side');
+  await scene.waitForFunction(
+    () => /^0:[0-5]\d$/.test(document.querySelector('[data-testid="walk-left"]')?.textContent || ''),
+  );
+  check(true, `the clock counts down all the while (${await scene.getByTestId('walk-left').innerText()})`);
+
+  await scene.setViewportSize({ width: 390, height: 844 });
+  await scene.getByTestId('walk-leave').click();
+  await scene.getByText('You are back').waitFor();
+  await heard('leave', 'leaving ends it at once');
+  await until(() => play.times('leave') === 1);
+  check(true, 'and the game is told');
+  check(await scene.evaluate(() => window.localStorage.length === 0), 'and the page keeps nothing on the device');
+  await shot(scene, '12-world-over');
+  check(play.fetched.some((url) => /\/walk-[0-9a-f]+\.js$/.test(url)), "the scene's own page is what fetches the scene's code");
+  check(!play.fetched.some((url) => /\/(reactor_wasm|lib-[A-Z0-9]+)-[0-9a-f]+\.js$/.test(url)),
+    'and the heavy half of it, the live video, is fetched only when a real world is opened');
+  let stood = await scenesStand(/your test scene: played\. \d+ seconds at the vendor/);
+  check(stood.includes('Scenes: open.'), 'the maker is told what became of the scene: it played, for so many seconds');
+  check(stood.includes('Held at the vendor now: 0 of'), 'and nothing was left running at the vendor');
   // The same link, opened again by anyone.
-  const copied = await stage.newPage();
+  const copied = await play.context.newPage();
   await copied.goto(link);
   await copied.getByText('This link has been used, or a newer one has taken its place.', { exact: false }).waitFor();
   check(true, 'the link works once: opened again, it is refused');
-  const madeUp = await stage.newPage();
+  await play.context.close();
+
+  // -- a world whose picture cannot reach the page -------------------------------------------------
+  // The same page with the vendors' own code doing the work, as it does for a player: this
+  // visitor's page is not told that the vendor is stood in for. Nothing off the game's own
+  // address is let through here, so the page cannot join its scene, which is what a network
+  // that will not carry the picture looks like from inside.
+  const again = linkIn(maker('walks', 'try'));
+  check(again.startsWith(`${base}/walk#`) && again !== link, 'the maker may try a scene again, and is given a fresh link');
+  const shut = await visit('203.0.113.10');
+  await shut.context.route('**/v1/walk/enter', async (route) => {
+    const answer = await route.fetch();
+    const body = await answer.json();
+    delete body.standin;
+    await route.fulfill({ response: answer, json: body });
+  });
+  const dark = shut.page;
+  dark.on('pageerror', (error) => failures.push(`scene page error: ${error.message}`));
+  await dark.goto(again);
+  await dark.getByText('The scene did not start. Nothing was taken for it.').waitFor({ timeout: 60000 });
+  const where = await dark.getByTestId('walk-where').innerText();
+  check(where.startsWith('It stopped while this page was joining the scene.'),
+    `a scene that does not start says how far its page had got (${where})`);
+  check(shut.elsewhere.length > 0 && shut.elsewhere.every((host) => /(^|\.)reactor\.inc$/.test(host)),
+    `the page asked for its scene at the vendor, and for nothing of anyone else (${[...new Set(shut.elsewhere)].join(', ')})`);
+  check(shut.asked.every(([, body]) => !body.includes('rk_')) && !(await dark.content()).includes('rk_'),
+    "the vendor's key is nowhere in what this page sends or holds either");
+  check(shut.asked.some(([step, body]) => step === 'leave' && body.includes('"at":"join"')),
+    'a scene that cannot start is handed back to the game at once, with how far it got');
+  await shot(dark, '13-world-did-not-start');
+  // It took nothing, so it may be tried again: three starts in all, and then no more.
+  for (let round = 2; round <= 3; round += 1) {
+    await dark.getByTestId('walk-again').click();
+    await until(() => shut.times('enter') >= round && shut.times('leave') >= round);
+    await dark.getByText('The scene did not start. Nothing was taken for it.').waitFor({ timeout: 60000 });
+  }
+  check(shut.times('open') === 1, 'trying again asks only for the scene to begin: the pass was traded once');
+  await dark.getByTestId('walk-again').click();
+  await dark.getByText('This scene is over.').waitFor();
+  check(!(await dark.getByTestId('walk-again').isVisible().catch(() => false)),
+    'after three starts that came to nothing the game says the scene is over, and there is no fourth');
+  stood = await scenesStand(/your test scene: did not play\. Its page could not join the scene at the vendor/);
+  check(true, 'and the maker is told what became of it: its page could not join it, which places the fault in the browser');
+  check(stood.includes('Held at the vendor now: 0 of'), 'and none of them was left running at the vendor');
+  const madeUp = await shut.context.newPage();
   await madeUp.goto(`${base}/walk#${'x'.repeat(32)}`);
   await madeUp.getByText('This link has been used, or a newer one has taken its place.', { exact: false }).waitFor();
   await madeUp.goto(`${base}/walk`);
   await madeUp.getByText('This page opens from the game.', { exact: false }).waitFor();
   check(true, 'a made-up pass is refused, and the page with no pass says where it opens from');
-  await stage.close();
+  await shut.context.close();
 
   const real = failures.filter((line) => !line.includes('401') && !line.includes('Failed to load resource'));
   check(real.length === 0, `no errors in the browser's console (${real.join(' | ') || 'none'})`);

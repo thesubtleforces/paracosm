@@ -165,10 +165,10 @@ LingBot World 2, the model the first scene ran on, is near the bottom of the fir
 | | Through the vendor in use (the reseller) | Direct from Alibaba Cloud Model Studio |
 | --- | --- | --- |
 | Price | 2.78 c for every second a session is open, the building of the world included | 2.83 c for every second of video shown (US Virginia and Beijing; 3.08 c in Singapore), 0.7 c for a world, nothing for a failure |
-| A 60-second scene | about $2.50 (the scene and about half a minute of building) | $1.70 |
-| A 90-second scene | about $3.34 | $2.55 |
-| A 120-second scene | about $4.17 | $3.40 |
-| Who builds the world, and when | The player's page, after the tap, with the meter running: about half a minute, at most two | The game's server, beforehand, by an ordinary web request. The tap only joins |
+| A 60-second scene | about $2.92 (the scene, and about 45 seconds of joining and building) | $1.70 |
+| A 90-second scene | about $3.75 | $2.55 |
+| A 120-second scene | about $4.59 | $3.40 |
+| Who builds the world, and when | After the tap, with the meter running: about half a minute, at most two. The vendor's example has the page do it; as built here the game sends the word to build with the start, and the page builds only if that was not taken | The game's server, beforehand, by an ordinary web request. The tap only joins |
 | Can the game's server see a scene | No. A scene's state is told to the page alone | Yes: running or not, its seconds, and why it failed |
 | A recording | None | Every scene, as a video file, and once more with the player's key presses drawn on it |
 | It stops by itself | Only when the game ends the session | At the length asked for, by its own server: 60, 90 or 120 seconds |
@@ -206,12 +206,18 @@ $4.99 (250 Stars), of which the game receives $3.25 on Telegram and $4.24 on iPh
 | 60 seconds | $1.80 | 45% | 58% |
 | 90 seconds | $2.65 | 18% | 37% |
 | 120 seconds | $3.50 | a loss | 17% |
-| 60 seconds, through the vendor | $2.60 | 20% | 39% |
+| 60 seconds, through the vendor | $3.02 | 7% | 29% |
 | *Today's scene, 90 seconds on LingBot* | *$0.80* | *75%* | *81%* |
 
-It is four times LingBot's price a minute. Architect's two scenes a month would take the
-plan from keeping 50% in a typical month on Telegram to about 40%. One scene a month
-leaves it about where it is. Nothing here is on sale, so nothing has to be decided today.
+It is four times LingBot's price a minute. An earlier draft of this note put a
+60-second scene through the vendor at $2.50 and then $2.60: it counted half a minute of
+building and left out the seconds a page takes to join. With 45 seconds for both, which
+is what the game now assumes until a real scene is measured, it is $3.02.
+
+With two such scenes a month Architect keeps 27% in a typical month on Telegram (it was
+50%), and 7% with every allowance used. Bought direct, or with one scene a month, it is
+back near where it was (`docs/design/PRICING.md`). Nothing here is on sale, so nothing
+has to be decided today.
 
 ### How a scene is made, bought direct
 
@@ -287,6 +293,20 @@ video library brings with it.
 - On iPhone the video must be marked to play in the page. One scene at a time. Fifteen
   seconds are allowed for the picture to arrive.
 
+Bought through the reseller, the page uses the reseller's own kit,
+`@reactor-models/happy-oyster` 1.0.1 (MIT), which wraps the same video library
+(`aliyun-rtc-sdk` 7.3.3) and publishes the same silent sound track: it asks for no camera
+and no microphone. What the built pages carry of it, and under what licences, is in
+`app/THIRD-PARTY-NOTICES.md`. Two things found on reading it, on 15 December:
+
+- **The video library states no licence in its package**, and the built pages, which this
+  public repository holds, include it.
+- **It carries its own copy of an old HTTP library** (axios 0.21) inside its file. The
+  package manager's audit lists it as three "high" findings. Nearly all concern a server,
+  or need another fault in the same page; nothing here can replace the copy, because the
+  build does not use the one the package manager installs. Direct or through the
+  reseller, a page that shows this model carries it.
+
 ## What is not known
 
 - **Nothing in the last part has been run.** Not by this build, by either way.
@@ -300,10 +320,40 @@ video library brings with it.
   its own check for what a browser can do, which the page can ask before anything is
   started or spent.
 
-## What follows
+## What the maker chose, and what was built
 
-The way of buying it is the maker's choice: it needs an account only the maker can open.
-Then the scene is rebuilt on it: the world built by the game's server from the story's
-wide still and a description written to the five points, the page on the kit with a pad
-for walking, a pad for looking and the actions the world offers, the books kept from the
-model's own count of seconds, and every test scene's recording read back.
+On 15 December the maker chose **the reseller now and Alibaba Cloud later**, and a scene
+of **60 seconds**. An Alibaba Cloud account could not be opened that day: it asked for an
+identity check, and nothing in the build waits on it.
+
+The scene was rebuilt on the model the same day, in two halves.
+
+- **The game's half.** A world is written to the five points in the model maker's own
+  order and form, and its still is drawn from the same parts, from close behind the hero.
+  The game starts the scene with the still handed over and the word to build sent with
+  the start. It counts a world as playing when its page holds a picture, because the
+  vendor keeps no recording of one. The daily check now tells the game's own scenes from
+  any other use of the account. `paracosm walks try` opens a ready-made place, painted or
+  as a photograph.
+- **The page's half.** The reseller's kit, two sticks for two thumbs, Jump and Sprint,
+  and a button for each action the world names. It builds the world itself if the model
+  knows of none when it joins, and says so.
+
+How it was checked: the engine's whole suite and the app's, against stand-ins built from
+the vendor's documentation and its example app; and a real browser that plays a stand-in
+world with two thumbs at once, then opens a second scene with the vendors' real code
+running and nothing off the game's own address let through, to see that a scene which
+cannot be joined says where it stopped.
+
+**None of it has been run for real.** Four things the first real scene will show, and
+where to read each:
+
+| Not known | Where it will show |
+| --- | --- |
+| Whether the vendor acts on the word to build that the game sends with the start | `paracosm walks`: a scene whose page had to build the world says so |
+| How many seconds a scene is really held for, and so what it costs | The same line: seconds at the vendor, and the cost |
+| Whether a page's token may hand over a picture, which the page needs only in that fallback | The page's own line, if it stops at "building" |
+| Whether the picture plays in the phone's own browser, upright and on its side, and how the sticks feel | The maker's phone. Nothing here can receive live video |
+
+Still to build: a check, before anything is started or spent, that a scene's link was
+opened somewhere it can play. A failed start on this model can cost as much as a scene.

@@ -948,10 +948,15 @@ class Walks:
 
     def _go(self, walk: Walk) -> dict[str, Any]:
         now = self.svc.clock.now()
-        return {"status": "go", "jwt": walk.token, "session": walk.session_id,
-                "model": self.config.model, "kind": self.config.kind,
-                "seconds": walk.cap_seconds,
-                "left": max(0, int((walk.ends_at or now) - now))}  # fmt: skip
+        go = {"status": "go", "jwt": walk.token, "session": walk.session_id,
+              "model": self.config.model, "kind": self.config.kind,
+              "seconds": walk.cap_seconds,
+              "left": max(0, int((walk.ends_at or now) - now))}  # fmt: skip
+        if getattr(self.reactor, "standin", False):
+            # A game run on stand-ins has no vendor to send a picture: the page is told, and
+            # draws one itself. A game with the vendor's key never says this.
+            go["standin"] = True
+        return go
 
     def beat(self, token: str, live: bool = False, at: Any = "", why: Any = "") -> dict[str, Any]:
         """The page says it is still there, whether its picture is moving, and how far
@@ -1675,6 +1680,22 @@ _VENDOR_SAW = {
 }
 
 
+# What a page says when the model knew of no world as it joined, so that the page had to
+# build the world itself. It stays in front of whatever code comes after ("built_by_page:403005").
+BUILT_BY_PAGE = "built_by_page"
+_BUILT_BY_PAGE = (
+    " Its page had to build the world itself: the model had not taken the game's own word to."
+)
+
+
+def _page_code(row: Any) -> tuple[bool, str]:
+    """Whether a scene's page built its world itself, and the vendor's code it gave."""
+    why = str(row["page_why"] or "")
+    if not why.startswith(BUILT_BY_PAGE):
+        return False, why
+    return True, why[len(BUILT_BY_PAGE) :].lstrip(":")
+
+
 def fate(row: Any) -> str:
     """One scene, in a line: how far it got, why it stopped, and what it cost. No name,
     no id, and none of anyone's words: it is safe to paste to whoever builds the game."""
@@ -1690,10 +1711,12 @@ def fate(row: Any) -> str:
     # What a scene ran and cost is counted over every start made for it.
     if tries > 1:
         spent = f"{tries} starts in all, {spent}"
+    by_page, why = _page_code(row)
+    own = _BUILT_BY_PAGE if by_page else ""
     if status == DONE:
-        return f"{head}: played. {spent}."
+        return f"{head}: played. {spent}.{own}"
     if row["live_at"] is not None:
-        return f"{head}: played, and the vendor's own checker stopped it. {spent}."
+        return f"{head}: played, and the vendor's own checker stopped it. {spent}.{own}"
     if tries == 0:
         return f"{head}: built, and not opened yet."
     if tries == 1:
@@ -1701,10 +1724,10 @@ def fate(row: Any) -> str:
     step = str(row["page_step"] or "")
     far = _FAR.get(step, _FAR[""])
     saw = _VENDOR_SAW.get(str(row["vendor_state"] or ""), "") if not step else ""
-    code = f" ({row['page_why']})" if row["page_why"] else ""
+    code = f" ({why})" if why else ""
     payer = "the game" if row["means"] == "maker" else "the game and not to the player"
     return (f"{head}: did not play. {far[0].upper()}{far[1:]}{code}"
-            f"{'; ' + saw if saw else ''}. {spent}, booked to {payer}.")  # fmt: skip
+            f"{'; ' + saw if saw else ''}. {spent}, booked to {payer}.{own}")  # fmt: skip
 
 
 def recent(db: MainDB, limit: int = 5) -> list[str]:

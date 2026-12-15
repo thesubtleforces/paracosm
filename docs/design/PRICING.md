@@ -158,7 +158,7 @@ What a plan leaves of what we receive (Telegram / iPhone):
 | --- | --- | --- | --- | --- | --- |
 | Resident | $3.25 / $4.24 | $1.03 | 68% / 76% | $1.95 | 40% / 54% |
 | Worldbuilder | $9.75 / $12.74 | $3.87 | 60% / 70% | $6.30 | 35% / 51% |
-| Architect | $19.50 / $25.49 | $9.79 | 50% / 62% | $13.64 | 30% / 46% |
+| Architect | $19.50 / $25.49 | $14.23 | 27% / 44% | $18.08 | 7% / 29% |
 | Day pass | $1.95 / $2.54 | | | $1.20 | 38% / 53% |
 
 Architect's row moved on 14 December 2026, when a scene to step into was first built and
@@ -170,6 +170,25 @@ which is past the two-thirds the other plans keep to. One lever is already built
 switched off: the longer cutscene costs about four cents where the short one costs
 twenty (`paracosm switch steered_clips on`, in chats only), which would take about
 $1.60 off that row.
+
+It moved again on 15 December 2026, when scenes were moved to the world model the maker
+chose (`docs/research/2026-12-15-scene-models.md`). Bought through the reseller, as it
+is now, a scene is about **$3.02**: the vendor bills 2.78 cents for every second a scene
+is held, and a minute of play is held for about 105 seconds, the half minute its world
+takes to build among them. That is an estimate until one real scene has been measured.
+The row was $9.79, 50% / 62%, $13.64 and 30% / 46%. **With two such scenes a month,
+Architect no longer pays on Telegram**: a subscriber who uses every allowance leaves 7%
+of what Telegram pays out. Three ways out, none taken yet, because Architect is not on
+sale:
+
+| Lever | What it does to "every allowance used" |
+| --- | --- |
+| One scene a month in the plan and not two | $15.06: keeps 23% / 41% |
+| Buy the model from Alibaba Cloud directly (about $1.80 a scene) | about $15.60: keeps 20% / 39% |
+| Both | about $13.84: keeps 29% / 46%, close to where the row stood before |
+
+The single scene at $4.99 is not in doubt: $3.25 reaches the game on Telegram and $4.24
+on iPhone, against $3.02.
 
 Free play: a newcomer costs about 4.6 cents on a Flash-class model and 11 cents on a
 Haiku-class one, so at 2% paying each Telegram payer carries about $2.30 or $5.60 of other

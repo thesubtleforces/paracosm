@@ -12,13 +12,17 @@ work="$(mktemp -d)"
 port="${API_PORT:-8791}"
 token="123456:test-token-for-the-mini-app"
 
-pages="$here/../site"
+pages="$(cd "$here/.." && pwd)/site"
 if [ "${SKIP_EXPORT:-}" != "1" ]; then
   pages="$work/site"
   bash "$here/scripts/site.sh" "$pages"
 fi
 
-printf '[access]\nmode = "open"\n[api]\nsite = "http://127.0.0.1:%s"\n' "$port" > "$work/paracosm.toml"
+# The game is told where its pages are, as an installed one is: it reads from them which
+# kinds of scene they can show, and offers nobody a kind they cannot. The maker's own
+# commands, run by the test beside the game, read the same settings.
+printf '[access]\nmode = "open"\n[api]\nsite = "http://127.0.0.1:%s"\npages = "%s"\n' "$port" "$pages" \
+  > "$work/paracosm.toml"
 # `exec`, so that the process started here is the engine itself and stopping it stops it.
 ( cd "$here/../engine" && PYTHONPATH=src PARACOSM_BOT_TOKEN="$token" exec python3 -m paracosm \
     --config "$work/paracosm.toml" --home "$work/data" api --fake-llm --stand-in-video \

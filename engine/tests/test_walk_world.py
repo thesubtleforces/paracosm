@@ -17,7 +17,7 @@ from paracosm.app import Services, build_services
 from paracosm.clock import FakeClock
 from paracosm.config import load_config
 from paracosm.media.config import WalkConfig, load_media
-from paracosm.media.reactor_standin import KEY_ID
+from paracosm.media.reactor_standin import KEY_ID, standin_reactor
 from paracosm.media.shape import opening_trouble
 from paracosm.media.walk import (
     ENTERED,
@@ -29,6 +29,7 @@ from paracosm.media.walk import (
     Walks,
     pages_folder,
     pages_show,
+    recent,
     try_link,
     try_place,
 )
@@ -186,6 +187,45 @@ def test_a_world_is_paid_for_when_its_page_says_a_picture_arrived_and_not_before
     assert stage.left(ALICE, "walks") == 1  # one of the plan's two, once
     # The vendor keeps no recording of a world, and is not asked for one.
     assert not any(path.startswith("/clips") for _, path in stage.video.calls)
+
+
+def test_a_scene_says_when_its_page_had_to_build_the_world_itself(stage: Travels) -> None:
+    note = "Its page had to build the world itself: the model had not taken the game's own word to."
+    page = stage.walks.open(stage.ready())["token"]
+    stage.walks.enter(page, CAN)
+    # The model knew of no world when the page joined, and the page built it. A trouble
+    # that comes after does not hide that: both are kept, in one short code.
+    stage.walks.beat(page, at="building", why="built_by_page")
+    stage.pass_time(30, page=page)
+    stage.walks.leave(page, at="built", why="built_by_page:403005")
+    line = recent(stage.svc.db)[0]
+    assert "did not play. The world was built, and its picture was never opened (403005)." in line
+    assert line.endswith(note)
+    # And so does a scene that played.
+    stage.walks.enter(page, CAN)
+    stage.pass_time(40, page=page)
+    stage.walks.beat(page, live=True, at="picture", why="built_by_page")
+    stage.pass_time(70, page=page)
+    line = recent(stage.svc.db)[0]
+    assert ": played. 2 starts in all, " in line and line.endswith(note)
+    # A scene whose page was handed a built world says nothing of the kind.
+    with stage.svc.db.tx() as conn:
+        conn.execute("UPDATE walks SET page_why = 'TRANSPORT_ERROR'")
+    assert "build the world itself" not in recent(stage.svc.db)[0]
+
+
+def test_a_page_is_told_when_no_vendor_stands_behind_its_scene(stage: Travels) -> None:
+    # A game that holds the vendor's key never says it: this stage's client is made the
+    # way a running game's is.
+    page = stage.walks.open(stage.ready())["token"]
+    assert "standin" not in stage.walks.enter(page, CAN)
+    stage.walks.leave(page)
+    # A game run for its own tests, or for the app's browser test, is on a stand-in for
+    # the vendor. Its page is told so, and draws a picture of its own.
+    stood, vendor = standin_reactor(stage.clock)
+    stage.walks.reactor, stage.video = stood, vendor
+    go = stage.walks.enter(page, CAN)
+    assert go["standin"] is True and go["session"] in vendor.sessions
 
 
 def test_a_world_plays_for_its_minute_from_when_its_picture_arrived(stage: Travels) -> None:

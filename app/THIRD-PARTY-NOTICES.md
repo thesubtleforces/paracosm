@@ -11,6 +11,38 @@ which applies to those remains and to nothing else in this folder.
 The packages the app depends on are listed in `package.json`, and each carries its own
 licence inside `node_modules/` once installed.
 
+## The video vendors' code, in the built pages
+
+The pages in `../site` are built from this app and committed, so that a server running
+the game needs no build tools. Two of their files hold other companies' code, and only
+the page that shows a scene asks for them:
+
+| Built file | Whose code | Its licence, as its package states it |
+| --- | --- | --- |
+| `walk-…js` | The app's scene page, with `@reactor-team/js-sdk` and `@reactor-models/happy-oyster` | Apache-2.0, and MIT |
+| `reactor_wasm-…js`, `hls-…js`, `mp4box-…js` | `@reactor-team/js-sdk` and what it brings (`hls.js`, `mp4box`, `awaitqueue`) | Apache-2.0; `mp4box` is BSD-3-Clause and `awaitqueue` is ISC |
+| `lib-…js` | The live-video half of `@reactor-models/happy-oyster`: Alibaba Cloud's `aliyun-rtc-sdk` 7.3.3, with `crypto-js` | `aliyun-rtc-sdk` **states no licence** in its package; `crypto-js` is MIT |
+
+Two things the owner should know about `aliyun-rtc-sdk`, read on 15 December 2026:
+
+- **It states no licence.** It is Alibaba Cloud's own kit for its video network, published
+  on npm for building it into applications, which is how it is used here. Committing the
+  built pages to a public repository also publishes that file. If that matters to the
+  seller, the fix is to stop committing `site/` and build it at install, or to ask
+  Alibaba Cloud.
+- **It carries its own copy of an old HTTP library** (axios 0.21), inside its file, with
+  published security advisories. It cannot be replaced from here: an override in
+  `package.json` changes the copy npm installs, which the build does not use. Nearly all
+  of the advisories concern a server (proxies, redirects, uploads) or need another fault
+  in the same page to be of use. The file is fetched only when a real scene is opened.
+  `npm audit` lists it, with `uuid`, as three "high" and one "moderate" finding that the
+  app had not before.
+
+Like all code on a page, the vendors' code runs with the page's own reach: on the
+scene's page it could read what the site keeps in that browser, a sign-in token
+included, if a player also uses the app in the same browser. It is the code that was
+pinned and built here, not code fetched from a vendor when the page opens.
+
 ---
 
 The MIT License (MIT)

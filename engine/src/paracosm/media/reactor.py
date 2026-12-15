@@ -167,6 +167,11 @@ def session_from(raw: Mapping[str, Any]) -> Session:
 
 
 class Reactor:
+    # True only for the client the game's own tests are run with, which reaches a stand-in
+    # and never the vendor (reactor_standin.py). A page is told, so that it draws a picture
+    # of its own where no vendor will send one.
+    standin = False
+
     def __init__(
         self,
         key: str,

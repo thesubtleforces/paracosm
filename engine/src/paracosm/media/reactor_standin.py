@@ -353,4 +353,6 @@ def standin_reactor(clock: Clock) -> tuple[Any, Vendor]:
     from paracosm.media.reactor import Reactor
 
     vendor = Vendor(clock)
-    return Reactor(KEY, http=vendor.http, raw=vendor.raw, clock=clock), vendor
+    stood = Reactor(KEY, http=vendor.http, raw=vendor.raw, clock=clock)
+    stood.standin = True
+    return stood, vendor
