@@ -23,6 +23,53 @@ inside its budget whatever the model does.
 A player whose plan has more than one length is asked which, once, when they build a world
 (`forms` in `engine/config/tiers.toml`). A Visitor is not asked.
 
+## How a story is paced
+
+The turn limits above are the most a chapter can take. Inside them, code keeps a story
+moving and makes sure its ending is the player's own (`engine/src/paracosm/game/pacing.py`).
+Each rule here came from playing all six starter stories through on real models on
+14 December; what was seen is under "What trying it for real showed".
+
+- **Time presses, and never ends a story in the middle.** Time lost shows on the clock,
+  but the last unit of it is kept for the last chapter (`mechanics.tick_clock`).
+- **Nothing gained for two turns, and the world acts.** It pushes (a chapter's planned
+  push happens once), and the first choice toward an objective in that scene simply works:
+  no die (`pacing.hand_over_lead`). Three turns for a player who has finished a story.
+- **A chapter's turning point has room.** The scene that closes one chapter and opens the
+  next may run to about 130 words, where an ordinary scene is 60 to 90.
+- **The finale is a scene of its own.** When the last chapter's objectives are done, the
+  story's last decision is staged before anything ends: who is there, what each wants,
+  what hangs on it. The narrator writes it in two named parts, the result of the last
+  action and then the moment itself. The tracked choices are offered there and only there
+  for certain, each as a decision and not a test, beside a way to refuse.
+- **Each decision is the player's.** A story's two tracked choices are often two separate
+  decisions. When the player takes one and the other could still change the ending
+  (`pacing.live_flags`), the finale goes on for a scene that puts it. A choice that can no
+  longer change anything is not asked.
+- **What is not an answer does not end the story.** A question at the finale is answered,
+  and the decision stands. Words typed there that settle nothing get the decision put once
+  more. A tap, the way of refusing included, is an answer.
+- **So a story runs a few turns past its chapters:** a scene for each decision, and at
+  most one more. A test plays hundreds of random players and holds every story to that.
+- **People stay who they were.** The narrator lists who a scene introduces; the story
+  keeps up to fourteen (`CampaignState.people`) and tells the narrator at every turn who
+  has been met and how they were described. The plan lists the two to five people who
+  matter. Someone the player has not met is not named on a button: the button says who
+  they are ("Offer the company's captain a share"), and a finale is told whom to name.
+- **Nothing shown gives the plan away.** A chapter's label and lead are on screen the
+  moment it opens, so the plan writer is told to word them as the hero would on setting
+  out, never as what they will turn out to prove.
+
+### Plans written for an older version
+
+The starter stories' plans are written on each installation, by a model, and kept out of
+the repository. When the game asks something new of a plan, `PLAN_VERSION`
+(`engine/src/paracosm/game/worlds.py`) is raised, and an update writes the starter plans
+again: about $1 with the top writer, about a cent with `--cheap`. An older plan still
+plays, and a story already begun keeps the copy it began with. `paracosm doctor` and
+`paracosm worlds` say when a plan is old, and `paracosm worlds build --stale` writes only
+those again.
+
 ## Sagas: stories made of stories
 
 An Epic and a world without end are both a **saga**: a chain of ordinary stories, each with
@@ -101,6 +148,58 @@ change to the state has to keep those passing.
 
 ## What trying it for real showed
 
+### Six starter stories played through (14 Dec)
+
+After two notes from the owner's own play ("the stories do not feel fleshed out"), all six
+starter stories were played through on real models as a pilot player gets them: full
+length, the premium narrator, the top writer's ending. A scripted player mostly followed
+the story's leads, sometimes wandered and sometimes typed. Then the game was changed and
+they were played again, five rounds in all.
+
+| Seen before | After |
+| --- | --- |
+| A last chapter of one scene, twice: time lost to failed rolls had ended the story | No chapter under three scenes in the last round |
+| Six to nine turns running with nothing gained, in four stories of six | Five at most, and that with the player wandering off the lead it was handed |
+| The story's heart told in the ending and never played | Every story's finale staged, with each person in it saying what they want |
+| A final choice offered scenes early, and an ending that contradicted what was played | Offered at the finale only. Each of two decisions put in its own scene |
+| An ending that decided for the player: grain given to the enemy, and so a man hanged | A way to refuse beside every decision |
+| People named before they were met; a mayor with three names | One name and one description each, held from scene to scene |
+| A label that told the twist as its chapter opened | Labels that name what the hero is looking at |
+| One scene in five cut before its last sentence; a finale cut inside a line of speech | Cut points moved well above what is asked for; a cut closes any speech it leaves open |
+| "The flourish is small and beautiful": the engine's words in the story | The outcome is told in words not worth lifting |
+
+| Story | Turns before | Scenes a chapter before | Turns after | Scenes a chapter after |
+| --- | --- | --- | --- | --- |
+| The Glass Ledger | 18 | 3, 7, 8 | 14 | 5, 5, 4 |
+| The Bridge at Karrow Ford | 15 | 3, 9, 3 | 19 | 7, 7, 5 |
+| The Road to Saffron Gate | 15 | 3, 9, 3 | 17 | 3, 6, 8 |
+| The Silent Bell | 12 | 7, 4, 1 | 18 | 3, 7, 8 |
+| Six Lights Below | 10 | 7, 2, 1 | 17 | 5, 3, 9 |
+| The House at Wither Hollow | 12 | 3, 3, 6 | 15 | 5, 3, 7 |
+
+What it did not settle:
+
+- **About half of all rolls still fail** (45 of 82 before, 39 of 76 after). What changed
+  is which: 35 of the first round's rolls were hard or heroic tests, and 4 of the last
+  round's. The rest is the dice scale itself, carried over from the classic edition: an
+  ordinary task is 11 on a d20, so a hero's best skill succeeds six times in ten and an
+  average one five. Lowering each step by two would make an ordinary task succeed about
+  two times in three. That is the owner's rule to change.
+- **These are six plans, and every installation writes its own.** What was tested is the
+  way plans are written and played, on one set of them. One of the six had a label that
+  hinted at its chapter's reveal; the rule was tightened and that plan written again.
+- **A scripted player is not a person.** It does not get bored, confused or curious.
+- **The premium narrator would not write a finale of the length asked** five times in
+  eight, however it was asked in one field. Asked for the finale's second part by name, it
+  wrote it every time.
+- **A free player's story was played twice, not six times:** two short stories on the
+  everyday narrator, 11 and 12 turns, with both decisions put and no scene turned down.
+  They cost under half a cent each.
+- A full-length story came out at 14 to 19 turns, not 24: the limits are the most a
+  chapter may take, and a player who follows the leads closes chapters sooner.
+
+### Sagas (12 Dec)
+
 One Epic arc change and one set of factions were asked of the real models on 12 Dec.
 
 - The first try told the opening where the arc sat but not how the last arc ended, and
@@ -117,5 +216,8 @@ One Epic arc change and one set of factions were asked of the real models on 12 
 - **Choosing a long form for a starter world.** The six starter worlds have plans of
   three chapters. A Feature, an Epic or a world without end begins from a world the
   player describes.
-- **Re-measuring the full-length story.** Twenty-four turns was set to come out at about
-  thirty minutes. Real play has to say whether it does.
+- **Timing the full-length story with a person.** Twenty-four turns was set to come out at
+  about thirty minutes. A scripted player finished in 14 to 19 turns; how long a person
+  takes over them is still to be seen.
+- **The people of a story in the app.** The game keeps who the player has met. The app's
+  table view does not show them yet.

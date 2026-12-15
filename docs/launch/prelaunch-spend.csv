@@ -2133,3 +2133,14 @@ utc,line,kind,role,model,tokens_in,tokens_out,tokens_cached,tokens_reasoning,cos
 2026-12-14T18:32:02Z,media_tests,manual,,,0,0,0,0,0.980000,0,"14 Dec: step-inside for real. Three scene sessions at the vendor that never connected from here (58 s, 0.40), two ending cutscenes (0.40), key art, a scene's still, portraits (0.18)"
 2026-12-14T18:32:02Z,prompt_tuning,manual,,,0,0,0,0,0.180000,0,"14 Dec: one real short story played three times through the app's pages, its endings by the top writer, and one scene written from it (0.05)"
 2026-12-14T18:59:53Z,media_tests,manual,,,0,0,0,0,0.040000,0,14 Dec: one longer cutscene made for real through the engine's own code (23.2 s at the video vendor)
+2026-12-14T21:43:53Z,prompt_tuning,manual,,,0,0,0,0,0.830000,0,"starter stories played through on real models: The Glass Ledger twice, then all six as a pilot gets them (before any change)"
+2026-12-14T23:59:30Z,prompt_tuning,manual,,,0,0,0,0,0.860000,0,"starter stories, all six played through on real models after the first pacing fixes (14 Dec)"
+2026-12-14T23:59:30Z,prompt_tuning,manual,,,0,0,0,0,0.820000,0,"starter stories, all six played through again with two-step final choices (14 Dec)"
+2026-12-14T23:59:30Z,prompt_tuning,manual,,,0,0,0,0,1.010000,0,"starter stories, all six played through with staged finales; the backup narrator wrote most finales (14 Dec)"
+2026-12-14T23:59:30Z,prompt_tuning,manual,,,0,0,0,0,0.880000,0,"starter stories, all six played through on the final engine and plans (14 Dec)"
+2026-12-14T23:59:31Z,prompt_tuning,manual,,,0,0,0,0,0.150000,0,one story played through with a typed aside at its final choice (14 Dec)
+2026-12-14T23:59:31Z,prompt_tuning,manual,,,0,0,0,0,0.170000,0,"36 finale scenes asked of the premium narrator, to find a way of asking it answers in full (14 Dec; estimated from its price per scene)"
+2026-12-14T23:59:31Z,starter_content,manual,,,0,0,0,0,0.620000,0,"six starter plans written again by the top writer under the new plan instructions, first pass (14 Dec)"
+2026-12-14T23:59:32Z,starter_content,manual,,,0,0,0,0,0.770000,0,"six starter plans written again by the top writer, final instructions and three-step first chapters (14 Dec)"
+2026-12-14T23:59:32Z,starter_content,manual,,,0,0,0,0,0.130000,0,one starter plan written again to check the rule on labels (14 Dec)
+2026-12-15T00:01:22Z,prompt_tuning,manual,,,0,0,0,0,0.010000,0,"two short stories played through as a free player gets them, on the everyday narrator (14 Dec)"

@@ -88,6 +88,11 @@ a first scene; Haiku took 7.0.
 
 - It is one run. Speeds and prices move, and vendors change models without notice. The
   nightly check exists for that.
+- It judged single scenes and one story of eight turns, so it could not see how a whole
+  story plays: a last chapter of one scene, a final choice offered too early, a name that
+  changed. Those were found by playing six stories through on 14 Dec, on the everyday
+  narrator and the premium one alike (`docs/design/STORY-STRUCTURE.md`). The harness has
+  since gained a tenth fixed scene, the finale; the tables here were made with nine.
 - The blind comparisons are small: 8 to 50 judgments a model. The two judges agreed on 60%
   of the pairs both ruled on. Treat an order as real only where the gap is wide (Qwen at the
   bottom of its group; premium over everyday). The top-writer tables rest on 8 judgments each.

@@ -73,8 +73,10 @@ Pi:
 The game then runs as a service: you can close the window, and it comes back by itself
 after a restart. Pasting the same line again later updates it and asks nothing. It costs
 about $1 once, on your OpenRouter key, to write the six starter stories, and roughly ten
-cents a story to play. To see that it runs on your machine first, with no keys and nothing
-installed, add ` -s -- --demo` to the end of the line.
+cents a story to play. An update that changes how stories are planned writes those six
+again, for about $1 more, and says so as it does; a story someone is in the middle of
+keeps the plan it began with. To see that it runs on your machine first, with no keys and
+nothing installed, add ` -s -- --demo` to the end of the line.
 
 ### To look before anything is changed
 
