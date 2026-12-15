@@ -40,7 +40,7 @@ SEED_LINES: tuple[str, ...] = (
 
 ACCESS_MODES = ("allowlist", "open")
 # The most scenes to step into a month that the pilot's plan may give each player. A scene
-# costs the maker about 80 cents, so the number is the maker's to set, and it has a ceiling.
+# costs the maker about three dollars, so the number is the maker's to set, and it has a ceiling.
 MAX_PILOT_WALKS = 30
 
 

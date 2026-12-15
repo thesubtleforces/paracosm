@@ -294,6 +294,12 @@ class ApiServer:
                     str(body.get("install") or ""), str(body.get("source") or ""), address
                 )
             return 200, front.sign_in_telegram(str(body.get("init_data") or ""))
+        if what == "walk" and method == "POST" and first == "still" and not second:
+            # The picture a scene opens on, for the page that holds that scene and no
+            # other: it is asked for by the page's own token. It is one player's, and
+            # nothing between the game and their browser may keep it.
+            picture, kind = front.walk_still(self._body(request), self._token(request))
+            return 200, (picture, kind, "private, no-store")
         if what == "walk" and method == "POST" and first in WALK_STEPS and not second:
             # The page of a scene being stepped into. It is nobody's session: a pass
             # opens it once, and after that it is known by the token the pass was traded for.

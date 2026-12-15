@@ -11,13 +11,20 @@ from paracosm.game.models import Scene as Standing
 from paracosm.media.walk_scene import (
     CAMERA_MOVING,
     CAMERA_STILL,
+    FRAMED,
+    MAX_AROUND,
     MAX_BASE,
     MAX_PROMPT,
+    VIEW,
+    WORLD,
     Scene,
     SceneInvalid,
+    World,
     fit,
+    place_from_json,
     scene_from,
     scene_request,
+    scene_schema,
     still_prompt,
 )
 
@@ -178,3 +185,110 @@ def test_the_still_is_asked_for_the_way_every_picture_of_the_story_was() -> None
     asked = still_prompt(story(), scene)
     assert asked.startswith("soft painted illustration, muted winter colours.")
     assert scene.still in asked and "No text" in asked and "Nothing gory" in asked
+
+
+# -- a world: one paragraph and one picture, made from the same parts ------------------------------
+
+
+def world_answer(**changed: Any) -> dict[str, Any]:
+    good: dict[str, Any] = {
+        "who": "a slight bell-ringer with cropped dark hair in a long grey coat and heavy boots",
+        "stands": "stands on the worn boards of a timber bell tower, a brass lantern in her left "
+                  "hand",
+        "around": "A great bronze bell hangs straight ahead under the open rafters, a coiled bell "
+                  "rope lies to the left, and a ladder leads on to the roof at the far side.",
+        "moves": "The lantern's flame leans in the draught and snow sifts in between the rafters, "
+                 "and the worn boards creak and shed a little frost under her boots.",
+        "light": "Blue dusk over a snowy town beyond the arches, lantern gold on old bronze and "
+                 "dark timber.",
+    }  # fmt: skip
+    return {**good, **changed}
+
+
+def test_a_world_is_one_paragraph_in_its_makers_order() -> None:
+    world = scene_from(world_answer(), story(), WORLD)
+    assert isinstance(world, World) and world.kind == "world" and world.view == "third_person"
+    words = world.prompt()
+    # The story's own style, then the view, who is played and what is in their hands, what
+    # surrounds them, what moves, and the light: the order its maker's guide asks for.
+    assert words.startswith("Soft painted illustration, muted winter colours. ")
+    assert f"{VIEW}, a slight bell-ringer with cropped dark hair" in words
+    assert "a brass lantern in her left hand. A great bronze bell hangs" in words
+    order = [words.index(part) for part in (world.who, world.stands, world.around, world.moves,
+                                            world.light)]  # fmt: skip
+    assert order == sorted(order) and words.endswith("dark timber.")
+    assert len(words) <= 2000
+    # It is the same whatever the player is doing: a world is told of once.
+    assert world.prompt(moving=True, held=[0, 1]) == words
+    assert world.for_page() == {"prompt": words, "perspective": "third_person"}
+
+
+def test_a_worlds_picture_is_asked_for_from_the_same_parts_so_they_cannot_disagree() -> None:
+    world = scene_from(world_answer(), story(), WORLD)
+    asked = still_prompt(story(), world)
+    assert asked.startswith("soft painted illustration, muted winter colours.")
+    assert f"{FRAMED}: a slight bell-ringer" in asked and "the way ahead open" in asked
+    # Everything named around the hero is in the picture, and so is the light.
+    assert world.around in asked and world.light in asked
+    # What moves is not: a picture is of one moment.
+    assert world.moves not in asked and "No text, no lettering" in asked
+    assert len(asked) <= 1400
+
+
+def test_a_worlds_parts_are_checked_like_any_others() -> None:
+    state = story()
+    # A name never reaches a picture model: the hero's look stands in for it, or it is refused.
+    named = scene_from(world_answer(around="Mara Venn's great bronze bell hangs ahead."), state,
+                       WORLD)  # fmt: skip
+    assert "Mara" not in named.prompt() and "Venn" not in named.prompt()
+    with pytest.raises(SceneInvalid, match="told by name"):
+        scene_from(world_answer(who="a bell-ringer called mara in a grey coat"), state, WORLD)
+    with pytest.raises(SceneInvalid, match="'a ...' or 'an ...'"):
+        scene_from(world_answer(who="the slight bell-ringer in a long grey coat"), state, WORLD)
+    # The view is the code's to say, and the controls are nobody's.
+    for part, said in (
+        ("stands", "stands in third-person view on the boards of the tower"),
+        ("around", "The camera looks at a great bronze bell under the rafters."),
+        ("moves", "The player walks and the boards creak under every step."),
+    ):
+        with pytest.raises(SceneInvalid, match="speaks of the machinery"):
+            scene_from(world_answer(**{part: said}), state, WORLD)
+    with pytest.raises(SceneInvalid, match="missing"):
+        scene_from(world_answer(light=""), state, WORLD)
+    with pytest.raises(SceneInvalid):
+        scene_from("a place", state, WORLD)
+    # A part that runs over is cut at a sentence's end, never inside one.
+    long = "A great bronze bell hangs ahead. " + "A rope lies coiled by the wall. " * 20
+    cut = scene_from(world_answer(around=long), state, WORLD)
+    assert isinstance(cut, World) and len(cut.around) <= MAX_AROUND and cut.around.endswith(".")
+    # A capital and a full stop the writer put on a phrase are taken off it.
+    tidy = scene_from(
+        world_answer(
+            who="A slight bell-ringer in a long grey coat.",
+            stands="Stands on the worn boards of the tower.",
+        ),
+        state,
+        WORLD,
+    )
+    assert isinstance(tidy, World)
+    assert f"{VIEW}, a slight bell-ringer in a long grey coat stands on the worn" in tidy.prompt()
+
+
+def test_a_world_is_asked_of_the_writer_in_its_own_words_and_kept_as_its_own_kind() -> None:
+    asked = scene_request(story(), [], budget="free_play", timeout_s=30.0, meta={}, kind=WORLD)
+    assert asked.schema_name == "walk_world" and asked.schema == scene_schema(WORLD)
+    system = " ".join(asked.system[0].text.split())
+    assert "Everything named here is painted into the picture" in system
+    assert "a door to open, a horse to ride" in system and "No fight" in system
+    assert "How the hero looks: " + LOOK in asked.user and "Mara Venn" in asked.user
+    # The first kind is asked as it always was.
+    plain = scene_request(story(), [], budget="free_play", timeout_s=30.0, meta={})
+    assert plain.schema_name == "walk_scene" and "EXACTLY ONE" in plain.system[0].text
+    # Kept beside its story, each kind comes back as itself; one kept before there were
+    # two kinds is of the first.
+    world = scene_from(world_answer(), story(), WORLD)
+    assert place_from_json(world.to_json()) == world
+    first = scene_from(answer(), story())
+    assert isinstance(first, Scene) and place_from_json(first.to_json()) == first
+    legacy = {key: value for key, value in first.to_json().items() if key != "kind"}
+    assert place_from_json(legacy) == first

@@ -390,12 +390,33 @@ def fake_walk_scene(request: LLMRequest) -> dict[str, Any]:
     }
 
 
+def fake_world(request: LLMRequest) -> dict[str, Any]:
+    """The same place as a world model is told of it: who, where, what is around them,
+    what moves, and the light."""
+    return {
+        "who": "a lone traveller with cropped grey hair in a weathered oilskin coat and sea boots",
+        "stands": "stands on a stone quay at dusk, an unlit lantern in one hand",
+        "around": (
+            "An iron lamp post rises straight ahead where the quay runs on, a rowing boat is "
+            "moored to the left, and stacked crab pots line the harbour wall to the right."
+        ),
+        "moves": (
+            "The rowing boat rocks at its mooring and low mist slides over the dark water, "
+            "and the wet stones of the quay shine and ring under the traveller's boots."
+        ),
+        "light": (
+            "Blue dusk after rain, a last amber band on the horizon, wet stone and dark water."
+        ),
+    }
+
+
 def fake_planner(request: LLMRequest) -> dict[str, Any]:
     kind = request.meta.get("context", {}).get("kind")
     if kind == "chronicle":
         return fake_retelling(request)
     if kind == "walk":
-        return fake_walk_scene(request)
+        world = request.schema_name == "walk_world"
+        return fake_world(request) if world else fake_walk_scene(request)
     if kind == "factions":
         return fake_factions(request)
     return fake_opening(request) if kind == "opening" else fake_plan(request)

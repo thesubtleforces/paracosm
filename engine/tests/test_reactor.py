@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -15,7 +15,7 @@ from paracosm.media.reactor import (
     pieces,
     session_from,
 )
-from paracosm.media.reactor_standin import ACCOUNT, KEY, Vendor
+from paracosm.media.reactor_standin import ACCOUNT, KEY, KEY_ID, Vendor
 
 WALK = "reactor/lingbot-world-2"
 STILL = b"\xff\xd8\xff\xe0 a wide still of the story's last place"
@@ -174,7 +174,7 @@ def test_a_piece_the_vendor_could_not_record_is_left_out() -> None:
     assert pieces("") == ("", [])
 
 
-def test_the_days_totals_are_the_vendors_own_count(
+def test_a_days_sessions_are_read_one_by_one_with_the_key_that_started_each(
     reactor: Reactor, vendor: Vendor, clock: FakeClock
 ) -> None:
     day = datetime.fromtimestamp(clock.now(), tz=UTC).date()
@@ -184,10 +184,25 @@ def test_the_days_totals_are_the_vendors_own_count(
     clip = reactor.create_session("reactor/helios")
     clock.advance(20)
     reactor.end(clip.id)
-    walks = reactor.day_totals(day, WALK)
-    assert (walks.sessions, walks.seconds) == (1, 90)
-    whole = reactor.day_totals(day)
-    assert (whole.sessions, whole.seconds) == (2, 110)
+    # Something else used the account that day too: once with another key, once with none.
+    vendor.elsewhere(WALK, 300, key="0f0f0f0f-0000-4000-8000-00000000000b")
+    played = vendor.elsewhere("reactor/happy-oyster-adventure", 120)
+    ran = {one.id: one for one in reactor.day_sessions(day)}
+    assert len(ran) == 4
+    assert (ran[first.id].model, ran[first.id].seconds, ran[first.id].closed) == (WALK, 90, True)
+    assert ran[clip.id].model == "reactor/helios" and ran[clip.id].seconds == 20
+    # Each says which key started it, and the game's own are its own key's.
+    assert ran[first.id].key == ran[clip.id].key == KEY_ID
+    assert ran[played].key == "" and ran[played].seconds == 120
+    assert sorted(one.key for one in ran.values() if one.key != KEY_ID) == [
+        "", "0f0f0f0f-0000-4000-8000-00000000000b",
+    ]  # fmt: skip
+    # The day before had none, and a day's list is read to its end however long it is.
+    assert reactor.day_sessions(day - timedelta(days=1)) == []
+    for _ in range(450):
+        vendor.elsewhere(WALK, 1)
+    assert len(reactor.day_sessions(day)) == 454
+    assert vendor.calls.count(("GET", f"/accounts/{ACCOUNT}/sessions")) >= 5
 
 
 def test_a_session_is_read_as_the_vendor_writes_it() -> None:

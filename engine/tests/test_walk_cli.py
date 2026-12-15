@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -69,8 +70,13 @@ def terminal(
     capsys: pytest.CaptureFixture[str], site: str, access: str = 'mode = "open"',
 ) -> tuple[Terminal, Services]:  # fmt: skip
     path = tmp_path / "fresh.toml"
-    address = f'[api]\nsite = "{site}"\n' if site else ""
-    path.write_text(f"[access]\n{access}\n{address}")
+    # The game's own pages, built today: they say they can show both kinds of scene.
+    pages = tmp_path / "pages"
+    pages.mkdir(exist_ok=True)
+    (pages / "index.html").write_text("<html></html>")
+    (pages / "can.json").write_text('{"walk": ["keys", "world"]}')
+    address = f'site = "{site}"\n' if site else ""
+    path.write_text(f'[access]\n{access}\n[api]\npages = "{pages}"\n{address}')
     monkeypatch.delenv(FAL_KEY_ENV, raising=False)
     svc = build_services(load_config(path, home=home), clock)
     return Terminal(svc, tmp_path, monkeypatch, capsys), svc
@@ -95,7 +101,8 @@ def test_the_key_is_asked_for_checked_saved_and_scenes_are_opened(desk: Terminal
     assert desk.saved() == {"PARACOSM_BOT_TOKEN": "kept-as-it-was", KEY_ENV: KEY}
     assert KEY not in said  # the key is never said back
     assert "may run 5 scenes at once; the game will hold 4 at most" in said
-    assert "a second of a scene at $0.0070: about $0.73 for a whole one of 90 seconds" in said
+    assert ("a second of a scene at $0.0278: about $2.92 for a whole one of 60 seconds, the "
+            "building of its world included") in " ".join(said.split())  # fmt: skip
     assert "Scenes are open. It takes effect when the game restarts." in said
     assert desk.svc.switches.get("walks") is True
     # Open is not the same as offered, and it says what is missing: here a still to open
@@ -157,7 +164,11 @@ def test_the_maker_is_given_one_link_to_tap(desk: Terminal) -> None:
     assert row["status"] == READY and row["means"] == "maker" and row["pass_hash"] == _hash(secret)
     assert secret not in str(dict(row))
     assert row["pass_expires"] == pytest.approx(desk.svc.clock.now() + 600)
-    assert "about $0.73 at the vendor" in " ".join(said.split())
+    whole = " ".join(said.split())
+    assert "about $2.92 at the vendor" in whole
+    # A world is built on the vendor's clock, and plays in a phone's own browser.
+    assert "Open it in your phone's own browser" in whole and "half a minute to build" in whole
+    assert "`paracosm walks try photo` opens the same place like a photograph" in whole
 
 
 def test_trying_a_scene_runs_the_games_own_half_first_and_books_it(desk: Terminal) -> None:
@@ -168,9 +179,17 @@ def test_trying_a_scene_runs_the_games_own_half_first_and_books_it(desk: Termina
     assert "First the game's own half of a scene, with nobody watching" in said
     for step in ("the still was handed to the vendor", "a token was made",
                  "a scene was started with the token", "the token read its own scene",
-                 "the model ran its three steps and stopped",
-                 "the vendor's recording shows it playing"):  # fmt: skip
+                 "the scene was told to build its world, and the vendor did not refuse its "
+                 "picture or its words"):  # fmt: skip
         assert f"  yes  {step}" in said
+    # A world is not run to its end with nobody watching, and the vendor records none.
+    assert "three steps" not in said and "recording" not in said
+    started = next(body for body in desk.vendor.sent if "extra_configs" in body)
+    told = json.loads(started["extra_configs"]["starting_input"])["commands"]
+    assert [one["command"] for one in told] == ["create_world"]
+    assert told[0]["data"]["perspective"] == "third_person"
+    assert told[0]["data"]["prompt"].startswith("Hand-painted storybook gouache illustration")
+    assert told[0]["data"]["first_frame_image"]["upload_id"] in desk.vendor.files
     run: Any = desk.svc.db.query_one("SELECT * FROM vendor_runs")
     assert run["what"] == "rehearsal" and run["closed"] == 1 and run["seconds"] > 0
     assert f"It ran {run['seconds']:.0f} seconds at the vendor: ${run['cost_usd']:.2f}" in said
@@ -205,10 +224,16 @@ def test_a_scene_this_machine_cannot_start_gets_no_link_and_the_vendors_answer(
     code, said = desk.run("try")
     assert code == 1 and "Run this again in a minute." in said
     assert desk.run("try")[0] == 0
-    # What was only not seen in time is marked, and the link is made all the same.
-    desk.vendor.blank = True
+    # A model that will not take the picture or the words it is started with says so by
+    # ending the scene, and no link is made for one that would only do the same.
+    desk.vendor.gives_up = "START_REFUSED"
     code, said = desk.run("try")
-    assert code == 0 and "  ?    the vendor's recording had not shown the scene" in said
+    assert code == 1 and "could not have the model take its picture and its words" in said
+    assert "/walk#" not in said
+    # What is only odd is marked, and the link is made all the same.
+    desk.vendor.gives_up = "STOPPED"
+    code, said = desk.run("try")
+    assert code == 0 and "  ?    the vendor ended the scene by itself within a few seconds" in said
     assert "A line marked ? stops nothing" in said and "/walk#" in said
 
 
@@ -368,7 +393,7 @@ def test_in_a_pilot_it_says_how_to_offer_scenes_and_then_who_is_offered_one(
         assert "  paracosm walks pilot 2" in said and "sell.walk" not in said
         code, said = made.run("pilot")
         assert code == 0 and "The pilot's plan includes no scenes yet." in said
-        assert "paracosm walks pilot <how many a month>" in said and "about $0.73" in said
+        assert "paracosm walks pilot <how many a month>" in said and "about $2.92" in said
 
         # The number is a setting: the short command changes it with `paracosm set`.
         path = tmp_path / "fresh.toml"
@@ -418,7 +443,7 @@ def test_the_checker_says_where_scenes_stand(desk: Terminal) -> None:
     desk.svc.switches.set("walks", True)
     assert said({})["scenes"].startswith(f"WARN walks is on, but {KEY_ENV} is not set")
     held = said({KEY_ENV: KEY})
-    assert held["scenes"] == "PASS open: 4 at once at most, booked at $0.0070 a second"
+    assert held["scenes"] == "PASS open: 4 at once at most, booked at $0.0278 a second"
     assert (
         "a scene to step into (`paracosm walks try`, on your phone)" in held["never run for real"]
     )
@@ -436,3 +461,26 @@ def test_the_checker_says_where_scenes_stand(desk: Terminal) -> None:
     desk.svc.switches.set("walks", False)
     desk.svc.db.kv_set("walk.audit", '{"day": "2027-01-15", "drift": [], "models": {}}')
     assert said({KEY_ENV: KEY})["scenes"].startswith("PASS closed (the key is here")
+
+
+def test_with_pages_that_cannot_show_the_scene_nothing_is_tried_and_it_says_why(
+    desk: Terminal, tmp_path: Path
+) -> None:
+    desk.run("on", KEY)
+    desk.restart()
+    # The pages on this machine are from before scenes moved to the world model.
+    (tmp_path / "pages" / "can.json").unlink()
+    code, said = desk.run("try")
+    whole = " ".join(said.split())
+    assert code == 1 and "No scene to try yet" in whole
+    assert "cannot show the kind of scene the game now runs" in whole
+    assert "`paracosm update` brings the game and its pages to the newest version" in whole
+    assert "Nothing was started, and nothing was spent." in whole
+    assert "/walk#" not in said and desk.vendor.sessions == {}
+    assert desk.svc.db.query("SELECT 1 FROM walks") == []
+    code, said = desk.run()
+    assert code == 0 and "Scenes: waiting for their page (see below)." in said
+    assert "cannot show the kind of scene the game now runs" in " ".join(said.split())
+    # Once the pages say they can, the same command goes on as ever.
+    (tmp_path / "pages" / "can.json").write_text('{"walk": ["keys", "world"]}')
+    assert desk.run("try")[0] == 0

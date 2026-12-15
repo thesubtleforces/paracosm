@@ -102,6 +102,7 @@ class SceneSide:
         studio = engine.studio if engine.studio is not None else Studio(engine, None).install()
         engine.studio = studio
         walks = Walks(studio, self.reactor, site=SITE).install()
+        walks.shows = frozenset(("keys", "world"))  # the drill's pages are today's
         # The drill is about a scene's life, not about what a day may cost: nothing here
         # is refused for the money.
         walks.config = replace(walks.config, daily_usd=1e9)
@@ -275,7 +276,7 @@ class SceneSide:
                     page.notes.append("copy refused")
             return
         if page.state == "opened":
-            answer = walks.enter(page.token)
+            answer = walks.enter(page.token, ("world",))
             if answer["status"] == "go":
                 page.session, page.state, page.seen = str(answer["session"]), "entered", now
                 page.starts += 1

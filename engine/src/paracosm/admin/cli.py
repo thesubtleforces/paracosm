@@ -1778,15 +1778,23 @@ def _send_scene_link(svc: Services, link: str, seconds: int) -> bool:
     return True
 
 
+def _walks_extra(text: str) -> int | str:
+    """What may follow `walks pilot` (a number) or `walks try` (the word "photo")."""
+    return text if text == "photo" else int(text)
+
+
 def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
     """Scenes to step into: give the game the video vendor's key, open or close them, see
     how they stand beside the vendor's own count, and open one yourself."""
     from paracosm.admin.setup import Console, SetupStopped, read_env, write_env
     from paracosm.media.config import load_media
     from paracosm.media.walk import (
+        PAGES_BEHIND,
         answer_drift,
         held_since,
         offered,
+        pages_folder,
+        pages_show,
         recent,
         rehearse,
         standing,
@@ -1856,9 +1864,10 @@ def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
         print(f"Its account may run {places or '?'} scenes at once; the game will hold {held} "
               "at most, and the rest wait in line.")  # fmt: skip
         if price:
-            whole = price * (config.seconds + 15)
+            whole = price * config.usual
+            built = ", the building of its world included" if config.kind == "world" else ""
             print(f"The vendor lists a second of a scene at ${price:.4f}: about ${whole:.2f} for "
-                  f"a whole one of {config.seconds} seconds.")  # fmt: skip
+                  f"a whole one of {config.seconds} seconds{built}.")  # fmt: skip
         else:
             print(f"The vendor's price list does not name {config.model}: scenes would be booked "
                   f"at ${config.usd_per_second:.4f} a second, from the settings.")  # fmt: skip
@@ -1878,6 +1887,10 @@ def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
         return 0
     if args.action == "pilot":
         each = svc.config.pilot_walks
+        if isinstance(args.count, str):
+            print("How many scenes a month? For example: paracosm walks pilot 2",
+                  file=sys.stderr)  # fmt: skip
+            return 2
         if args.count is not None:
             # The number is a setting like any other: the short command changes it with
             # `paracosm set`, which checks it, restarts the game and can put it back.
@@ -1908,7 +1921,7 @@ def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
                   f"{'' if each == 1 else 's'} a month while the doors are closed.")  # fmt: skip
         else:
             print("The pilot's plan includes no scenes yet.")
-        about = standing(svc.db, svc.clock, config)["price"] * (config.seconds + 15)
+        about = standing(svc.db, svc.clock, config)["price"] * config.usual
         print(f"To change it: paracosm walks pilot <how many a month>   (0 for none). A scene "
               f"costs you about ${about:.2f} at the vendor, and a few cents to build.")  # fmt: skip
         return 0
@@ -1923,6 +1936,11 @@ def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
         if not key or not site or not svc.switches.get(WALKS_SWITCH):
             print("Scenes are not open here yet. Run `paracosm walks on` first.", file=sys.stderr)
             return 1
+        if config.kind not in pages_show(pages_folder(svc.config.section("api"))):
+            # Said before anything is started: a link would open a page that cannot play it.
+            print(f"No scene to try yet: {PAGES_BEHIND}. Nothing was started, and nothing "
+                  "was spent.", file=sys.stderr)  # fmt: skip
+            return 1
         # A scene has two halves: the game's, and the browser's. The game's is run first, by
         # itself and for a few seconds, so that a link is only ever made for a scene this
         # machine can start, and a fault is known to be on one side or the other.
@@ -1934,8 +1952,15 @@ def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
         def book(**row: Any) -> None:
             svc.ledger.record(budget=line, **row)
 
-        print("First the game's own half of a scene, with nobody watching (about two cents; it")
-        print("can take up to a minute):")
+        price = standing(svc.db, svc.clock, config)["price"]
+        if config.kind == "world":
+            print("First the game's own half of a scene, with nobody watching (about "
+                  f"{max(1, round(price * 5 * 100))} cents; it")  # fmt: skip
+            print("takes a few seconds):")
+        else:
+            print("First the game's own half of a scene, with nobody watching (about two "
+                  "cents; it")  # fmt: skip
+            print("can take up to a minute):")
         shown = rehearse(svc.db, svc.clock, config, _video_vendor(svc, key), book)
         for step in shown.done:
             print(f"  yes  {step}")
@@ -1954,7 +1979,8 @@ def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
             print("  A line marked ? stops nothing: a scene can be started from here. If the one")
             print("  you open does not play, paste these lines to whoever builds the game.")
         print()
-        link = try_link(svc.db, svc.clock, config, site)
+        look = "photo" if args.count == "photo" and config.kind == "world" else ""
+        link = try_link(svc.db, svc.clock, config, site, look)
         if _send_scene_link(svc, link, config.seconds):
             print("The link is in your chat with the bot, as a button: tap it on your phone")
             print("within ten minutes. It works once. It is also here:")
@@ -1964,15 +1990,27 @@ def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
         print(f"  {link}")
         print()
         print(f"It is a ready-made place with no story behind it, and plays for {config.seconds}")
-        print("seconds. The game must be running. It costs you about "
-              f"${standing(svc.db, svc.clock, config)['price'] * (config.seconds + 15):.2f} at "
-              "the vendor. If it does not play, `paracosm walks` says how far it got.")  # fmt: skip
+        print(f"seconds. The game must be running. It costs you about ${price * config.usual:.2f} "
+              "at the vendor.")  # fmt: skip
+        print("If it does not play, `paracosm walks` says how far it got.")
+        if config.kind == "world":
+            print("Open it in your phone's own browser (Safari or Chrome). Its world takes about")
+            print("half a minute to build before the picture moves, and that half minute is")
+            print("billed.")
+            if look:
+                print("This one opens like a photograph. `paracosm walks try` opens the same place")
+                print("in the game's painted look.")
+            else:
+                print("This one is in the game's painted look. `paracosm walks try photo` opens")
+                print("the same place like a photograph, to compare.")
         return 0
     found = standing(svc.db, svc.clock, config)
     if not key:
         state = "no key (run `paracosm walks on`)"
     elif not site:
         state = "the key is here, but the site has no address yet (`paracosm site <address>`)"
+    elif config.kind not in pages_show(pages_folder(svc.config.section("api"))):
+        state = "waiting for their page (see below)"
     else:
         state = "open" if svc.switches.get(WALKS_SWITCH) else "closed"
     print(f"Scenes: {state}.")
@@ -2001,6 +2039,10 @@ def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
             print(f"  {model}: the vendor counted {row['vendor_sessions']} started and "
                   f"{row['vendor_seconds']} seconds; the game {row['sessions']} started and "
                   f"{row['seconds']} seconds{mark}")  # fmt: skip
+            if row.get("other_sessions"):
+                print(f"    Something else used the same vendor account that day: "
+                      f"{row['other_sessions']} started, {row['other_seconds']} seconds. That "
+                      "is not the game's, is not in these counts, and closes nothing.")  # fmt: skip
     else:
         print("The vendor's count has not been set beside the game's yet: that is done once a day.")
     return 0
@@ -2537,8 +2579,9 @@ def build_parser() -> argparse.ArgumentParser:
     walks_cmd.add_argument("action", nargs="?", choices=["status", "on", "off", "try", "pilot"],
                            default="status")  # fmt: skip
     walks_cmd.add_argument(
-        "count", nargs="?", type=int, default=None,
-        help="with pilot: scenes a month for each player let in while the doors are closed",
+        "count", nargs="?", type=_walks_extra, default=None,
+        help="with pilot: scenes a month for each player let in while the doors are closed. "
+             "With try: `photo`, to open the test place like a photograph",
     )  # fmt: skip
     walks_cmd.add_argument(
         "--again", action="store_true", help="ask for the key again, in place of the one held"

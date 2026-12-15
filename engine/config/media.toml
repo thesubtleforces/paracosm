@@ -70,22 +70,38 @@ language = "en"
 wait_seconds = 60
 
 # A scene a player steps into at a story's end (media/walk.py), run by a second vendor
-# (one key: REACTOR_API_KEY) on its walk model. It ships switched off: `paracosm walks on`.
-# The price and the number of places are the vendor's own, read on 14 Dec 2026; its public
+# (one key: REACTOR_API_KEY). It ships switched off: `paracosm walks on`.
+#
+# The model is HappyOyster Adventure, the maker's pick of 15 Dec 2026 after playing each
+# of the vendor's models: a world built once from one picture and one paragraph, then
+# walked, looked about and acted in. It is Alibaba Cloud's model, sold on by the vendor,
+# and its moving picture goes from Alibaba Cloud straight to the player's browser.
+# docs/research/2026-12-15-scene-models.md has the reading and the tests behind the choice.
+#
+# The vendor bills every second a scene is held, the half minute its world takes to build
+# included, and tells the game's server nothing of what a scene is doing. So the game
+# takes the page's word that a picture arrived, and ends every scene itself.
+#
+# The price and the number of places are the vendor's own, read on 15 Dec 2026; its public
 # price list is read again every day, and what it says then is what is booked.
 [walk]
-model = "reactor/lingbot-world-2"
-seconds = 90             # how long a scene plays
-attach_seconds = 40      # a scene made ready waits this long for its page, then is ended
-record_seconds = 30      # once its page shows a picture, the vendor's own recording has this
-                         # long to show it too. Nothing is taken until it does
-grace_seconds = 30       # beyond both, the vendor ends the scene by itself
+model = "reactor/happy-oyster-adventure"
+seconds = 60             # how long a scene plays. The model allows two minutes at most
+attach_seconds = 150     # a scene started has this long to show its page a picture: its
+                         # page joins, its world is built (half a minute, two at most) and
+                         # its picture is opened. Then it is ended as one that never began
+record_seconds = 30      # for a model the vendor records: how long that record is waited for
+grace_seconds = 20       # beyond everything, the vendor ends the scene by itself
+build_seconds = 45       # what joining and building usually take: used only to say what a
+                         # scene costs before one is opened
 places = 4               # scenes at once: never more than the account's own limit, less one
 tries = 3                # times a scene that never played may be opened again
 misses_a_day = 3         # starts that come to nothing, per player, in a day: then none until
                          # tomorrow. Each one is paid for by the game and not by the player
 pass_seconds = 120       # how long the pass a tap makes is good for
 quiet_seconds = 20       # a page that says nothing for this long has gone: its scene is ended
-usd_per_second = 0.007   # booked when the vendor's own list cannot be read
-daily_usd = 15.00        # more than this on scenes in a day rests them until tomorrow
+usd_per_second = 0.0278  # booked when the vendor's own list cannot be read
+daily_usd = 30.00        # more than this on scenes in a day rests them until tomorrow. A
+                         # scene is let in only if its longest possible run still fits, so
+                         # this is about eight scenes, the maker's own tests among them
 keep_days = 7            # a scene made ready and never opened is let go after this long

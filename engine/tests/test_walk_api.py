@@ -113,3 +113,35 @@ def test_a_game_with_no_scenes_has_no_such_address(svc: Services, tmp_path: Path
         assert (status, body["error"]) == (404, "not_found")
     finally:
         api.stop()
+
+
+def test_the_page_of_a_world_is_handed_its_picture_by_its_own_token_and_nobody_else(
+    svc: Services, tmp_path: Path
+) -> None:
+    from test_walk_world import LANE, Travels
+
+    stage = Travels(svc, tmp_path)
+    stage.plan(ALICE, "architect")
+    api = ApiServer(AppFrontend(stage.svc, stage.bench.engine)).start()
+    try:
+        page = Client(api.port)
+        status, opened = page.call("POST", "/v1/walk/open", {"pass": stage.ready()})
+        assert status == 200 and opened["kind"] == "world"
+        assert set(opened["scene"]) == {"prompt", "perspective"}
+        status, picture = page.call("POST", "/v1/walk/still", {"token": opened["token"]}, raw=True)
+        assert status == 200 and picture == LANE
+        assert page.headers["Content-Type"] == "image/jpeg"
+        assert page.headers["Cache-Control"] == "private, no-store"
+        status, nobody = page.call("POST", "/v1/walk/still", {"token": "x" * 40})
+        assert (status, nobody["error"]) == (401, "signed_out")
+        status, nobody = page.call("POST", "/v1/walk/still", {})
+        assert (status, nobody["error"]) == (401, "signed_out")
+        # A page from before the game's last update does not say it can show a world.
+        status, old = page.call("POST", "/v1/walk/enter", {"token": opened["token"]})
+        assert (status, old["error"]) == (409, "old_page")
+        status, go = page.call(
+            "POST", "/v1/walk/enter", {"token": opened["token"], "can": ["world"]}
+        )
+        assert status == 200 and (go["status"], go["kind"]) == ("go", "world")
+    finally:
+        api.stop()

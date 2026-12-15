@@ -65,9 +65,13 @@ def test_the_defaults_reproduce_the_pricing_tables() -> None:
     # Plan | typical month costs | kept | every allowance used costs | kept
     assert line("resident") == (1.03, 68, 76, 1.95, 40, 54)
     assert line("worldbuilder") == (3.87, 60, 70, 6.30, 35, 51)
-    # Architect's line moved on 14 December 2026: a scene to step into is 80 cents with
-    # its building in it (measured), where the plan had assumed 63 for its seconds alone.
-    assert line("architect") == (9.79, 50, 62, 13.64, 30, 46)
+    # Architect's line moved twice. On 14 December 2026 a scene to step into was found to
+    # be 80 cents with its building in it, where the plan had assumed 63 for its seconds
+    # alone: (9.79, 50, 62, 13.64, 30, 46). On 15 December the maker chose the world model,
+    # which is four times the price a second and is billed while its world is built: about
+    # $3.02 a scene bought through the vendor in use. With two scenes a month the plan no
+    # longer pays on Telegram when every allowance is used. It is not on sale.
+    assert line("architect") == (14.23, 27, 44, 18.08, 7, 29)
     day = plans["daypass"]
     assert day["full_cost"] == 1.20
     assert round(day["kept_full"]["telegram"] * 100) == 38
@@ -86,26 +90,27 @@ def test_the_defaults_reproduce_the_pricing_tables() -> None:
     assert 680 <= report.free["newcomers_per_50_usd"]["haiku"] <= 720
 
     # "about $6, $19 and $34 on Telegram; about $8, $29 and $55 on iPhone". Architect's
-    # two are a dollar less since a scene's building was counted in (see above).
+    # two are half that since its scenes moved to the world model (see above).
     worth = by_plan(report.lifetime, "platform")
-    assert [round(v) for v in worth["telegram"]["by_plan"].values()] == [6, 19, 33]
-    assert [round(v) for v in worth["iphone"]["by_plan"].values()] == [8, 29, 54]
+    assert [round(v) for v in worth["telegram"]["by_plan"].values()] == [6, 19, 17]
+    assert [round(v) for v in worth["iphone"]["by_plan"].values()] == [8, 29, 37]
     # "If churn runs 30% faster ... iPhone falls to about $5 and $21 for the first two"
     ai, bad, shock = report.bad_cases
     assert [round(v) for v in list(ai["by_plan"].values())[:2]] == [5, 21]
     # "In a bad case on Telegram (0.5% paying, 45% churn) Resident loses about $4"
     assert round(bad["by_plan"]["resident"]) == -4
-    # "If text and image prices doubled it would keep about 20% in a typical month"
-    assert 0.17 <= shock["kept_typical"]["telegram"] <= 0.23
+    # "If text and image prices doubled it would keep about 20% in a typical month": so it
+    # was with a scene at 80 cents. With scenes on the world model it would lose money.
+    assert -0.08 <= shock["kept_typical"]["telegram"] <= -0.03
 
     held = [(row["payers_held"], row["receive"]) for row in report.scenarios]
     assert [payers for payers, _ in held] == [11, 58, 11, 43, 47, 160]
     for (_, income), about in zip(held, (70, 380, 90, 360, 400, 1300), strict=True):
         assert abs(income - about) / about < 0.03
     # "The $375 floor takes about 57 payers on Telegram or 44 on iPhone ... and about 94
-    # or 63 to keep $375 after cost of goods"
+    # or 63 to keep $375 after cost of goods": 103 or 66 with scenes on the world model.
     assert report.floor["payers_to_receive"] == {"telegram": 57, "iphone": 44}
-    assert report.floor["payers_to_keep"] == {"telegram": 95, "iphone": 63}
+    assert report.floor["payers_to_keep"] == {"telegram": 103, "iphone": 66}
     assert report.gate["holds"] and not report.gate["on_measured_costs"]
 
 
@@ -130,7 +135,7 @@ def test_the_printed_report_says_what_is_assumed() -> None:
     assert "everyday_turn        $0.00120   assumed" in text
     assert "the gate holds" in text and "This is not yet a measurement" in text
     assert "about this many payers: 57 on Telegram or 44 on iPhone" in text
-    assert "To keep it after costs: 95 on Telegram or 63 on iPhone" in text
+    assert "To keep it after costs: 103 on Telegram or 66 on iPhone" in text
 
 
 # -- measuring -------------------------------------------------------------------------------

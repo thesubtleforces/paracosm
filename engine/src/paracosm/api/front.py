@@ -488,7 +488,7 @@ class AppFrontend:
                 opened: dict[str, Any] = walks.open(str(body.get("pass") or ""))
                 return opened
             if step == "enter":
-                entered: dict[str, Any] = walks.enter(token)
+                entered: dict[str, Any] = walks.enter(token, body.get("can"))
                 return entered
             # A page may also say how far it has got (``at``, a step from a fixed list) and
             # the vendor's own short code for what stopped it (``why``). Both are checked
@@ -500,6 +500,19 @@ class AppFrontend:
                 return beating
             left: dict[str, Any] = walks.leave(token, body.get("at"), body.get("why"))
             return left
+        except WalkRefused as refused:
+            raise Refused(refused.status, refused.code, refused.words) from None
+
+    def walk_still(self, body: Mapping[str, Any], bearer: str = "") -> tuple[bytes, str]:
+        """The picture a scene opens on, for the page that holds the scene. A world is
+        built by the engine's own word to the vendor, with the picture already there;
+        this is for the page that finds no world begun and has to hand it over itself."""
+        walks = self.engine.walks
+        if walks is None:
+            raise Refused(404, "not_found", "there is nothing at that address")
+        try:
+            found: tuple[bytes, str] = walks.still(str(body.get("token") or "") or bearer)
+            return found
         except WalkRefused as refused:
             raise Refused(refused.status, refused.code, refused.words) from None
 

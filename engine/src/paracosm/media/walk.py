@@ -13,8 +13,11 @@ to decide, and nothing is left to the page that shows it:
   already in place and a length after which the vendor ends it by itself. The page is
   handed a token that reaches that one scene and nothing else. The vendor's key stays
   here.
-- It is *paid for* only when the vendor's own recording shows it playing. A scene that
-  never plays costs its player nothing, and can be opened again.
+- It is *paid for* only when it is seen to play. Where the vendor records a scene, its
+  own recording is what is believed. A world (HappyOyster) is not recorded, and the
+  vendor tells a server nothing of what one is doing, so there the page's word that a
+  picture of real size arrived is what there is. A scene that never plays costs its
+  player nothing, and can be opened again.
 - It is *ended* by the engine: at its time, when its page goes quiet, when its player
   leaves. The vendor's own limit is behind that, for a day the engine is down.
 - It is *booked* at the seconds the vendor reports times the vendor's listed price, and
@@ -47,12 +50,13 @@ from paracosm.ids import WALK as WALK_ID
 from paracosm.ids import is_id, new_id
 from paracosm.llm.base import LLMError
 from paracosm.llm.costs import BudgetExceeded
-from paracosm.media.config import WalkConfig
+from paracosm.media.config import WalkConfig, load_media
 from paracosm.media.fal import KEY_ENV as FAL_KEY_ENV
 from paracosm.media.fal import MediaError
 from paracosm.media.keepsake import ONEOFFS_ON_INSPIRED
 from paracosm.media.reactor import KEY_ENV as REACTOR_KEY_ENV
 from paracosm.media.reactor import (
+    Ran,
     Reactor,
     Session,
     VendorBusy,
@@ -60,16 +64,22 @@ from paracosm.media.reactor import (
     VendorRefused,
     pieces,
 )
+from paracosm.media.shape import opening_trouble
 from paracosm.media.studio import Studio, _named
 from paracosm.media.walk_scene import (
+    KEYS,
+    WORLD,
     Act,
+    Place,
     Scene,
     SceneInvalid,
+    World,
+    place_from_json,
     scene_from,
     scene_request,
     still_prompt,
 )
-from paracosm.paths import WORLDS_DIR
+from paracosm.paths import SITE_DIR, WORLDS_DIR
 from paracosm.store import mediastore
 from paracosm.store.db import MainDB
 from paracosm.store.identities import TableRef
@@ -89,6 +99,9 @@ OPEN = (BUILDING, READY, ENTERED, LIVE)  # not yet over
 RUNNING = (ENTERED, LIVE)  # a scene is held at the vendor
 WRITER_SECONDS = 75.0
 PRICE_KEY, PLACES_KEY, AUDIT_KEY = "walk.price", "walk.places", "walk.audit"
+# How the vendor names the game's own key in its lists. The game is never told this: it
+# learns it from the first scene of its own that the vendor lists with a key beside it.
+KEY_KEY = "walk.key"
 # When this machine first held the vendor's key, and for which account: "<time>|<account>".
 SINCE_KEY = "walk.since"
 FRESH_SECONDS = 6 * 3600.0  # how long the vendor's word on price and places is kept
@@ -104,10 +117,11 @@ DRIFT_SECONDS, DRIFT_SHARE = 60, 0.10
 # A day is not checked until this long after it is over: its last scenes are still closing.
 AUDIT_AFTER = 1800.0
 # How far a scene's page says it has got, in the order it gets there: it is joining the
-# scene at the vendor; it has joined; the model has its picture and its words; the model
-# has begun; a picture of real size is on the page. A page may say one of these and
+# scene at the vendor; it has joined; the model has its picture and its words (a picture
+# kept moving by its words), or its world is being built and then is built (a world); the
+# model has begun; a picture of real size is on the page. A page may say one of these and
 # nothing else of itself: what it says is written down as it is, so it is never free text.
-PAGE_STEPS = ("join", "ready", "armed", "started", "picture")
+PAGE_STEPS = ("join", "ready", "armed", "building", "built", "started", "picture")
 # The vendor's own short code for what stopped a page ("UNAUTHORIZED", "no_image").
 WHY_RE = re.compile(r"[A-Za-z0-9_.:-]{1,40}")
 # How often the watcher looks for a run at the vendor that nothing here holds, and how old
@@ -211,6 +225,47 @@ TRY_SCENE = Scene(
     ),
     still="A great bronze bell in a timber tower above a snowy village.",
 )
+# The same, for a world: two pictures of one village lane, each with the paragraph that
+# describes it, written the way the model's maker asks. One is in the game's own painted
+# look and one is like a photograph, so that the maker can see what the model does with each.
+TRY_KEY = "walk.try:"  # which of them a test scene opens on, by the scene's id
+_LANE_AROUND = (
+    "Timber houses with snow-laden roofs and wooden doors line both sides of the lane, with "
+    "stone steps, split-rail fences and stacked firewood along the way, and a timber bell "
+    "tower stands at the far end below pine-covered hills."
+)
+TRY_PLACES: dict[str, tuple[str, World]] = {
+    "": (
+        "scene.jpg",
+        World(
+            who="a young woman with shoulder-length brown hair in a long grey wool coat and "
+                "brown leather boots",
+            stands="walks up a snowy lane in a mountain village, her hands free at her sides",
+            around=_LANE_AROUND,
+            moves="Golden paper lanterns strung overhead sway and glow, bare twigs stir in "
+                  "the snowbanks, and powder snow puffs up from her boots and leaves fresh "
+                  "prints with every step.",
+            light="Clear cold late-afternoon light, long blue shadows on the snow, warm lantern "
+                  "gold against deep alpine blues.",
+            style="Hand-painted storybook gouache illustration with visible brushwork.",
+        ),
+    ),
+    "photo": (
+        "scene-photo.jpg",
+        World(
+            who="a woman with shoulder-length brown hair in a long grey hooded wool coat and "
+                "brown leather boots",
+            stands="walks up a snowy lane in a mountain village, her hands free at her sides",
+            around=_LANE_AROUND,
+            moves="Golden paper lanterns strung between the houses sway and glow, icicles drip "
+                  "from the eaves, and packed snow crunches under her boots and leaves fresh "
+                  "prints with every step.",
+            light="Low winter sun late in the afternoon, long cold shadows across the snow, "
+                  "weathered dark timber and warm lantern gold.",
+            style="Realistic cinematic game visuals.",
+        ),
+    ),
+}  # fmt: skip
 
 
 class Walks:
@@ -223,6 +278,8 @@ class Walks:
         configured = str(self.svc.config.section("api").get("site") or "")
         self.site = (site or configured).rstrip("/")
         self.worlds_dir: Path = WORLDS_DIR
+        # Which kinds of scene the pages this game serves can show.
+        self.shows = pages_show(pages_folder(self.svc.config.section("api")))
         self._admit = threading.Lock()  # one page at a time is shown to a place
         self._looked = 0.0  # when runs that nothing holds were last looked for
 
@@ -293,9 +350,16 @@ class Walks:
     # -- may one be made? ----------------------------------------------------------------------
 
     def on(self) -> bool:
-        """Whether scenes are open at all: the switch, the vendor's key, and an address
-        for the page that shows them."""
-        return bool(self.reactor is not None and self.site and self.svc.switches.get(SWITCH))
+        """Whether scenes are open at all: the switch, the vendor's key, an address for
+        the page that shows them, and a page that can show the kind of scene the game
+        runs. An engine brought up to date ahead of its pages offers nobody a scene that
+        the page they would open could not play."""
+        return bool(
+            self.reactor is not None
+            and self.site
+            and self.svc.switches.get(SWITCH)
+            and self.config.kind in self.shows
+        )
 
     def can_make(self, platform: str) -> bool:
         studio = self.studio
@@ -542,15 +606,19 @@ class Walks:
         self.e.system_action(walk.table_id, WALK, key=f"walk:{walk.id}:ready",
                              data={"walk": walk.id, "story": campaign})  # fmt: skip
 
-    def _kept(self, walk: Walk, kept: str | None) -> tuple[Scene | None, str | None]:
+    def _kept(self, walk: Walk, kept: str | None) -> tuple[Place | None, str | None]:
         """A scene written for this story before, and its still, if both are still here:
-        a second scene of the same story is the same place."""
+        a second scene of the same story is the same place. One written for the other
+        kind of model is not used: its words and its picture were made for that model,
+        and both are made again."""
         if not kept:
             return None, None
         try:
             raw = json.loads(kept)
-            scene = Scene.from_json(raw["scene"])
+            scene = place_from_json(raw["scene"])
         except (ValueError, KeyError, TypeError):
+            return None, None
+        if scene.kind != self.config.kind:
             return None, None
         name = str(raw.get("still") or "")
         home = self.svc.config.home
@@ -559,7 +627,7 @@ class Walks:
 
     def _write(
         self, job: Job, walk: Walk, state: CampaignState, journal: list[dict[str, Any]]
-    ) -> Scene:
+    ) -> Place:
         """Have the top writer turn the story's own record into a scene's parts."""
         player = self.svc.identities.get_player(walk.player_id)
         deadline = Deadline(self.svc.clock, WRITER_SECONDS)
@@ -567,6 +635,7 @@ class Walks:
             state, journal, budget=self.e.line_for(player),
             timeout_s=deadline.allow(WRITER_SECONDS, reserve=1.0),
             meta={"player_id": walk.player_id, "table_id": walk.table_id, "turn_id": job.id},
+            kind=self.config.kind,
         )  # fmt: skip
         last: Exception = SceneInvalid("no answer")
         for skip in (0, 1):
@@ -575,15 +644,17 @@ class Walks:
             if result.refused:
                 raise SceneInvalid("the writer declined")
             try:
-                return scene_from(result.data, state)
+                return scene_from(result.data, state, self.config.kind)
             except SceneInvalid as bad:
                 last = bad
                 self.svc.events.log("turn.invalid_output", role="walk", why=str(bad)[:200])
         raise last
 
-    def _draw(self, job: Job, walk: Walk, state: CampaignState, scene: Scene) -> str:
+    def _draw(self, job: Job, walk: Walk, state: CampaignState, scene: Place) -> str:
         """Draw the wide still the scene opens on, and keep it beside its story. Returns
-        the name it is kept under."""
+        the name it is kept under. A world's maker takes a picture only of a certain
+        shape and size, so one that is not is refused here, where nothing is yet held at
+        the vendor."""
         studio = self.studio
         part = _named(Job(id=f"walk:{walk.id}", kind=WALK_JOB, table_id=walk.table_id,
                           payload={"campaign": walk.campaign_id, "player": walk.player_id},
@@ -600,6 +671,11 @@ class Walks:
         name = studio._copy(part, url)
         if not name:
             raise MediaError("the still could not be kept")
+        if scene.kind == WORLD:
+            found = mediastore.read(self.svc.config.home, walk.table_id, walk.campaign_id, name)
+            trouble = opening_trouble(found[0] if found else b"")
+            if trouble:
+                raise MediaError(trouble)
         return name
 
     # -- the pass ------------------------------------------------------------------------------
@@ -624,14 +700,14 @@ class Walks:
             raise WalkRefused("signed_out", "this page no longer holds a scene", 401)
         return found[0]
 
-    def _material(self, walk: Walk) -> tuple[Scene, bytes, str, str]:
+    def _material(self, walk: Walk) -> tuple[Place, bytes, str, str]:
         """A scene's words, its still, the still's kind, and the title to show."""
         home = self.svc.config.home
         if walk.means == "maker" and not walk.campaign_id:
-            art = self.worlds_dir / TRY_WORLD / "opening.jpg"
+            place, art = try_place(self.svc.db, self.config, walk.id, self.worlds_dir)
             if not art.is_file():
                 raise WalkRefused("gone", "the test scene's picture is not here", 404)
-            return TRY_SCENE, art.read_bytes(), "image/jpeg", "A test scene"
+            return place, art.read_bytes(), "image/jpeg", "A test scene"
         if TableStore.exists(home, walk.table_id):
             with TableStore(home, walk.table_id, self.svc.clock) as store:  # only reads
                 kept = store.meta_get(f"walk:{walk.campaign_id}")
@@ -673,7 +749,19 @@ class Walks:
             raise WalkRefused("pass_used", USED)
         self._log("walk.opened", walk)
         return {"token": token, "title": title, "seconds": walk.cap_seconds,
-                "model": self.config.model, "scene": scene.for_page()}  # fmt: skip
+                "model": self.config.model, "kind": scene.kind,
+                "scene": scene.for_page()}  # fmt: skip
+
+    def still(self, token: str) -> tuple[bytes, str]:
+        """The picture a scene opens on, for the page that holds the scene. A world is
+        normally built by the engine's own word to the vendor, with the picture already
+        there. This is for the one case in which the vendor did not take that word, and
+        the page has to hand the picture over itself."""
+        walk = self._by_page(token)
+        if walk.status not in (READY, *RUNNING):
+            raise WalkRefused("over", "this scene is over", 410)
+        _, still, kind, _ = self._material(walk)
+        return still, kind
 
     # -- a place, and the scene started at the vendor ------------------------------------------
 
@@ -728,12 +816,27 @@ class Walks:
             "SELECT COUNT(*) FROM usage_ledger WHERE kind = 'walk' AND ok = 0 AND player_id = ? "
             "AND ts >= ?", (player_id, since)) or 0)  # fmt: skip
 
-    def enter(self, token: str) -> dict[str, Any]:
+    def enter(self, token: str, can: Any = ()) -> dict[str, Any]:
         """A page asks for its scene to begin. It is told to go, with a token that
-        reaches that one scene, or to wait, with how many are ahead of it."""
+        reaches that one scene, or to wait, with how many are ahead of it.
+
+        ``can`` is what the page says it knows how to show. A browser keeps a page it
+        has loaded before, so after the game is brought up to date a page from before
+        may still ask: one that cannot show the kind of scene the game now runs is
+        turned away here, before anything is started at the vendor or counted against
+        anyone."""
         walk = self._by_page(token)
         if not self.on():
             raise WalkRefused("not_open", "scenes are not open just now", 404)
+        shows = can if isinstance(can, list | tuple) else ()
+        if self.config.kind == WORLD and WORLD not in shows:
+            self._log("walk.refused", walk, why="old_page")
+            raise WalkRefused(
+                "old_page",
+                "this page is from before the game was last brought up to date. Close it, and "
+                "open your scene again from the game",
+                409,
+            )
         running = walk.status in RUNNING and walk.session_id and walk.token
         if running and self._set_if(walk, page_seen=self.svc.clock.now()):
             return self._go(walk)  # the same page asking twice (a reload): the same scene
@@ -792,15 +895,20 @@ class Walks:
         except BudgetExceeded:
             self._log("walk.refused", walk, why="budget")
             raise WalkRefused("resting", self._t("walk.resting"), 503) from None
+        if scene.kind == WORLD and opening_trouble(still):
+            # Never so for a picture the game drew or ships: those are checked when made.
+            self._log("walk.failed", walk, why="still", step="start")
+            raise WalkRefused(
+                "gone", "this scene's picture cannot be opened on. Nothing was taken", 409
+            )
         try:
             file_id = self.reactor.create_file("still.jpg", still, kind)
             token = self.reactor.mint_token(
                 config.model, lasts=config.longest + 300, session_seconds=config.longest
             )
             session = self.reactor.create_session(
-                config.model, token=token, files=[file_id], state={"prompt": scene.prompt()},
-                commands=[{"command": "set_image", "data": {"image": {"upload_id": file_id}}}],
-            )  # fmt: skip
+                config.model, token=token, files=[file_id], **starting(scene, file_id)
+            )
         except VendorBusy as busy:
             return {"status": "wait", "ahead": 0, "again_in": int(busy.retry_after or 6)}
         except VendorError as failed:
@@ -841,7 +949,8 @@ class Walks:
     def _go(self, walk: Walk) -> dict[str, Any]:
         now = self.svc.clock.now()
         return {"status": "go", "jwt": walk.token, "session": walk.session_id,
-                "model": self.config.model, "seconds": walk.cap_seconds,
+                "model": self.config.model, "kind": self.config.kind,
+                "seconds": walk.cap_seconds,
                 "left": max(0, int((walk.ends_at or now) - now))}  # fmt: skip
 
     def beat(self, token: str, live: bool = False, at: Any = "", why: Any = "") -> dict[str, Any]:
@@ -892,8 +1001,12 @@ class Walks:
 
     def _playing(self, walk: Walk) -> bool:
         """Whether the vendor's own recording shows the scene playing. Where the vendor
-        keeps no recording, the page's word is what there is."""
+        keeps no recording, the page's word is what there is: so it is for every world,
+        whose picture goes from its maker straight to the page and never through the
+        vendor."""
         assert self.reactor is not None and walk.session_id
+        if self.config.kind == WORLD:
+            return walk.page_live is not None
         try:
             listed, _ = self.reactor.playlist(walk.session_id)
         except VendorRefused:
@@ -1218,32 +1331,99 @@ class Walks:
             return None
         return self.audit(day)
 
+    def _booked(self, sessions: list[str]) -> dict[str, float]:
+        """Which of these sessions are in the game's own books, and the seconds booked."""
+        found: dict[str, float] = {}
+        for at in range(0, len(sessions), 400):
+            some = sessions[at : at + 400]
+            marks = ", ".join("?" for _ in some)
+            rows = self.svc.db.query(
+                f"SELECT session_id, seconds FROM vendor_runs WHERE session_id IN ({marks})",
+                tuple(some),
+            )
+            found.update({row["session_id"]: float(row["seconds"] or 0.0) for row in rows})
+        return found
+
+    def _own_key(self, theirs: list[Ran], booked: Mapping[str, float]) -> str:
+        """How the vendor names the game's own key, or "" while that is not known.
+
+        The game holds its key and is never told the key's name. It reads the name off a
+        session of its own, in the vendor's list: one from the day being checked, or,
+        when that day had none, the newest run in its books. Until the game has run
+        anything there is no name to learn, and nothing a session can be pinned to it by.
+        """
+        assert self.reactor is not None
+        key = self.svc.db.kv_get(KEY_KEY) or ""
+        named = next((ran.key for ran in theirs if ran.id in booked and ran.key), "")
+        if not named and not key:
+            newest = self.svc.db.query_one(
+                "SELECT session_id, made_at FROM vendor_runs ORDER BY made_at DESC LIMIT 1"
+            )
+            if newest is not None:
+                when = datetime.fromtimestamp(float(newest["made_at"]), tz=UTC).date()
+                try:
+                    listed = self.reactor.day_sessions(when)
+                except VendorError:
+                    listed = []
+                named = next(
+                    (ran.key for ran in listed if ran.id == newest["session_id"] and ran.key), ""
+                )
+        if named and named != key:
+            key = named
+            self.svc.db.kv_set(KEY_KEY, key)
+        return key
+
     def audit(self, day: date | None = None) -> dict[str, Any]:
-        """Set the vendor's own count for a day beside the game's, model by model. The
-        day is yesterday (UTC) unless one is named. Returns what was found; ``drift``
-        names the models where the vendor counted clearly more than the game did."""
+        """Set the vendor's own list of a day's sessions beside the game's books, session
+        by session. The day is yesterday (UTC) unless one is named. Returns what was
+        found; ``drift`` names the models where the game's own key ran clearly more at
+        the vendor than the game has booked.
+
+        The vendor's list is the whole account's, and an account is rarely the game's
+        alone: its owner tries models on the vendor's own site, and tests are run with
+        other keys. So every session is one of three things. One in the game's books is
+        the game's, and its seconds are compared. One the game's own key started that is
+        not in the books is what this check exists to find: a scene the game lost hold
+        of, or the key in other hands. Anything else is other use of the account: it is
+        counted apart, said, and closes nothing.
+        """
         if self.reactor is None:
             return {"day": "", "models": {}, "drift": []}
         now = datetime.fromtimestamp(self.svc.clock.now(), tz=UTC)
         day = day or (now.date() - timedelta(days=1))
-        start = datetime(day.year, day.month, day.day, tzinfo=UTC).timestamp()
-        rows = self.svc.db.query(
-            "SELECT model, COUNT(*) AS sessions, COALESCE(SUM(seconds), 0) AS seconds "
-            "FROM vendor_runs WHERE made_at >= ? AND made_at < ? GROUP BY model",
-            (start, start + 86_400.0),
-        )
-        ours = {row["model"]: (int(row["sessions"]), float(row["seconds"])) for row in rows}
-        models = sorted({self.config.model, *ours})
-        found: dict[str, Any] = {}
+        theirs = self.reactor.day_sessions(day)
+        booked = self._booked([ran.id for ran in theirs])
+        key = self._own_key(theirs, booked)
+        found: dict[str, dict[str, Any]] = {}
+
+        def of(model: str) -> dict[str, Any]:
+            return found.setdefault(model, {
+                "vendor_sessions": 0, "vendor_seconds": 0.0, "sessions": 0, "seconds": 0.0,
+                "strays": 0, "other_sessions": 0, "other_seconds": 0.0,
+            })  # fmt: skip
+
+        of(self.config.model)
+        for ran in theirs:
+            row = of(ran.model)
+            if ran.id in booked:
+                row["vendor_sessions"] += 1
+                row["vendor_seconds"] += ran.seconds
+                row["sessions"] += 1
+                row["seconds"] += booked[ran.id]
+            elif key and ran.key == key:
+                row["vendor_sessions"] += 1
+                row["vendor_seconds"] += ran.seconds
+                row["strays"] += 1
+            else:
+                row["other_sessions"] += 1
+                row["other_seconds"] += ran.seconds
         drift = []
-        for model in models:
-            theirs = self.reactor.day_totals(day, model)
-            mine = ours.get(model, (0, 0.0))
-            found[model] = {"vendor_sessions": theirs.sessions, "vendor_seconds": theirs.seconds,
-                            "sessions": mine[0], "seconds": round(mine[1])}  # fmt: skip
-            over = theirs.seconds - mine[1]
-            if theirs.sessions > mine[0] or over > max(DRIFT_SECONDS, DRIFT_SHARE * mine[1]):
+        for model, row in sorted(found.items()):
+            over = row["vendor_seconds"] - row["seconds"]
+            if row["strays"] or over > max(DRIFT_SECONDS, DRIFT_SHARE * row["seconds"]):
                 drift.append(model)
+            for name in ("vendor_seconds", "seconds", "other_seconds"):
+                row[name] = round(row[name])
         # A difference the maker has already answered for this day stays answered, unless
         # another model has since run past the game's count as well.
         last = last_audit(self.svc.db)
@@ -1358,11 +1538,12 @@ def drift_words(found: Mapping[str, Any]) -> str:
         )
     return (
         f"On {_day_words(str(found.get('day') or ''))} the video vendor counted more scene "
-        f"time than the game did ({'; '.join(counts)}). Scenes are closed. If something else "
-        "used the same vendor account that day, nothing needs fixing: `paracosm walks on` "
-        "opens scenes again, and that day is not checked a second time. If nothing else "
-        "did, the key may be in other hands: make a new one at the vendor and give it to "
-        "the game with `paracosm walks on --again`."
+        f"time for the game's own key than the game did ({'; '.join(counts)}). Scenes are "
+        "closed. What anything else did on the same vendor account is not counted here, so "
+        "this was the game's key. If you used that key somewhere else that day, nothing "
+        "needs fixing: `paracosm walks on` opens scenes again, and that day is not checked "
+        "a second time. If you did not, the key may be in other hands: make a new one at "
+        "the vendor and give it to the game with `paracosm walks on --again`."
     )
 
 
@@ -1387,9 +1568,74 @@ def price_booked(db: MainDB, config: WalkConfig) -> float:
     return listed if listed > 0 else config.usd_per_second
 
 
-def try_link(db: MainDB, clock: Clock, config: WalkConfig, site: str) -> str:
+PAGES_CAN = "can.json"  # in the web build: what its pages can do
+# What the maker is told when the engine runs a kind of scene its own pages cannot show.
+PAGES_BEHIND = (
+    "the game's pages on this machine cannot show the kind of scene the game now runs, so "
+    "nobody is offered one and none is started: `paracosm update` brings the game and its "
+    "pages to the newest version together. If this is still said after that, the page for "
+    "this kind of scene has not been released yet"
+)
+
+
+def pages_folder(api: Mapping[str, Any]) -> Path | None:
+    """Where the web build this game serves is kept, as ``api.server.site_for`` reads the
+    settings: None when the game serves no pages of its own."""
+    named = api.get("pages")
+    if named is not None and not str(named).strip():
+        return None
+    return Path(str(named)) if named else SITE_DIR
+
+
+def pages_show(folder: Path | None) -> frozenset[str]:
+    """Which kinds of scene the game's own pages can show.
+
+    The web build says so in a small file of its own, written when it is built. A build
+    from before there were two kinds says nothing, and shows the first. Where the game
+    serves no pages itself there is nothing to read: its pages are someone else's to
+    keep in step, and nothing is held back."""
+    if folder is None:
+        return frozenset((KEYS, WORLD))
+    try:
+        raw = json.loads((folder / PAGES_CAN).read_text(encoding="utf-8")[:4000])
+    except (OSError, ValueError):
+        return frozenset((KEYS,))
+    kinds = raw.get("walk") if isinstance(raw, dict) else None
+    known = [kind for kind in kinds if kind in (KEYS, WORLD)] if isinstance(kinds, list) else []
+    return frozenset(known) or frozenset((KEYS,))
+
+
+def starting(scene: Place, file_id: str) -> dict[str, Any]:
+    """What a scene is started with at the vendor, before any page has joined it.
+
+    A world is told to build itself, from its paragraph and its picture. Its building is
+    on the vendor's clock, so it begins the moment the scene is made and not when its
+    page has found its way in. A picture kept moving by its words is given both, and
+    waits for its page to tell it to begin."""
+    if scene.kind == WORLD:
+        data = {**scene.for_page(), "first_frame_image": {"upload_id": file_id}}
+        return {"commands": [{"command": "create_world", "data": data}]}
+    return {
+        "state": {"prompt": scene.prompt()},
+        "commands": [{"command": "set_image", "data": {"image": {"upload_id": file_id}}}],
+    }
+
+
+def try_place(
+    db: MainDB, config: WalkConfig, walk_id: str, worlds_dir: Path = WORLDS_DIR
+) -> tuple[Place, Path]:
+    """The maker's test scene: its words, and where its picture is kept."""
+    if config.kind == WORLD:
+        look = db.kv_get(f"{TRY_KEY}{walk_id}") if walk_id else ""
+        name, place = TRY_PLACES.get(look or "", TRY_PLACES[""])
+        return place, worlds_dir / TRY_WORLD / name
+    return TRY_SCENE, worlds_dir / TRY_WORLD / "opening.jpg"
+
+
+def try_link(db: MainDB, clock: Clock, config: WalkConfig, site: str, look: str = "") -> str:
     """Make a scene with no story behind it, ready to open, and the link that opens it
-    once in the next ten minutes. The running game does the rest when the link is opened."""
+    once in the next ten minutes. The running game does the rest when the link is opened.
+    ``look`` chooses which of the test pictures a world opens on."""
     walk_id, secret, now = new_id(WALK_ID), secrets.token_urlsafe(24), clock.now()
     with db.tx() as conn:
         conn.execute(
@@ -1398,6 +1644,8 @@ def try_link(db: MainDB, clock: Clock, config: WalkConfig, site: str) -> str:
             "VALUES (?, '', '', '', 'maker', ?, ?, ?, ?, ?, ?)",
             (walk_id, READY, config.seconds, _hash(secret), now + TRY_SECONDS, now, now),
         )
+    if look and look in TRY_PLACES:
+        db.kv_set(f"{TRY_KEY}{walk_id}", look)
     return f"{site.rstrip('/')}/walk#{secret}"
 
 
@@ -1410,6 +1658,8 @@ _FAR = {
     "ready": "its page joined the scene, and the model never said it had its picture and words",
     "armed": "its page joined and the model had its picture and words, but the model did not "
              "begin",
+    "building": "its page joined, and the world was still being built when it stopped",
+    "built": "the world was built, and its picture was never opened",
     "started": "the model began, and no picture reached the page",
     "picture": "its page showed a picture, and the vendor's own recording never showed it "
                "playing",
@@ -1472,6 +1722,10 @@ def recent(db: MainDB, limit: int = 5) -> list[str]:
 REHEARSAL_STEPS = 3  # about three seconds of the model: enough for its record to show it
 REHEARSAL_WAIT = 45.0  # how long the run is given to finish
 REHEARSAL_RECORD = 30.0  # and how long its recording is then waited for
+# A world is not run without a browser: nothing of it could be seen, and its building is
+# what costs. It is started, told to build, and held this long to see that the vendor
+# does not refuse its picture or its words. Then it is ended.
+REHEARSAL_HOLD = 3.0
 # A run that ends for one of these never played: the model would not take what it was given.
 REHEARSAL_REFUSED = ("START_REFUSED", "MODERATED")
 
@@ -1500,7 +1754,9 @@ def rehearse(
 ) -> Rehearsal:  # fmt: skip
     """Run everything of a scene that needs no browser, for a few seconds: the still is
     handed to the vendor, a token is made and used as a page's own, a scene is started
-    with it and told to begin, and the vendor's record of it is read back.
+    with it and told to begin, and the vendor's record of it is read back. A world is
+    started and told to build, held a moment to see that it is not refused, and ended:
+    the vendor keeps no record of one to read.
 
     A scene has two halves. This is the game's, and it could never be run whole from
     where the game was built: there, every credential sent to the vendor was swapped for
@@ -1518,22 +1774,27 @@ def rehearse(
     """
     done: list[str] = []
     doubts: list[str] = []
-    art = worlds_dir / TRY_WORLD / "opening.jpg"
+    world = config.kind == WORLD
+    place, art = try_place(db, config, "", worlds_dir)
     if not art.is_file():
         return Rehearsal((), "find the test scene's picture on this machine", art.name)
+    still = art.read_bytes()
+    if world and opening_trouble(still):
+        return Rehearsal((), "open a world on the test scene's picture", opening_trouble(still))
     step = "hand the vendor the still"
     try:
-        file_id = reactor.create_file("still.jpg", art.read_bytes(), "image/jpeg")
+        file_id = reactor.create_file("still.jpg", still, "image/jpeg")
         done.append("the still was handed to the vendor")
         step = "make a page's token"
         token = reactor.mint_token(config.model, lasts=600, session_seconds=60)
         done.append("a token was made")
         step = "start a scene with that token"
+        begin = starting(place, file_id)
+        if not world:
+            begin["commands"] = [*begin["commands"], {"command": "start", "data": {}}]
         session = reactor.create_session(
-            config.model, token=token, files=[file_id], state={"prompt": TRY_SCENE.prompt()},
-            commands=[{"command": "set_image", "data": {"image": {"upload_id": file_id}}},
-                      {"command": "start", "data": {}}],
-            steps=REHEARSAL_STEPS,
+            config.model, token=token, files=[file_id], steps=0 if world else REHEARSAL_STEPS,
+            **begin,
         )  # fmt: skip
     except VendorError as wrong:
         return Rehearsal(tuple(done), step, str(wrong)[:80])
@@ -1555,10 +1816,11 @@ def rehearse(
             failed = "read the scene back with the token, as a page does"
             answer = str(wrong)[:80]
         if not failed:
+            wait = REHEARSAL_HOLD if world else REHEARSAL_WAIT
             try:
                 while True:
                     over = reactor.session(session_id)
-                    if over.closed or clock.now() >= made + REHEARSAL_WAIT:
+                    if over.closed or clock.now() >= made + wait:
                         break
                     clock.sleep(1.0)
             except VendorError as wrong:
@@ -1568,6 +1830,16 @@ def rehearse(
             if over is not None and over.closed and over.ended_reason in REHEARSAL_REFUSED:
                 failed = "have the model take its picture and its words"
                 answer = f"{over.ended_reason} {over.ended_message}".strip()[:80]
+            elif world and over is not None and over.closed:
+                doubts.append(
+                    "the vendor ended the scene by itself within a few seconds "
+                    f"({over.ended_reason or 'it gave no reason'})"
+                )
+            elif world and over is not None:
+                done.append(
+                    "the scene was told to build its world, and the vendor did not refuse its "
+                    "picture or its words"
+                )
             elif over is not None and over.closed:
                 done.append("the model ran its three steps and stopped")
             elif over is not None:
@@ -1576,7 +1848,7 @@ def rehearse(
                     f"seconds (the vendor had the scene as {over.state or 'nothing'}), so it "
                     "was ended"
                 )
-        if not failed and over is not None and over.closed:
+        if not failed and not world and over is not None and over.closed:
             listed = ""
             until = clock.now() + REHEARSAL_RECORD
             try:
@@ -1679,6 +1951,8 @@ def offered(svc: Services, env: Mapping[str, str]) -> tuple[list[str], list[str]
         who.append(f"anyone else, for {product.stars} Stars a scene")
 
     missing: list[str] = []
+    if load_media().walk.kind not in pages_show(pages_folder(config.section("api"))):
+        missing.append(PAGES_BEHIND)
     if not svc.switches.get(SWITCH):
         missing.append("scenes are closed: `paracosm walks on` opens them")
     if not env.get(REACTOR_KEY_ENV):
@@ -1698,6 +1972,7 @@ def offered(svc: Services, env: Mapping[str, str]) -> tuple[list[str], list[str]
 
 
 __all__ = [
-    "ALLOWANCE", "CREDIT", "SWITCH", "WALK", "WALK_JOB", "Walk", "WalkRefused", "Walks",
-    "offered", "places_held", "price_booked", "standing", "try_link",
+    "ALLOWANCE", "CREDIT", "PAGES_BEHIND", "SWITCH", "WALK", "WALK_JOB", "Walk", "WalkRefused",
+    "Walks", "offered", "pages_folder", "pages_show", "places_held", "price_booked", "standing",
+    "try_link",
 ]  # fmt: skip

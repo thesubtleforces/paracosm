@@ -31,24 +31,39 @@ class Piece:
 class WalkConfig:
     """A scene a player steps into: which model runs it, for how long, and what bounds it."""
 
-    model: str = "reactor/lingbot-world-2"
-    seconds: int = 90  # how long a scene plays
-    attach_seconds: int = 40  # a scene made ready waits this long for its page
+    model: str = "reactor/happy-oyster-adventure"
+    seconds: int = 60  # how long a scene plays
+    attach_seconds: int = 150  # a scene started has this long to show its page a picture
     record_seconds: int = 30  # once its page shows it, the vendor's record has this long to
-    grace_seconds: int = 30  # beyond both, the vendor ends it by itself
+    grace_seconds: int = 20  # beyond both, the vendor ends it by itself
+    build_seconds: int = 45  # what joining and building usually take: for estimates only
     places: int = 4  # scenes at once
     tries: int = 3  # times a scene that never played may be opened again
     misses_a_day: int = 3  # starts that come to nothing, per player: then none until tomorrow
     pass_seconds: int = 120  # how long a tap's pass is good for
     quiet_seconds: int = 20  # a page that says nothing for this long has gone
-    usd_per_second: float = 0.007  # booked when the vendor's own list cannot be read
-    daily_usd: float = 15.0  # more than this on scenes in a day rests them until tomorrow
+    usd_per_second: float = 0.0278  # booked when the vendor's own list cannot be read
+    daily_usd: float = 30.0  # more than this on scenes in a day rests them until tomorrow
     keep_days: int = 7  # a scene made ready and never opened is let go after this long
 
     @property
     def longest(self) -> int:
         """The longest a scene can be held at the vendor, whatever else happens."""
         return self.attach_seconds + self.seconds + self.grace_seconds
+
+    @property
+    def kind(self) -> str:
+        """Which kind of model runs scenes: "world" for one that builds a place once and
+        lets it be travelled (HappyOyster), "keys" for one that keeps a picture moving by
+        its words (LingBot). The two are told of a place differently, started differently
+        and steered differently, and everything that differs asks this."""
+        return "world" if "happy-oyster" in self.model else "keys"
+
+    @property
+    def usual(self) -> int:
+        """About how long a scene that plays is held at the vendor, for saying what one
+        costs. A world is built on the vendor's clock, after its page has joined."""
+        return self.seconds + (self.build_seconds if self.kind == "world" else 15)
 
 
 @dataclass(frozen=True)
@@ -142,12 +157,16 @@ def _walk(raw: dict[str, Any]) -> WalkConfig:
     def whole(name: str, least: int, most: int) -> int:
         return max(least, min(most, int(raw.get(name, getattr(base, name)))))
 
+    model = str(raw.get("model", base.model))
+    world = "happy-oyster" in model
     return WalkConfig(
-        model=str(raw.get("model", base.model)),
-        seconds=whole("seconds", 30, 180),
-        attach_seconds=whole("attach_seconds", 15, 120),
+        model=model,
+        # A world's maker lets one be travelled for two minutes at most.
+        seconds=whole("seconds", 30, 120 if world else 180),
+        attach_seconds=whole("attach_seconds", 15, 240),
         record_seconds=whole("record_seconds", 0, 60),
         grace_seconds=whole("grace_seconds", 10, 120),
+        build_seconds=whole("build_seconds", 0, 180),
         places=whole("places", 1, 100),
         tries=whole("tries", 1, 5),
         misses_a_day=whole("misses_a_day", 1, 20),

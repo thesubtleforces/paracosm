@@ -14,8 +14,8 @@ What the game relies on, read from the vendor's documentation on 14 December 202
   given a length after which the vendor ends it on its own (``mint_token``).
 - A session can be started from a server with its picture and its description already
   in place (``create_file``, ``create_session``), read (``session``) and ended.
-- The account's sessions and seconds for a day can be read back (``day_totals``), and
-  the price list is public (``price``).
+- The account's sessions for a day can be read back one by one, each with the key that
+  started it (``day_sessions``), and the price list is public (``price``).
 
 Every way a call can go wrong ends in one of three errors, so a caller has one decision
 to make: ``VendorRefused`` (asking again in the same words will not help),
@@ -31,6 +31,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from urllib.parse import quote
 
 from paracosm.clock import Clock, SystemClock
 from paracosm.net import (
@@ -53,6 +54,8 @@ RUNNING = ("ACTIVE",)
 LEFT = ("INACTIVE",)
 REFUSED_STATUSES = (400, 401, 402, 403, 404, 410, 413, 422, 426)
 MAX_PLAYLIST = 512 * 1024
+# The vendor's list of an account's sessions comes a page at a time, 200 at most a page.
+LIST_PAGE, LIST_PAGES = 200, 50
 Http = Callable[..., tuple[int, dict[str, str], Any]]
 Raw = Callable[..., tuple[int, dict[str, str], bytes]]
 
@@ -118,11 +121,16 @@ class Session:
 
 
 @dataclass(frozen=True)
-class DayTotals:
-    """The vendor's count for one day (UTC): how many sessions, and how long they ran."""
+class Ran:
+    """One session as the vendor's own list of the account has it: which model, how long
+    it ran, and which key started it. ``key`` is "" for one no key started, such as one
+    played on the vendor's own site."""
 
-    sessions: int
-    seconds: int
+    id: str
+    model: str
+    key: str
+    seconds: float
+    closed: bool
 
 
 def _when(text: Any) -> float:
@@ -257,19 +265,37 @@ class Reactor:
                     return None
         return None
 
-    def day_totals(self, day: date, model: str = "") -> DayTotals:
-        """The vendor's own count for one UTC day: sessions made that day and all the
-        time they ran, for one model or for all of them."""
-        query = f"after={day.isoformat()}&before={(day + timedelta(days=1)).isoformat()}"
-        answer = self._ask("GET", f"/accounts/{self.account()}/sessions/stats?{query}", timeout=30)
-        rows = answer.get("by_model") if isinstance(answer, dict) else None
-        sessions = seconds = 0
-        for row in rows if isinstance(rows, list) else []:
-            if not isinstance(row, dict) or (model and row.get("model") != model):
-                continue
-            sessions += int(row.get("sessions") or 0)
-            seconds += int(row.get("seconds") or 0)
-        return DayTotals(sessions, seconds)
+    def day_sessions(self, day: date) -> list[Ran]:
+        """Every session the account made on one UTC day, from the vendor's own list. It
+        is the whole account's: the game's own scenes, and anything else that used the
+        account that day, each with the key that started it. Whoever reads it tells the
+        two apart."""
+        query = (f"after={day.isoformat()}&before={(day + timedelta(days=1)).isoformat()}"
+                 f"&limit={LIST_PAGE}")  # fmt: skip
+        found: list[Ran] = []
+        cursor = ""
+        for _ in range(LIST_PAGES):
+            path = f"/accounts/{self.account()}/sessions?{query}"
+            if cursor:
+                path += f"&cursor={quote(cursor, safe='')}"
+            answer = self._ask("GET", path, timeout=30)
+            if not isinstance(answer, dict):
+                raise VendorUnavailable("an answer that is not a list of sessions")
+            rows = answer.get("sessions")
+            for row in rows if isinstance(rows, list) else []:
+                if not isinstance(row, dict) or not row.get("session_id"):
+                    continue
+                state = str(row.get("state") or "")
+                ran = _when(row.get("updated_at")) - _when(row.get("created_at"))
+                found.append(Ran(
+                    id=str(row["session_id"]), model=str(row.get("model") or ""),
+                    key=str(row.get("created_by_api_key_id") or ""), seconds=max(0.0, ran),
+                    closed=bool(row.get("closed")) or state == CLOSED,
+                ))  # fmt: skip
+            cursor = str(answer.get("next_cursor") or "")
+            if not cursor:
+                return found
+        raise VendorUnavailable("more sessions in a day than can be read")
 
     # -- files ---------------------------------------------------------------------------------
 
@@ -459,6 +485,6 @@ def pieces(playlist: str) -> tuple[str, list[str]]:
 
 
 __all__ = [
-    "API", "CLOSED", "KEY_ENV", "DayTotals", "Reactor", "Session", "Token", "VendorBusy",
+    "API", "CLOSED", "KEY_ENV", "Ran", "Reactor", "Session", "Token", "VendorBusy",
     "VendorError", "VendorRefused", "VendorUnavailable", "pieces", "session_from",
 ]  # fmt: skip

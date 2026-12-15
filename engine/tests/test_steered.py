@@ -333,6 +333,7 @@ def test_the_days_count_beside_the_vendors_takes_in_the_clips_made_there(stage: 
 
     assert found["models"][CLIP_MODEL] == {
         "vendor_sessions": 1, "vendor_seconds": 22, "sessions": 1, "seconds": 22,
+        "strays": 0, "other_sessions": 0, "other_seconds": 0,
     }  # fmt: skip
     assert found["drift"] == []
 

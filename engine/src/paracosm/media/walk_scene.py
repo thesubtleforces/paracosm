@@ -1,6 +1,17 @@
-"""A place to step into: what the walk model is told, built from a finished story.
+"""A place to step into: what the model is told, built from a finished story.
 
-The vendor's own guide to its model (read 14 December 2026) asks for a scene in layers,
+There are two kinds of model, and each is told of a place in its own way.
+
+**A world, built once and then travelled** (HappyOyster Adventure: ``World``). Its maker's
+guide (Alibaba Cloud Model Studio, read 15 December 2026) gives two rules, "whatever is in
+the scene is what you get to play with" and "whatever reaction you want, write the
+reaction out too", and five points: the view first, who is played, what is in their
+hands, what answers them, and that anything to be used must be in the picture. The model
+builds the place from one paragraph and one picture, so both are made from the same
+parts here and can never disagree. Nothing is rewritten as the player moves.
+
+**A picture kept moving by its words** (LingBot World 2: ``Scene``). The vendor's own
+guide to that model (read 14 December 2026) asks for a scene in layers,
 each owning one thing: a *base* that says who stands where, a *camera* sentence that says
 how it is framed and what looking around means, a *movement* sentence for standing and
 one for walking, and a clause for each thing the player can have happen. The page puts
@@ -20,7 +31,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
-from typing import Any
+from typing import Any, ClassVar
 
 from paracosm.game.chronicle import story_lines
 from paracosm.game.models import CampaignState
@@ -36,6 +47,17 @@ MAX_BASE, MAX_MOVE, MAX_CLAUSE, MAX_LABEL, MAX_STILL = 600, 300, 300, 24, 320
 MAX_PROMPT = 1900  # the vendor's model stops reading at about 2,000 characters
 MIN_ACTIONS, MAX_ACTIONS = 2, 4
 MAX_RECORD_LINES = 60
+KEYS, WORLD = "keys", "world"  # the two kinds of scene, by the kind of model that runs them
+# A world's parts. Together with the campaign's style they stay inside what the world
+# model reads (2,000 characters) and inside what the picture model is asked (1,400).
+MAX_WHO, MAX_STANDS, MAX_AROUND, MAX_MOVES, MAX_LIGHT = 180, 200, 380, 300, 200
+THIRD_PERSON = "third_person"
+# The maker's own opening for a scene whose hero is seen. Its reference example begins
+# "Third-person over-the-shoulder view, a man in a worn dark leather jacket stands ...".
+VIEW = "Third-person over-the-shoulder view"
+# The same framing, said to a painter.
+FRAMED = "Seen from close behind and a little above, over the shoulder"
+WHO_RE = re.compile(r"^an? [a-z]")
 SUBJECT_RE = re.compile(r"^the [a-z][a-z' -]{2,38}$")
 # Words that belong to the layers code writes, or to nobody: a part that uses one is
 # speaking of the machinery and not of the place.
@@ -75,6 +97,8 @@ class Act:
 
 @dataclass(frozen=True)
 class Scene:
+    kind: ClassVar[str] = KEYS
+
     subject: str  # how the hero is spoken of: "the bell-ringer"
     base: str  # who stands where, and the campaign's own art style
     idle: str  # how they stand when nothing is pressed
@@ -102,7 +126,7 @@ class Scene:
         }
 
     def to_json(self) -> dict[str, Any]:
-        return {**asdict(self), "acts": [asdict(act) for act in self.acts]}
+        return {**asdict(self), "acts": [asdict(act) for act in self.acts], "kind": KEYS}
 
     @classmethod
     def from_json(cls, raw: Mapping[str, Any]) -> Scene:
@@ -113,10 +137,77 @@ class Scene:
         )  # fmt: skip
 
 
+@dataclass(frozen=True)
+class World:
+    """A place as a world model is told of it: one paragraph, written once, and the
+    picture it opens on. The model builds the place from both, and after that answers a
+    held direction, a look and a few fixed actions."""
+
+    kind: ClassVar[str] = WORLD
+
+    who: str  # who is played, by their look: "a young woman in a long grey wool coat"
+    stands: str  # what they are doing there, and what is in their hands
+    around: str  # what surrounds them: everything named is in the picture
+    moves: str  # what moves by itself, and how the place answers them
+    light: str  # the light, the weather, the surfaces
+    style: str = ""  # the campaign's own art style, as a sentence
+    view: str = THIRD_PERSON
+
+    def prompt(self, moving: bool = False, held: Sequence[int] = ()) -> str:
+        """The one paragraph the model builds the place from. It is the same whatever
+        the player is doing: a world is described once."""
+        opening = f"{self.style} " if self.style else ""
+        hero = f"{opening}{VIEW}, {self.who} {self.stands}."
+        return fit(f"{hero} {self.around} {self.moves} {self.light}", MAX_PROMPT)
+
+    @property
+    def still(self) -> str:
+        """What a painter is asked for: the same place, from the same parts, framed as
+        the model will frame it. The maker's guide: a picture its words argue with is two
+        places asked for at once."""
+        return (
+            f"{FRAMED}: {self.who} {self.stands}, in the lower middle of a wide frame with "
+            f"the way ahead open. {self.around} {self.light}"
+        )
+
+    def for_page(self) -> dict[str, Any]:
+        """What the page is handed, for the one case in which it has to build the place
+        itself: the words, and the view they were written for."""
+        return {"prompt": self.prompt(), "perspective": self.view}
+
+    def to_json(self) -> dict[str, Any]:
+        return {**asdict(self), "kind": WORLD}
+
+    @classmethod
+    def from_json(cls, raw: Mapping[str, Any]) -> World:
+        return cls(
+            who=str(raw["who"]), stands=str(raw["stands"]), around=str(raw["around"]),
+            moves=str(raw["moves"]), light=str(raw["light"]), style=str(raw.get("style") or ""),
+            view=str(raw.get("view") or THIRD_PERSON),
+        )  # fmt: skip
+
+
+Place = Scene | World
+
+
+def place_from_json(raw: Mapping[str, Any]) -> Place:
+    """A place as it was kept beside its story, whichever kind it is. One kept before
+    there were two kinds is of the first."""
+    return World.from_json(raw) if raw.get("kind") == WORLD else Scene.from_json(raw)
+
+
 # -- asking the writer -------------------------------------------------------------------------
 
 
-def scene_schema() -> dict[str, Any]:
+def scene_schema(kind: str = KEYS) -> dict[str, Any]:
+    if kind == WORLD:
+        parts = ("who", "stands", "around", "moves", "light")
+        return {
+            "type": "object",
+            "additionalProperties": False,
+            "required": list(parts),
+            "properties": {part: {"type": "string"} for part in parts},
+        }
     act = {
         "type": "object",
         "additionalProperties": False,
@@ -142,11 +233,13 @@ def scene_request(
     budget: str,
     timeout_s: float,
     meta: Mapping[str, Any],
+    kind: str = KEYS,
 ) -> LLMRequest:
     """Ask the top writer for a scene's parts, from what the player themselves saw: the
     story's standing and its journal. The plan behind the story is not passed in, and
     this function has no way to be handed it."""
-    system = (PROMPTS_DIR / "walk.md").read_text(encoding="utf-8")
+    name = "walk-world.md" if kind == WORLD else "walk.md"
+    system = (PROMPTS_DIR / name).read_text(encoding="utf-8")
     heroes = [seat for seat in state.seats if seat.player_id or not state.party]
     hero = heroes[0] if heroes else None
     carried = ", ".join(hero.inventory[:8]) if hero and hero.inventory else ""
@@ -177,8 +270,8 @@ def scene_request(
         role="planner",
         system=(SystemBlock(system, cache=True),),
         user=user,
-        schema=scene_schema(),
-        schema_name="walk_scene",
+        schema=scene_schema(kind),
+        schema_name="walk_world" if kind == WORLD else "walk_scene",
         max_tokens=1100,
         timeout_s=timeout_s,
         budget=budget,
@@ -229,8 +322,42 @@ def _part(text: Any, limit: int, what: str, looks: Mapping[str, str]) -> str:
     return cleaned if cleaned[-1] in ".!?" else cleaned + "."
 
 
-def scene_from(data: Any, state: CampaignState) -> Scene:
+def _phrase(text: Any, limit: int, what: str, looks: Mapping[str, str]) -> str:
+    """One part that is put inside a sentence of the code's own: checked as any part is,
+    then without its capital and its full stop."""
+    checked = _part(text, limit, what, looks).rstrip(".!? ")
+    return checked[0].lower() + checked[1:]
+
+
+def world_from(data: Any, state: CampaignState) -> World:
+    """Check a writer's answer and make a world of it. Raises ``SceneInvalid``."""
+    if not isinstance(data, Mapping):
+        raise SceneInvalid("not an answer")
+    looks = {seat.name: seat.look for seat in state.seats if seat.name}
+    # The hero is told by what they are. A name here is refused, and not swapped for a
+    # look as it is elsewhere: "a ringer called <a whole look>" tells the model nothing.
+    # Someone is as often called by one part of their name as by the whole of it.
+    parts = {word.lower() for name in looks for word in name.split() if len(word) > 2}
+    if parts & set(re.findall(r"[a-z']+", str(data.get("who") or "").lower())):
+        raise SceneInvalid("the hero is told by name")
+    who = _phrase(data.get("who"), MAX_WHO, "hero", looks)
+    if not WHO_RE.match(who):
+        raise SceneInvalid("the hero is not told as 'a ...' or 'an ...'")
+    style = clean_prose(state.style).rstrip(". ")
+    return World(
+        who=who,
+        stands=_phrase(data.get("stands"), MAX_STANDS, "hero's standing", looks),
+        around=_part(data.get("around"), MAX_AROUND, "surroundings", looks),
+        moves=_part(data.get("moves"), MAX_MOVES, "movement", looks),
+        light=_part(data.get("light"), MAX_LIGHT, "light", looks),
+        style=f"{style[0].upper()}{style[1:]}." if style else "",
+    )
+
+
+def scene_from(data: Any, state: CampaignState, kind: str = KEYS) -> Place:
     """Check a writer's answer and make a scene of it. Raises ``SceneInvalid``."""
+    if kind == WORLD:
+        return world_from(data, state)
     if not isinstance(data, Mapping):
         raise SceneInvalid("not an answer")
     looks = {seat.name: seat.look for seat in state.seats if seat.name}
@@ -270,13 +397,14 @@ def scene_from(data: Any, state: CampaignState) -> Scene:
     )
 
 
-def still_prompt(state: CampaignState, scene: Scene) -> str:
+def still_prompt(state: CampaignState, scene: Place) -> str:
     """What the picture model is asked for: the scene's opening frame, in the campaign's
     own style, put together the way every picture of this story was."""
     return picture_prompt(state.style, scene.still, rating=state.settings.rating)
 
 
 __all__ = [
-    "CAMERA_MOVING", "CAMERA_STILL", "Act", "Scene", "SceneInvalid", "scene_from",
-    "scene_request", "scene_schema", "still_prompt",
+    "CAMERA_MOVING", "CAMERA_STILL", "KEYS", "WORLD", "Act", "Place", "Scene", "SceneInvalid",
+    "World", "place_from_json", "scene_from", "scene_request", "scene_schema", "still_prompt",
+    "world_from",
 ]  # fmt: skip

@@ -20,9 +20,17 @@ from paracosm.clock import Clock
 from paracosm.net import HttpError
 
 KEY = "rk_standin_the_games_own_key"
+KEY_ID = "6f1d2c3b-0000-4000-8000-00000000000a"  # how the vendor names that key in its lists
 ACCOUNT = "2a146713-0000-4000-8000-000000000001"
 STORAGE = "https://storage.vendor.test"
-PRICES = {"reactor/lingbot-world-2": "0.0070", "reactor/helios": "0.0017"}
+PRICES = {
+    "reactor/lingbot-world-2": "0.0070",
+    "reactor/helios": "0.0017",
+    "reactor/happy-oyster-adventure": "0.0278",
+}
+# A world is not recorded: its picture goes from its maker straight to the page.
+UNRECORDED = ("reactor/happy-oyster-adventure",)
+WORLD_WORDS = 2000  # the longest description a world's maker reads
 PIECE_SECONDS = 4.0
 STEP_SECONDS = 1.8  # how long one step of a run takes, and how much recording it leaves
 
@@ -53,6 +61,9 @@ class Vendor:
         self.moderates = False  # a run with steps is stopped by the vendor's own checker
         self.stalls = False  # a run with steps never finishes them
         self.blank = False  # a recording's list comes back with nothing in it
+        # Set to a reason, a session is ended by the vendor the moment it is made: with
+        # "START_REFUSED" as a model does that will not take what it was started with.
+        self.gives_up = ""
 
     # -- what a test tells it ------------------------------------------------------------------
 
@@ -70,6 +81,22 @@ class Vendor:
 
     def open_sessions(self) -> list[str]:
         return [sid for sid, s in self.sessions.items() if s["state"] != "CLOSED"]
+
+    def elsewhere(self, model: str, seconds: float, key: str = "", ago: float = 0.0) -> str:
+        """Something other than the game used the account: a session that is over, made
+        by another key (``key``) or by no key at all, as one played on the vendor's own
+        site is. With the game's own key's name it is one the game's key made and the
+        game knows nothing of."""
+        session_id = str(uuid.uuid4())
+        made = self.clock.now() - ago - seconds
+        self.sessions[session_id] = {
+            "session_id": session_id, "state": "CLOSED", "closed": True,
+            "model": {"name": model, "version": "1.0.0"}, "created_at": made,
+            "updated_at": made + seconds, "starting": {}, "files": [], "steps": 0,
+            "max_seconds": None, "played": 0.0, "recorded": False, "by": "", "key_id": key,
+            "ended": {"at": _iso(made + seconds), "reason": "USER_REQUEST", "message": ""},
+        }  # fmt: skip
+        return session_id
 
     def _expire(self) -> None:
         """What the vendor does by itself: a session made with a token that set a length
@@ -119,8 +146,8 @@ class Vendor:
                 {"type": "concurrent_sessions", "limit": self.quota, "source": "default"},
                 {"type": "sessions_per_minute", "limit": 10, "source": "default"},
             ]}  # fmt: skip
-        if method == "GET" and path.startswith(f"/accounts/{ACCOUNT}/sessions/stats"):
-            return 200, {}, self._stats(path)
+        if method == "GET" and path.split("?")[0] == f"/accounts/{ACCOUNT}/sessions":
+            return 200, {}, self._listed(path)
         if method == "POST" and path == "/tokens":
             return 200, {}, self._mint(body or {})
         if method == "POST" and path == "/files":
@@ -241,6 +268,19 @@ class Vendor:
             if self.files.get(file_id, {}).get("data") is None:
                 raise HttpError(400, '{"error": "invalid_request", "message": "file"}')
         starting = json.loads(extra.get("starting_input") or "{}")
+        for command in starting.get("commands") or []:
+            # A world is told to build itself as the session is made. Its maker reads a
+            # description of a certain length, in one of two views, and a picture that
+            # was handed over for this session.
+            if command.get("command") != "create_world":
+                continue
+            data = command.get("data") or {}
+            words = data.get("prompt")
+            frame = (data.get("first_frame_image") or {}).get("upload_id")
+            if (not isinstance(words, str) or not 0 < len(words) <= WORLD_WORDS
+                    or data.get("perspective") not in ("first_person", "third_person")
+                    or frame not in files):  # fmt: skip
+                raise HttpError(400, '{"error": "invalid_request", "message": "create_world"}')
         session_id = str(uuid.uuid4())
         now = self.clock.now()
         self.sessions[session_id] = {
@@ -248,11 +288,14 @@ class Vendor:
             "model": {"name": model, "version": "1.0.0"}, "created_at": now, "updated_at": now,
             "starting": starting, "files": files, "steps": int(extra.get("steps") or 0),
             "max_seconds": token["max_seconds"] if token else None, "played": 0.0,
-            "recorded": self.records, "by": bearer,
+            "recorded": self.records and model not in UNRECORDED, "by": bearer,
+            "key_id": KEY_ID,
         }  # fmt: skip
         if token is not None:
             token["left"] -= 1
             token["bound"].append(session_id)
+        if self.gives_up:
+            self.close(session_id, self.gives_up, "the vendor ended it by itself")
         return {"session_id": session_id, "state": "CREATED", "model": {"name": model},
                 "cluster": "c1", "zone": "us-west"}  # fmt: skip
 
@@ -266,29 +309,43 @@ class Vendor:
             shown["ended"] = session["ended"]
         return shown
 
-    def _stats(self, path: str) -> dict[str, Any]:
+    def _listed(self, path: str) -> dict[str, Any]:
+        """The account's sessions made in a span of days, newest first, a page at a time."""
         after = re.search(r"after=(\d{4}-\d\d-\d\d)", path)
         before = re.search(r"before=(\d{4}-\d\d-\d\d)", path)
-        assert after and before
-        start = datetime.fromisoformat(after.group(1)).replace(tzinfo=UTC).timestamp()
-        end = datetime.fromisoformat(before.group(1)).replace(tzinfo=UTC).timestamp()
-        by_model: dict[str, list[int]] = {}
+        size = re.search(r"limit=(\d+)", path)
+        cursor = re.search(r"cursor=(\d+)", path)
+
+        def midnight(found: re.Match[str] | None, otherwise: float) -> float:
+            if found is None:
+                return otherwise
+            return datetime.fromisoformat(found.group(1)).replace(tzinfo=UTC).timestamp()
+
+        start, end = midnight(after, 0.0), midnight(before, float("inf"))
+        limit = int(size.group(1)) if size else 50
+        if not 1 <= limit <= 200:
+            raise HttpError(400, '{"error": "invalid_argument"}')
         now = self.clock.now()
-        for session in self.sessions.values():
+        rows = []
+        for session in sorted(self.sessions.values(), key=lambda s: -s["created_at"]):
             if not start <= session["created_at"] < end:
                 continue
-            until = session["updated_at"] if session["state"] == "CLOSED" else now
-            row = by_model.setdefault(session["model"]["name"], [0, 0])
-            row[0] += 1
-            row[1] += int(until - session["created_at"])
-        return {
-            "total": sum(row[0] for row in by_model.values()),
-            "by_day": [],
-            "by_model": [
-                {"model": name, "sessions": row[0], "seconds": row[1]}
-                for name, row in sorted(by_model.items())
-            ],  # fmt: skip
-        }
+            closed = session["state"] == "CLOSED"
+            row = {
+                "session_id": session["session_id"], "model": session["model"]["name"],
+                "state": session["state"], "closed": closed,
+                "created_at": _iso(session["created_at"]),
+                "updated_at": _iso(session["updated_at"] if closed else now),
+                "recording_enabled": bool(session["recorded"]),
+            }  # fmt: skip
+            if session.get("key_id"):
+                row["created_by_api_key_id"] = session["key_id"]
+            rows.append(row)
+        at = int(cursor.group(1)) if cursor else 0
+        page = rows[at : at + limit]
+        more = at + limit < len(rows)
+        return {"sessions": page, "total": len(page), "limit": limit, "offset": 0,
+                "has_more": more, "next_cursor": str(at + limit) if more else None}  # fmt: skip
 
 
 def standin_reactor(clock: Clock) -> tuple[Any, Vendor]:

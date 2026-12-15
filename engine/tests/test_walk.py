@@ -16,8 +16,9 @@ from paracosm.app import Services, build_services
 from paracosm.clock import FakeClock
 from paracosm.config import ConfigError, build_config, load_config
 from paracosm.llm.base import LLMRequest
+from paracosm.media.config import WalkConfig
 from paracosm.media.reactor import Reactor
-from paracosm.media.reactor_standin import KEY
+from paracosm.media.reactor_standin import KEY, KEY_ID
 from paracosm.media.reactor_standin import Vendor as Projector
 from paracosm.media.walk import (
     CREDIT,
@@ -44,10 +45,19 @@ SITE = "https://play.test"
 WIDE = b"\xff\xd8\xff\xe0 a wide still of the story's last place"
 SECRET_IN_THE_PLAN = "the-drowned-bell-rings-thrice"
 WALK_MODEL = "reactor/lingbot-world-2"
+# These tests are of a scene's whole life, and of the first kind of model: a picture kept
+# moving by its words, which the vendor records. The settings are that model's own, as
+# they were when it ran scenes. A world's differences are in test_walk_world.py.
+KEYS = WalkConfig(
+    model=WALK_MODEL, seconds=90, attach_seconds=40, record_seconds=30, grace_seconds=30,
+    usd_per_second=0.007, daily_usd=15.0,
+)  # fmt: skip
 
 
 class Stage(Desk):
     """A table with a studio, a video vendor that keeps its own books, and scenes."""
+
+    config: WalkConfig = KEYS
 
     def __init__(self, svc: Services, tmp_path: Path, **kw: Any) -> None:
         super().__init__(svc, tmp_path, **kw)
@@ -56,6 +66,8 @@ class Stage(Desk):
         self.reactor = Reactor(KEY, http=self.video.http, raw=self.video.raw, clock=svc.clock)
         self.studio.fetch = lambda url, **kwargs: (WIDE, "image/jpeg")
         self.walks = Walks(self.studio, self.reactor, site=SITE).install()
+        self.walks.config = self.config
+        self.walks.shows = frozenset(("keys", "world"))  # its pages are today's
         svc.switches.set("walks", True)
         self.asked: list[LLMRequest] = []
         models = self.bench.engine.models
@@ -1259,7 +1271,9 @@ def _midday(stage: Stage, days: int = 1) -> None:
 
 
 def _stray(stage: Stage, seconds: float = 200.0) -> None:
-    """A scene the game knows nothing of, run on the same account."""
+    """A scene the game's own key started and the game knows nothing of. The game knows
+    how the vendor names its key, as it does once it has run anything at all."""
+    stage.svc.db.kv_set("walk.key", KEY_ID)
     made = stage.reactor.create_session(WALK_MODEL)
     stage.clock.advance(seconds)
     stage.reactor.end(made.id)
