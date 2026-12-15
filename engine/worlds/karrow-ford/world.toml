@@ -21,7 +21,7 @@ title = "Before the Storm"
 [[first_chapter.objectives]]
 id = "defences"
 label = "defences readied"
-total = 2
+total = 3
 lead = "Inspect the portcullis chains"
 
 [opening]

@@ -155,7 +155,14 @@ def fake_narrator(request: LLMRequest) -> dict[str, Any]:
         "item_gained": "",
         "item_used": "",
         "picture": f"A lone figure by lantern light in {ctx.get('location') or 'a quiet place'}.",
+        "people": [],
     }
+    if ctx.get("mode") == "finale":
+        scene["moment"] = (
+            "Everyone with a stake in this is here now, and each of them is looking at you. "
+            "Nothing more can be put off: what happens next is yours to decide, and it will "
+            "not be undone."
+        )
     if actors:
         del scene["outcome_echo"]
         scene["outcomes"] = [{"who": a["name"], "result": a["echo"]} for a in actors]
@@ -288,6 +295,12 @@ def fake_plan(request: LLMRequest) -> dict[str, Any]:
         "shape": "mystery",
         "chapters": chapters,
         "finale": "At the heart of it, the traveller must choose between justice and mercy.",
+        "people": [
+            {"name": "Orla Venn", "role": "the one who caused the trouble",
+             "wants": "To keep someone she loves out of it."},
+            {"name": "Tobias Marr", "role": "the one she is protecting",
+             "wants": "To be left alone."},
+        ],  # fmt: skip
         "flags": [{"key": "showed_mercy", "meaning": "the one responsible was forgiven",
                    "lead": "Forgive the one responsible"}],
         "endings": [

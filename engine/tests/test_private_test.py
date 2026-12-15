@@ -70,6 +70,7 @@ main() {
   for world in glass-ledger karrow-ford saffron-gate silent-bell six-lights-below wither-hollow; do
     mkdir -p "$app/engine/worlds/$world" "$data/worlds/$world"
     echo '{}' > "$data/worlds/$world/spine.json"
+    echo '{"model": "stand-in", "version": 2}' > "$data/worlds/$world/plan-meta.json"
   done
   [ -n "${VERSION_FETCHED:-}" ] && echo "$VERSION_FETCHED" > "$app/VERSION"
   printf 'PARACOSM_BOT_TOKEN=%s\n' "a-token-nobody-should-see" > "$keys"
@@ -418,6 +419,33 @@ def test_a_missing_starter_story_is_counted(box: Box) -> None:
 
     assert rows(look.stdout)["The starter stories' hidden plans"] == "to do"
     assert "5 of 6 are written. --apply writes the rest" in look.stdout
+
+
+def test_plans_from_an_older_version_of_the_game_are_written_again(box: Box) -> None:
+    """A plan still plays after an update, but what the update fixed in how a story is
+    planned is not in it. The look says so, and what writing them again costs."""
+    assert box.run("--apply").returncode == 0
+    worlds = box.root / "srv" / "paracosm" / "worlds"
+    (worlds / "silent-bell" / "plan-meta.json").write_text('{"model": "m", "version": 1}')
+    (worlds / "karrow-ford" / "plan-meta.json").unlink()  # written before plans had a version
+
+    look = box.run()
+
+    assert rows(look.stdout)["The starter stories' hidden plans"] == "to do"
+    assert "All 6 are written, 2 of them for an older version of the game." in look.stdout
+    assert "about $1 on your OpenRouter key" in look.stdout
+    assert "A story already begun keeps the plan it began with." in look.stdout
+    cheap = box.run("--cheap")
+    assert "about a cent, with --cheap" in cheap.stdout
+
+    assert box.run("--apply").returncode == 0  # the installer writes them again
+    assert rows(box.run().stdout)["The starter stories' hidden plans"] == "ok"
+
+
+def test_the_script_and_the_game_agree_on_what_a_plan_must_hold() -> None:
+    from paracosm.game.worlds import PLAN_VERSION
+
+    assert f"\nPLAN_VERSION={PLAN_VERSION}\n" in SCRIPT.read_text()
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="the administrator can read everything")

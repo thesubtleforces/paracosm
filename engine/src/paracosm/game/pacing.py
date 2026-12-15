@@ -8,27 +8,31 @@ It never decides when.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from itertools import product
 
 from paracosm.game.mechanics import Resolution, pass_time
-from paracosm.game.models import CampaignState, Objective
+from paracosm.game.models import CampaignState, Objective, PendingChoice
 from paracosm.game.saga import place
-from paracosm.game.spine import Ending, Spine
+from paracosm.game.spine import Ending, Spine, SpineChapter
 
 MAX_RECAP_SENTENCES = 8
 MAX_RECAP_CHARS = 1100
 STALL_TURNS = 2  # turns without progress before the world pushes
 STALL_TURNS_SEASONED = 3  # for players who have finished a story before
+MAX_FINALE_BEATS = 3  # a story's last decisions are put in at most this many scenes
 
 
 @dataclass
 class Direction:
     """What code tells the narrator about the shape of this scene."""
 
-    mode: str = "scene"  # scene | ending
+    mode: str = "scene"  # scene | finale | ending
     directives: list[str] = field(default_factory=list)
     chapter_closed: bool = False
     ending: Ending | None = None
     pushed: bool = False
+    # In a finale: the tracked choices this scene puts to the player, by key.
+    decisions: list[str] = field(default_factory=list)
 
 
 def chapter_count(state: CampaignState) -> int:
@@ -123,8 +127,10 @@ def advance(
 
     Counts the turn, spends the clock, closes a chapter whose objectives are done or
     whose turns have run out, pushes when play has stalled, and calls the ending when the
-    last chapter closes. If the clock runs out before the last chapter, the story does
-    not stop in the middle: it is swept to the last chapter for one final act.
+    last chapter closes. Before the ending comes the finale: the story's last decisions,
+    staged as a scene of their own (``finale_due``). The last of the clock is kept for
+    the last chapter (``mechanics.tick_clock``); should it run out sooner all the same,
+    the story is swept to the last chapter and not stopped in the middle.
 
     ``more_coming`` says the story's full plan has not arrived yet, so its last known
     chapter must not be taken for the last one. ``clock_before`` is what the visible clock
@@ -138,6 +144,17 @@ def advance(
     if chapter is None:
         out.mode = "ending"
         out.ending = spine.pick_ending(state.flags) if spine else None
+        return out
+    if not took_time and spine is not None and finale_open(state):
+        # A question asked at the finale is answered there. It is nobody's answer to the
+        # decision, so the decision still stands and nothing ends.
+        out.mode = "finale"
+        out.decisions = live_flags(state, spine)
+        out.directives.append(
+            "The finale stands. Answer inside the moment, then put the same decision "
+            "again, with the same people still waiting on it: "
+            + (spine.finale or "the moment everything has been leading to.")
+        )
         return out
     if took_time:
         chapter.turns_used += 1
@@ -191,22 +208,74 @@ def advance(
 
     if chapter.complete or out_of_turns or out_of_time:
         forced = not chapter.complete
-        chapter.closed = True
-        out.chapter_closed = True
         if forced:
             # The story does not wait: what was left undone is resolved by events, at a cost.
             for objective in chapter.objectives:
                 objective.done = objective.total
             out.directives.append(
-                "Events overtake the hero: " + (plan.push if plan and plan.push else
+                "Events overtake the hero: " + (_push(state, plan) or
                 "what they were seeking is forced into the open, at a cost to them.")
             )  # fmt: skip
+        aside = (is_last or out_of_time) and finale_aside(state, spine, res)
+        if aside or ((is_last or out_of_time) and finale_due(state, spine, res.flag_set)):
+            # The story's last decision is put to the player in a scene of its own before
+            # anything ends. The chapter is held open for the one turn that answers it.
+            assert spine is not None
+            beats = int(state.notes.get("finale", 0))
+            if aside:
+                state.notes["finale_held"] = 1
+            else:
+                state.notes["finale"] = beats + 1
+            out.mode = "finale"
+            out.decisions = live_flags(state, spine)
+            chapter.turn_limit = chapter.turns_used + 1
+            state.turns_since_progress = 0
+            if out_of_time:
+                out.directives.append(
+                    f"Time is all but gone: {clock_text(state)}. This is the last moment."
+                )
+            if aside:
+                out.directives.append(
+                    "The finale stands. The action above was not an answer to it: show what "
+                    "it did, in the same place with the same people, then put the same "
+                    "decision again. It cannot be put off a second time."
+                )
+            elif beats:
+                out.directives.append(
+                    "The finale goes on, in the same place with the same people. The action "
+                    "above settled one part of it: show what that does. One thing is still "
+                    "undecided, and this scene puts it."
+                )
+            else:
+                out.directives.append(
+                    "The finale: " + (spine.finale or "the moment everything has been leading to.")
+                )
+            return out
+        chapter.closed = True
+        out.chapter_closed = True
         if is_last or out_of_time:
             out.mode = "ending"
             out.ending = spine.pick_ending(state.flags) if spine else None
             if out_of_time:
                 out.directives.append("Time has run out. The story ends here, with what was done.")
-            if spine and spine.finale:
+            if state.notes.get("finale"):
+                if res.flag_set:
+                    answer = "the action above is the hero's answer to it"
+                elif int(state.notes["finale"]) > 1:
+                    answer = (
+                        "the hero turned down the last choice it put: the action above is "
+                        "their answer"
+                    )
+                else:
+                    answer = (
+                        "the hero took none of the choices it offered: the action above is "
+                        "their answer"
+                    )
+                out.directives.append(
+                    f"The finale has been played, and {answer}. Do not stage it again: show "
+                    "what that answer does."
+                )
+            elif spine and spine.finale:
                 out.directives.append(f"The finale: {spine.finale}")
             if out.ending is not None:
                 out.directives.append(f'The ending is "{out.ending.title}": {out.ending.sketch}')
@@ -221,6 +290,9 @@ def advance(
                 f'Then open chapter {state.chapter + 1}, "{nxt.title}"'
                 + (f": {nxt_plan.premise}" if nxt_plan and nxt_plan.premise else ".")
             )
+        if clock is not None and clock.left <= 1 and state.chapter >= len(state.chapters) - 1:
+            # The last chapter opens on the last of the time, and gets the whole of it.
+            clock.turns_into_step = 0
         state.turns_since_progress = 0
         return out
 
@@ -230,10 +302,106 @@ def advance(
         state.turns_since_progress = 0
         out.directives.append(
             "The story has stalled. The world acts now: "
-            + (plan.push if plan and plan.push else "a lead arrives, or danger finds the hero.")
-            + " Make at least one choice work toward an open objective."
-        )
+            + (_push(state, plan) or "something that has not happened in this story before: a "
+               "new lead arrives from an unexpected quarter, or danger comes closer.")
+            + " The world hands the hero this lead: offer one choice toward an open "
+            "objective that simply works (stat none)."
+        )  # fmt: skip
     turns_left = chapter.turn_limit - chapter.turns_used
     if turns_left <= 1:
         out.directives.append("This chapter must close next turn: bring it to its turning point.")
     return out
+
+
+def live_flags(state: CampaignState, spine: Spine | None) -> list[str]:
+    """The tracked choices still open that could change how this story ends.
+
+    A choice is live when, for some way the other open ones might go, saying yes to it
+    gives a different ending from saying no. Once the ending no longer depends on a
+    choice, putting it to the player would be asking them to decide nothing.
+    """
+    if spine is None:
+        return []
+    open_keys = [f.key for f in spine.flags if state.flags.get(f.key) is False]
+    live: list[str] = []
+    for key in open_keys:
+        others = [k for k in open_keys if k != key]
+        for combo in product((False, True), repeat=len(others)):
+            base = {**state.flags, **dict(zip(others, combo, strict=True))}
+            yes = spine.pick_ending({**base, key: True})
+            no = spine.pick_ending({**base, key: False})
+            if yes is not no:
+                live.append(key)
+                break
+    return live
+
+
+def finale_open(state: CampaignState) -> bool:
+    """Whether the finale has been staged and is still waiting for its answer."""
+    chapter = state.current_chapter()
+    return bool(state.notes.get("finale")) and chapter is not None and not chapter.closed
+
+
+def finale_aside(state: CampaignState, spine: Spine | None, res: Resolution) -> bool:
+    """Whether a move at the finale was something else than an answer to it, the first time.
+
+    A tap is an answer: a choice taken, or the way of refusing. Words the player typed may
+    not be. Played for real, "I look closely for anything that does not belong", typed at
+    the last decision, was taken for a refusal of everything and given the worst ending.
+    Typed words that settle none of the finale's choices get one more scene, in which the
+    decision is put again. Once: a story cannot be kept from ending.
+    """
+    return (
+        spine is not None
+        and finale_open(state)
+        and not state.notes.get("finale_held")
+        and res.check.source == "referee"
+        and not res.flag_set
+        and bool(live_flags(state, spine))
+    )
+
+
+def finale_due(state: CampaignState, spine: Spine | None, answered: str | None = None) -> bool:
+    """Whether a decision of the story's finale has still to be put to the player.
+
+    Every story with a finale in its plan gets it as a scene: the tracked choices are
+    offered there, where the decision exists. Played for real without it, a story's heart
+    was told in its ending and never played, and a choice offered scenes early gave an
+    ending nobody had chosen.
+
+    The finale goes on for another scene only when the player's answer settled one of its
+    choices (``answered``) and another, still open, could change the ending. A story's
+    tracked choices are often two separate decisions (spare the enemy; shield the
+    traitor). Played for real with one scene for both, a player who took the first was
+    given an ending that had also decided the second for them. Anything else the player
+    does at the finale is their answer to all of it.
+    """
+    if spine is None:
+        return False
+    beats = int(state.notes.get("finale", 0))
+    if not beats:
+        return bool(spine.finale or live_flags(state, spine))
+    return beats < MAX_FINALE_BEATS and bool(answered) and bool(live_flags(state, spine))
+
+
+def _push(state: CampaignState, plan: SpineChapter | None) -> str:
+    """A chapter's planned push, the first time it is wanted. It is one event, and it
+    happens once: asked for again, the narrator has the same person say the same line."""
+    key = f"pushed_{state.chapter}"
+    used = state.notes.get(key, 0)
+    state.notes[key] = used + 1
+    return plan.push if plan is not None and plan.push and not used else ""
+
+
+def hand_over_lead(choices: list[PendingChoice]) -> bool:
+    """After a push, the first choice toward an objective simply works: the world has
+    handed the player that lead. Returns whether there was one.
+
+    A run of failed rolls is part of the game, and nothing gained for six turns or nine
+    is not. The player still has to take the lead; taking it cannot fail.
+    """
+    for choice in choices:
+        if choice.objective and not choice.sets_flag:
+            choice.stat, choice.difficulty, choice.risk, choice.attack = None, None, "none", False
+            return True
+    return False

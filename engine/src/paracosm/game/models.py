@@ -266,6 +266,9 @@ class CampaignState:
     round: Round | None = None
     saga: Saga | None = None  # set when this story is one arc of a longer one
     places: list[str] = field(default_factory=list)  # where the story has been, newest last
+    # Who the player has met, and who each is, in the narrator's own words: so that a
+    # name, a face and a manner stay the same from one scene to the next.
+    people: dict[str, str] = field(default_factory=dict)
 
     # -- lookups -------------------------------------------------------------------
 

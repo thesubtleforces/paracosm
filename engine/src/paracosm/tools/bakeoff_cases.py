@@ -77,6 +77,8 @@ class FixedScene:
     mode: str = "scene"
     directives: list[str] = field(default_factory=list)
     what_happened: str = ""  # one plain line for the judges
+    turn: bool = False  # the scene closes one chapter and opens the next
+    decisions: list[str] | None = None  # in a finale: the tracked choices it puts
 
 
 def _scene(
@@ -96,15 +98,20 @@ def _scene(
     res = resolve(state, hero, check, ScriptedDice(dice))
     apply(state, hero, res)
     direction = advance(state, spine, res, clock_before=clock_before)
+    # Asked exactly as the game asks: a scene that turns a chapter has its room, and a
+    # finale is told which decisions it puts.
+    turns_chapter = direction.chapter_closed and direction.mode == "scene"
+    put = list(direction.decisions) if direction.mode == "finale" else None
     request = narrator_request(
         state, spine, hero, res, direction.directives, mode=direction.mode,
+        turn=turns_chapter, decisions=put,
         budget=budget, timeout_s=SCENE_TIMEOUT, meta={"turn_id": f"bakeoff:{scene_id}"},
     )  # fmt: skip
     outcome = {"none": "no test was needed"}.get(res.outcome, res.outcome.replace("_", " "))
     return FixedScene(
         id=scene_id, title=title, request=request, state=state, character=hero, res=res,
         spine=spine, mode=direction.mode, directives=list(direction.directives),
-        what_happened=f"{check.intent} Outcome: {outcome}.",
+        what_happened=f"{check.intent} Outcome: {outcome}.", turn=turns_chapter, decisions=put,
     )  # fmt: skip
 
 
@@ -135,11 +142,13 @@ def fixed_scenes(budget: str = "bakeoff") -> list[FixedScene]:
 
     def merciful(state: CampaignState, hero: Character) -> None:
         at_chapter(state, 2)
+        state.notes["finale"] = 1  # the finale has been played: this is the ending
         state.flags["spared_brine"] = True
         state.recap += "\nMira promised Brine a second chance if the light was lit."
 
     def out_of_turns(state: CampaignState, hero: Character) -> None:
         at_chapter(state, 2)
+        state.notes["finale"] = 1
         state.chapters[2].turns_used = state.chapters[2].turn_limit - 1
 
     def wits(**more: Any) -> Check:
@@ -174,6 +183,10 @@ def fixed_scenes(budget: str = "bakeoff") -> list[FixedScene]:
                Check(seat="a", kind="question", stat=None, difficulty=None,
                      intent="What can I see of the ship from the lamp room window?"),
                [], setup=last_chapter, budget=budget),
+        _scene("finale", "the last step, and the story's last decision staged",
+               Check(seat="a", stat="wits", difficulty="routine", risk="none",
+                     objective="lamp_lit", intent="Fit the crank into the lens housing."),
+               [15], setup=last_chapter, budget=budget),
         _scene("ending_mercy", "the ending, earned and merciful",
                Check(seat="a", stat="wits", difficulty="routine", risk="none",
                      objective="lamp_lit", intent="Fit the crank and light the lamp."),

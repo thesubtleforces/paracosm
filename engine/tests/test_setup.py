@@ -561,6 +561,39 @@ def test_a_second_run_asks_nothing_and_leaves_your_settings_alone(machine: Machi
     assert len(machine.system.replaced) == 2
 
 
+def test_an_update_writes_again_the_plans_an_older_version_of_the_game_wrote(
+    machine: Machine,
+) -> None:
+    """A game installed before plans listed a story's people has plans without them. The
+    same line pasted again writes those plans afresh, says what it costs, and leaves a
+    plan this version wrote alone."""
+    assert machine.first_run() == 0
+    worlds = machine.layout.data / "worlds"
+    for world_id in ("silent-bell", "karrow-ford"):
+        meta = worlds / world_id / "plan-meta.json"
+        told = json.loads(meta.read_text())
+        told.pop("version")
+        meta.write_text(json.dumps(told))
+    plans = {plan.parent.name: plan.stat().st_mtime_ns for plan in worlds.glob("*/spine.json")}
+    assert len(plans) == 6
+
+    assert machine.run([]) == 0
+
+    said = machine.console.text
+    assert "Writing the 2 starter stories again (about $1, about a minute)" in said
+    assert "A story someone is already playing keeps the plan it began with" in said
+    assert "The Silent Bell ✓" in said and "The Bridge at Karrow Ford ✓" in said
+    after = {plan.parent.name: plan.stat().st_mtime_ns for plan in worlds.glob("*/spine.json")}
+    changed = sorted(name for name in plans if after[name] != plans[name])
+    assert changed == ["karrow-ford", "silent-bell"]
+    for world_id in changed:
+        assert json.loads((worlds / world_id / "plan-meta.json").read_text())["version"] >= 2
+    assert machine.console.asked == []  # and it asked nothing
+
+    assert machine.run([], cheap=True) == 0  # nothing is old now: nothing is written
+    assert "starter stories" not in machine.console.text
+
+
 def test_a_saved_token_that_stopped_working_is_asked_for_again(machine: Machine) -> None:
     assert machine.first_run() == 0
     machine.tg.fail_next("getMe", "unauthorized")

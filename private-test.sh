@@ -31,6 +31,9 @@ BRANCH="${PARACOSM_BRANCH:-claude/practical-euler-fhbdi8}"
 ARCHIVE="${PARACOSM_ARCHIVE:-https://github.com/$REPO/archive/refs/heads/$BRANCH.tar.gz}"
 RAW="${PARACOSM_RAW:-https://raw.githubusercontent.com/$REPO/$BRANCH}"
 NEEDED_MODULES="sqlite3, ssl, tomllib, json, hashlib, getpass"
+# What this version of the game asks of a starter story's plan: the same number as
+# PLAN_VERSION in engine/src/paracosm/game/worlds.py. A plan with a lower one is rewritten.
+PLAN_VERSION=2
 SERVICE_USER="paracosm"
 SERVICE="paracosm"
 BACKUP_TIMER="paracosm-backup.timer"
@@ -534,10 +537,24 @@ look_stories() {
       "The game checks them each time it starts; --apply writes any that are missing."
   else
     written=$(find "$DATA/worlds" -mindepth 2 -maxdepth 2 -name spine.json 2>/dev/null | wc -l | tr -d ' ')
-    if [ "$written" -ge "$worlds" ]; then
-      row ok "$title" "All $worlds are written, in $DATA/worlds."
-    else
+    # A plan written for an older version of the game still plays. An update writes it
+    # again, because what was fixed in how stories are planned comes only with a new plan.
+    older=0
+    for plan in "$DATA"/worlds/*/spine.json; do
+      [ -f "$plan" ] || continue
+      made=$(sed -n 's/.*"version"[^0-9]*\([0-9][0-9]*\).*/\1/p' "$(dirname "$plan")/plan-meta.json" 2>/dev/null | head -1)
+      [ "${made:-1}" -lt "$PLAN_VERSION" ] && older=$((older + 1))
+    done
+    again="about \$1 on your OpenRouter key"
+    [ "$CHEAP" -eq 1 ] && again="about a cent, with --cheap"
+    if [ "$written" -lt "$worlds" ]; then
       row todo "$title" "$written of $worlds are written. --apply writes the rest ($cost)."
+    elif [ "$older" -gt 0 ]; then
+      row todo "$title" "All $worlds are written, $older of them for an older version of the game." \
+        "They play as they are. --apply writes them again, as this version plans a story" \
+        "($again; about a minute). A story already begun keeps the plan it began with."
+    else
+      row ok "$title" "All $worlds are written, in $DATA/worlds."
     fi
   fi
 }

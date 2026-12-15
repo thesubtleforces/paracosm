@@ -29,7 +29,7 @@ from paracosm.billing.appstore import KEY_ENV as STORE_KEY
 from paracosm.billing.appstore import SIGNING_ENV as STORE_SIGNING
 from paracosm.billing.appstore import SWITCH as STORE_SWITCH
 from paracosm.config import SEED_LINES
-from paracosm.game.worlds import WorldLibrary
+from paracosm.game.worlds import WorldLibrary, plan_stale
 from paracosm.notify.push import SWITCH as PUSH_SWITCH
 from paracosm.notify.push import last_trouble
 from paracosm.store.db import MIGRATIONS
@@ -509,6 +509,15 @@ class Doctor:
             self.add(self._serious(), "starter worlds", "none: run `paracosm worlds build`")
         else:
             self.add(PASS, "starter worlds", f"{len(playable)} ready, each with its hidden plan")
+        spines_dir = self.svc.config.home / "worlds"
+        old = sorted(w.id for w in playable if plan_stale(spines_dir, w.id))
+        if old:
+            self.add(
+                WARN, "starter plans",
+                f"{len(old)} were written for an older version of the game ({', '.join(old)}). "
+                "They play, without what has been fixed since. `paracosm worlds build --stale` "
+                "writes them again (about $1 with the top writer).",
+            )  # fmt: skip
 
     def money_and_desk(self) -> None:
         spent = [

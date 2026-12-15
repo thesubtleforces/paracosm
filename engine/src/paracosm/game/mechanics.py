@@ -247,12 +247,27 @@ def resolve(state: CampaignState, character: Character, check: Check, dice: Dice
     return res
 
 
+def in_last_chapter(state: CampaignState) -> bool:
+    """Whether the story stands in its final chapter (and its plan is complete)."""
+    return (
+        bool(state.chapters)
+        and state.chapter >= len(state.chapters) - 1
+        and not state.notes.get("planning")
+    )
+
+
 def tick_clock(state: CampaignState, steps: int) -> int:
-    """Spend steps of the visible clock. Returns how many were actually spent."""
+    """Spend steps of the visible clock. Returns how many were actually spent.
+
+    The last of the time is kept for the last chapter. Time lost shows on the clock and
+    presses on the player, but it does not end a story in the middle: played for real, a
+    run of failed rolls ran the clock out and a story's whole last chapter was one scene.
+    """
     clock = state.clock
     if clock is None or steps <= 0:
         return 0
-    spent = min(steps, clock.left)
+    kept = 0 if in_last_chapter(state) else 1
+    spent = max(0, min(steps, clock.left - kept))
     clock.left -= spent
     return spent
 

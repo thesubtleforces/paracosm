@@ -64,9 +64,17 @@ from paracosm.game.narrator import (
     SceneInvalid,
     dice_line,
     party_request,
+    remember_people,
     validate_scene,
 )
-from paracosm.game.pacing import Direction, advance, quest_text, remember_place, update_recap
+from paracosm.game.pacing import (
+    Direction,
+    advance,
+    hand_over_lead,
+    quest_text,
+    remember_place,
+    update_recap,
+)
 from paracosm.game.spine import Spine
 from paracosm.game.text import shorten
 from paracosm.game.verbs import (
@@ -1227,6 +1235,9 @@ class Party:
 
         took_time = any(res.check.kind != "question" for _, res in acted)
         beat = Resolution(check=Check(seat="", kind="action" if took_time else "question"))
+        # What the round settled of the story's tracked choices: a finale goes on to its
+        # next decision only when someone at the table answered this one.
+        beat.flag_set = next((res.flag_set for _, res in acted if res.flag_set), None)
         direction = advance(
             state, spine, beat,
             seasoned=host is not None and host.stories_finished > 0,
@@ -1262,6 +1273,9 @@ class Party:
             if draft.item_used and draft.item_used in owner.inventory:
                 owner.inventory.remove(draft.item_used)
         update_recap(state, draft.journal)
+        remember_people(state, draft)
+        if direction.pushed:
+            hand_over_lead(draft.choices)  # the world pushed: its lead simply works
         store.meta_set(HELD_ROLL, None)
 
         ended = direction.mode == "ending"
@@ -1363,9 +1377,11 @@ class Party:
         tier: str = "default",
     ) -> SceneDraft:
         e = self.e
+        turns_chapter = direction.chapter_closed and direction.mode == "scene"
+        put = direction.decisions if direction.mode == "finale" else None
         request = party_request(
             state, spine, acted, direction.directives, held=idle, arrived=arrived,
-            mode=direction.mode, budget=e.line_for(host),
+            mode=direction.mode, turn=turns_chapter, decisions=put, budget=e.line_for(host),
             timeout_s=deadline.allow(NARRATOR_SECONDS, reserve=0.5),
             meta={**meta, "finishing": True},
         )  # fmt: skip
@@ -1382,6 +1398,7 @@ class Party:
                     result.data, state=state, spine=spine, character=acted[0][0],
                     res=acted[0][1], mode=direction.mode, revealed=direction.directives,
                     lenient=skip > 0, party=acted, echo_strict=not retrying,
+                    turn=turns_chapter, decisions=put,
                 )  # fmt: skip
             except SceneInvalid as bad:
                 last = bad.reason

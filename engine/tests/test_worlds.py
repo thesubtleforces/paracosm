@@ -12,15 +12,18 @@ import pytest
 
 from helpers import FixedDice, make_engine, make_router
 from paracosm.admin import cli
+from paracosm.admin import doctor as doctoring
 from paracosm.app import Services
 from paracosm.game.planner import STANDARD_ARRAY, plan_request, turn_budget
 from paracosm.game.spine import SHAPES, Spine
 from paracosm.game.text import count_words
 from paracosm.game.worlds import (
+    PLAN_VERSION,
     World,
     WorldError,
     WorldLibrary,
     brief_digest,
+    plan_stale,
     read_plan,
     read_plan_meta,
     write_plan,
@@ -172,6 +175,60 @@ def test_building_again_keeps_good_plans_unless_forced(services: Services) -> No
         build_plans(router, library, spines_dir, services.clock, only=["atlantis"])
     rows = services.db.query("SELECT budget FROM usage_ledger WHERE role = 'planner'")
     assert len(rows) == 7 and {r["budget"] for r in rows} == {"starter_content"}
+
+
+def age(spines_dir: Path, world_id: str, version: int | None, scripted: bool = True) -> None:
+    """Make a stored plan look as if an older version of the game had written it."""
+    path = spines_dir / world_id / "plan-meta.json"
+    meta = json.loads(path.read_text())
+    meta["scripted"] = scripted
+    if version is None:
+        meta.pop("version", None)  # written before plans carried a version at all
+    else:
+        meta["version"] = version
+    path.write_text(json.dumps(meta))
+
+
+def test_plans_written_for_an_older_version_of_the_game_are_written_again_when_asked(
+    services: Services, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """What an update fixes in how a story is planned (who its people are, what a label
+    may give away) reaches a player only through a new plan. An old plan still plays."""
+    library, spines_dir = planned(services)
+    assert read_plan_meta(spines_dir, "silent-bell")["version"] == PLAN_VERSION
+    assert not any(plan_stale(spines_dir, world_id) for world_id in STARTERS)
+    age(spines_dir, "silent-bell", None)
+    age(spines_dir, "karrow-ford", PLAN_VERSION - 1, scripted=False)
+    assert plan_stale(spines_dir, "silent-bell") and plan_stale(spines_dir, "karrow-ford")
+    assert not plan_stale(spines_dir, "glass-ledger")
+    assert not plan_stale(spines_dir, "nowhere")  # no plan is not an old plan
+
+    fresh = WorldLibrary()
+    assert fresh.load(WORLDS_DIR, spines_dir) == 6 and len(fresh.playable()) == 6  # they play
+    checks = doctoring.Doctor(services, fresh, env={}).run()
+    (old,) = [c for c in checks if c.name == "starter plans"]
+    assert old.status == doctoring.WARN and "2 were written for an older version" in old.detail
+    assert "karrow-ford, silent-bell" in old.detail and "worlds build --stale" in old.detail
+    code, out = run_cli(services, capsys, "worlds")
+    line = next(row for row in out.splitlines() if row.startswith("karrow-ford"))
+    assert code == 0 and "written for an older version of the game" in line
+
+    router = make_router(services)
+    said: list[str] = []
+    kept = build_plans(router, library, spines_dir, services.clock, say=said.append)
+    assert {r.status for r in kept} == {"kept"} and said == []  # not unless asked
+    again = build_plans(router, library, spines_dir, services.clock, stale=True, say=said.append)
+    rewritten = sorted(r.world_id for r in again if r.status == "planned")
+    assert rewritten == ["karrow-ford", "silent-bell"]
+    assert sum(r.status == "kept" for r in again) == 4
+    assert not any(plan_stale(spines_dir, world_id) for world_id in STARTERS)
+    checks = doctoring.Doctor(services, library, env={}).run()
+    assert not [c for c in checks if c.name == "starter plans"]
+
+    age(spines_dir, "wither-hollow", 1)
+    code, out = run_cli(services, capsys, "worlds", "build", "--stale", "--fake-llm")
+    assert code == 0 and out.count("planned by fake") == 1
+    assert "wither-hollow        planned by fake" in out
 
 
 def _planner(answer: Any) -> dict[str, FakeLLM]:

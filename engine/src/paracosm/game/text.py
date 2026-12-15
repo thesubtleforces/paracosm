@@ -59,9 +59,32 @@ def truncate_words(text: str, limit: int) -> tuple[str, bool]:
         if _SENTENCE_END_RE.search(match.group(0) + " "):
             best_cut = match.end()
     if best_cut > 0 and count_words(text[:best_cut]) >= limit // 2:
-        return text[:best_cut].rstrip(), True
+        return close_quote(text[:best_cut].rstrip()), True
     kept = " ".join(text.split()[:limit]).rstrip(",;:")
-    return kept + "…", True
+    return close_quote(kept + "…"), True
+
+
+# Words that begin with an apostrophe, so that one is not taken for the start of speech.
+_ELISIONS = frozenset({"tis", "twas", "twere", "em", "til", "cause", "bout", "round", "n", "neath"})
+_OPENS_SPEECH = re.compile(r"(?:^|(?<=[\s(\[—–]))['‘](?=([A-Za-z]+))")
+_CLOSES_SPEECH = re.compile(r"(?<=[.,!?…—–])['’](?=[\s)\]]|$)")
+
+
+def close_quote(text: str) -> str:
+    """Close a line of speech that a cut has left open.
+
+    Prose cut at the end of a sentence can stop inside what someone is saying. Read on a
+    screen, the missing mark looks like a fault in the game, and the line reads as whole
+    once it is closed.
+    """
+    if text.count("“") > text.count("”"):
+        return text + "”"
+    if text.count('"') % 2:
+        return text + '"'
+    opened = [m for m in _OPENS_SPEECH.finditer(text) if m.group(1).lower() not in _ELISIONS]
+    if len(opened) > len(_CLOSES_SPEECH.findall(text)):
+        return text + ("’" if opened[-1].group(0) == "‘" else "'")
+    return text
 
 
 def shorten(text: str, limit: int) -> str:

@@ -21,7 +21,7 @@ title = "The Descent"
 [[first_chapter.objectives]]
 id = "crew_reached"
 label = "crew reached"
-total = 2
+total = 3
 lead = "Ping the hull with sonar"
 
 [opening]

@@ -37,9 +37,9 @@ from paracosm.app import Services, build_services
 from paracosm.config import load_config
 from paracosm.core.engine import Engine
 from paracosm.game.demo import DEMO_ID, demo_spine, demo_world
-from paracosm.game.mechanics import Dice
+from paracosm.game.mechanics import Dice, in_last_chapter
 from paracosm.game.models import dump_state, load_state
-from paracosm.game.narrator import SceneInvalid, in_last_chapter, validate_scene
+from paracosm.game.narrator import SceneInvalid, validate_scene
 from paracosm.game.planner import (
     PlanInvalid,
     opening_request,
@@ -294,6 +294,8 @@ class Bakeoff:
                     res=scene.res,
                     mode=scene.mode,
                     revealed=scene.directives,
+                    turn=scene.turn,
+                    decisions=scene.decisions,
                 )
             except SceneInvalid as bad:
                 sample.reason = bad.reason

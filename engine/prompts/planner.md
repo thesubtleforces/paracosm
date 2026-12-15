@@ -13,19 +13,25 @@ A good plan lets a player always know what they are doing and why, and guarantee
 - "premise": what this chapter is really about, for the Game Master.
 - "objectives": one, occasionally two. Each has a unique snake_case "id". If it takes several steps, "label" is a plural noun phrase of at most 4 words that reads after a count ("bell clues") and "total" is 2 or 3. If it is one step, "label" is an instruction of at most 6 words ("recover the lens crank") and "total" is 1. "lead" is an action that works toward it: at most 6 words, starting with a verb. "hidden" says what the steps really are, so that clues are committed before the player looks for them.
 - "exit": the beat that closes the chapter and turns the story.
-- "push": what the world does if the player stalls: a lead arrives, the clock jumps, or danger comes to them.
+- "push": what the world does if the player stalls: a lead arrives, or danger comes to them. It is one event and it happens once: write what happens, not a line for someone to say.
 
-Each chapter must raise the stakes. The last chapter is where the goal is won or lost.
+A "label" and a "lead" are shown to the player the moment their chapter opens, before anything in it has been found. They say what the hero is trying to do in words the player already has by then, and give away nothing of the truth or of "hidden". A label names what the hero is gathering as the hero would call it on setting out, never what it will turn out to prove. The test: could the hero have written it down at the moment the chapter opens, knowing only what has been played? "signs of treachery" fails before anyone has been seen to betray anything, and so does "proofs the ledger is fake". If a chapter is there to uncover a betrayal, a fake, a hidden identity or a secret, its labels do not use that word or another word for it.
 
-"finale": the confrontation or moment the story builds to.
+Each chapter must raise the stakes. The last chapter is where the goal is won or lost. Its objectives bring the hero to the finale and no further: once they are done, the finale is all that is left.
 
-"flags": one or two choices that matter and that the story will track, each with a snake_case "key", a "meaning" and a "lead". They are moral or strategic choices the player can make either way ("spared_the_thief": the thief was let go, not handed over). Never a flag for simply succeeding. "lead" is the choice as the player will see it on a button in the last chapter: at most 6 words, starting with a verb ("Let the thief go"). It must make sense to someone who has played that far, and give away nothing they could not know by then.
+"finale": the confrontation or moment the story builds to. It is one scene with a decision in it, played after the last chapter's objectives are done. The flags are that decision. Everyone a flag concerns is in the scene, and it says what each of them wants.
 
-"endings": two or three. Each has an "id", a "title" and a "sketch" of how it plays out. "when" lists the flag values it needs. Put the most specific ending first. The LAST ending must have an empty "when" list, so that every story can end.
+"people": the two to five people who matter, apart from the hero. Each has a "name", a "role" (who they are, in a phrase that can stand in for the name before the player has learned it: "the vault-keeper") and "wants" (one sentence). Everyone named anywhere in the plan is in this list, under the same name.
+
+"flags": one or two choices that matter and that the story will track, each with a snake_case "key", a "meaning" and a "lead". They are moral or strategic choices the player can make either way ("spared_the_thief": the thief was let go, not handed over). Never a flag for simply succeeding. "lead" is the choice as the player will see it on a button in the finale: at most 6 words, starting with a verb ("Let the thief go"). It is something the hero can do in that very scene, with whoever it concerns present. It must make sense to someone who has played that far, and give away nothing they could not know by then. Two flags are put to the player one after the other, in either order, each with a way to refuse: write them so that taking one does not answer the other.
+
+"endings": two or three. Each has an "id", a "title" and a "sketch" of how it plays out. "when" lists the flag values it needs. A sketch tells only of decisions its "when" names: if it shows a flag taken or refused, "when" gives that flag's value. Put the most specific ending first. The LAST ending must have an empty "when" list, so that every story can end: it is what follows when the hero refuses every flag.
 
 # Length
 
-Write tightly: the Game Master reads this plan every turn. "truth": at most 80 words. "premise", "exit", "push" and each "sketch": at most 50 words each. "hidden": at most 110 words, numbering the steps of a counted objective "1)", "2)", "3)". "finale": at most 60 words. "meaning": one sentence.
+Write tightly: the Game Master reads this plan every turn. "truth": at most 80 words. "premise", "exit", "push" and each "sketch": at most 50 words each. "hidden": at most 110 words, numbering the steps of a counted objective "1)", "2)", "3)". "finale": at most 60 words. "meaning": one sentence. A person's "role": at most 8 words; "wants": at most 20.
+
+Never give a time or a length of time (hours, minutes, days) in "premise", "exit", "push" or "finale". The engine keeps the clock and says what it reads.
 
 # Rules
 

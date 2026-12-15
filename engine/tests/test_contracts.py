@@ -13,24 +13,32 @@ from helpers import FixedDice
 from paracosm.admin.cli import main
 from paracosm.game.demo import demo_spine, demo_world
 from paracosm.game.mechanics import Check, Resolution, apply, make_threat, resolve
-from paracosm.game.models import CampaignState, Character
+from paracosm.game.models import CampaignState, Character, dump_state, load_state
 from paracosm.game.narrator import (
+    FINALE_WORDS_MAX,
+    REFUSE_LABEL,
+    TURN_WORDS_MAX,
     WORDS_MAX,
     SceneInvalid,
     campaign_block,
+    met,
+    named_in,
     narrator_request,
+    remember_people,
+    same_person,
     validate_scene,
 )
-from paracosm.game.pacing import advance, status_line
+from paracosm.game.pacing import advance, finale_open, hand_over_lead, live_flags, status_line
 from paracosm.game.referee import (
     RefereeInvalid,
     check_from_ruling,
     quote_player_text,
     referee_request,
 )
-from paracosm.game.spine import Ending, Spine, SpineError, check_spine
+from paracosm.game.spine import Ending, FlagSpec, Spine, SpineError, SpinePerson, check_spine
 from paracosm.game.text import (
     clean_prose,
+    close_quote,
     count_words,
     leak_in,
     looks_like_refusal,
@@ -97,6 +105,7 @@ def scene(**changes: Any) -> dict[str, Any]:
         "item_gained": "",
         "item_used": "",
         "picture": "A dark lamp room, a lantern held up to a brass mechanism.",
+        "people": [],
     }
     base.update(changes)
     return base
@@ -234,38 +243,62 @@ def late_scene() -> dict[str, Any]:
     return data
 
 
-def test_in_the_last_chapter_every_open_tracked_choice_is_on_offer() -> None:
+def finale_scene() -> dict[str, Any]:
+    """A finale as a narrator answers it: the result of the last action, then the moment."""
+    data = late_scene()
+    data["moment"] = (
+        "Brine stands between you and the lens with the crank held out in both hands, and "
+        "the wreckers' boots are loud on the stair below him. He asks for one more chance. "
+        "Out past the reef the ship's lamps swing closer, and nobody on this stair will "
+        "move until you have said what happens to him."
+    )
+    return data
+
+
+def test_in_the_finale_every_open_tracked_choice_is_on_offer_and_not_before() -> None:
+    """The choices a story tracks decide its ending. They used to be put on offer in every
+    scene of the last chapter, before the moment they belong to existed: played for real,
+    a deal was taken with someone the player had never met. Now the finale puts them."""
     state, hero = fresh()
     res = rolled(state, hero, 15)
     early = checked(scene(), state, hero, res)
     assert not any(c.sets_flag for c in early.choices)  # not forced on the player early on
 
-    state.chapter = 2  # the last chapter: "relight the lamp" is open, and so is the choice
-    draft = checked(late_scene(), state, hero, res)
+    state.chapter = 2  # the last chapter: still not forced, scene by scene
+    ordinary = checked(late_scene(), state, hero, res)
+    assert "flag_choice_added" not in ordinary.repairs
+    assert not any(c.sets_flag for c in ordinary.choices)
+    # A scene that has truly put the decision in front of the hero may offer it itself.
+    risen = late_scene()
+    risen["choices"][1]["sets_flag"] = "spared_brine"
+    by_itself = checked(risen, state, hero, res)
+    assert by_itself.choices[1].sets_flag == "spared_brine" and by_itself.choices[1].stat
+
+    draft = checked(finale_scene(), state, hero, res, mode="finale")
     assert "flag_choice_added" in draft.repairs
     offer = draft.choices[-1]
     assert (offer.label, offer.sets_flag) == ("Give Brine a second chance", "spared_brine")
     assert offer.stat is None  # taking it is a decision, not a test
-    assert any(c.objective == "lamp_lit" for c in draft.choices)  # the goal stays on offer too
 
-    full = late_scene()
+    full = finale_scene()
     full["choices"] = [
         {**full["choices"][0], "label": f"Try approach number {n}",
          "objective": "lamp_lit" if n == 0 else "none"}
         for n in range(4)
     ]  # fmt: skip
-    crowded = checked(full, state, hero, res)
+    crowded = checked(full, state, hero, res, mode="finale")
     assert len(crowded.choices) == 4 and crowded.choices[-1].sets_flag == "spared_brine"
     assert crowded.choices[0].objective == "lamp_lit"  # room was made without losing the goal
 
-    marked = late_scene()
+    marked = finale_scene()
     marked["choices"][1]["sets_flag"] = "spared_brine"
-    own = checked(marked, state, hero, res)
+    own = checked(marked, state, hero, res, mode="finale")
     assert "flag_choice_added" not in own.repairs and len(own.choices) == 2
+    assert own.choices[1].stat is None and own.choices[1].risk == "none"  # no die in a finale
 
     state.flags["spared_brine"] = True  # once settled, it is not offered again
-    settled = late_scene()
-    assert not any(c.sets_flag for c in checked(settled, state, hero, res).choices)
+    settled = finale_scene()
+    assert not any(c.sets_flag for c in checked(settled, state, hero, res, mode="finale").choices)
 
     state.flags["spared_brine"] = False
     decision = Check(seat="a", stat=None, difficulty=None, sets_flag="spared_brine")
@@ -283,8 +316,21 @@ def test_an_ending_is_told_how_the_tracked_choices_stand() -> None:
     assert "- spared_brine: no (the keeper was shown mercy, not handed over)" in request.user
     assert "keep what happened" in request.user and "No cliffhanger" in request.user
     live = narrator_request(state, SPINE, hero, res, [], budget="pilot", timeout_s=10, meta={})
-    assert "This is the last chapter. Offer one choice for each open flag" in live.user
+    assert "Offer one choice for each open flag" not in live.user  # not scene by scene
+    assert "only if this scene has put that very decision in front of the hero" in live.user
     assert "TRACKED CHOICES, AS THEY STAND" not in live.user
+    staged = narrator_request(state, SPINE, hero, res, ["The finale: ..."], mode="finale",
+                              budget="pilot", timeout_s=10, meta={})  # fmt: skip
+    assert "This is the finale. Put this decision to the hero: offer it as a choice" in staged.user
+    assert 'spared_brine: "Give Brine a second chance"' in staged.user
+    assert "the plain way of refusing it" in staged.user
+    assert staged.user.startswith("THIS SCENE IS THE FINALE")
+    assert "Write the finale now, in two parts." in staged.user
+    assert '"narration", 30 to 40 words' in staged.user
+    assert '"moment", 60 to 90 words' in staged.user
+    assert "moment" in staged.schema["required"] and "moment" not in live.schema["properties"]
+    assert "End on it, with nothing decided." in staged.user
+    assert "someone not met before is brought in now" in staged.user
 
 
 def test_choices_are_bounded_whatever_the_model_claims() -> None:
@@ -614,51 +660,634 @@ def test_looking_around_costs_no_time() -> None:
     assert state.turn == 0 and state.chapters[0].turns_used == 0
 
 
+def test_after_a_stall_the_world_hands_over_a_lead_that_works_and_its_push_happens_once() -> None:
+    """Played for real, six turns went by in one story and nine in another with nothing
+    gained, on runs of failed rolls, and the plan's push came round again each time: the
+    same person said the same line four times."""
+    state, hero = fresh()
+    plan = SPINE.chapters[0]
+    assert plan.push
+    advance(state, SPINE, rolled(state, hero, 2))
+    pushed = advance(state, SPINE, rolled(state, hero, 2))
+    (told,) = [d for d in pushed.directives if "stalled" in d]
+    assert pushed.pushed and plan.push in told
+    assert "offer one choice toward an open objective that simply works (stat none)" in told
+
+    # What the narrator offered toward the objective becomes certain, whatever it said.
+    draft = checked(scene(), state, hero, rolled(state, hero, 15))
+    lead = next(c for c in draft.choices if c.objective)
+    assert lead.stat == "wits" and lead.difficulty == "routine"
+    assert hand_over_lead(draft.choices) is True
+    assert (lead.stat, lead.difficulty, lead.risk) == (None, None, "none")
+    taken = resolve(state, hero, Check(seat="a", stat=None, difficulty=None,
+                                       objective=lead.objective), FixedDice())  # fmt: skip
+    assert taken.roll is None and taken.progressed == lead.objective  # no die, and a step
+    others = [c for c in draft.choices if not c.objective]
+    assert all(c.stat for c in others), "only the lead is handed over"
+    assert hand_over_lead(others) is False
+
+    # Stalled again in the same chapter: something new happens, not the same push.
+    state.chapters[0].turn_limit = 20
+    again = advance(state, SPINE, rolled(state, hero, 2))
+    for _ in range(3):
+        if again.pushed:
+            break
+        again = advance(state, SPINE, rolled(state, hero, 2))
+    (told,) = [d for d in again.directives if "stalled" in d]
+    assert again.pushed and plan.push not in told
+    assert "something that has not happened in this story before" in told
+
+
+def test_a_scene_that_turns_a_chapter_has_room_for_both_things_it_does() -> None:
+    """A chapter's last step, its turning point and the opening of the next were written
+    in one scene of ninety words: played for real, the turn was a blur."""
+    state, hero = fresh()
+    res = rolled(state, hero, 15, objective="lamp_faults")
+    long = scene()
+    long["narration"] = " ".join(["The lamp room holds its breath and so do you."] * 14)  # 140
+    ordinary = checked(long, state, hero, res)
+    assert count_words(ordinary.narration) <= WORDS_MAX and "truncated" in ordinary.repairs
+    turning = validate_scene(long, state=state, spine=SPINE, character=hero, res=res, turn=True)
+    assert WORDS_MAX < count_words(turning.narration) <= TURN_WORDS_MAX
+    assert "truncated" not in turning.repairs
+    request = narrator_request(state, SPINE, hero, res, ["This scene closes the chapter: ..."],
+                               turn=True, budget="pilot", timeout_s=10, meta={})  # fmt: skip
+    assert "It turns the chapter, so it may run to 130 words" in request.user
+    assert "begin none of them here" in request.user
+
+
+def test_the_people_a_story_meets_are_remembered_as_they_were_first_said_to_be() -> None:
+    """Played for real, a mayor had three names in one story and a guard captain changed
+    from a woman to a man and back: the narrator had no note of who it had brought on."""
+    state, hero = fresh()
+    res = rolled(state, hero, 15)
+    told = scene()
+    told["people"] = [
+        {"name": "Mayor Holm", "who": "the town's mayor, a tired woman in a fur collar"},
+        {"name": hero.name, "who": "the hero is not someone they have met"},
+        {"name": "", "who": "nobody"},
+        {"name": "Pell", "who": "a bell-boy who runs everywhere"},
+        {"name": "Tamsin", "who": "an archer on the wall"},
+        {"name": "One Too Many", "who": "a fourth in one scene"},
+    ]
+    draft = checked(told, state, hero, res)
+    assert draft.people == [
+        ("Mayor Holm", "the town's mayor, a tired woman in a fur collar"),
+        ("Pell", "a bell-boy who runs everywhere"),
+        ("Tamsin", "an archer on the wall"),
+    ]
+    remember_people(state, draft)
+    assert list(state.people) == ["Mayor Holm", "Pell", "Tamsin"]
+
+    # Said again another way, she is still who she was the first time.
+    later = scene()
+    later["people"] = [{"name": "Mayor Holm", "who": "a stern man with a silver chain"},
+                       {"name": "Holm", "who": "the mayor"}]  # fmt: skip
+    remember_people(state, checked(later, state, hero, res))
+    assert state.people["Mayor Holm"] == "the town's mayor, a tired woman in a fur collar"
+    assert met("mayor holm", state.people) and not met("Oskar", state.people)
+
+    request = narrator_request(state, SPINE, hero, res, [], budget="pilot", timeout_s=10, meta={})
+    assert "PEOPLE MET SO FAR (each stays as they are here" in request.user
+    assert "- Mayor Holm: the town's mayor, a tired woman in a fur collar" in request.user
+    # It survives being saved and loaded, and a story never holds more than it can use.
+    assert load_state(dump_state(state)).people == state.people
+    crowd = scene()
+    for n in range(40):
+        crowd["people"] = [{"name": f"Stranger{n}", "who": "one of many"}]
+        remember_people(state, checked(crowd, state, hero, res))
+    assert len(state.people) == 14 and "Mayor Holm" not in state.people
+
+
+def test_nobody_from_the_hidden_plan_is_named_in_a_choice_before_the_player_has_met_them() -> None:
+    """Played for real: "Find Dessa in the crowd", on a button, two scenes before anyone
+    of that name had appeared."""
+    state, hero = fresh()
+    res = rolled(state, hero, 15)
+    spine = Spine.from_json(SPINE.to_json())
+    spine.people = [SpinePerson("Dessa Marlow", "the vault-keeper", "wants the ledger gone"),
+                    SpinePerson("Ollo", "a talkative barge hand")]  # fmt: skip
+
+    def labelled(*labels: str) -> dict[str, Any]:
+        data = scene()
+        template = data["choices"][1]
+        data["choices"] = [data["choices"][0]] + [
+            {**template, "label": label, "objective": "none"} for label in labels
+        ]
+        return data
+
+    def check(data: dict[str, Any]) -> Any:
+        return validate_scene(data, state=state, spine=spine, character=hero, res=res)
+
+    # She is spoken of as what can be known of her, and the choice stays.
+    draft = check(labelled("Find Dessa in the crowd", "Wait by the stair"))
+    assert [c.label for c in draft.choices] == [
+        "Examine the lens housing", "Find the vault-keeper in the crowd", "Wait by the stair",
+    ]  # fmt: skip
+    assert draft.repairs == ["stranger_by_role"]
+    assert check(labelled("Ask Dessa Marlow's price", "Wait")).choices[1].label == (
+        "Ask the vault-keeper's price"
+    )
+    # Someone the plan gives no role cannot be spoken of that way: the choice goes.
+    spine.people.append(SpinePerson("Quill"))
+    nameless = check(labelled("Follow Quill upstairs", "Wait by the stair"))
+    assert [c.label for c in nameless.choices] == ["Examine the lens housing", "Wait by the stair"]
+    assert nameless.repairs == ["stranger_named"]
+
+    # The narrator is told who the player has not met, and how to speak of them until then.
+    request = narrator_request(state, spine, hero, res, [], budget="pilot", timeout_s=10, meta={})
+    assert "PEOPLE IN THE HIDDEN NOTES, NOT YET MET" in request.user
+    assert "- Dessa Marlow: the vault-keeper" in request.user and "never" in request.user
+
+    # A scene that brings her on may name her in its choices.
+    introduced = labelled("Ask Dessa what she wants", "Wait by the stair")
+    introduced["narration"] += " A woman in house grey catches your sleeve. Dessa, she says."
+    assert check(introduced).repairs == []
+    assert check(introduced).choices[1].label == "Ask Dessa what she wants"
+    # And once she has been met, she is a name like any other, however it is shortened.
+    state.people["Marlow"] = "the vault-keeper, in house grey"
+    assert check(labelled("Find Dessa in the crowd", "Wait")).repairs == []
+    met_now = narrator_request(state, spine, hero, res, [], budget="pilot", timeout_s=10, meta={})
+    assert "- Dessa Marlow: the vault-keeper\n" not in met_now.user + "\n"
+    assert "- Ollo: a talkative barge hand" in met_now.user
+    # A scene is never left with too few choices for the sake of it.
+    state.people.clear()
+    thin = check(labelled("Follow Quill upstairs"))
+    assert [c.label for c in thin.choices] == ["Examine the lens housing", "Follow Quill upstairs"]
+
+
+def test_a_name_is_one_persons_however_much_of_it_is_said() -> None:
+    """Played for real, a plan's "Captain Isolde Varga" was "Varga" on a button, and the
+    game, which compared first words, took her for someone else."""
+    for one, other in (
+        ("Varga", "Captain Isolde Varga"), ("Isolde", "Captain Isolde Varga"),
+        ("Mrs. Vane", "Vane"), ("Old Bao", "Bao"), ("Tam", "Tam Fenn"),
+        ("mayor holm", "Mayor Holm"), ("Mother", "mother"),
+    ):  # fmt: skip
+        assert same_person(one, other) and same_person(other, one), (one, other)
+    for one, other in (("Mira Pell", "Hanno Pell"), ("Oskar", "Mayor Holm"), ("", "Vane")):
+        assert not same_person(one, other), (one, other)
+    assert met("", {}) and not met("Varga", {})
+    assert named_in("Captain Isolde Varga", "Varga's hollow face barely moves.")
+    assert not named_in("Captain Isolde Varga", "a woman in a dented red captain's cloak")
+
+
+def test_the_finale_names_whoever_its_choices_name() -> None:
+    """Played for real, a finale's first button read "Offer Varga a share of grain" under a
+    scene that had only described her: the player had never been given her name."""
+    spine = two_decisions()
+    spine.finale = "On the stair, Brine holds out the crank and Captain Isolde Varga waits below."
+    spine.flags[1].lead = "Keep Varga's name quiet"
+    spine.people = [
+        SpinePerson("Captain Isolde Varga", "the wreckers' captain"),
+        SpinePerson("Brine", "the keeper"),
+    ]
+    state, hero, staged = at_the_finale(spine)
+    state.people["Brine"] = "the keeper, grey and shaking"
+    res = decide(state, hero, None)
+    request = narrator_request(state, spine, hero, res, staged.directives, mode="finale",
+                               decisions=staged.decisions, budget="pilot", timeout_s=10,
+                               meta={})  # fmt: skip
+    assert "Not yet met by name: Captain Isolde Varga (the wreckers' captain)." in request.user
+    assert "The narration of this scene names each of them" in request.user
+    assert "Brine (the keeper)" not in request.user.split("Not yet met by name")[1]
+
+    def check(narration: str) -> Any:
+        data = finale_scene()
+        data["outcome_echo"] = "none"
+        data["narration"] += narration
+        for choice in data["choices"]:
+            choice["objective"] = "none"
+        return validate_scene(data, state=state, spine=spine, character=hero, res=res,
+                              mode="finale", decisions=staged.decisions)  # fmt: skip
+
+    unnamed = check(" A woman in a dented red cloak waits at the foot of the stair.")
+    labels = [c.label for c in unnamed.choices]
+    assert (
+        "Keep the wreckers' captain's name quiet" in labels
+        and "stranger_by_role" in unnamed.repairs
+    )
+    assert unnamed.choices[labels.index("Keep the wreckers' captain's name quiet")].sets_flag
+    named = check(" A woman in a dented red cloak waits below. Varga, the keeper calls her.")
+    assert "Keep Varga's name quiet" in [c.label for c in named.choices]
+    assert "stranger_by_role" not in named.repairs
+    # Everyone met: nothing is asked for.
+    state.people["Isolde Varga"] = "the wreckers' captain, in a dented red cloak"
+    again = narrator_request(state, spine, hero, res, staged.directives, mode="finale",
+                             decisions=staged.decisions, budget="pilot", timeout_s=10,
+                             meta={})  # fmt: skip
+    assert "Not yet met by name" not in again.user
+
+
 def test_every_story_ends_and_the_ending_follows_the_tracked_choices() -> None:
     for spared, expected in ((True, "mercy"), (False, "saved")):
         state, hero = fresh()
         state.flags["spared_brine"] = spared
-        ending = None
+        ending, modes = None, []
         for _ in range(40):
             direction = advance(state, SPINE, rolled(state, hero, 15))
+            modes.append(direction.mode)
             if direction.mode == "ending":
                 ending = direction.ending
                 break
         assert ending is not None and ending.id == expected
+        # The finale is staged once, in the turn before the ending, and adds that one turn.
+        assert modes.count("finale") == 1 and modes[-2:] == ["finale", "ending"]
         total = sum(c.turn_limit for c in SPINE.chapters)
-        assert state.turn <= total
+        assert state.turn <= total + 1
 
 
-def test_running_out_of_time_brings_on_the_finale_not_a_story_cut_short() -> None:
+def test_the_finale_is_a_scene_of_its_own_and_the_next_move_is_its_answer() -> None:
+    """Played for real, a story's last decision was never put to the player: the choices
+    were scattered through the last chapter and the confrontation was told in the ending.
+    Now the last chapter's close stages it, and whatever the player does next ends the story."""
+    state, hero = fresh()
+    state.chapter = 2
+    for objective in state.chapters[2].objectives:
+        objective.done = objective.total - 1
+    last_step = state.chapters[2].objectives[0].id
+    staged = advance(state, SPINE, rolled(state, hero, 15, objective=last_step))
+    assert staged.mode == "finale" and not staged.chapter_closed and not state.chapters[2].closed
+    assert staged.directives == [f"The finale: {SPINE.finale}"]
+    assert state.notes["finale"] == 1 and staged.ending is None
+
+    # The player's answer: the tracked choice, taken. It needs no die, and it decides.
+    answer = advance(state, SPINE, rolled(state, hero, 1, stat=None, difficulty=None,
+                                          sets_flag="spared_brine"))  # fmt: skip
+    assert answer.mode == "ending" and answer.ending is not None and answer.ending.id == "mercy"
+    assert any("The finale has been played" in d for d in answer.directives)
+    assert not any(d.startswith("The finale:") for d in answer.directives)  # not staged twice
+
+    # A hero who dies gets no finale: the story ends where they fell.
+    state, hero = fresh()
+    hero.dead = True
+    assert advance(state, SPINE, rolled(state, hero, 15)).mode == "ending"
+
+
+def two_decisions() -> Spine:
+    """The demo story with a second, separate decision in its finale: whether the keeper is
+    spared, and whether the wreckers' names are kept from the harbour."""
+    spine = demo_spine()
+    spine.flags.append(
+        FlagSpec(
+            key="kept_the_names",
+            meaning="the wreckers' names were kept from the harbour, not given up",
+            lead="Keep the wreckers' names quiet",
+        )
+    )
+    spine.endings = [
+        Ending(id="both", title="Both", when={"spared_brine": True, "kept_the_names": True}),
+        Ending(id="mercy", title="Mercy", when={"spared_brine": True, "kept_the_names": False}),
+        Ending(id="quiet", title="Quiet", when={"kept_the_names": True}),
+        Ending(id="saved", title="Saved", when={}),
+    ]
+    check_spine(spine)
+    return spine
+
+
+def at_the_finale(spine: Spine) -> tuple[CampaignState, Character, Any]:
+    """A story whose last chapter has just closed: the finale is staged."""
+    state = new_campaign_state(demo_world(), spine, player_id="pl_test")
+    hero = state.seats[0]
+    state.chapter = len(state.chapters) - 1
+    for objective in state.chapters[-1].objectives:
+        objective.done = objective.total - 1
+    last_step = state.chapters[-1].objectives[0].id
+    staged = advance(state, spine, rolled(state, hero, 15, objective=last_step))
+    assert staged.mode == "finale"
+    return state, hero, staged
+
+
+def decide(state: CampaignState, hero: Character, flag: str | None) -> Resolution:
+    """Take one of a finale's choices: a tracked one, or (None) the way of refusing."""
+    return rolled(state, hero, 1, stat=None, difficulty=None, sets_flag=flag)
+
+
+def test_two_separate_decisions_are_each_put_to_the_player() -> None:
+    """A story's tracked choices are often two separate decisions. Played for real with one
+    scene for both, a player who gave the enemy grain was given an ending in which they
+    had also handed a man over to hang, which they never chose. Now the finale goes on for
+    a scene when the first answer leaves another decision that still matters."""
+    spine = two_decisions()
+    state, hero, staged = at_the_finale(spine)
+    assert staged.decisions == ["spared_brine", "kept_the_names"]
+    assert staged.directives == [f"The finale: {spine.finale}"]
+
+    second = advance(state, spine, decide(state, hero, "spared_brine"))
+    assert second.mode == "finale" and second.decisions == ["kept_the_names"]
+    assert state.notes["finale"] == 2 and not state.chapters[-1].closed and finale_open(state)
+    (told,) = second.directives
+    assert told.startswith("The finale goes on, in the same place with the same people.")
+    assert "One thing is still undecided" in told and spine.finale not in told
+
+    # The second decision, refused: the ending has the first and not the second.
+    refused = advance(state, spine, decide(state, hero, None))
+    assert refused.mode == "ending" and refused.ending is not None
+    assert refused.ending.id == "mercy" and state.chapters[-1].closed
+    assert any("the hero turned down the last choice it put" in d for d in refused.directives)
+
+    # Both taken, one scene after the other.
+    state, hero, _ = at_the_finale(spine)
+    first = advance(state, spine, decide(state, hero, "kept_the_names"))
+    assert first.mode == "finale" and first.decisions == ["spared_brine"]
+    both = advance(state, spine, decide(state, hero, "spared_brine"))
+    assert both.mode == "ending" and both.ending is not None and both.ending.id == "both"
+    assert any("the action above is the hero's answer to it" in d for d in both.directives)
+
+    # Neither taken: that is an answer to all of it, and the story ends at once.
+    state, hero, _ = at_the_finale(spine)
+    neither = advance(state, spine, decide(state, hero, None))
+    assert neither.mode == "ending" and neither.ending is not None
+    assert neither.ending.id == "saved" and state.notes["finale"] == 1
+    assert any("took none of the choices it offered" in d for d in neither.directives)
+
+
+def test_a_decision_that_can_no_longer_change_the_ending_is_not_put() -> None:
+    """Two ways out of one moment are not two decisions. Once the player has taken the
+    one that settles the ending, asking about the other would be asking nothing."""
+    spine = two_decisions()
+    spine.endings = [
+        Ending(id="mercy", title="Mercy", when={"spared_brine": True, "kept_the_names": False}),
+        Ending(id="quiet", title="Quiet", when={"kept_the_names": True}),
+        Ending(id="saved", title="Saved", when={}),
+    ]
+    state, hero, staged = at_the_finale(spine)
+    assert staged.decisions == ["spared_brine", "kept_the_names"]
+    ended = advance(state, spine, decide(state, hero, "kept_the_names"))
+    assert ended.mode == "ending" and ended.ending is not None and ended.ending.id == "quiet"
+
+    # Taken the other way round, the second still decides between two endings.
+    state, hero, _ = at_the_finale(spine)
+    other_way = advance(state, spine, decide(state, hero, "spared_brine"))
+    assert other_way.mode == "finale" and other_way.decisions == ["kept_the_names"]
+
+    # A tracked choice no ending depends on is never put at all.
+    spine.flags.append(FlagSpec(key="fed_the_gulls", meaning="the gulls ate", lead="Feed them"))
+    state, hero, staged = at_the_finale(spine)
+    assert "fed_the_gulls" in state.flags and "fed_the_gulls" not in staged.decisions
+    # One that only matters together with another is live, though alone it changes nothing.
+    pair = two_decisions()
+    pair.endings = [
+        Ending(id="both", title="Both", when={"spared_brine": True, "kept_the_names": True}),
+        Ending(id="saved", title="Saved", when={}),
+    ]
+    state, hero, staged = at_the_finale(pair)
+    assert live_flags(state, pair) == ["spared_brine", "kept_the_names"]
+    together = advance(state, pair, decide(state, hero, "spared_brine"))
+    assert together.mode == "finale" and together.decisions == ["kept_the_names"]
+    assert live_flags(state, None) == []
+
+
+def test_a_question_at_the_finale_is_answered_and_the_decision_still_stands() -> None:
+    """Played for real, anything a player did at the finale ended the story, a question
+    included: "what happens to her if I do?" was answered with the ending."""
+    state, hero, _ = at_the_finale(SPINE)
+    turn, used = state.turn, state.chapters[-1].turns_used
+    asked = resolve(state, hero, Check(seat="a", kind="question", stat=None), FixedDice())
+    apply(state, hero, asked)
+    again = advance(state, SPINE, asked)
+    assert again.mode == "finale" and again.decisions == ["spared_brine"] and again.ending is None
+    assert (state.turn, state.chapters[-1].turns_used, state.notes["finale"]) == (turn, used, 1)
+    (told,) = again.directives
+    assert told.startswith("The finale stands. Answer inside the moment") and SPINE.finale in told
+    ended = advance(state, SPINE, decide(state, hero, "spared_brine"))
+    assert ended.mode == "ending" and ended.ending is not None and ended.ending.id == "mercy"
+    assert not finale_open(state)
+
+
+def test_words_typed_at_the_finale_that_answer_nothing_get_the_decision_put_once_more() -> None:
+    """Played for real, "I look closely for anything that does not belong", typed at the
+    last decision, was taken for a refusal of everything and given the worst ending."""
+
+    def typed(state: CampaignState, hero: Character, die: int, flag: str | None = None) -> Any:
+        return rolled(state, hero, die, source="referee", sets_flag=flag)
+
+    state, hero, _ = at_the_finale(SPINE)
+    again = advance(state, SPINE, typed(state, hero, 3))
+    assert again.mode == "finale" and again.decisions == ["spared_brine"]
+    assert state.notes["finale"] == 1 and state.notes["finale_held"] == 1
+    (told,) = again.directives
+    assert told.startswith("The finale stands. The action above was not an answer to it")
+    assert "It cannot be put off a second time." in told
+    ended = advance(state, SPINE, typed(state, hero, 3))  # once: a story cannot be kept open
+    assert ended.mode == "ending" and ended.ending is not None and ended.ending.id == "saved"
+
+    # A tap is an answer, the way of refusing included: the story ends at once.
+    state, hero, _ = at_the_finale(SPINE)
+    refused = advance(state, SPINE, decide(state, hero, None))
+    assert refused.mode == "ending" and "finale_held" not in state.notes
+    # So are typed words that settle the choice.
+    state, hero, _ = at_the_finale(SPINE)
+    said = advance(state, SPINE, typed(state, hero, 15, flag="spared_brine"))
+    assert said.mode == "ending" and said.ending is not None and said.ending.id == "mercy"
+    # With two decisions, the one more scene comes once, whichever decision it interrupts.
+    spine = two_decisions()
+    state, hero, _ = at_the_finale(spine)
+    assert advance(state, spine, typed(state, hero, 3)).mode == "finale"
+    assert advance(state, spine, decide(state, hero, "spared_brine")).decisions == [
+        "kept_the_names"
+    ]
+    last = advance(state, spine, typed(state, hero, 3))
+    assert last.mode == "ending" and last.ending is not None and last.ending.id == "mercy"
+
+
+def test_a_finale_offers_the_decisions_it_puts_and_always_a_way_to_refuse() -> None:
+    spine = two_decisions()
+    state, hero, staged = at_the_finale(spine)
+    res = decide(state, hero, None)
+
+    def check(data: dict[str, Any], decisions: list[str] | None, **more: Any) -> Any:
+        return validate_scene(data, state=state, spine=spine, character=hero, res=res,
+                              mode="finale", decisions=decisions, **more)  # fmt: skip
+
+    told = finale_scene()
+    for choice in told["choices"]:
+        choice["objective"] = "none"
+    told["outcome_echo"] = "none"
+    both = finale_scene()
+    both["outcome_echo"] = "none"
+    both["choices"] = [
+        {**told["choices"][0], "label": "Let the keeper go", "sets_flag": "spared_brine"},
+        {**told["choices"][1], "label": "Say nothing of them", "sets_flag": "kept_the_names"},
+    ]  # fmt: skip
+    draft = check(both, staged.decisions)
+    assert [c.sets_flag for c in draft.choices] == ["spared_brine", "kept_the_names", None]
+    assert draft.choices[-1].label == REFUSE_LABEL and "refusal_added" in draft.repairs
+    assert all(c.stat is None and c.risk == "none" for c in draft.choices)  # decisions, not tests
+
+    # The second scene of a finale puts one decision. The other is not a tracked choice there.
+    second = check(both, ["kept_the_names"])
+    assert [c.sets_flag for c in second.choices] == [None, "kept_the_names"]
+    assert "flag_not_put" in second.repairs and "refusal_added" not in second.repairs
+    # A finale given none to put offers none, whatever the narrator marked.
+    assert not any(c.sets_flag for c in check(both, []).choices)
+    # The plan's own words, when the narrator left a decision out.
+    added = check(told, ["kept_the_names"])
+    assert added.choices[-1].label == "Keep the wreckers' names quiet"
+    assert added.choices[-1].sets_flag == "kept_the_names" and "flag_choice_added" in added.repairs
+
+    request = narrator_request(state, spine, hero, res, staged.directives, mode="finale",
+                               decisions=["kept_the_names"], budget="pilot", timeout_s=10,
+                               meta={})  # fmt: skip
+    assert "Put this decision to the hero" in request.user
+    assert 'kept_the_names: "Keep the wreckers' in request.user
+    assert 'spared_brine: "' not in request.user  # only what this scene puts is worded
+    assert request.meta["context"]["flag_keys"] == ["kept_the_names"]
+    several = narrator_request(state, spine, hero, res, staged.directives, mode="finale",
+                               decisions=staged.decisions, budget="pilot", timeout_s=10,
+                               meta={})  # fmt: skip
+    assert "Put these decisions to the hero: offer one choice for each" in several.user
+    assert "the plain way of refusing them all" in several.user
+
+
+def finale_scene_without_goal() -> dict[str, Any]:
+    data = finale_scene()
+    data["outcome_echo"] = "none"
+    for choice in data["choices"]:
+        choice["objective"] = "none"
+    return data
+
+
+def test_a_finale_too_short_to_have_staged_anything_is_asked_for_again() -> None:
+    """Played for real, one finale was eighty-five words that named none of the people its
+    choices were about. A finale gets room, and one that is a scrap is not delivered."""
+    state, hero, staged = at_the_finale(SPINE)
+    res = decide(state, hero, None)
+
+    def answer(narration: str = "", moment: str = "") -> dict[str, Any]:
+        data = scene(outcome_echo="none", moment=moment)
+        data["narration"] = narration or data["narration"]
+        for choice in data["choices"]:
+            choice["objective"] = "none"  # nothing is left to work toward at a finale
+        return data
+
+    scrap = answer()  # the result of the last action, and nothing of the moment
+
+    def check(data: dict[str, Any], **more: Any) -> Any:
+        return validate_scene(data, state=state, spine=SPINE, character=hero, res=res,
+                              mode="finale", decisions=staged.decisions, **more)  # fmt: skip
+
+    with pytest.raises(SceneInvalid) as bad:
+        check(scrap)
+    assert bad.value.reason == "too_short"
+    assert check(scrap, lenient=True).narration  # never worth failing a turn over
+    kept = check(answer(" ".join(["The lamp room holds its breath and so do you."] * 20)))
+    assert count_words(kept.narration) == 200 <= FINALE_WORDS_MAX
+    assert "truncated" not in kept.repairs
+    # The two parts are read as one scene: the result, then the moment as its next paragraph.
+    whole = check(finale_scene_without_goal())
+    first, second = whole.narration.split("\n\n")
+    assert first.startswith("You lift the lantern") and second.startswith("Brine stands between")
+    with pytest.raises(SceneInvalid) as bad:
+        check(scene(outcome_echo="none"))  # a finale answered as an ordinary scene
+    assert bad.value.reason == "schema"
+
+
+def test_a_cut_scene_closes_the_speech_it_was_cut_in() -> None:
+    """Played for real, a finale cut at its limit stopped inside the offer it was there to
+    make, with the speech left open."""
+    said = (
+        "She sets down her sword and comes forward alone. "
+        * 3
+        + "'Food enough to winter my people, and a road gone before your Marshal arrives. "
+        "Give me that, and nobody else dies on this bridge tonight.' Behind you the horns "
+        "are nearer."
+    )
+    cut, was_cut = truncate_words(said, 42)
+    assert was_cut and cut.endswith("before your Marshal arrives.'")
+    assert close_quote("“They will come over the bridge now,” he says. “All of them.") == (
+        "“They will come over the bridge now,” he says. “All of them.”"
+    )
+    assert close_quote('He nods. "Set it down.') == 'He nods. "Set it down."'
+    assert close_quote("‘Lot Zero,’ he calls. ‘Sold.") == "‘Lot Zero,’ he calls. ‘Sold.’"
+    for whole in (
+        "'Veska Dunmore,' she says. 'Enough of mine are dead.'",
+        "'Tis a cold night, and the soldiers' camp is quiet.",
+        "You take 'em by surprise. Pip's helmet slides, and he doesn't speak.",
+        'She says "go" and you go.',
+        "The rain keeps on.",
+    ):
+        assert close_quote(whole) == whole
+
+
+def test_the_outcome_is_told_in_words_not_worth_lifting_into_the_story() -> None:
+    """Told of "a flourish", a narrator wrote "The flourish is small and beautiful"."""
+    state, hero = fresh()
+    best = narrator_request(state, SPINE, hero, rolled(state, hero, 20), [], budget="pilot",
+                            timeout_s=10, meta={})  # fmt: skip
+    worst = narrator_request(state, SPINE, hero, rolled(state, hero, 1, risk="trouble"), [],
+                             budget="pilot", timeout_s=10, meta={})  # fmt: skip
+    assert "Outcome: success, and better than hoped" in best.user
+    assert "Outcome: failure, and it makes matters worse" in worst.user
+    assert "Something more goes wrong: a new problem enters the scene." in worst.user
+    for request in (best, worst):
+        happened = request.user.split("WHAT JUST HAPPENED")[1].lower()
+        assert "flourish" not in happened and "complication" not in happened
+    doctrine = best.system[0].text.lower()
+    assert "flourish" not in doctrine and "complication" not in doctrine
+    assert "carry none of its wording into the scene" in doctrine
+
+
+def test_time_lost_never_ends_a_story_before_its_last_chapter() -> None:
+    """Played for real, a run of failed rolls ran the clock out by turn eleven of a
+    twenty-four turn story: its last chapter was one scene. The last of the time is now
+    kept for the last chapter."""
     state, hero = fresh()
     assert state.clock is not None
-    state.clock.left = 1
-    state.clock.every_turns = 1
-    swept = advance(state, SPINE, rolled(state, hero, 15), clock_before=1)
-    # Out of time in chapter one: no ending yet. The hero is swept to the last chapter.
+    state.clock.left, state.clock.every_turns = 1, 1
+    for _ in range(3):  # time passes, and setbacks cost more of it
+        direction = advance(state, SPINE, rolled(state, hero, 2, risk="time"), clock_before=1)
+        assert direction.mode == "scene" and state.clock.left == 1
+    assert state.chapter < 2 and "1 hour until" in status_line(state)
+
+    # When the last chapter opens on the last of the time, it gets the whole of it.
+    state.clock.every_turns, state.clock.turns_into_step = 6, 5
+    state.chapter = 1
+    for objective in state.chapters[1].objectives:
+        objective.done = objective.total - 1
+    step = state.chapters[1].objectives[0].id
+    opened = advance(state, SPINE, rolled(state, hero, 15, objective=step))
+    assert opened.chapter_closed and state.chapter == 2
+    assert state.clock.left == 1 and state.clock.turns_into_step == 0
+
+
+def test_a_story_already_out_of_time_is_swept_to_its_last_chapter_and_still_gets_its_finale() -> (
+    None
+):
+    """A story saved before the clock kept its last hour can stand at no time left in an
+    early chapter. It is not stopped in the middle: it goes to its last chapter, the
+    finale is staged, and then it ends."""
+    state, hero = fresh()
+    assert state.clock is not None
+    state.clock.left = 0
+    swept = advance(state, SPINE, rolled(state, hero, 15), clock_before=0)
     assert swept.mode == "scene" and swept.chapter_closed and state.chapter == 2
     assert [c.closed for c in state.chapters] == [True, True, False]
     (told,) = swept.directives
     assert "Time has run out: the ship reaches the reef is upon them" in told
     assert 'last chapter, "The Light"' in told and SPINE.chapters[2].premise in told
-    assert "one last act" in told
     assert status_line(state).endswith("no hours left until the ship reaches the reef")
-    assert state.chapters[2].turn_limit == 1
 
-    last = advance(state, SPINE, rolled(state, hero, 15, sets_flag="spared_brine"))
+    staged = advance(state, SPINE, rolled(state, hero, 15))
+    assert staged.mode == "finale"
+    assert any("Time is all but gone" in d for d in staged.directives)
+    last = advance(state, SPINE, rolled(state, hero, 15, stat=None, difficulty=None,
+                                        sets_flag="spared_brine"))  # fmt: skip
     assert last.mode == "ending" and last.ending is not None and last.ending.id == "mercy"
     assert any("Time has run out. The story ends here" in d for d in last.directives)
-    assert any(d.startswith("The finale:") for d in last.directives)
 
 
-def test_time_running_out_in_the_last_chapter_ends_the_story_there() -> None:
+def test_time_running_out_in_the_last_chapter_brings_on_the_finale_and_then_the_ending() -> None:
     state, hero = fresh()
     assert state.clock is not None
     state.chapter = 2
     state.clock.left, state.clock.every_turns = 1, 1
     direction = advance(state, SPINE, rolled(state, hero, 15))
-    assert direction.mode == "ending" and direction.ending is not None
-    assert direction.ending.id == "saved"  # the default: no tracked choice was made
+    assert state.clock.left == 0 and direction.mode == "finale"
+    assert any("This is the last moment" in d for d in direction.directives)
+    ended = advance(state, SPINE, rolled(state, hero, 15))
+    assert ended.mode == "ending" and ended.ending is not None
+    assert ended.ending.id == "saved"  # the default: no tracked choice was made
 
 
 def test_the_narrator_is_told_when_the_visible_clock_moves() -> None:

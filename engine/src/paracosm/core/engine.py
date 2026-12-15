@@ -76,9 +76,17 @@ from paracosm.game.narrator import (
     SceneInvalid,
     dice_line,
     narrator_request,
+    remember_people,
     validate_scene,
 )
-from paracosm.game.pacing import Direction, advance, quest_text, remember_place, update_recap
+from paracosm.game.pacing import (
+    Direction,
+    advance,
+    hand_over_lead,
+    quest_text,
+    remember_place,
+    update_recap,
+)
 from paracosm.game.planner import MAX_PROMPT, partial_spine
 from paracosm.game.referee import RefereeInvalid, check_from_ruling, referee_request
 from paracosm.game.saga import INFINITE, SAGAS, first_frame, goes_on, is_last, next_arc, place
@@ -1428,6 +1436,9 @@ class Engine:
         if draft.item_used and draft.item_used in character.inventory:
             character.inventory.remove(draft.item_used)
         update_recap(state, draft.journal)
+        remember_people(state, draft)
+        if direction.pushed:
+            hand_over_lead(draft.choices)  # the world pushed: its lead simply works
         store.meta_set(HELD_ROLL, None)
         ended = direction.mode == "ending"
         state.pending = [] if ended else draft.choices
@@ -1683,9 +1694,11 @@ class Engine:
         tier: str = "default",
     ) -> SceneDraft:
         player = self.svc.identities.get_player(action.player_id)
+        turns_chapter = direction.chapter_closed and direction.mode == "scene"
+        put = direction.decisions if direction.mode == "finale" else None
         request = narrator_request(
             state, spine, character, res, direction.directives, mode=direction.mode,
-            budget=self.line_for(player),
+            turn=turns_chapter, decisions=put, budget=self.line_for(player),
             timeout_s=deadline.allow(NARRATOR_SECONDS, reserve=0.5),
             meta={**meta, "finishing": True},
         )  # fmt: skip
@@ -1703,6 +1716,7 @@ class Engine:
                 return validate_scene(
                     result.data, state=state, spine=spine, character=character, res=res,
                     mode=direction.mode, revealed=direction.directives, lenient=skip > 0,
+                    turn=turns_chapter, decisions=put,
                 )  # fmt: skip
             except SceneInvalid as bad:
                 last = bad.reason

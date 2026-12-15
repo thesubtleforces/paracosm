@@ -59,6 +59,16 @@ class Ending:
 
 
 @dataclass
+class SpinePerson:
+    """Someone who matters in a story. ``role`` is who they are in a phrase the narrator
+    can use before the player has learned the name ("the vault-keeper")."""
+
+    name: str
+    role: str = ""
+    wants: str = ""
+
+
+@dataclass
 class ClockSpec:
     unit: str
     until: str
@@ -78,6 +88,8 @@ class Spine:
     endings: list[Ending] = field(default_factory=list)  # first match wins; last is the default
     clock: ClockSpec | None = None
     version: int = SPINE_VERSION
+    # Hidden: the people who matter. A plan written before this was asked for has none.
+    people: list[SpinePerson] = field(default_factory=list)
 
     # -- building visible state ---------------------------------------------------------
 

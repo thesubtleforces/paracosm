@@ -34,6 +34,11 @@ from paracosm.game.text import shorten
 WORLD_ID_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789-"
 PLAN_FILE = "spine.json"
 PLAN_META_FILE = "plan-meta.json"
+# Raised when the game asks something of a plan that plans written before do not hold, so
+# that an update writes the starter stories' plans again (``plan_stale``). An older plan
+# still plays. 2: a plan lists the story's people, its labels give nothing away, its finale
+# is one scene with the decision in it, and five first chapters gained a third step.
+PLAN_VERSION = 2
 
 
 class WorldError(ValueError):
@@ -208,6 +213,7 @@ def write_plan(
         "scripted": scripted,
         "planned_at": planned_at,
         "brief": brief_digest(world),
+        "version": PLAN_VERSION,
     }
     (folder / PLAN_META_FILE).write_text(json.dumps(meta, indent=2), encoding="utf-8")
     return path
@@ -222,6 +228,22 @@ def read_plan_meta(spines_dir: Path, world_id: str) -> dict[str, Any]:
     except ValueError:
         return {}
     return raw if isinstance(raw, dict) else {}
+
+
+def plan_stale(spines_dir: Path, world_id: str) -> bool:
+    """Whether a stored plan was written for an older version of the game.
+
+    Such a plan still plays, and a story already begun keeps the copy it began with. An
+    update writes it again, because what was fixed in how plans are written (who the
+    people are, what a label may give away) reaches a player only through a new plan.
+    """
+    if not (spines_dir / world_id / PLAN_FILE).exists():
+        return False
+    try:
+        version = int(read_plan_meta(spines_dir, world_id).get("version", 1))
+    except (TypeError, ValueError):
+        version = 1
+    return version < PLAN_VERSION
 
 
 def read_plan(

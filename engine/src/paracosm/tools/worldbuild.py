@@ -17,7 +17,7 @@ from pathlib import Path
 from paracosm.clock import Clock
 from paracosm.game.planner import PlanInvalid, plan_request, spine_from_plan
 from paracosm.game.spine import Spine
-from paracosm.game.worlds import World, WorldLibrary, write_plan
+from paracosm.game.worlds import World, WorldLibrary, plan_stale, write_plan
 from paracosm.ids import JOB, new_id
 from paracosm.llm.base import LLMError
 from paracosm.llm.costs import BudgetExceeded
@@ -68,8 +68,10 @@ def build_plans(
     scripted: bool = False,
     say: Callable[[str], None] = print,
     parallel: int = 1,
+    stale: bool = False,
 ) -> list[Built]:
     """Plan every starter world that has no usable plan yet (or all of them, with force).
+    With ``stale``, also those whose plan was written for an older version of the game.
 
     ``parallel`` plans that many worlds at once. Each plan is one slow call to a model, so
     six side by side take about as long as one.
@@ -82,7 +84,8 @@ def build_plans(
     for world in library.all():
         if only and world.id not in only:
             continue
-        if not force and library.spine(world.id) is not None:
+        outdated = stale and plan_stale(spines_dir, world.id)
+        if not force and not outdated and library.spine(world.id) is not None:
             results.append(Built(world.id, "kept", "already planned"))
             continue
         wanted.append(world)

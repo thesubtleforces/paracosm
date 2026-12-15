@@ -21,7 +21,7 @@ title = "Locked In"
 [[first_chapter.objectives]]
 id = "house_secrets"
 label = "secrets of the house"
-total = 2
+total = 3
 lead = "Listen at the locked door"
 
 [opening]

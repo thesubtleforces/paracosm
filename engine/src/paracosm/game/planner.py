@@ -29,6 +29,7 @@ from paracosm.game.spine import (
     SpineChapter,
     SpineError,
     SpineObjective,
+    SpinePerson,
     check_spine,
 )
 from paracosm.game.text import clean_prose, count_words, plumbing_in, shorten, truncate_words
@@ -366,9 +367,17 @@ def plan_schema() -> dict[str, Any]:
     return {
         "type": "object",
         "additionalProperties": False,
-        "required": ["truth", "shape", "chapters", "finale", "flags", "endings"],
+        "required": ["truth", "shape", "chapters", "finale", "people", "flags", "endings"],
         "properties": {
             "truth": text,
+            "people": {
+                "type": "array",
+                "items": {
+                    "type": "object", "additionalProperties": False,
+                    "required": ["name", "role", "wants"],
+                    "properties": {"name": text, "role": text, "wants": text},
+                },
+            },
             "shape": {"type": "string", "enum": list(SHAPES)},
             "chapters": {
                 "type": "array",
@@ -419,6 +428,31 @@ def plan_schema() -> dict[str, Any]:
             },
         },
     }  # fmt: skip
+
+
+MAX_PLAN_PEOPLE = 6
+
+
+def _people(raw: Any, world: World) -> list[SpinePerson]:
+    """The people a plan says matter, bounded. The heroes are not among them."""
+    heroes = {hero.name.strip().lower() for hero in world.cast}
+    out: list[SpinePerson] = []
+    for entry in raw if isinstance(raw, list) else []:
+        if not isinstance(entry, Mapping):
+            continue
+        name = shorten(clean_prose(str(entry.get("name", ""))), 40).rstrip("…")
+        if not name or name.lower() in heroes or any(p.name.lower() == name.lower() for p in out):
+            continue
+        out.append(
+            SpinePerson(
+                name=name,
+                role=shorten(clean_prose(str(entry.get("role", ""))), 80),
+                wants=shorten(clean_prose(str(entry.get("wants", ""))), 200),
+            )
+        )
+        if len(out) >= MAX_PLAN_PEOPLE:
+            break
+    return out
 
 
 def describe_world(world: World, party: bool = False) -> str:
@@ -687,6 +721,7 @@ def spine_from_plan(data: Any, world: World, form: str, shape: str = "") -> Spin
         flags=flags,
         endings=endings,
         clock=clock_spec(world),
+        people=_people(data.get("people"), world),
     )
     fit_to_form(spine, form)
     try:

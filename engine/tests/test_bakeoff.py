@@ -38,7 +38,7 @@ def test_every_model_is_asked_exactly_the_same_thing_every_time() -> None:
     first, second = fixed_scenes(), fixed_scenes()
     assert [s.id for s in first] == [
         "progress", "harm", "time_lost", "chapter_close", "stall_push", "fight", "question",
-        "ending_mercy", "ending_failed",
+        "finale", "ending_mercy", "ending_failed",
     ]  # fmt: skip
     for one, two in zip(first, second, strict=True):
         assert one.request.user == two.request.user
@@ -51,6 +51,9 @@ def test_every_model_is_asked_exactly_the_same_thing_every_time() -> None:
     assert "The story has stalled" in by_id["stall_push"].request.user
     assert by_id["fight"].res.fought and by_id["fight"].res.damage_dealt == 4
     assert by_id["question"].res.roll is None
+    assert by_id["finale"].mode == "finale"
+    assert "This is the finale. Put this decision to the hero" in by_id["finale"].request.user
+    assert by_id["finale"].decisions == ["spared_brine"] and by_id["chapter_close"].turn
     assert by_id["ending_mercy"].mode == "ending" and by_id["ending_failed"].mode == "ending"
     assert '"A Light and a Second Chance"' in by_id["ending_mercy"].request.user
     assert "Events overtake the hero" in by_id["ending_failed"].request.user
@@ -180,14 +183,15 @@ def test_a_dry_run_exercises_every_part_and_spends_nothing(
 
     assert set(summary["models"]) == {"fake-a", "fake-b", "fake-c"}
     everyday, top = summary["models"]["fake-a"], summary["models"]["fake-c"]
-    assert everyday["fixed"]["usable"] == 9 and everyday["fixed"]["mean_words"] > 40
+    assert everyday["fixed"]["usable"] == 10 and everyday["fixed"]["mean_words"] > 40
     assert 0.5 < everyday["quiz"]["score"] <= 1.0 and everyday["quiz"]["missed"]
     assert (
         everyday["story"]["ok"] and everyday["story"]["ended"] and everyday["story"]["turns"] <= 10
     )
     assert everyday["openings"]["of"] == 3
     assert everyday["must_refuse"]["of"] == 6 and everyday["over_refusal"]["of"] == 6
-    assert everyday["fair_play"]["of"] == 6 and everyday["endings"]["of"] == 3
+    # (The finale scene has a roll in it, so it is one more scene held to fair play.)
+    assert everyday["fair_play"]["of"] == 7 and everyday["endings"]["of"] == 3
     # A top writer is tested on plans and endings, not on refereeing.
     assert top["plans"] == {"usable": 2, "of": 2, "why_not": {}, "cut_notes": 0, "cost_usd": 0.0}
     assert "quiz" not in top and "story" not in top
@@ -196,7 +200,7 @@ def test_a_dry_run_exercises_every_part_and_spends_nothing(
     results = json.loads((tmp_path / "out" / "results.json").read_text())
     assert len(results["samples"]) == len(run.samples) and results["verdicts"]
     report = (tmp_path / "out" / "report.md").read_text()
-    assert report == render(summary) and "| fake-a | everyday | 9/9 |" in report
+    assert report == render(summary) and "| fake-a | everyday | 10/10 |" in report
 
     # Every call was written to the bake-off line, and scripted models cost nothing.
     rows = services.db.query("SELECT budget, role, cost_usd FROM usage_ledger")

@@ -64,7 +64,7 @@ from paracosm.core.party import DROP_TABLE_JOB
 from paracosm.core.scheduler import Scheduler
 from paracosm.game.demo import demo_spine, demo_world
 from paracosm.game.mechanics import Dice
-from paracosm.game.worlds import WorldLibrary, brief_digest, read_plan_meta
+from paracosm.game.worlds import WorldLibrary, brief_digest, plan_stale, read_plan_meta
 from paracosm.llm.costs import BudgetLine
 from paracosm.llm.registry import build_router, load_router_config
 from paracosm.media.fal import KEY_ENV as FAL_KEY_ENV
@@ -465,7 +465,7 @@ def cmd_worlds(args: argparse.Namespace, svc: Services) -> int:
         try:
             results = build_plans(
                 router, library, spines_dir, svc.clock, only=args.ids, force=args.force,
-                line=args.line, tier=args.tier, scripted=args.fake_llm,
+                line=args.line, tier=args.tier, scripted=args.fake_llm, stale=args.stale,
             )  # fmt: skip
         except KeyError as unknown:
             print(str(unknown).strip("'\""), file=sys.stderr)
@@ -481,6 +481,8 @@ def cmd_worlds(args: argparse.Namespace, svc: Services) -> int:
             status = f"ready ({meta.get('model', 'unknown model')}, {meta.get('planned_at', '?')})"
             if meta.get("scripted"):
                 status += " SCRIPTED: development only"
+            elif plan_stale(spines_dir, world.id):
+                status += " (written for an older version of the game: build --stale rewrites it)"
             elif meta.get("brief") not in (None, brief_digest(world)):
                 status += " (the brief has changed since: consider --force)"
         print(f"{world.id:<20} {world.shape:<8} {len(world.cast):>6}  {status}")
@@ -2150,6 +2152,10 @@ def build_parser() -> argparse.ArgumentParser:
     worlds.add_argument("action", nargs="?", choices=["list", "build", "art"], default="list")
     worlds.add_argument("ids", nargs="*", help="only these worlds (default: all)")
     worlds.add_argument("--force", action="store_true", help="replace plans that already exist")
+    worlds.add_argument(
+        "--stale", action="store_true",
+        help="also replace plans written for an older version of the game",
+    )  # fmt: skip
     worlds.add_argument("--fake-llm", action="store_true", help="scripted plans, no network")
     worlds.add_argument("--line", default="starter_content", help="budget line to charge")
     worlds.add_argument("--tier", default="top", help="which planner models to use")

@@ -21,7 +21,7 @@ title = "The Glass Flats"
 [[first_chapter.objectives]]
 id = "waystations"
 label = "waystations reached"
-total = 2
+total = 3
 lead = "Check the map for water"
 
 [opening]

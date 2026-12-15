@@ -15,17 +15,20 @@ from paracosm.clock import FakeClock
 from paracosm.core.stories import HOLD_TURNS, Brief
 from paracosm.game.demo import DEMO_ID, demo_spine, demo_world
 from paracosm.game.models import CampaignState, load_state
+from paracosm.game.narrator import people_lines
 from paracosm.game.planner import (
     PlanInvalid,
     chapter_limits,
     fallback_spine,
     fit_to_form,
     partial_spine,
+    plan_schema,
     spine_from_plan,
     turn_budget,
     world_from_opening,
 )
 from paracosm.game.spine import Spine, check_spine
+from paracosm.game.worlds import new_campaign_state
 from paracosm.llm.base import FakeLLM, LLMError, LLMRequest, LLMResult
 from paracosm.llm.costs import Usage
 from paracosm.llm.fakes import (
@@ -171,6 +174,47 @@ def test_a_plan_is_bounded_whatever_the_model_claims() -> None:
         for plain in (partial_spine(world, form), fallback_spine(world, form)):
             check_spine(plain)
         assert len(fallback_spine(world, form).chapters) == len(chapter_limits(form))
+
+
+def test_a_plan_lists_the_people_who_matter_bounded_and_without_the_heroes() -> None:
+    """Played for real, a mayor had three names in one story: nothing said who the story's
+    people were. A plan now lists them, and the narrator is told who has not been met."""
+    world, _ = world_from_opening(fake_opening(idea_request()), rating="PG-13", world_id="custom-6")
+    plan = plan_for(world)
+    assert "people" in plan_schema()["required"] and len(plan["people"]) == 2
+    hero = world.cast[0].name
+    plan["people"] = [
+        {"name": "Tamsin Reyes", "role": "the vault-keeper", "wants": "Her family's debt gone."},
+        {"name": "tamsin reyes", "role": "the same woman again", "wants": ""},
+        {"name": hero, "role": "the hero", "wants": "to win"},
+        {"name": "", "role": "nobody at all", "wants": ""},
+        *[{"name": f"Extra {n}", "role": "r" * 200, "wants": "w " * 300} for n in range(9)],
+    ]
+    spine = spine_from_plan(plan, world, "short")
+    names = [person.name for person in spine.people]
+    assert names[:2] == ["Tamsin Reyes", "Extra 0"] and len(names) == 6 and hero not in names
+    assert all(len(p.role) <= 80 and len(p.wants) <= 200 for p in spine.people)
+    plan["people"] = []  # a story may have nobody in it but the hero
+    assert spine_from_plan(plan, world, "short").people == []
+    plan["people"] = ["not a person"]
+    with pytest.raises(PlanInvalid, match="people"):
+        spine_from_plan(plan, world, "short")
+
+    raw = spine.to_json()
+    assert Spine.from_json(raw).people[0].role == "the vault-keeper"
+    raw.pop("people")  # a plan written before people were asked for
+    assert Spine.from_json(raw).people == []
+
+    state = new_campaign_state(world, spine, player_id="pl_test")
+    told = people_lines(state, spine)
+    assert told[0].startswith("PEOPLE IN THE HIDDEN NOTES, NOT YET MET")
+    assert "- Tamsin Reyes: the vault-keeper" in told
+    state.people["Tamsin"] = "the vault-keeper, keys at her belt"
+    told = people_lines(state, spine)
+    assert (
+        told[0].startswith("PEOPLE MET SO FAR") and "- Tamsin Reyes: the vault-keeper" not in told
+    )
+    assert "- Tamsin: the vault-keeper, keys at her belt" in told
 
 
 def test_a_counted_objective_still_reads_as_a_count_when_a_short_story_squeezes_it() -> None:
@@ -619,9 +663,14 @@ def test_random_players_always_reach_an_ending_inside_the_turn_budget(
             assert campaign is not None
             state = load_state(campaign.state)
             journal = store.journal_count(campaign.id)
-        slack = HOLD_TURNS + 1 if kind == "built" else 0
+        # More turns than the chapters hold, by the finale and no more: a scene for each
+        # decision the story tracks, and one for typed words that answered none of them.
+        decisions = max(1, len(state.flags))
+        slack = decisions + 1 + (HOLD_TURNS + 1 if kind == "built" else 0)
         assert state.ended and state.ending_id, (form, kind, seed)
         assert state.turn <= budget + slack, f"{form}/{kind}/{seed}: {state.turn} turns"
+        staged = state.notes.get("finale", 0)
+        assert 1 <= staged <= decisions, f"{form}/{kind}/{seed}: {staged} finale scenes"
         assert journal >= state.turn  # one journal entry for every turn played
         scenes = [r for r in session.deliverer.replies if r.kind == "scene"]
         assert all(r.status_line.startswith("Chapter ") for r in scenes)

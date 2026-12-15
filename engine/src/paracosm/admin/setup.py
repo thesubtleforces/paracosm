@@ -863,31 +863,50 @@ class Setup:
 
     def stories(self) -> None:
         from paracosm.admin.cli import load_library
+        from paracosm.game.worlds import plan_stale
         from paracosm.llm.registry import build_router
         from paracosm.tools.worldbuild import build_plans
 
         svc = self._services()
         try:
             library = load_library(svc)
+            spines_dir = svc.config.home / "worlds"
             missing = [w for w in library.all() if library.spine(w.id) is None]
-            if not missing:
+            # Plans written for an older version of the game still play. They are written
+            # again all the same: what an update fixes in how a story is planned reaches a
+            # player only through a new plan.
+            stale = [
+                w for w in library.all()
+                if library.spine(w.id) is not None and plan_stale(spines_dir, w.id)
+            ]  # fmt: skip
+            if not missing and not stale:
                 return
             cost = "about a cent" if self.cheap else "about $1"
-            self.say(f"\nWriting {len(missing)} starter stories ({cost}, about a minute)...")
+            if missing:
+                count = len(missing) + len(stale)
+                self.say(f"\nWriting {count} starter stories ({cost}, about a minute)...")
+            else:
+                self.say(
+                    f"\nThis version of the game plans its stories better. Writing the "
+                    f"{len(stale)} starter stories again ({cost}, about a minute). A story "
+                    "someone is already playing keeps the plan it began with..."
+                )
             titles = {w.id: w.title for w in library.all()}
             router = build_router(svc.ledger, svc.events, fake=self.fake_llm)
             results = build_plans(
-                router, library, svc.config.home / "worlds", svc.clock,
+                router, library, spines_dir, svc.clock,
                 tier="default" if self.cheap else "top", scripted=self.fake_llm,
-                parallel=len(missing), say=lambda line: None,
+                parallel=len(missing) + len(stale), say=lambda line: None, stale=True,
             )  # fmt: skip
             for built in results:
                 if built.status == "planned":
                     self.say(f"  {titles.get(built.world_id, built.world_id)} ✓")
                 elif built.status == "failed":
+                    kept = any(w.id == built.world_id for w in stale)
                     self.say(
                         f"  {titles.get(built.world_id, built.world_id)}: not written "
                         f"({built.detail[:90]})"
+                        + (". It keeps the plan it had, and plays." if kept else "")
                     )
             if not [w for w in library.all() if library.spine(w.id) is not None]:
                 raise SetupStopped(
