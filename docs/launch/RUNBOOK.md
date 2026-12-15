@@ -492,7 +492,7 @@ deletes anything without you.
 ## The seed budget, as it stands
 
 $100 was set aside for the one-off tests between starting to build and the public launch,
-on top of everything else. This is what the build itself spent of it, to 14 December
+on top of everything else. This is what the build itself spent of it, to 15 December
 2026. Every call is in [`prelaunch-spend.csv`](prelaunch-spend.csv), which holds tests
 only: no player, and none of anyone's words.
 
@@ -500,18 +500,21 @@ only: no player, and none of anyone's words.
 | --- | --- | --- | --- | --- |
 | The bake-off | $8 | $1.71 | $3.15 | Every model on the list played the same guided story, and was scored |
 | Prompt tuning | $15 | $5.23 | $0.11 | Real models during the build: R-rated scenes, a host that began reasoning, a story played through the app, and the six starter stories played through five times over |
-| Media tests | $12 | $1.95 | | Pictures, a chronicle, a voice, clips, the App Store's screenshots, and the video vendor: scenes and a longer cutscene |
+| Media tests | $12 | $10.30 | | Pictures, a chronicle, a voice, clips, the App Store's screenshots, and the video vendor: scenes and a longer cutscene. $8.08 of it went on 15 December, on 26 short test scenes across four of the vendor's models, to find why a scene broke down ([what they showed](../research/2026-12-15-scene-models.md)), and 27 cents on pictures for the look's board. Past four-fifths of its line |
 | Starter content | $8 | $2.23 | $2.06 | The six starter stories' hidden plans, written three times over as the way they are written changed, and the Daily's first week, written twice |
 | The pilot | $25 | | | Not begun: it is your players' |
 | Payment tests | $10 | | | Not begun: it needs your bot and a few Stars |
 | Nightly checks | $6 | $0.06 | | |
 | Kept back | $16 | | | |
-| **In all** | **$100** | **$11.19** | **$5.32** | **$16.51 spent, $83.49 left** |
+| **In all** | **$100** | **$19.54** | **$5.32** | **$24.86 spent, $75.14 left** |
 
 From here the spending is on your server, in its own ledger: `paracosm budget` shows it
 line by line, tells you at half, at four-fifths and at the limit, and stops paid test
 calls at the limit. `paracosm budget export <file>` writes the same kind of file for the
-treasury. The budget closes at the public launch.
+treasury. An entry made by hand in error is taken back with a second entry below nought
+(`paracosm budget add media_tests -3.68 --note "entered twice"`): the ledger is only ever
+added to, so the slip and its correction both stay in it. The budget closes at the public
+launch.
 
 ## When something goes wrong
 

@@ -89,3 +89,34 @@ def test_bundled_credit_is_shown_apart_from_cash(db: MainDB, clock: FakeClock) -
     assert (line.spent, line.bundled, line.remaining) == (2.0, 3.0, 10.0)
     total = ledger.seed_total()
     assert total.spent == pytest.approx(2.0) and total.bundled == pytest.approx(3.0)
+
+
+def test_an_entry_made_by_hand_is_taken_back_by_another_and_never_rewritten(
+    db: MainDB, clock: FakeClock
+) -> None:
+    ledger = Ledger(db, {"media_tests": 12.00}, clock)
+    ledger.record(budget="media_tests", kind="manual", cost_usd=3.68, note="entered twice")
+    ledger.record(budget="media_tests", kind="manual", cost_usd=3.68, note="the same again")
+    back = ledger.record(budget="media_tests", kind="manual", cost_usd=-3.68, note="taken back")
+    assert back == []
+    assert ledger.spent("media_tests") == pytest.approx(3.68)
+    # All three rows are still there: the slip and its correction can both be read.
+    assert db.scalar("SELECT COUNT(*) FROM usage_ledger WHERE budget = 'media_tests'") == 3
+
+
+def test_no_more_is_taken_back_than_was_entered_by_hand(db: MainDB, clock: FakeClock) -> None:
+    ledger = Ledger(db, {"media_tests": 12.00}, clock)
+    ledger.record(budget="media_tests", kind="llm", cost_usd=5.00)
+    ledger.record(budget="media_tests", kind="manual", cost_usd=1.00)
+    with pytest.raises(ValueError):
+        ledger.record(budget="media_tests", kind="manual", cost_usd=-1.50)
+    assert ledger.spent("media_tests") == pytest.approx(6.00)
+
+
+def test_what_the_game_spends_is_never_below_nought(db: MainDB, clock: FakeClock) -> None:
+    ledger = Ledger(db, {"media_tests": 12.00}, clock)
+    ledger.record(budget="media_tests", kind="manual", cost_usd=2.00)
+    for kind in ("llm", "image", "walk"):
+        with pytest.raises(ValueError):
+            ledger.record(budget="media_tests", kind=kind, cost_usd=-0.01)
+    assert ledger.spent("media_tests") == pytest.approx(2.00)

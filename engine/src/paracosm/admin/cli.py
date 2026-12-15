@@ -161,9 +161,14 @@ def cmd_budget(args: argparse.Namespace, svc: Services) -> int:
         if args.line is None or args.usd is None:
             print("usage: paracosm budget add <line> <usd> [--note TEXT]", file=sys.stderr)
             return 2
-        svc.ledger.record(
-            budget=args.line, kind="manual", cost_usd=float(args.usd), note=args.note or None
-        )
+        try:
+            svc.ledger.record(
+                budget=args.line, kind="manual", cost_usd=float(args.usd), note=args.note or None
+            )
+        except ValueError as refused:
+            # An entry below nought takes back one made by hand, and no more than that.
+            print(f"not entered: {refused}", file=sys.stderr)
+            return 1
     lines = {line.name: line for line in svc.ledger.lines()}
     header = f"{'line':<16} {'limit':>9} {'cash':>9} {'bundled':>9} {'remaining':>10} {'used':>7}"
     print("Pre-launch seed")

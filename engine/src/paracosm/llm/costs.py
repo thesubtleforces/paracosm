@@ -200,9 +200,22 @@ class Ledger:
 
         A row with an ``idem`` key that already exists is ignored, so replaying a turn
         after a crash never charges twice.
+
+        Nothing the game spends is ever negative. The one row that may be is an entry
+        made by hand that takes back an earlier one made by hand: the ledger is only ever
+        added to, so a slip of the pen is corrected by a second entry and never by
+        rewriting the first. No more can be taken back than was entered by hand.
         """
         if cost_usd < 0:
-            raise ValueError("cost cannot be negative")
+            if kind != "manual":
+                raise ValueError("cost cannot be negative")
+            by_hand = self.db.scalar(
+                "SELECT COALESCE(SUM(cost_usd), 0) FROM usage_ledger "
+                "WHERE budget = ? AND kind = 'manual' AND bundled = ?",
+                (budget, 1 if bundled else 0),
+            )
+            if float(by_hand or 0.0) + cost_usd < -1e-9:
+                raise ValueError("more is being taken back than was entered by hand on this line")
         u = usage or Usage()
         before = self.line(budget)
         try:
