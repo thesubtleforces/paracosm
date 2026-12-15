@@ -4,7 +4,9 @@
 (`reactor-team/reactor-cookbook`, at `6d98f8c`), its reference apps
 (`reactor-team/create-reactor-app`, at `9f989d6`), its documentation and its API's own
 model list. Tested with 26 short runs with nobody watching, for $8.08 of the seed
-budget's media line. Nothing here was seen on a phone.*
+budget's media line. Nothing here was seen on a phone. The last part, on HappyOyster, is
+read from Alibaba Cloud Model Studio's own reference for the model, its price list and
+the two browser kits as published; nothing in that part has been run.*
 
 ## Why this was done
 
@@ -42,7 +44,7 @@ Forty-nine models. The ones that make a place to be in:
 | EdenLive | 0.17 c | Repaints a draft video in a chosen look: one of seven built-in fighting games, or a simple 3D game the page itself runs | As the look only | In the draft game | No: it needs the page's own game |
 | Orbis (stable) | 0.97 c | Long, steady video steered by descriptions, with sound, up to 1080p | Yes | No | Yes |
 | LongLive 2 | 0.17 c | Long video with shot changes, from a description | No | No | Not run |
-| HappyOyster Adventure | 2.78 c | A walkable world from a paragraph; the picture comes from its maker, not through the vendor | No | Yes | Not run |
+| HappyOyster Adventure | 2.78 c | A walkable world from one picture and a paragraph; the moving picture comes from Alibaba Cloud, whose model it is, not through the vendor | Yes (corrected: see the last part) | Yes | Not run |
 | PixVerse R2 Director | 3.57 c | A world directed clip by clip, each five to ten seconds | From up to six pictures | No | Not run |
 
 This session's network carries ordinary web requests only. It cannot receive live video,
@@ -78,9 +80,9 @@ the moment its session opens, whether or not a world appears.
 **Settled.** The model in use can carry a walk when it is driven the vendor's way: thirty
 seconds of nonstop walking with the hero intact, against six seconds before. Dark,
 textured places hold best (the vendor's showcase is a wet alley at night). Large pale
-areas, snow and sky, are where the picture gives first. Orbis, LongLive, HappyOyster and
-PixVerse are not for this: none of them both starts from the story's own picture and
-walks.
+areas, snow and sky, are where the picture gives first. Orbis, LongLive and PixVerse are
+not for this: none of them both starts from the story's own picture and walks. This
+note first put HappyOyster in that list too. That was a misreading, corrected below.
 
 **Not settled.** ABot World Halo is the better fit on paper: it is made for a character
 walked through a world, keeps the hero's look from reference pictures, has sound, takes
@@ -142,9 +144,166 @@ direction held, and the actions held. The second is the one run here on our vill
   ("the same moor, at night").
 - Every change takes effect from the next chunk, about 0.43 seconds.
 
+## The maker's pick: HappyOyster Adventure
+
+On 15 December the maker played each of these models on the vendor's own site and said:
+"Happy oyster had the best feel." That is the one test this note could not make, and it
+decides the question. The maker also pointed at the model's own reference, at Alibaba
+Cloud Model Studio, whose model it is.
+
+**A correction.** The table above first said HappyOyster does not start from our picture,
+and that is why the first pass set it aside. Its own reference says the opposite: a
+starting picture is required. The vendor's version of it sits on top of the same service.
+
+One outside measure, read as a search excerpt only and not as a paper: a benchmark of
+eighteen such models (StreamEval, arXiv 2610.28402) puts HappyOyster Adventure first for
+picture quality and for stability, and near the bottom for following instructions.
+LingBot World 2, the model the first scene ran on, is near the bottom of the first two.
+
+### Two ways to buy it
+
+| | Through the vendor in use (the reseller) | Direct from Alibaba Cloud Model Studio |
+| --- | --- | --- |
+| Price | 2.78 c for every second a session is open, the building of the world included | 2.83 c for every second of video shown (US Virginia and Beijing; 3.08 c in Singapore), 0.7 c for a world, nothing for a failure |
+| A 60-second scene | about $2.50 (the scene and about half a minute of building) | $1.70 |
+| A 90-second scene | about $3.34 | $2.55 |
+| A 120-second scene | about $4.17 | $3.40 |
+| Who builds the world, and when | The player's page, after the tap, with the meter running: about half a minute, at most two | The game's server, beforehand, by an ordinary web request. The tap only joins |
+| Can the game's server see a scene | No. A scene's state is told to the page alone | Yes: running or not, its seconds, and why it failed |
+| A recording | None | Every scene, as a video file, and once more with the player's key presses drawn on it |
+| It stops by itself | Only when the game ends the session | At the length asked for, by its own server: 60, 90 or 120 seconds |
+| What the player's page is handed | A token that reaches one session | A ticket that opens one scene once, and a copy of the key that lasts thirty minutes at most |
+| The browser kit | `@reactor-models/happy-oyster` 1.0.1, MIT | `@happy-oyster/js-sdk` 0.1.5, Alibaba's own licence |
+| Needs from the maker | Nothing new | An Alibaba Cloud account, a workspace in US (Virginia), and a key |
+
+By either way the moving picture goes from Alibaba Cloud's video service straight to the
+phone, at 480p. The vendor's own page calls its version "a control plane".
+
+Three things follow from the right-hand column, and they are why it is the better way:
+
+1. **It can be tested.** The first scene was built blind, and it showed. Direct, every
+   scene anyone plays on the account can be fetched afterwards, with the key presses
+   drawn on it. Through the vendor there is nothing to fetch, and the page's word is all
+   there is.
+2. **The game keeps its own rule.** A credit is spent only when the vendor itself says
+   the scene ran. Through the vendor in use, HappyOyster offers the server no such word.
+3. **It costs about a third less,** because the building is not on the meter.
+
+One thing weighs the other way. The copy of the key that the page is handed can do
+whatever the key can, on any model, until it runs out. So the key has to be one that
+reaches this model and nothing else. Model Studio allows that when a key is made
+("Permission: Custom", then "Access Model Scope"), and the copy inherits the limit. An
+address limit must not be set on it: the copy inherits that too, and a player's phone
+would be refused.
+
+### What a scene would cost against its price
+
+A scene's writing and its still are about ten cents on top. The single scene is priced at
+$4.99 (250 Stars), of which the game receives $3.25 on Telegram and $4.24 on iPhone.
+
+| Length, bought direct | Costs | Kept on Telegram | Kept on iPhone |
+| --- | --- | --- | --- |
+| 60 seconds | $1.80 | 45% | 58% |
+| 90 seconds | $2.65 | 18% | 37% |
+| 120 seconds | $3.50 | a loss | 17% |
+| 60 seconds, through the vendor | $2.60 | 20% | 39% |
+| *Today's scene, 90 seconds on LingBot* | *$0.80* | *75%* | *81%* |
+
+It is four times LingBot's price a minute. Architect's two scenes a month would take the
+plan from keeping 50% in a typical month on Telegram to about 40%. One scene a month
+leaves it about where it is. Nothing here is on sale, so nothing has to be decided today.
+
+### How a scene is made, bought direct
+
+All of it is ordinary web requests from the game's server, to
+`https://{workspace}.us-east-1.maas.aliyuncs.com/api/v2/apps/happyoyster-1.0-adventure/openapi/v1`.
+Every answer is `{"code", "message", "data"}` with HTTP 200, and `code` 0 is success.
+
+| Step | Request | With | Notes |
+| --- | --- | --- | --- |
+| Build the world | `POST /worlds` | The key | `prompt` (2,000 characters at most), `perspective` (`third_person` or `first_person`, required), `firstFrameImage` as an address or the picture itself (JPG, PNG or WebP, under 6 MB, wider than tall by 1.5 to 2.0). Answers with the world's id |
+| Wait for it | `GET /worlds/build-status` | The key or a copy | Every three to five seconds until `ready` or `failed` |
+| A ticket | `POST /worlds/get-travel-credential` | The key | One scene, once, within thirty minutes |
+| A copy of the key | `POST /api/v1/tokens?expire_in_seconds=…` | The key | One to 1,800 seconds |
+| The scene begins | `POST /travels/enter-travel` | The page, through the kit | The ticket and the length: 60, 90 or 120 seconds |
+| Watch it | `GET /travels/status` | The key or a copy | `init`, `pending`, `running`, `failed`, `completed`; the actions this world offers |
+| End it early | `POST /travels/end` | The key or a copy | The answer carries the seconds of video shown |
+| The day's scenes | `GET /travels` | The key | Each with its world, its state and its seconds |
+| The recording | `GET /travels/artifacts` | The key | After `completed`: the video, and the video with the controls drawn on |
+
+What it says when it cannot: `403004` (the words broke its content rules), `403005` (the
+picture looked like someone's property), `403007` (the model is not switched on for the
+account), `403008`, `429001`, `429002` and `500001` (no room just now: a wait, not a
+failure), `401010` and `401011` (a stale or used ticket). A scene that fails names why:
+no machine could be had, no picture reached the page within thirty seconds, or its own
+content check stopped the picture part-way.
+
+### How a scene is steered
+
+Three things are sent together, about 24 times a second at most: where to walk
+(`Front`, `Back`, `Left`, `Right` and the four diagonals), where to look (`Mouse_Up`,
+`Mouse_Down`, `Mouse_Left`, `Mouse_Right` and the four diagonals) and one action (`Jump`,
+`Attack`, `Crouch`, `Sprint`). A held control is sent again and again for as long as it
+is held, and `None` is sent on release: the kit repeats nothing by itself. Each world says
+which actions it has: two to four for the character, and up to three for the place from a
+fixed list (a door, a horse, a bicycle, a motorcycle, a car and its lights and horn,
+cover). The page asks before it shows a button. There is no pause, and nothing can be
+typed to it once it has begun.
+
+### How it is written for
+
+Its own guide gives two rules, "whatever is in the scene is what you get to play with"
+and "whatever reaction you want, write the reaction out too", and five points:
+
+1. The view first: "Third-person view: …" or "First-person view: I …".
+2. Who is played: what they are and how they look. This decides how they move.
+3. What is in their hands.
+4. Who or what stands against them, and how it reacts when struck, with the effect seen.
+5. Anything to be used must be in the picture.
+
+The vendor's guide for the same model adds an order (the kind of picture, then "You are
+…", then the place, then what moves, then the look), three to six things named again and
+again, no "no" ("a negation supplies its noun"), one thing that moves by itself, and a
+close on plain photographic terms. Both say the words must describe the starting picture.
+
+### The browser kit, as published
+
+`@happy-oyster/js-sdk` 0.1.5 (9 October) with its core 0.1.0 and Alibaba's video library
+`aliyun-rtc-sdk` 7.3.4: about three megabytes before packing, not counting what the
+video library brings with it.
+
+- **Its licence is Alibaba's own.** It may be used "solely to integrate and call its
+  public interfaces in your own applications", and passed on only "as an integral and
+  non-separable part of your own application". A built page is that. This repository is
+  public and holds the built pages, which is the same bundle in a second place; whether
+  that is within the words is a question for the maker, and the kit can be fetched when
+  the game is installed instead if it is not.
+- It publishes a silent sound track and "never falls back to the real microphone", so a
+  player is not asked for one.
+- It sends its own maker figures about the connection (delay, errors), through
+  `service.happyoyster.com`.
+- Its maker can switch an old version off from afar. The page has to say so plainly when
+  that happens, and the game's checker has to show it.
+- On iPhone the video must be marked to play in the page. One scene at a time. Fifteen
+  seconds are allowed for the picture to arrive.
+
+## What is not known
+
+- **Nothing in the last part has been run.** Not by this build, by either way.
+- How long it takes to open an Alibaba Cloud account and switch the model on, and how
+  many scenes at once a new account is allowed. The reference names a limit and gives no
+  number.
+- Whether a scene that nobody joins is still recorded. If it is, scenes can be looked at
+  from this session, which cannot receive live video. If not, a real browser is needed:
+  the maker's phone, with the recording fetched from here afterwards.
+- Why a scene's link opened inside Telegram does not play. The kit's video library has
+  its own check for what a browser can do, which the page can ask before anything is
+  started or spent.
+
 ## What follows
 
-A browser that can receive live video is needed before ABot World Halo or Genie 4 can be
-judged, and before the feel of any control can be. Two are possible: the maker's own
-phone, with the page sending back what it showed; and a browser in a machine this session
-can drive. That choice is the maker's.
+The way of buying it is the maker's choice: it needs an account only the maker can open.
+Then the scene is rebuilt on it: the world built by the game's server from the story's
+wide still and a description written to the five points, the page on the kit with a pad
+for walking, a pad for looking and the actions the world offers, the books kept from the
+model's own count of seconds, and every test scene's recording read back.
