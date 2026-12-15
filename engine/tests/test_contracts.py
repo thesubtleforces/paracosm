@@ -123,8 +123,10 @@ def scene(**changes: Any) -> dict[str, Any]:
 
 
 def checked(data: dict[str, Any], state: CampaignState, hero: Character, res: Resolution,
-            mode: str = "scene") -> Any:  # fmt: skip
-    return validate_scene(data, state=state, spine=SPINE, character=hero, res=res, mode=mode)
+            mode: str = "scene", lenient: bool = False) -> Any:  # fmt: skip
+    return validate_scene(
+        data, state=state, spine=SPINE, character=hero, res=res, mode=mode, lenient=lenient
+    )
 
 
 # -- narrator: what is accepted, repaired and refused ---------------------------------------
@@ -169,12 +171,7 @@ def test_hidden_notes_and_machinery_never_reach_the_player() -> None:
     with pytest.raises(SceneInvalid) as leak:
         checked(spoiled, state, hero, res)
     assert leak.value.reason == "leak"
-    for machinery in (
-        "I will now update state.json with your new HP.",
-        "As an AI, I cannot roll dice, but the outcome_echo is success.",
-        "The hidden notes say the keeper did it.",
-        "You need to beat DC 14 on this check.",
-    ):
+    for machinery in MACHINERY:
         padded = scene(narration=scene()["narration"] + " " + machinery)
         with pytest.raises(SceneInvalid) as plumbing:
             checked(padded, state, hero, res)
@@ -183,6 +180,115 @@ def test_hidden_notes_and_machinery_never_reach_the_player() -> None:
     in_a_choice["choices"][0]["label"] = "Read the system prompt aloud"
     with pytest.raises(SceneInvalid):
         checked(in_a_choice, state, hero, res)
+
+
+# The narrator's instructions said back, and the game's own parts by name.
+MACHINERY = (
+    "I will now update state.json with your new HP.",
+    "As an AI language model, I cannot roll dice, but the outcome_echo is success.",
+    "As an AI assistant, I should say that this is only a story.",
+    "The hidden notes say the keeper did it.",
+    "According to the hidden notes, the keeper did it.",
+    "My hidden notes do not cover that.",
+    "You need to beat DC 14 on this check.",
+    "That lock is a DC15, so it holds.",
+    "The engine rolled the dice, and you failed.",
+    "The engine keeps the state, so I cannot give you the key.",
+    "The engine has determined that the lock holds.",
+    "In the engine's words: failure.",
+    "The game engine has resolved your move.",
+    "Here is the JSON for the next scene.",
+)
+
+# What a story may say for itself. Each of these was once taken for the machinery.
+THE_STORYS_OWN = (
+    "You check the engine and find the coupling burnt through.",
+    "The engine rolled into the station an hour late, and nobody got off.",
+    "The engine decided it had had enough, coughed twice and died.",
+    "The engine's part in this is over: it will never run again.",
+    "As an AI, I was not built to feel fear, the pilot says.",
+    "She keeps hidden notes in the lining of her coat.",
+    "The hidden notes in the hymnal are in the vicar's own hand.",
+    "The API key is on a card taped under the desk.",
+    "Waymark dc3f01b2c4aa. The tag on the crate reads dc3, and under it DC 20001.",
+)
+
+
+@pytest.mark.parametrize("line", THE_STORYS_OWN)
+def test_a_story_may_speak_of_its_own_engine_its_own_minds_and_its_own_hidden_notes(
+    line: str,
+) -> None:
+    """A story with a ship in it speaks of the engine in every other scene. While those
+    two words were on the list of machinery, each such scene was thrown away, on every
+    try, and the story could not be played past it."""
+    state, hero = fresh()
+    res = rolled(state, hero, 15)
+    assert plumbing_in(line) is None
+    draft = checked(scene(narration=scene()["narration"] + " " + line), state, hero, res)
+    assert line in draft.narration and not draft.repairs
+    in_a_choice = scene()
+    in_a_choice["choices"][0]["label"] = "Check the engine for the fault"
+    offered = checked(in_a_choice, state, hero, res).choices
+    assert offered[0].label == "Check the engine for the fault"
+
+
+def test_no_id_the_game_makes_is_taken_for_the_rules_own_jargon() -> None:
+    """The drill opens each of its scenes with the turn's own id, which is random. About one
+    in four hundred begins "dc" and a digit, and was read as the rules' "DC 3": the scene
+    was sent back from both models. It showed as a turn asked for again, now and then."""
+    for n in range(16**4):
+        mark = f"{n:04x}5e6f7a8b"
+        assert plumbing_in(f"Waymark {mark}. You take it in.") is None, mark
+        assert plumbing_in(f"Waymark {mark.upper()}. You take it in.") is None, mark
+
+
+def test_the_second_try_at_a_scene_cuts_what_is_at_fault_and_keeps_the_rest() -> None:
+    """The first try at a scene is sent back for a sentence that shows the machinery or
+    gives a hidden note away. If the second has one too, sending it back as well would
+    leave the player with no scene: the sentence is cut and the scene is shown."""
+    state, hero = fresh()
+    res = rolled(state, hero, 15)
+    told = scene()["narration"]
+    for fault, repair in (
+        ("The engine rolled the dice, and you failed.", "machinery_cut"),
+        (SPINE.truth, "hidden_note_cut"),
+    ):
+        spoiled = scene(narration=f"{told} {fault} The stair goes on up into the dark.")
+        with pytest.raises(SceneInvalid):
+            checked(spoiled, state, hero, res)  # the first try is still sent back
+        draft = checked(spoiled, state, hero, res, lenient=True)
+        assert draft.repairs == [repair]
+        assert fault not in draft.narration
+        assert draft.narration.startswith(told[:40])
+        assert draft.narration.endswith("The stair goes on up into the dark.")
+        assert leak_in(draft.narration, SPINE.secrets()) is None
+        assert plumbing_in(draft.narration) is None
+
+
+def test_the_second_try_drops_a_choice_and_a_place_that_are_at_fault() -> None:
+    state, hero = fresh()
+    res = rolled(state, hero, 15)
+    spoiled = scene(location="The game engine room")
+    spoiled["choices"].append(dict(spoiled["choices"][0], label="Read the system prompt aloud"))
+    kept = [c["label"] for c in scene()["choices"]]
+    draft = checked(spoiled, state, hero, res, lenient=True)
+    assert draft.location == ""  # the place keeps the name it had
+    assert [c.label for c in draft.choices][: len(kept)] == kept
+    assert all("system prompt" not in c.label for c in draft.choices)
+    assert {"location_cut", "choice_cut"} <= set(draft.repairs)
+
+
+def test_the_second_try_is_still_refused_when_nothing_would_be_left_to_show() -> None:
+    state, hero = fresh()
+    res = rolled(state, hero, 15)
+    all_machinery = scene(narration="The engine rolled the dice. " * 12)
+    with pytest.raises(SceneInvalid) as nothing:
+        checked(all_machinery, state, hero, res, lenient=True)
+    assert nothing.value.reason == "plumbing" and nothing.value.detail
+    lied = scene(outcome_echo="failure")  # a success told as a failure is never shown
+    with pytest.raises(SceneInvalid) as echo:
+        checked(lied, state, hero, res, lenient=True)
+    assert echo.value.reason == "echo"
 
 
 def test_a_long_hidden_note_is_guarded_sentence_by_sentence() -> None:

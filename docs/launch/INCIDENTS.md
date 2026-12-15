@@ -11,8 +11,15 @@ paracosm health         # does it think it is all right? It names what is wrong
 paracosm logs           # its last eighty lines
 ```
 
+`paracosm logs` is where a turn that went wrong is written, as it happens: the turn that
+failed, the scene a model wrote that was sent back, the model that did not answer. Each is
+one line that begins with its name (`turn.failed`, `turn.over_budget`,
+`turn.invalid_output`, `turn.fallback`) and says why. To see only what went wrong:
+`paracosm logs -p warning`. Ordinary play writes nothing there.
+
 If you need help from whoever built the game, `paracosm report` prints a summary that is
-safe to paste: no keys, no ids, none of anyone's words.
+safe to paste: no keys, no ids, none of anyone's words. Its section "What went wrong"
+counts the same things.
 
 ## The bot does not answer
 
@@ -62,9 +69,35 @@ Look at "Replies". Half of all moves should be answered within a few seconds.
 | --- | --- |
 | Slow for everyone, and `paracosm health` names a model | The model vendor is slow or down. The game falls back to its second model by itself. Nothing to do but watch |
 | Slow only when many play at once | `paracosm set workers 48`. Each worker is one player mid-turn |
-| "asked to try again" is climbing | A model is timing out. `paracosm models --ping` shows which one answers |
+| "asked to try again" is climbing | Most often a model is timing out: `paracosm models --ping` shows which one answers. `paracosm logs -p warning` says why each turn was asked for again (the next section reads those lines) |
 | `paracosm doctor` has a line "hidden reasoning" | One model is served by many hosts, and one of them is reasoning although told not to, which cuts scenes short. The game already asks for the scene again elsewhere and keeps away from that host for six hours. To keep away for good, add the line the checker names to `engine/config/models.toml` and restart. It first happened on 13 Dec 2026, a day after the same model had behaved |
 | One player says the story is stuck | `paracosm desk` to read what they said. Their turn can always be played again: nothing is rolled twice |
+
+## A player is told "The story caught on something"
+
+That line means a scene could not be told this time. The dice already rolled stand, and
+"Try again" asks for the scene once more.
+
+```sh
+paracosm logs -p warning
+```
+
+Look for `turn.over_budget`: its `why` is the reason, and the lines just above it say
+what each model did.
+
+| What the log says | What it means, and what to do |
+| --- | --- |
+| `why=narrator: timeout`, or another word for a model that did not answer | Both of the narrator's models were slow or down at that moment. Trying again a little later works. If it keeps on: `paracosm models --ping` |
+| `turn.invalid_output` with `why=plumbing` and a `detail` | A scene held words that belong to the game's own workings (the `detail` is the words). The first try at a scene is sent back for that and another model is asked; the second has the sentence cut out and is shown. The player sees nothing of it |
+| `turn.invalid_output` with `why=leak` | A scene gave away one of the story's hidden notes, word for word. Handled the same way: sent back once, then shown without the sentence |
+| `turn.invalid_output` with `why=echo` | A scene told the roll's result the wrong way round (a success as a failure). It is never shown. Trying again asks for it afresh |
+| `turn.invalid_output` with `why=too_short`, `schema` or `too_few_choices` | A model wrote too little, or not in the form asked. The second model is asked; if both do it, the player is asked to try again |
+| `turn.failed`, with lines of code under it | Something broke that nobody planned for. The lines say where. Send them, with `paracosm report`, to whoever builds the game |
+
+The same turn failing **every** time it is tried is a fault in the game, not in the story
+or the player. It happened once, on 15 Dec 2026: the list of words that must never show
+held "the engine", so a story with a ship in it lost every scene that spoke of the
+engine. Send the log lines to whoever builds the game.
 
 ## The game is spending too much
 

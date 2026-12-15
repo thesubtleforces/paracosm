@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from paracosm import __version__
+from paracosm import __version__, journal
 from paracosm.admin import backup as backups
 from paracosm.admin import doctor as doctoring
 from paracosm.admin.alarms import NIGHTLY_KEY, Alarms
@@ -525,6 +525,9 @@ def cmd_play(args: argparse.Namespace, svc: Services) -> int:
 
 
 def cmd_run(args: argparse.Namespace, svc: Services) -> int:
+    # The service's log: from here on, a turn that fails is written where `paracosm logs`
+    # shows it, with its reason. Only this command turns it on.
+    journal.start()
     token = svc.config.bot_token
     if not token:
         print("PARACOSM_BOT_TOKEN is not set", file=sys.stderr)

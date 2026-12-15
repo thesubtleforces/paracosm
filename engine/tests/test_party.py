@@ -652,6 +652,35 @@ def test_a_crash_while_a_round_closes_leaves_exactly_one_scene(
     assert len(stray) <= 1
 
 
+def test_a_tables_round_is_not_stopped_by_a_fault_in_every_try(services: Services) -> None:
+    """A table waits on one scene for everyone. A narrator that shows the machinery each
+    time it writes has its first try sent back and its second told without the sentence;
+    and a story that speaks of its own engine is told as it was written."""
+    from paracosm.llm.fakes import fake_planner, fake_referee
+
+    def narrator(request: LLMRequest) -> dict[str, Any]:
+        told = fake_narrator(request)
+        told["narration"] += " You check the engine. The engine rolled the dice, and that is that."
+        return told
+
+    model = FakeLLM({"referee": fake_referee, "narrator": narrator, "planner": fake_planner})
+    bench = make_bench(
+        services, allow=[GROUP], worlds=table_library(), dice=FixedDice([13, 6, 4]),
+        models={"fake": model, "backup": model}, chain=["fake", "backup"],
+    )  # fmt: skip
+    seat_users(bench)
+    begin(bench, BOB)
+    press(bench, ALICE, "Climb to the lamp room")
+    press(bench, BOB, "Search the keeper's quarters")
+    assert "The story caught on something" not in bench.last(GROUP).text
+    assert len(bench.scenes(GROUP)) == 2 and bench.state(GROUP).turn == 1
+    told = scene(bench).text
+    assert "You check the engine." in told and "rolled the dice" not in told
+    sent_back = services.events.recent("turn.invalid_output")
+    assert [e["props"]["detail"] for e in sent_back] == ["The engine rolled the dice"]
+    assert services.events.count("turn.over_budget") == 0
+
+
 def test_a_round_that_fails_to_narrate_keeps_its_dice_and_is_tried_again(
     services: Services, clock: FakeClock
 ) -> None:

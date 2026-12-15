@@ -12,7 +12,6 @@ only counts, timings, model names and the names of errors.
 from __future__ import annotations
 
 import platform
-import re
 import sys
 from collections import Counter
 from collections.abc import Callable, Iterable
@@ -23,6 +22,7 @@ from paracosm import __version__
 from paracosm.admin import doctor as doctoring
 from paracosm.app import Services
 from paracosm.game.worlds import WorldLibrary
+from paracosm.journal import scrub
 from paracosm.paths import code_version
 
 WEEK_SECONDS = 7 * 86_400.0
@@ -41,22 +41,6 @@ BOT_FLAGS = (
     "has_topics_enabled", "has_main_web_app", "can_connect_to_business",
 )  # fmt: skip
 SAFE_DETAIL = ("Telegram",)  # errors whose own words come from a service, never from a player
-
-# A second line of defence. Nothing below is meant to put a key, an id or a name into the
-# report; whatever does anyway (a path, a service's own error words) is struck out here.
-SCRUB = (
-    (re.compile(r"\b\d{5,}:[A-Za-z0-9_-]{30,}"), "[token]"),
-    (re.compile(r"\bsk-[A-Za-z0-9_-]{12,}"), "[key]"),
-    (re.compile(r"@[A-Za-z][A-Za-z0-9_]{3,}"), "@[name]"),
-    (re.compile(r"(/home|/Users)/[^/\s]+"), r"\1/[user]"),
-    (re.compile(r"(?<![\w.$])-?\d{7,}(?![\w.])"), "[id]"),
-)
-
-
-def scrub(text: str) -> str:
-    for pattern, instead in SCRUB:
-        text = pattern.sub(instead, text)
-    return text
 
 
 def _percentile(values: list[float], share: float) -> float:
@@ -151,8 +135,9 @@ def build_report(
     bad: Counter[tuple[str, str, str]] = Counter()
     for event in svc.events.recent("turn.invalid_output", limit=RECENT):
         props = event["props"]
-        bad[(str(props.get("role", "?")), str(props.get("why", "?"))[:60],
-             str(props.get("model", "")))] += 1  # fmt: skip
+        # With which words were at fault, where that was kept: "plumbing: the engine".
+        why = ": ".join(str(props[k]) for k in ("why", "detail") if props.get(k)) or "?"
+        bad[(str(props.get("role", "?")), why[:60], str(props.get("model", "")))] += 1
     fell: Counter[tuple[str, str, str]] = Counter()
     for event in svc.events.recent("turn.fallback", limit=RECENT):
         props = event["props"]

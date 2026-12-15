@@ -18,10 +18,28 @@ _STAR_RE = re.compile(r"\*(\S(?:[^*\n]*\S)?)\*")
 _UNDERSCORE_RE = re.compile(r"(?<!\w)_(\S(?:[^_\n]*\S)?)_(?!\w)")
 
 # Words that mean the machinery is showing. A scene that contains one is not delivered.
+#
+# Every entry is something a story could not have said for itself: a file's name, a field's
+# name, markup, the rules' own jargon, or the narrator's instructions said back in their
+# own words. Plain words a story may own are not here. The narrator is told of "the
+# engine" and of "the hidden notes", and both used to be on this list as they stand: so
+# a story with a ship in it lost every scene that spoke of the engine, and could not be
+# played past the first one that did. What is left of the two is the instructions' own
+# phrasing, which no ship's engine and nobody's hidden letters are spoken of in. The
+# rules' "DC 14" is read in capitals and as a number of its own: read loosely, it was found
+# in a serial number that happened to begin "dc3".
 _PLUMBING_RE = re.compile(
-    r"state\.json|secrets\.md|journal\.md|recap\.md|\bjson\b|system prompt|\bas an ai\b|"
-    r"language model|outcome_echo|sets_flag|```|/home/|\btool call|\bapi key\b|"
-    r"hidden notes|the engine\b|\bdifficulty (?:class|step)\b|\bDC ?\d",
+    r"state\.json|secrets\.md|journal\.md|recap\.md|\bjson\b|system prompt|"
+    r"\bas an ai (?:language )?(?:model|assistant)\b|language model|"
+    r"outcome_echo|sets_flag|```|/home/|\btool call|"
+    r"\bthe (?:game|story|rules|narrative) engine\b|"
+    r"\bthe engine(?:'s|’s) (?:words|ruling|verdict|dice)\b|"
+    r"\bthe engine (?:rolls|rolled) (?:the |a |real |its |your )?(?:dice|die|d20)\b|"
+    r"\bthe engine (?:keeps the state|decides what happened|"
+    r"has (?:decided|determined|ruled) that)|"
+    r"\bmy hidden notes\b|\baccording to the hidden notes\b|"
+    r"\bthe hidden notes (?:say|are for)\b|"
+    r"\bdifficulty (?:class|step)\b|(?-i:\bDC ?\d{1,2}\b)",
     re.IGNORECASE,
 )
 
@@ -185,6 +203,45 @@ def leak_in(text: str, secrets: Iterable[str], *, min_length: int = LEAK_WHOLE_N
                 return secret
             found.append(needle)
     return None
+
+
+def sentences(text: str) -> list[str]:
+    """``text`` in sentences, each with the space that follows it, so that joined again
+    they are the text."""
+    out: list[str] = []
+    start = 0
+    for end in _SENTENCE_END_RE.finditer(text):
+        stop = end.end()
+        while stop < len(text) and text[stop].isspace():
+            stop += 1
+        out.append(text[start:stop])
+        start = stop
+    if start < len(text):
+        out.append(text[start:])
+    return out
+
+
+def without_faults(text: str, secrets: Iterable[str]) -> tuple[str, list[str]]:
+    """``text`` without the sentences that show the machinery or give a hidden note away,
+    and which of the two each cut was for.
+
+    A scene is read through a sentence at a time, and a sentence is kept unless what has
+    been kept would, with it, fail one of the two checks. So what comes back passes both,
+    however the fault was spread: one sentence of a hidden note may stay, as it may in any
+    scene, and the one that would make it two does not.
+    """
+    hidden = list(secrets)
+    kept = ""
+    cut: list[str] = []
+    for sentence in sentences(text):
+        longer = kept + sentence
+        if plumbing_in(longer):
+            cut.append("machinery")
+        elif leak_in(longer, hidden):
+            cut.append("hidden_note")
+        else:
+            kept = longer
+    return _BLANK_LINES_RE.sub("\n\n", kept).strip(), cut
 
 
 _OPEN_ENDING = re.compile(

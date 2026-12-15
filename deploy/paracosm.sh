@@ -13,7 +13,8 @@ SERVICE="@SERVICE@"  # the systemd unit; empty when the game runs in a terminal
 usage() {
   cat <<'WORDS'
 paracosm status     is it running?
-paracosm logs       what it has been doing (add -f to follow; `logs tunnel` for the site's)
+paracosm logs       what it has been doing, and why a turn failed (-f follows, -p warning
+                    shows only trouble; `logs tunnel` for the site's)
 paracosm stop       stop it
 paracosm start      start it again
 paracosm restart    stop and start

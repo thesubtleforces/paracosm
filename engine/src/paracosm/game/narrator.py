@@ -48,6 +48,7 @@ from paracosm.game.text import (
     plumbing_in,
     shorten,
     truncate_words,
+    without_faults,
 )
 from paracosm.llm.base import LLMRequest, SystemBlock
 from paracosm.paths import PROMPTS_DIR
@@ -92,6 +93,7 @@ class SceneInvalid(ValueError):
     def __init__(self, reason: str, detail: str = "") -> None:
         super().__init__(f"{reason}: {detail}" if detail else reason)
         self.reason = reason
+        self.detail = detail
 
 
 @dataclass
@@ -995,6 +997,17 @@ def finale_choices(
     return choices
 
 
+def _fault(text: str, secrets: Sequence[str]) -> SceneInvalid | None:
+    """What stops ``text`` being shown as it is: it gives a hidden note away, or the
+    machinery shows in it."""
+    if leak_in(text, secrets):
+        return SceneInvalid("leak", "a hidden note appears in the scene")
+    machinery = plumbing_in(text)
+    if machinery:
+        return SceneInvalid("plumbing", machinery)
+    return None
+
+
 def validate_scene(
     data: Any,
     *,
@@ -1022,6 +1035,11 @@ def validate_scene(
     outcome. ``character`` and ``res`` are then not read. ``echo_strict`` is turned off for
     a table's round being tried again: the dice line above the scene is the record either
     way, and a table must not be left waiting on a scene that never passes.
+
+    ``lenient`` is the second try at a scene. The first is sent back for a matter of
+    quality, and for a sentence that shows the machinery or gives a hidden note away. The
+    second is kept: such a sentence is cut out of it, and it is refused only when it
+    cannot be shown at all (the dice contradicted, too little left, no choices).
     """
     objectives = [o.id for o in state.open_objectives()]
     flags = open_flags(state)
@@ -1079,14 +1097,29 @@ def validate_scene(
         for secret in [*(spine.secrets() if spine else []), *extra_secrets]
         if secret not in asked_for
     ]
-    shown = [narration, location, *[str(c.get("label", "")) for c in data["choices"]]]
-    for text in shown:
-        leaked = leak_in(text, secrets)
-        if leaked:
-            raise SceneInvalid("leak", "a hidden note appears in the scene")
-        machinery = plumbing_in(text)
-        if machinery:
-            raise SceneInvalid("plumbing", machinery)
+    offered = [raw for raw in data["choices"] if isinstance(raw, Mapping)]
+    labels = [str(raw.get("label", "")) for raw in offered]
+    faults = [fault for text in (narration, location, *labels) if (fault := _fault(text, secrets))]
+    if faults and not lenient:
+        raise faults[0]
+    if faults:
+        # The second writer has slipped as the first did. To refuse this scene too would
+        # leave the player with none, and a story that trips on the same thing every time
+        # could never be played on. So what is at fault goes, and the scene stays: the
+        # sentence, the place's name, the one choice.
+        narration, gone = without_faults(narration, secrets)
+        if count_words(narration) < WORDS_MIN:
+            raise faults[0]  # nothing is left to show
+        repairs.extend(f"{what}_cut" for what in sorted(set(gone)))
+        if _fault(location, secrets):
+            location = ""  # the place keeps the name it had
+            repairs.append("location_cut")
+        sound = [
+            raw for raw, label in zip(offered, labels, strict=True) if not _fault(label, secrets)
+        ]
+        if len(sound) < len(offered):
+            repairs.append("choice_cut")
+        offered = sound
 
     # Threat: only a new one, only when none is present, only on a real tier.
     threat: Threat | None = None
@@ -1099,7 +1132,7 @@ def validate_scene(
     choices: list[PendingChoice] = []
     if mode != "ending":
         seen: set[str] = set()
-        for raw in data["choices"]:
+        for raw in offered:
             if len(choices) >= MAX_CHOICES:
                 repairs.append("extra_choices_dropped")
                 break

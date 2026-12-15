@@ -10,6 +10,7 @@ import json
 import sqlite3
 from typing import Any
 
+from paracosm import journal
 from paracosm.clock import Clock, SystemClock
 from paracosm.store.db import MainDB
 
@@ -152,6 +153,8 @@ class EventLog:
             if idem is None:
                 raise
             return False
+        # What went wrong is also said where the maker looks first: the service's log.
+        journal.note(name, props, table_id, player_id)
         return True
 
     def count(self, name: str, *, since: float = 0.0, player_id: str | None = None) -> int:

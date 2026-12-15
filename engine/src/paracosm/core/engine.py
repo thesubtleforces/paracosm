@@ -1732,7 +1732,7 @@ class Engine:
             except SceneInvalid as bad:
                 last = bad.reason
                 self._event("turn.invalid_output", action, role="narrator", why=bad.reason,
-                            model=result.model)  # fmt: skip
+                            detail=bad.detail[:120], model=result.model)  # fmt: skip
         raise NarrationFailed(f"narrator: {last}")
 
     def _refused(self, campaign: CampaignRow, action: Action) -> TurnOutcome:

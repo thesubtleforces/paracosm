@@ -63,6 +63,24 @@ def test_a_report_holds_no_key_no_id_no_name_and_none_of_anyones_words(
     assert "Telegram said: Bad Request: chat [id] not found for @[name] using [token]" in report
 
 
+def test_a_report_says_which_words_sent_a_scene_back(services: Services) -> None:
+    """The reason alone ("plumbing") sent whoever read the report to the code to find out
+    which word. The word is one of the game's own list, never the story's, so it is safe
+    to paste."""
+    services.events.log(
+        "turn.invalid_output", role="narrator", why="plumbing", detail="the game engine",
+        model="some/model",
+    )  # fmt: skip
+    services.events.log("turn.invalid_output", role="narrator", why="leak", model="some/model")
+    services.events.log("turn.over_budget", why="narrator: plumbing")
+
+    report = build_report(services)
+
+    assert "narrator output rejected (plumbing: the game engine) some/model x1" in report
+    assert "narrator output rejected (leak) some/model x1" in report
+    assert "asked to try again (narrator: plumbing) x1" in report
+
+
 def test_a_report_says_what_became_of_the_last_scenes_and_names_nobody(
     services: Services,
 ) -> None:

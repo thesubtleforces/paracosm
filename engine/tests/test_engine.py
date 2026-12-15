@@ -449,6 +449,70 @@ def test_a_scene_that_contradicts_the_dice_is_not_shown(services: Services) -> N
     assert services.events.count("turn.invalid_output") == 1 and len(honest.calls) == 1
 
 
+def test_a_story_with_a_ship_in_it_is_not_stopped_by_the_word_engine(services: Services) -> None:
+    """From the maker's own play: a story he described opened, and its first turn failed on
+    every try with "The story caught on something". The narrator is told of "the engine"
+    that keeps the rules, so those two words stood on the list of machinery that must not
+    show; and a story with a ship in it speaks of the engine in scene after scene."""
+
+    def aboard(request: LLMRequest) -> dict[str, Any]:
+        scene = fake_narrator(request)
+        scene["narration"] += " You check the engine: the coupling has burnt clean through."
+        scene["choices"][0]["label"] = "Strip the engine for parts"
+        return scene
+
+    primary, backup = _models(aboard), _models(aboard, name="backup")
+    bench = make_bench(
+        services, allow=[ALICE], models={"primary": primary, "backup": backup},
+        chain=["primary", "backup"],
+    )  # fmt: skip
+    bench.tg.add_user(ALICE, "Alice")
+    begin_story(bench)
+    for turn in (1, 2, 3):
+        bench.tap(ALICE, ALICE, 0)
+        scene = bench.scenes(ALICE)[-1]
+        assert "You check the engine: the coupling has burnt clean through." in scene.text
+        assert "Strip the engine for parts" in scene.buttons()[0]["text"]
+        assert bench.state(ALICE).turn == turn
+    assert services.events.count("turn.invalid_output") == 0
+    assert services.events.count("turn.over_budget") == 0
+    assert len(primary.calls) == 3 and not backup.calls  # each scene was right the first time
+
+
+def test_a_fault_in_every_try_costs_a_sentence_and_never_the_turn(services: Services) -> None:
+    """Whatever a scene is sent back for, a story must not stop on it for good. A narrator
+    that shows the machinery in every scene it writes has its first try sent back, as
+    before. Its second is shown without the sentence, where once the player was asked to
+    try again, and was asked again each time they did."""
+
+    def leaky(request: LLMRequest) -> dict[str, Any]:
+        scene = fake_narrator(request)
+        scene["narration"] += " The engine rolled the dice, and that is that."
+        return scene
+
+    primary, backup = _models(leaky), _models(leaky, name="backup")
+    bench = make_bench(
+        services, allow=[ALICE], models={"primary": primary, "backup": backup},
+        chain=["primary", "backup"],
+    )  # fmt: skip
+    bench.tg.add_user(ALICE, "Alice")
+    begin_story(bench)
+    bench.tap(ALICE, ALICE, 0)
+    scene = bench.scenes(ALICE)[-1]
+    assert "Tap to try again" not in bench.last(ALICE).text
+    assert "rolled the dice" not in scene.text and "that is that" not in scene.text
+    assert bench.state(ALICE).turn == 1 and len(scene.buttons()) >= 2
+    assert services.events.count("turn.over_budget") == 0
+    sent_back = services.events.recent("turn.invalid_output")
+    assert len(sent_back) == 1  # the first try; the second was mended
+    assert sent_back[0]["props"]["why"] == "plumbing"
+    assert sent_back[0]["props"]["detail"] == "The engine rolled the dice"
+    with bench.store(ALICE) as store:
+        campaign = store.campaign()
+        assert campaign is not None
+        assert "machinery_cut" in store.journal_tail(campaign.id)[-1]["repairs"]
+
+
 def test_the_time_budget_covers_retry_and_fallback_together(
     services: Services, clock: FakeClock
 ) -> None:

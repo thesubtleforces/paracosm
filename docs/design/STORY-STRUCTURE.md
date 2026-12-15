@@ -339,6 +339,53 @@ What the fixes trade away, on purpose:
   lamp died.`). A single mark before a small letter is far more often a dropped letter.
 - **A role is shown as the plan wrote it,** a stray backslash included. Nothing breaks.
 
+### A story that could not get past its first turn (15 Dec)
+
+From the maker's own play. A story he described opened, and its first turn failed with
+"The story caught on something" every time he tried it again.
+
+Every scene is read before it is shown, for words that belong to the game's own workings:
+a file's name, a field's name, the rules' jargon, the narrator's instructions said back.
+One that has any is sent back, and the second model is asked. The narrator's instructions
+call the code that keeps the rules "the engine" and the plan's secrets "the hidden notes",
+so both stood on that list, as plain words. A story with a ship in it speaks of the engine
+in scene after scene. Each such scene was sent back from both models, the player was asked
+to try again, and the next two said "the engine" too.
+
+On real models, with one typed move ("I check the engine and see if I can get the ship
+flying again") in five stories described the same way: before, the scene was sent back in
+two of the five, and one of those asked the player to try again. After, twenty turns in
+five stories, nothing sent back, and the scenes speak of the engine seven times. Six
+hundred and sixty-seven earlier turns of the six starter stories had not shown it once:
+none of them has an engine that matters.
+
+What changed:
+
+- **The list holds only what a story could not say for itself.** "The engine", "hidden
+  notes", "as an AI" and "API key" are gone from it as plain words. What is left of them
+  is the instructions' own phrasing: "the engine rolled the dice", "the engine keeps the
+  state", "the hidden notes say", "as an AI language model". The rules' "DC 14" is read in
+  capitals and as a number of its own. Read loosely it had been matching serial numbers:
+  the drill marks each scene with a random id, about one in four hundred of those begins
+  "dc" and a digit, and each such scene was sent back from both models. It had only ever
+  shown as a turn asked for again, now and then. The new log lines are what gave it away.
+- **The second try at a scene is mended, not refused.** The first is still sent back for a
+  sentence that shows the workings or gives a hidden note away, and another model writes
+  the scene afresh. If the second has such a sentence too, the sentence is cut and the
+  scene is shown (a choice at fault is dropped; a place at fault keeps the name it had).
+  It is refused only when it cannot be shown at all: the dice told the wrong way round,
+  too little left, fewer than two choices. So neither check can stop a story for good
+  again, whatever word is the next one nobody thought of.
+- **A failed turn is written where the maker looks.** It was in the game's own store and
+  nowhere else, so `paracosm logs` had nothing to say. Now the turn that failed, the
+  scene that was sent back (with the words at fault) and the model that did not answer
+  are each a line in the service's log as they happen, and a turn that broke is followed
+  by where in the code it broke. `paracosm report` names the words too.
+
+What this trades away: a scene mended on the second try has lost a sentence, and now and
+then that will be one the scene needed. And a narrator could still show the workings in
+words nobody listed: in 667 turns on real models it never did.
+
 ### Sagas (12 Dec)
 
 One Epic arc change and one set of factions were asked of the real models on 12 Dec.

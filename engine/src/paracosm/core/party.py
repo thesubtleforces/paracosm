@@ -1428,7 +1428,7 @@ class Party:
             except SceneInvalid as bad:
                 last = bad.reason
                 e._event("turn.invalid_output", action, role="narrator", why=bad.reason,
-                         model=result.model)  # fmt: skip
+                         detail=bad.detail[:120], model=result.model)  # fmt: skip
         raise NarrationFailed(f"narrator: {last}")
 
     def _void(self, store: TableStore, campaign: CampaignRow, action: Action) -> TurnOutcome:
