@@ -172,6 +172,23 @@ try {
   check((await goal.innerText()).includes('Relight the lamp'), 'the goal is at the top of the story screen');
   check((await goal.innerText()).includes('Chapter 1 of 3'), 'and so is where the story stands');
   await shot(page, '3-scene-one');
+  // Inside a story the app wears the story's own colours: the page itself, and the
+  // words on it. By itself, on the shelf, it was the quiet look.
+  const ground = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const QUIET = 'rgb(18, 20, 27)';
+  const STORM = 'rgb(13, 23, 26)'; // the demonstration story's own ground
+  const wears = async (colour) => {
+    for (let tries = 0; tries < 50; tries += 1) {
+      if ((await ground()) === colour) return true;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return false;
+  };
+  check(await wears(STORM), 'the story screen takes the story’s own colours');
+  check(
+    (await page.getByText('Rain comes sideways').evaluate((words) => getComputedStyle(words).color)) === 'rgb(231, 240, 238)',
+    'and its words are set in them',
+  );
 
   // Before anything is tapped, each choice says the chance that it works and what it
   // risks. One that is not rolled for says neither.
@@ -232,11 +249,13 @@ try {
   await page.getByText('Quest log').waitFor();
   check(await page.getByText('Mira Voss').first().isVisible(), 'the table shows the hero');
   check(await page.getByText('Map').first().isVisible(), 'and the map');
+  check(await wears(STORM), 'the story’s table wears the story’s colours too');
   await shot(page, '6-table');
 
   await page.getByTestId('tab-passport').click();
   await page.getByText('Endings found').waitFor();
   check(await page.getByText('The Drowned Light', { exact: false }).first().isVisible(), 'the passport holds the ending just reached');
+  check(await wears(QUIET), 'away from the story the app is by itself again, in the quiet look');
   await shot(page, '7-passport');
 
   // Coming back later: the same install is the same player, with no sign-in screen.

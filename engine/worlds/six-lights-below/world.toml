@@ -13,6 +13,19 @@ stakes = "Six lives, eight hundred metres down."
 tone = "claustrophobic deep-sea rescue thriller, quiet courage under pressure"
 style = "cinematic deep-sea illustration, black water, cold teal lamp beams, small warm lights"
 
+# The story's own colours: the app wears them while it is played. Each is read
+# against the others before it is used, and a set whose words could not be read is
+# left for the quiet look.
+# The deep, and a lamp's cold light in it.
+[look]
+ground = "#06141B"
+surface = "#0D222C"
+line = "#1B3A47"
+text = "#E4F1F4"
+muted = "#8FB0BA"
+accent = "#8FE3FF"
+on_accent = "#04202B"
+
 [clock]
 unit = "hours"
 until = "the hull fails"

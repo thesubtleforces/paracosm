@@ -13,6 +13,19 @@ stakes = "The house keeps whoever is still inside."
 tone = "gothic chiller, candlelit and uneasy, more dread than gore"
 style = "gothic ink wash, candle amber against deep violet shadow, fine cross-hatching"
 
+# The story's own colours: the app wears them while it is played. Each is read
+# against the others before it is used, and a set whose words could not be read is
+# left for the quiet look.
+# Soot and old wallpaper, and the faded rose of the music box.
+[look]
+ground = "#1A1416"
+surface = "#261D20"
+line = "#40313A"
+text = "#F2EBEA"
+muted = "#B9A9AC"
+accent = "#E58FA2"
+on_accent = "#2B0D15"
+
 [clock]
 unit = "hours"
 until = "midnight"

@@ -7,10 +7,11 @@ import { Icon } from '@/components/icon';
 import { AskToNotify } from '@/components/notify-card';
 import { ReplyView, unmarked } from '@/components/reply-view';
 import { Body, Busy, Button, Muted } from '@/components/ui';
-import { Colors, Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
-import { ApiError, type Choice, type Move, type Reply, type Turn } from '@/lib/api';
+import { Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
+import { ApiError, type Choice, type Look, type Move, type Reply, type Turn } from '@/lib/api';
 import { diceLanded } from '@/lib/feel';
 import { follower } from '@/lib/later';
+import { makeStyles, useColours, useWear } from '@/lib/look';
 import { useSession } from '@/lib/session';
 
 const RECENT = 30; // how many turns back the screen opens with
@@ -39,6 +40,8 @@ export function liveFrom(turns: Turn[]): number {
 }
 
 export default function StoryScreen() {
+  const styles = useStyles();
+  const colours = useColours();
   const { api, inTelegram, poke } = useSession();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [fallback, setFallback] = useState({ goal: '', status: '' });
@@ -51,12 +54,19 @@ export default function StoryScreen() {
   // next move.
   const [aside, setAside] = useState<Reply | null>(null);
   const [words, setWords] = useState('');
+  // The story's own colours, as the game last said them. Not known until it has: until
+  // then whatever is being worn stays on.
+  const [look, setLook] = useState<Look | null | undefined>(undefined);
+  useWear(look);
   const seen = useRef(0);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
 
   const refresh = useCallback(async () => {
     const more = await api.feed(seen.current);
     seen.current = Math.max(seen.current, more.last_seq);
+    // Said with every answer, so the screen changes its colours as another story begins.
+    // An older game says nothing of them: the quiet look.
+    setLook(more.look ?? null);
     if (more.turns.length) {
       setTurns((old) => {
         const have = new Set(old.map((turn) => turn.seq));
@@ -133,7 +143,7 @@ export default function StoryScreen() {
       {now.goal ? (
         <View style={styles.header} accessibilityRole="summary" testID="goal">
           <View style={styles.goalRow}>
-            <Icon name="goal" size={18} colour={Colors.accent} />
+            <Icon name="goal" size={18} colour={colours.accent} />
             <Text style={styles.goal}>{now.goal}</Text>
           </View>
           {now.status ? <Text style={styles.status}>{now.status}</Text> : null}
@@ -203,7 +213,7 @@ export default function StoryScreen() {
               accessibilityLabel="Say what you do"
               testID="say"
               placeholder={last?.placeholder || last?.say || 'Say what you do'}
-              placeholderTextColor={Colors.muted}
+              placeholderTextColor={colours.muted}
               style={styles.input}
               value={words}
               onChangeText={setWords}
@@ -233,26 +243,26 @@ export default function StoryScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: Colors.background },
+const useStyles = makeStyles((colours) => ({
+  safe: { flex: 1, backgroundColor: colours.background },
   header: {
-    backgroundColor: Colors.surface,
+    backgroundColor: colours.surface,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: Colors.line,
+    borderBottomColor: colours.line,
     paddingVertical: Spacing.two,
     paddingHorizontal: Spacing.three,
     gap: 2,
   },
   goalRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
-  goal: { flex: 1, color: Colors.text, fontFamily: Fonts.sansBold, fontSize: 15, lineHeight: 20 },
-  status: { color: Colors.muted, fontFamily: Fonts.sans, fontSize: 13, lineHeight: 18 },
+  goal: { flex: 1, color: colours.text, fontFamily: Fonts.sansBold, fontSize: 15, lineHeight: 20 },
+  status: { color: colours.muted, fontFamily: Fonts.sans, fontSize: 13, lineHeight: 18 },
   scroll: { padding: Spacing.three, alignItems: 'center' },
   column: { width: '100%', maxWidth: MaxContentWidth, gap: Spacing.three },
-  problem: { color: Colors.danger },
+  problem: { color: colours.danger },
   report: { textAlign: 'center', textDecorationLine: 'underline', paddingVertical: Spacing.two },
   composer: {
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Colors.line,
+    borderTopColor: colours.line,
     padding: Spacing.two,
     alignItems: 'center',
   },
@@ -262,10 +272,10 @@ const styles = StyleSheet.create({
     minHeight: 48,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: Colors.line,
-    backgroundColor: Colors.surface,
-    color: Colors.text,
+    borderColor: colours.line,
+    backgroundColor: colours.surface,
+    color: colours.text,
     paddingHorizontal: Spacing.three,
     fontSize: 16,
   },
-});
+}));

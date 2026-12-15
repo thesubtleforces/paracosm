@@ -9,10 +9,10 @@
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useState } from 'react';
-import { Image, type ImageSourcePropType, Platform, StyleSheet } from 'react-native';
+import { Image, type ImageSourcePropType, Platform } from 'react-native';
 
 import { Button } from '@/components/ui';
-import { Colors } from '@/constants/theme';
+import { makeStyles } from '@/lib/look';
 
 /** Pictures at this address are a player's own, and are asked for as that player. */
 const KEPT = '/v1/kept/';
@@ -48,6 +48,7 @@ export function usePictureSource(uri: string, token: string): ImageSourcePropTyp
 }
 
 export function Picture({ uri, token, label }: { uri: string; token: string; label: string }) {
+  const styles = useStyles();
   const source = usePictureSource(uri, token);
   return (
     <Image
@@ -61,6 +62,7 @@ export function Picture({ uri, token, label }: { uri: string; token: string; lab
 }
 
 function ClipPlayer({ uri }: { uri: string }) {
+  const styles = useStyles();
   const player = useVideoPlayer(uri, (made) => {
     made.loop = false;
     made.play(); // they asked to watch it
@@ -109,7 +111,7 @@ export function Voice({ uri }: { uri: string }) {
   return <VoicePlayer uri={uri} />;
 }
 
-const styles = StyleSheet.create({
-  picture: { width: '100%', aspectRatio: 4 / 3, borderRadius: 10, backgroundColor: Colors.raised },
-  clip: { width: '100%', aspectRatio: 16 / 9, borderRadius: 10, backgroundColor: Colors.raised },
-});
+const useStyles = makeStyles((colours) => ({
+  picture: { width: '100%', aspectRatio: 4 / 3, borderRadius: 10, backgroundColor: colours.raised },
+  clip: { width: '100%', aspectRatio: 16 / 9, borderRadius: 10, backgroundColor: colours.raised },
+}));

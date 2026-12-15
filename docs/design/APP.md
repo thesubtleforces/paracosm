@@ -165,6 +165,7 @@ listed there.
 | Part | Where | What holds it |
 | --- | --- | --- |
 | Colours and typefaces | `src/constants/theme.ts`. By itself the app is ink and lamplight. Each weight of a typeface is a file with a name of its own, so a style names its face and never a weight | `Fonts.*` is the only way a face is named |
+| A story's own colours | `src/lib/look.tsx`. One look is worn at a time by everything on the screen. The story screen and its table say which (`useWear`), from what the game sends (`look`, in [API.md](API.md)); everywhere else the layout puts the quiet look back. A component that is drawn inside a story takes its colours from `useColours` and its styles from `makeStyles`, never from the theme's own constants | `tests/look.test.tsx`; the browser test sees the page change colour in a story and change back |
 | The typeface files | `src/lib/fonts.ts`, loaded once in `src/app/_layout.tsx`. On the web each name is followed by faces every device has, so a slow or missing file falls back to something of the same kind | The built pages carry the faces' licence (`public/fonts-licence.txt`) |
 | The mark and the name | `src/components/mark.tsx`. The name's letters are outlines (`wordmark-path.ts`), generated once from the face | |
 | The Game Master's lantern | `src/components/lantern.tsx`, beside what it says outside a scene (`Said`) and beside an aside | |
@@ -207,9 +208,9 @@ From `app/`, after `npm install`:
 
 | Command | What it shows |
 | --- | --- |
-| `npm test` | 137 component tests: the client (a move by id, asking again, refusals), the first screen and every way of getting in, the front page, beginning a story from the shelf and what is shown when the game says no or asks something first, the story screen's goal header, the table screen for a private chat and for a group, the terms and notices, the Plans screen with the store stood in, deleting an account and reporting a scene, Sign in with Apple and the age signal, notifications, and pictures, clips, voice and the dice |
+| `npm test` | 146 component tests: the client (a move by id, asking again, refusals), the first screen and every way of getting in, the front page, beginning a story from the shelf and what is shown when the game says no or asks something first, the story screen's goal header, the table screen for a private chat and for a group, the terms and notices, the Plans screen with the store stood in, deleting an account and reporting a scene, Sign in with Apple and the age signal, notifications, and pictures, clips, voice and the dice |
 | `npm run typecheck` | The TypeScript compiles |
-| `npm run e2e` | Builds the pages, starts the engine on stand-in models (no keys, nothing spent) serving them from its own address as a server does, and drives them in a real browser at phone size: 118 checks |
+| `npm run e2e` | Builds the pages, starts the engine on stand-in models (no keys, nothing spent) serving them from its own address as a server does, and drives them in a real browser at phone size: 122 checks |
 | `npm run site:check` | The pages committed in `site/` are what the app builds now. The build names each module by its path, so the same source gives the same files on every run and every machine |
 | `bash ios.sh --check` | The types, the component tests, and what the iPhone build will declare to Apple (15 lines), on any machine and with no account |
 

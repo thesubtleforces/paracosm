@@ -13,6 +13,19 @@ stakes = "The festival that feeds Varnholt through winter, and the old promise t
 tone = "cosy alpine folk mystery with a cold edge"
 style = "storybook gouache, alpine blues and lantern gold, soft snowlight"
 
+# The story's own colours: the app wears them while it is played. Each is read
+# against the others before it is used, and a set whose words could not be read is
+# left for the quiet look.
+# Snow blue, and lantern gold.
+[look]
+ground = "#0F1B2B"
+surface = "#182842"
+line = "#2A3F60"
+text = "#EAF0F6"
+muted = "#9FB0C4"
+accent = "#F2C879"
+on_accent = "#1A1508"
+
 [clock]
 unit = "days"
 until = "the Thaw Festival"

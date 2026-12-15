@@ -7,22 +7,25 @@
 import { useId } from 'react';
 import Svg, { Circle, Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 
-import { Colors } from '@/constants/theme';
+import { useColours } from '@/lib/look';
 
 type Props = {
   size: number;
   /** Dimmed: the Game Master is writing, and the move is not yours yet. */
   dim?: boolean;
   round?: boolean;
+  /** The ground it stands on. Left out: the worn look's own. ``null``: none. */
   tile?: string | null;
 };
 
 const INK = '#11131A';
 const FLAME = '#FFF6D8';
 
-export function Lantern({ size, dim = false, round = false, tile = Colors.tile }: Props) {
+export function Lantern({ size, dim = false, round = false, tile }: Props) {
+  const colours = useColours();
   const glow = `lantern-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
-  const light = Colors.accent;
+  const light = colours.accent;
+  const ground = tile === undefined ? colours.tile : tile;
   return (
     <Svg width={size} height={size} viewBox="0 0 120 120" opacity={dim ? 0.55 : 1} testID="lantern">
       <Defs>
@@ -32,7 +35,7 @@ export function Lantern({ size, dim = false, round = false, tile = Colors.tile }
           <Stop offset="1" stopColor={light} stopOpacity={0.06} />
         </RadialGradient>
       </Defs>
-      {tile ? round ? <Circle cx={60} cy={60} r={60} fill={tile} /> : <Rect width={120} height={120} rx={27} fill={tile} /> : null}
+      {ground ? round ? <Circle cx={60} cy={60} r={60} fill={ground} /> : <Rect width={120} height={120} rx={27} fill={ground} /> : null}
       <Path d="M30,96 V54 A30,30 0 0 1 90,54 V96 Z" fill={`url(#${glow})`} />
       <Path d="M30,96 V54 A30,30 0 0 1 90,54 V96" fill="none" stroke={light} strokeOpacity={0.5} strokeWidth={2} />
       <Path d="M60,24 V44" fill="none" stroke={INK} strokeWidth={2} />

@@ -14,6 +14,19 @@ from paracosm.game.worlds import Opening, World, WorldLibrary
 DEMO_ID = "drowned-light"
 
 
+# Storm slate, and the lamp's own gold: the demonstration story's colours, so that the
+# checks that play it see a story change the app's colours and change them back.
+DEMO_LOOK = {
+    "ground": "#0D171A",
+    "surface": "#152327",
+    "line": "#26393E",
+    "text": "#E7F0EE",
+    "muted": "#9BB0AE",
+    "accent": "#FFC56B",
+    "on_accent": "#231503",
+}
+
+
 def demo_world(world_id: str = DEMO_ID, title: str = "The Drowned Light") -> World:
     return World(
         id=world_id,
@@ -30,6 +43,7 @@ def demo_world(world_id: str = DEMO_ID, title: str = "The Drowned Light") -> Wor
         tone="tense maritime mystery",
         rating="PG-13",
         style="moody ink and watercolour, storm blues, lamplight gold",
+        look=dict(DEMO_LOOK),
         shape="mystery",
         first_chapter_title="The Dark Tower",
         first_objectives=[{"id": "lamp_faults", "label": "lamp faults found", "total": 2}],

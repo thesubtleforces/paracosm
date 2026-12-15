@@ -13,6 +13,19 @@ stakes = "The valley's winter grain, and everyone who starves without it."
 tone = "gritty low-fantasy last stand, grim humour, hard choices"
 style = "painterly dark fantasy, torchlight orange on wet stone, river mist"
 
+# The story's own colours: the app wears them while it is played. Each is read
+# against the others before it is used, and a set whose words could not be read is
+# left for the quiet look.
+# Moss and wet timber at dusk, and torchlight on the bridge.
+[look]
+ground = "#141A14"
+surface = "#1E271E"
+line = "#334033"
+text = "#EDF0E6"
+muted = "#A7B19F"
+accent = "#F0A45A"
+on_accent = "#1F1206"
+
 [clock]
 unit = "hours"
 until = "dawn and the relief column"

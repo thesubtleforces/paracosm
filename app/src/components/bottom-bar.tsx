@@ -5,7 +5,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/icon';
-import { Colors, Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
+import { Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
+import { makeStyles, useColours } from '@/lib/look';
 
 const PLACES: readonly { href: '/' | '/story' | '/table' | '/passport' | '/more'; label: string; icon: IconName }[] = [
   { href: '/', label: 'Shelf', icon: 'shelf' },
@@ -16,6 +17,8 @@ const PLACES: readonly { href: '/' | '/story' | '/table' | '/passport' | '/more'
 ];
 
 export function BottomBar() {
+  const styles = useStyles();
+  const colours = useColours();
   const path = usePathname();
   const insets = useSafeAreaInsets();
   return (
@@ -32,7 +35,7 @@ export function BottomBar() {
               testID={`tab-${place.label.toLowerCase()}`}
               onPress={() => router.navigate(place.href)}
               style={styles.tab}>
-              <Icon name={place.icon} size={22} colour={here ? Colors.accent : Colors.muted} />
+              <Icon name={place.icon} size={22} colour={here ? colours.accent : colours.muted} />
               <Text style={[styles.label, here && styles.here]}>{place.label}</Text>
             </Pressable>
           );
@@ -42,15 +45,15 @@ export function BottomBar() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colours) => ({
   bar: {
-    backgroundColor: Colors.background,
+    backgroundColor: colours.background,
     borderTopWidth: 1,
-    borderTopColor: Colors.line,
+    borderTopColor: colours.line,
     alignItems: 'center',
   },
   row: { flexDirection: 'row', width: '100%', maxWidth: MaxContentWidth, paddingTop: Spacing.one + 2 },
   tab: { flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center', gap: 3 },
-  label: { color: Colors.muted, fontFamily: Fonts.sansMedium, fontSize: 11, lineHeight: 14 },
-  here: { color: Colors.accent, fontFamily: Fonts.sansBold },
-});
+  label: { color: colours.muted, fontFamily: Fonts.sansMedium, fontSize: 11, lineHeight: 14 },
+  here: { color: colours.accent, fontFamily: Fonts.sansBold },
+}));

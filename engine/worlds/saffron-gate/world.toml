@@ -13,6 +13,19 @@ stakes = "A city of forty thousand, already counting its sick."
 tone = "sun-bleached desert adventure, hopeful and hard-travelled"
 style = "sunlit gouache, bleached golds and turquoise sky, heat shimmer, bold shapes"
 
+# The story's own colours: the app wears them while it is played. Each is read
+# against the others before it is used, and a set whose words could not be read is
+# left for the quiet look.
+# Sun on sand and sailcloth: the one story that is light where the others are dark.
+[look]
+ground = "#F6EBD3"
+surface = "#FFF8E8"
+line = "#E0CFA8"
+text = "#2B2118"
+muted = "#6B5B48"
+accent = "#0B6E78"
+on_accent = "#FFFFFF"
+
 [clock]
 unit = "days"
 until = "the storm wall closes the pass"

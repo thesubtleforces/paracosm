@@ -1,10 +1,26 @@
 import { Platform } from 'react-native';
 
+/** The colours a screen is drawn in: the app's own, or a story's (src/lib/look.tsx). */
+export type Palette = {
+  background: string;
+  surface: string;
+  raised: string;
+  line: string;
+  text: string;
+  muted: string;
+  accent: string;
+  onAccent: string;
+  danger: string;
+  tile: string;
+  /** A light page with dark words: a sunlit story. Everything else is a dark page. */
+  light: boolean;
+};
+
 /**
  * The look, as the owner chose it on the board (docs/design/BRAND.md).
  *
  * By itself the app is quiet: ink, and lamplight for what can be tapped. Inside a story it
- * will take that story's own colours; these are what it wears everywhere else.
+ * takes that story's own colours; these are what it wears everywhere else.
  */
 export const Colors = {
   background: '#12141B',
@@ -20,7 +36,8 @@ export const Colors = {
   danger: '#F0907A',
   /** The ground the mark stands on. */
   tile: '#171A23',
-} as const;
+  light: false,
+} as const satisfies Palette;
 
 /**
  * Two typefaces, each with its work. The book face is for what the Game Master tells: a

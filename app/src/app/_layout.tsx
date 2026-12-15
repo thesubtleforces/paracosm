@@ -14,6 +14,7 @@ import { Landing } from '@/components/landing';
 import { Body, Busy, Button, Screen, Title } from '@/components/ui';
 import { Colors } from '@/constants/theme';
 import { FONT_FILES } from '@/lib/fonts';
+import { LookProvider, useColours, useQuiet } from '@/lib/look';
 import { SessionProvider, useSession } from '@/lib/session';
 
 /**
@@ -25,6 +26,10 @@ const OPEN_PAGES = ['/terms', '/privacy', '/support', '/content', '/refunds', '/
 function Gate() {
   const { state, problem, retry, inTelegram, table, tapped, clearTapped } = useSession();
   const path = usePathname();
+  // A story's colours are worn on its own screens, the story and its table. Everywhere
+  // else the app is by itself, and quiet.
+  const inStory = path.startsWith('/story') || path.startsWith('/table') || Boolean(inTelegram && table);
+  useQuiet(!inStory || state !== 'ready');
   useEffect(() => {
     // A notification was tapped. Whatever it was about is at the player's table, which
     // the story screen shows.
@@ -83,12 +88,25 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <SessionProvider>
-        <View style={styles.fill}>
-          <StatusBar style="light" />
-          <Gate />
-        </View>
+        <LookProvider>
+          <Frame />
+        </LookProvider>
       </SessionProvider>
     </SafeAreaProvider>
+  );
+}
+
+/**
+ * Everything on the screen, on the ground of whatever look is worn. The phone's own bar
+ * of clock and battery is set against it: dark figures on a light story's page.
+ */
+function Frame() {
+  const colours = useColours();
+  return (
+    <View style={[styles.fill, { backgroundColor: colours.background }]}>
+      <StatusBar style={colours.light ? 'dark' : 'light'} />
+      <Gate />
+    </View>
   );
 }
 

@@ -202,6 +202,7 @@ def fake_opening(request: LLMRequest) -> dict[str, Any]:
         "pitch": prompt[:150],
         "tone": "wry adventure",
         "style": "bold ink lines, warm lamplight, deep shadow",
+        "colours": {"ground": "ink", "light": "amber"},
         "inspired_by": inspired,
         "goal": "Find out what is wrong here and put it right before dawn.",
         "stakes": "Everyone who lives here.",

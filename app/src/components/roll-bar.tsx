@@ -7,12 +7,13 @@
  * reader is given one sentence for it and not twenty cells.
  */
 
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
 import { Muted } from '@/components/ui';
-import { Colors, Fonts, Spacing } from '@/constants/theme';
+import { Fonts, Spacing } from '@/constants/theme';
 import type { Roll } from '@/lib/api';
+import { makeStyles, useColours } from '@/lib/look';
 
 export type Zone = 'fails' | 'close' | 'clean';
 
@@ -26,12 +27,14 @@ export function zones(roll: Pick<Roll, 'needed' | 'works_from'>): Zone[] {
 }
 
 export function RollBar({ roll }: { roll: Roll }) {
+  const styles = useStyles();
+  const colours = useColours();
   const faces = zones(roll);
   return (
     <View style={styles.strip} testID="roll-bar">
       <View style={styles.row}>
         <View style={styles.what}>
-          <Icon name="roll" size={18} colour={Colors.muted} />
+          <Icon name="roll" size={18} colour={colours.muted} />
           <Muted style={styles.small}>{`${roll.stat} · ${roll.chance}% chance`}</Muted>
         </View>
         <Text style={[styles.verdict, !roll.works && styles.failed]}>{roll.verdict}</Text>
@@ -60,18 +63,18 @@ export function RollBar({ roll }: { roll: Roll }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colours) => ({
   strip: { gap: Spacing.two },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.two },
   what: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two - 2, flexShrink: 1 },
   small: { fontSize: 13, flexShrink: 1 },
-  verdict: { color: Colors.accent, fontFamily: Fonts.sansBold, fontSize: 13, flexShrink: 1, textAlign: 'right' },
-  failed: { color: Colors.muted },
+  verdict: { color: colours.accent, fontFamily: Fonts.sansBold, fontSize: 13, flexShrink: 1, textAlign: 'right' },
+  failed: { color: colours.muted },
   bar: { flexDirection: 'row', alignItems: 'flex-end', gap: 2, height: 14 },
   face: { flex: 1, height: 8, borderRadius: 2 },
-  fails: { backgroundColor: Colors.line },
-  close: { backgroundColor: Colors.accent, opacity: 0.3 },
-  clean: { backgroundColor: Colors.accent, opacity: 0.55 },
-  landed: { height: 14, opacity: 1, backgroundColor: Colors.accent },
-  missed: { backgroundColor: Colors.text },
-});
+  fails: { backgroundColor: colours.line },
+  close: { backgroundColor: colours.accent, opacity: 0.3 },
+  clean: { backgroundColor: colours.accent, opacity: 0.55 },
+  landed: { height: 14, opacity: 1, backgroundColor: colours.accent },
+  missed: { backgroundColor: colours.text },
+}));

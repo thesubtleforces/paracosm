@@ -36,6 +36,7 @@ from paracosm.game.spine import (
 from paracosm.game.text import clean_prose, count_words, plumbing_in, shorten, truncate_words
 from paracosm.game.worlds import OWN_EMOJI, Opening, World
 from paracosm.llm.base import LLMRequest, SystemBlock
+from paracosm.media import palette
 from paracosm.paths import PROMPTS_DIR
 from paracosm.schema import SchemaError, validate
 
@@ -139,11 +140,21 @@ def _opening_schema(text: dict[str, Any], hero: dict[str, Any]) -> dict[str, Any
     return {
         "type": "object",
         "additionalProperties": False,
-        "required": ["title", "pitch", "tone", "style", "inspired_by", "goal", "stakes",
-                     "clock", "hero", "chapter", "scene"],  # fmt: skip
+        "required": ["title", "pitch", "tone", "style", "colours", "inspired_by", "goal",
+                     "stakes", "clock", "hero", "chapter", "scene"],  # fmt: skip
         "properties": {
             "title": text, "pitch": text, "tone": text, "style": text, "inspired_by": text,
             "goal": text, "stakes": text,
+            # The story's own colours, as two words: where it happens and the one light in
+            # it (media/palette.py builds the set and checks that it can be read).
+            "colours": {
+                "type": "object", "additionalProperties": False,
+                "required": ["ground", "light"],
+                "properties": {
+                    "ground": {"type": "string", "enum": list(palette.GROUNDS)},
+                    "light": {"type": "string", "enum": list(palette.LIGHTS)},
+                },
+            },
             "clock": {
                 "type": "object", "additionalProperties": False,
                 "required": ["unit", "until", "steps"],
@@ -268,8 +279,15 @@ def world_from_opening(
 ) -> tuple[World, str]:
     """Turn an opening packet into a playable world. Returns the world and any property
     the story is inspired by."""
-    if isinstance(data, dict) and isinstance(data.get("scene"), dict):
-        settle(data["scene"].get("choices"))  # a kind off the list is never worth a second try
+    look: dict[str, str] = {}
+    if isinstance(data, dict):
+        if isinstance(data.get("scene"), dict):
+            settle(data["scene"].get("choices"))  # a kind off the list is never worth a second try
+        # Nor are its colours. Two words off their lists, or none: the quiet look.
+        said = data.get("colours")
+        if isinstance(said, dict):
+            look = palette.named(said.get("ground"), said.get("light"))
+        data["colours"] = palette.settle(said)
     try:
         validate(data, opening_schema(companions))
     except SchemaError as exc:
@@ -360,6 +378,7 @@ def world_from_opening(
             choices=choices,
         ),
         cast=cast,
+        look=look,
     )
     return world, shorten(clean_prose(data["inspired_by"]), 80)
 

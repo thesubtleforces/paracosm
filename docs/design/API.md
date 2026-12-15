@@ -137,6 +137,23 @@ begun a story, to be shown before the card's own words and set apart from them. 
 ending, `hint` is the Game Master's line on it: for a story from the shelf, how many
 endings it has and how many of them this player has found.
 
+**A story's own colours** are sent as `look`: with the story on the shelf (`open` in
+`GET /v1/home`), with its table (`story` in `GET /v1/table`), and with every answer to
+`GET /v1/feed`, which the story screen asks for after each move, so that the screen
+changes its colours as another story begins.
+
+```json
+"look": {"ground": "#0F1B2B", "surface": "#182842", "line": "#2A3F60", "text": "#EAF0F6",
+         "muted": "#9FB0C4", "accent": "#F2C879", "on_accent": "#1A1508", "light": false}
+```
+
+`ground` is the page, `surface` a card or a button on it, `line` a border, `text` and
+`muted` the words, `accent` what can be tapped and what is the player's, `on_accent` the
+words on a button of that colour. `light` says the page is a light one with dark words.
+Every set has been checked before it is sent: each pair that is set as words on
+something keeps a contrast of 4.5 to 1 or better. `look` is null when the story has no
+colours of its own, or its set fails that check: the app's quiet look.
+
 `GET /v1/home` sends the shelf's words in `words`, in the order they are said: `opening`
 (the two lines), `welcome` (at length to someone new, a line to someone who has played),
 `shelf` (what the stories are, and the question), `adults` (the age line, plain), and

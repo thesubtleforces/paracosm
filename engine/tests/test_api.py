@@ -25,8 +25,9 @@ from paracosm.api.sessions import Sessions, device_id, telegram_user
 from paracosm.app import Services, build_services
 from paracosm.clock import Clock, FakeClock, SystemClock
 from paracosm.config import load_config
-from paracosm.game.demo import DEMO_ID
+from paracosm.game.demo import DEMO_ID, DEMO_LOOK, demo_spine, demo_world
 from paracosm.game.models import load_state
+from paracosm.game.worlds import WorldLibrary
 from paracosm.store.tables import TableStore
 from test_party import CARA, GROUP, begin, seat_users, table_library
 
@@ -34,6 +35,10 @@ ALICE, BOB = 111, 222
 TOKEN = "123456:TEST-token-for-the-mini-app"
 ORIGIN = "https://play.example"
 ART = b"\xff\xd8\xff\xe0 the demonstration world's own opening picture"
+SNOW_AND_LANTERN = {
+    "ground": "#0F1B2B", "surface": "#182842", "line": "#2A3F60", "text": "#EAF0F6",
+    "muted": "#9FB0C4", "accent": "#F2C879", "on_accent": "#1A1508",
+}  # fmt: skip
 
 
 class Client:
@@ -455,6 +460,48 @@ def test_a_story_is_played_through_the_api_from_the_shelf_to_its_ending(rig: Rig
     assert app.call("GET", "/v1/home")[1]["player"]["stories_finished"] == 1
 
 
+def two_stories() -> WorldLibrary:
+    """The demonstration story in colours of its own, and a second that has none."""
+    library = WorldLibrary()
+    coloured = demo_world()
+    coloured.look = dict(SNOW_AND_LANTERN)
+    library.add(coloured, demo_spine())
+    plain = demo_world("second-light", "The Second Light")
+    plain.look = {}
+    library.add(plain, demo_spine())
+    return library
+
+
+def test_the_app_is_told_a_storys_colours_and_told_again_when_another_story_begins(
+    svc: Services, tmp_path: Path
+) -> None:
+    rig = Rig(svc, tmp_path, worlds=two_stories())
+    try:
+        app = rig.client()
+        app.sign_in()
+        assert app.call("GET", "/v1/feed?after=0")[1]["look"] is None  # no story: the quiet look
+        shelf = app.turn("start")["reply"]
+        scene = app.tap(shelf, "The Drowned Light")["reply"]
+        worn = {**SNOW_AND_LANTERN, "light": False}
+        # With the story on the shelf, with its table, and with the feed the story screen
+        # asks for after every move.
+        assert app.call("GET", "/v1/home")[1]["open"]["look"] == worn
+        assert app.call("GET", "/v1/table")[1]["story"]["look"] == worn
+        assert app.call("GET", "/v1/feed?after=0")[1]["look"] == worn
+        assert "look" not in scene  # not said again with every scene
+
+        ending = play_out(rig, app, scene)
+        assert app.call("GET", "/v1/feed?after=0")[1]["look"] == worn  # an ending is the story's
+        again = app.tap(ending, "Tell another story")["reply"]
+        app.tap(again, "The Second Light")
+        assert rig.state(app).title == "The Second Light"
+        # A story with no colours of its own: the quiet look again.
+        assert app.call("GET", "/v1/feed?after=0")[1]["look"] is None
+        assert app.call("GET", "/v1/home")[1]["open"]["look"] is None
+    finally:
+        rig.api.stop()
+
+
 def test_asking_twice_for_the_same_turn_returns_the_same_turn(rig: Rig) -> None:
     app = rig.client()
     app.sign_in()
@@ -511,7 +558,9 @@ def test_looking_while_a_move_is_being_written_never_loses_the_scene(
         # The app looks, as it does a moment after every move. There is nothing new, and it
         # is not told of a place in the story it has not been shown.
         status, body = app.call("GET", f"/v1/feed?after={has}")
-        assert status == 200 and body == {"turns": [], "last_seq": has}
+        assert status == 200 and body == {
+                "turns": [], "last_seq": has, "look": {**DEMO_LOOK, "light": False},
+            }  # fmt: skip
         may_finish.set()
         for _ in range(40):  # unhurried: the API limits how fast one install may ask
             status, done = app.call("GET", "/v1/turns/slow-move-0001")

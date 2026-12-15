@@ -8,6 +8,22 @@
 import type { FrontWords } from './words';
 import type { Beat, Entered, Opened } from './walk';
 
+/**
+ * A story's own colours, as the game sends them: each already checked against the others
+ * for words that can be read. Absent or null: the app's quiet look.
+ */
+export type Look = {
+  ground: string;
+  surface: string;
+  line: string;
+  text: string;
+  muted: string;
+  accent: string;
+  on_accent: string;
+  /** A light page with dark words. */
+  light: boolean;
+};
+
 export type Choice = {
   key: string;
   /** What kind of thing the hero would be doing ("climb", "talk"). Absent from an older game. */
@@ -101,6 +117,8 @@ export type Summary = {
   turn: number;
   form: string;
   place: string;
+  /** The story's own colours. Absent from an older game; null: the quiet look. */
+  look?: Look | null;
 };
 
 export type Hero = {
@@ -283,8 +301,13 @@ export class Api {
     return (await this.call<TableView>('GET', `/v1/table${where}`)).body;
   }
 
-  async feed(after: number): Promise<{ turns: Turn[]; last_seq: number }> {
-    return (await this.call<{ turns: Turn[]; last_seq: number }>('GET', `/v1/feed?after=${after}`)).body;
+  /**
+   * What the game has said since the last turn the app has. ``look`` is the colours of the
+   * story at the table now: absent from an older game, null for the quiet look.
+   */
+  async feed(after: number): Promise<{ turns: Turn[]; last_seq: number; look?: Look | null }> {
+    type Feed = { turns: Turn[]; last_seq: number; look?: Look | null };
+    return (await this.call<Feed>('GET', `/v1/feed?after=${after}`)).body;
   }
 
   async link(code: string): Promise<void> {

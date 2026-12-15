@@ -31,6 +31,7 @@ from paracosm.game.models import (
 )
 from paracosm.game.spine import SHAPES, Spine, SpineError, check_spine
 from paracosm.game.text import shorten
+from paracosm.media.palette import checked
 
 WORLD_ID_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789-"
 PLAN_FILE = "spine.json"
@@ -78,6 +79,9 @@ class World:
     first_chapter_title: str = ""
     clock: dict[str, Any] | None = None
     hook: str = ""  # two lines that have already begun the story, for the head of the shelf
+    # The story's own colours, for the app to wear while it is played (media/palette.py).
+    # Empty: the quiet look.
+    look: dict[str, str] = field(default_factory=dict)
 
 
 def valid_world_id(world_id: str) -> bool:
@@ -188,6 +192,9 @@ def world_from_toml(raw: dict[str, Any]) -> World:
         first_chapter_title=str(first.get("title", "")),
         clock=dict(raw["clock"]) if raw.get("clock") else None,
         hook=shorten(str(raw.get("hook", "")), MAX_HOOK),
+        # A set that cannot be read is not an error in the file: the story wears the
+        # quiet look.
+        look=checked(raw.get("look")),
     )
 
 
@@ -202,6 +209,7 @@ def brief_digest(world: World) -> str:
     brief = to_json(world)
     assert isinstance(brief, dict)
     brief.pop("hook", None)
+    brief.pop("look", None)  # nor does a plan depend on what colours a story wears
     for choice in (brief.get("opening") or {}).get("choices") or []:
         choice.pop("emoji", None)
         choice.pop("kind", None)
@@ -376,6 +384,7 @@ def new_campaign_state(
         form=form,
         tone=world.tone,
         style=world.style,
+        look=dict(world.look),
         settings=Settings(rating=rating or world.rating),
         seats=[hero],
         chapters=spine.visible_chapters(),

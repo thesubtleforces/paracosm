@@ -13,6 +13,19 @@ stakes = "Every debt in the Lower Canals, your crew's included."
 tone = "rain-slick neon heist, wry and tense"
 style = "neon noir illustration, wet reflections, magenta and teal, long shadows"
 
+# The story's own colours: the app wears them while it is played. Each is read
+# against the others before it is used, and a set whose words could not be read is
+# left for the quiet look.
+# Violet night over the canals, and the teal of the auction house's glass.
+[look]
+ground = "#130F1D"
+surface = "#1D1830"
+line = "#332B4D"
+text = "#EDE9F6"
+muted = "#A9A3BE"
+accent = "#58E0D0"
+on_accent = "#0B1F1D"
+
 [clock]
 unit = "hours"
 until = "the gavel falls"

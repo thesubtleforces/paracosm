@@ -249,6 +249,9 @@ class CampaignState:
     form: str = "short"
     tone: str = ""
     style: str = ""  # art style, fixed for the campaign
+    # The story's own colours, as the app wears them. Empty: the quiet look, which is
+    # also what a story begun before stories had colours wears.
+    look: dict[str, str] = field(default_factory=dict)
     version: int = STATE_VERSION
     settings: Settings = field(default_factory=Settings)
     seats: list[Character] = field(default_factory=list)

@@ -15,10 +15,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Lantern } from '@/components/lantern';
 import { Lockup } from '@/components/mark';
-import { Colors, Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
+import { Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
+import { makeStyles, useColours } from '@/lib/look';
 import { twoLines } from '@/lib/words';
 
 export function Screen({ children, footer }: PropsWithChildren<{ footer?: ReactNode }>) {
+  const styles = useStyles();
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
@@ -30,6 +32,7 @@ export function Screen({ children, footer }: PropsWithChildren<{ footer?: ReactN
 }
 
 export function Title({ children }: PropsWithChildren) {
+  const styles = useStyles();
   return (
     <Text accessibilityRole="header" style={styles.title}>
       {children}
@@ -42,6 +45,7 @@ export function Title({ children }: PropsWithChildren) {
  * name stands by itself.
  */
 export function Name({ word }: { word?: string }) {
+  const styles = useStyles();
   return (
     <View style={styles.name}>
       <Lockup />
@@ -56,6 +60,7 @@ export function Name({ word }: { word?: string }) {
 
 /** What the Game Master tells, in the book face: a scene, or what it says outside one. */
 export function Told({ style, ...props }: TextProps) {
+  const styles = useStyles();
   return <Text {...props} style={[styles.told, style]} />;
 }
 
@@ -64,6 +69,7 @@ export function Told({ style, ...props }: TextProps) {
  * it in the book face. ``dim`` while it is writing and the move is not yours.
  */
 export function Said({ children, testID, dim }: PropsWithChildren<{ testID?: string; dim?: boolean }>) {
+  const styles = useStyles();
   return (
     <View style={styles.said}>
       <Lantern size={36} dim={dim} />
@@ -76,6 +82,7 @@ export function Said({ children, testID, dim }: PropsWithChildren<{ testID?: str
 
 /** Two lines that have already begun a story: the first thing said, set apart, a line each. */
 export function Epigraph({ children, testID }: { children?: string | null; testID?: string }) {
+  const styles = useStyles();
   if (!children) return null;
   return (
     <Text testID={testID ?? 'epigraph'} accessibilityLabel={children} style={styles.epigraph}>
@@ -85,14 +92,17 @@ export function Epigraph({ children, testID }: { children?: string | null; testI
 }
 
 export function Body({ style, ...props }: TextProps) {
+  const styles = useStyles();
   return <Text {...props} style={[styles.body, style]} />;
 }
 
 export function Muted({ style, ...props }: TextProps) {
+  const styles = useStyles();
   return <Text {...props} style={[styles.muted, style]} />;
 }
 
 export function Card({ children, style }: PropsWithChildren<{ style?: ViewStyle }>) {
+  const styles = useStyles();
   return <View style={[styles.card, style]}>{children}</View>;
 }
 
@@ -107,6 +117,7 @@ type ButtonProps = {
 };
 
 export function Button({ label, detail, onPress, kind = 'plain', disabled, testID }: ButtonProps) {
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityRole="button"
@@ -126,41 +137,43 @@ export function Button({ label, detail, onPress, kind = 'plain', disabled, testI
 }
 
 export function Busy({ label }: { label?: string }) {
+  const styles = useStyles();
+  const colours = useColours();
   return (
     <View style={styles.busy} accessibilityRole="progressbar" accessibilityLabel={label || 'Working'}>
-      <ActivityIndicator color={Colors.accent} />
+      <ActivityIndicator color={colours.accent} />
       {label ? <Muted>{label}</Muted> : null}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: Colors.background },
+const useStyles = makeStyles((colours) => ({
+  safe: { flex: 1, backgroundColor: colours.background },
   scroll: { padding: Spacing.three, paddingBottom: Spacing.five, alignItems: 'center' },
   column: { width: '100%', maxWidth: MaxContentWidth, gap: Spacing.three },
   footer: {
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Colors.line,
-    backgroundColor: Colors.background,
+    borderTopColor: colours.line,
+    backgroundColor: colours.background,
     padding: Spacing.two,
     alignItems: 'center',
   },
-  title: { color: Colors.text, fontFamily: Fonts.bookMedium, fontSize: 27, lineHeight: 32 },
+  title: { color: colours.text, fontFamily: Fonts.bookMedium, fontSize: 27, lineHeight: 32 },
   name: { gap: Spacing.one + 2 },
-  word: { color: Colors.muted, fontFamily: Fonts.bookItalic, fontSize: 15, lineHeight: 20 },
-  epigraph: { color: Colors.text, fontFamily: Fonts.bookItalic, fontSize: 22, lineHeight: 30 },
-  told: { color: Colors.text, fontFamily: Fonts.book, fontSize: 17, lineHeight: 26 },
+  word: { color: colours.muted, fontFamily: Fonts.bookItalic, fontSize: 15, lineHeight: 20 },
+  epigraph: { color: colours.text, fontFamily: Fonts.bookItalic, fontSize: 22, lineHeight: 30 },
+  told: { color: colours.text, fontFamily: Fonts.book, fontSize: 17, lineHeight: 26 },
   said: { flexDirection: 'row', gap: Spacing.two + 4, alignItems: 'flex-start' },
   saidWords: { flex: 1, paddingTop: 5 },
-  body: { color: Colors.text, fontFamily: Fonts.sans, fontSize: 16, lineHeight: 24 },
-  muted: { color: Colors.muted, fontFamily: Fonts.sans, fontSize: 14, lineHeight: 20 },
+  body: { color: colours.text, fontFamily: Fonts.sans, fontSize: 16, lineHeight: 24 },
+  muted: { color: colours.muted, fontFamily: Fonts.sans, fontSize: 14, lineHeight: 20 },
   card: {
-    backgroundColor: Colors.surface,
+    backgroundColor: colours.surface,
     borderRadius: 14,
     padding: Spacing.three,
     gap: Spacing.two,
     borderWidth: 1,
-    borderColor: Colors.line,
+    borderColor: colours.line,
   },
   button: {
     minHeight: 50, // a comfortable thing to hit with a thumb
@@ -170,12 +183,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1,
   },
-  plain: { backgroundColor: Colors.surface, borderColor: Colors.line },
-  accent: { backgroundColor: Colors.accent, borderColor: Colors.accent },
+  plain: { backgroundColor: colours.surface, borderColor: colours.line },
+  accent: { backgroundColor: colours.accent, borderColor: colours.accent },
   pressed: { opacity: 0.6 },
-  buttonText: { color: Colors.text, fontFamily: Fonts.sansBold, fontSize: 16, lineHeight: 22 },
-  buttonDetail: { color: Colors.muted, fontFamily: Fonts.sans, fontSize: 13, lineHeight: 18, marginTop: Spacing.half },
-  accentText: { color: Colors.onAccent },
-  accentDetail: { color: Colors.onAccent, opacity: 0.8 },
+  buttonText: { color: colours.text, fontFamily: Fonts.sansBold, fontSize: 16, lineHeight: 22 },
+  buttonDetail: { color: colours.muted, fontFamily: Fonts.sans, fontSize: 13, lineHeight: 18, marginTop: Spacing.half },
+  accentText: { color: colours.onAccent },
+  accentDetail: { color: colours.onAccent, opacity: 0.8 },
   busy: { flexDirection: 'row', gap: Spacing.two, alignItems: 'center', padding: Spacing.two },
-});
+}));

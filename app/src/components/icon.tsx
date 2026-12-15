@@ -7,7 +7,7 @@
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
 import { ICONS, type IconName, type IconPart } from '@/components/icon-paths';
-import { Colors } from '@/constants/theme';
+import { useColours } from '@/lib/look';
 
 export type { IconName };
 
@@ -30,7 +30,9 @@ function part(piece: IconPart, colour: string, key: number) {
   return <Path key={key} d={piece.d} fill={fill} />;
 }
 
-export function Icon({ name, size = 20, colour = Colors.text, weight = 1.7, label }: Props) {
+export function Icon({ name, size = 20, colour, weight = 1.7, label }: Props) {
+  const colours = useColours();
+  const stroke = colour ?? colours.text; // the colour of the words beside it
   const parts: readonly IconPart[] = ICONS[name] ?? ICONS.other;
   return (
     <Svg
@@ -38,7 +40,7 @@ export function Icon({ name, size = 20, colour = Colors.text, weight = 1.7, labe
       height={size}
       viewBox="0 0 24 24"
       fill="none"
-      stroke={colour}
+      stroke={stroke}
       strokeWidth={weight}
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -46,7 +48,7 @@ export function Icon({ name, size = 20, colour = Colors.text, weight = 1.7, labe
       accessibilityRole={label ? 'image' : undefined}
       accessibilityLabel={label}
       testID={`icon-${name}`}>
-      {parts.map((piece, index) => part(piece, colour, index))}
+      {parts.map((piece, index) => part(piece, stroke, index))}
     </Svg>
   );
 }

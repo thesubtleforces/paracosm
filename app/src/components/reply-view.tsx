@@ -3,15 +3,16 @@
  * them; a card or a notice is its words; a picture is a picture. Choices are buttons.
  */
 
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, Text, View } from 'react-native';
 
 import { Icon, type IconName, isIcon } from '@/components/icon';
 import { Lantern } from '@/components/lantern';
 import { Clip, Picture, Voice } from '@/components/media';
 import { RollBar } from '@/components/roll-bar';
 import { Body, Card, Epigraph, Muted, Told } from '@/components/ui';
-import { Colors, Fonts, Spacing } from '@/constants/theme';
+import { Fonts, Spacing } from '@/constants/theme';
 import type { Choice, Reply } from '@/lib/api';
+import { makeStyles, useColours } from '@/lib/look';
 
 type Props = {
   reply: Reply;
@@ -91,6 +92,7 @@ export function cardBlocks(text: string): Block[] {
 }
 
 function CardWords({ text }: { text: string }) {
+  const styles = useStyles();
   return (
     <>
       {cardBlocks(text).map((block, index) =>
@@ -128,6 +130,8 @@ type RowProps = { choice: Choice; disabled?: boolean; onPress: () => void };
  * chance that it works with what it risks under it.
  */
 function ChoiceRow({ choice, disabled, onPress }: RowProps) {
+  const styles = useStyles();
+  const colours = useColours();
   const odds = choiceOdds(choice);
   const icon = choiceIcon(choice);
   return (
@@ -138,7 +142,7 @@ function ChoiceRow({ choice, disabled, onPress }: RowProps) {
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [styles.choice, (pressed || disabled) && styles.pressed]}>
-      {icon ? <Icon name={icon} size={20} colour={Colors.muted} /> : null}
+      {icon ? <Icon name={icon} size={20} colour={colours.muted} /> : null}
       <Text style={styles.choiceLabel}>{choice.label}</Text>
       {odds ? (
         <View style={styles.odds}>
@@ -151,6 +155,8 @@ function ChoiceRow({ choice, disabled, onPress }: RowProps) {
 }
 
 export function ReplyView({ reply, absolute = (url) => url, token = '', onChoose, busy }: Props) {
+  const styles = useStyles();
+  const colours = useColours();
   if (reply.kind === 'none') return null;
   if (reply.kind === 'media') {
     const uri = absolute(reply.url);
@@ -193,13 +199,13 @@ export function ReplyView({ reply, absolute = (url) => url, token = '', onChoose
       )}
       {reply.hero ? (
         <View style={styles.goalRow}>
-          <Icon name="hero" size={18} colour={Colors.muted} />
+          <Icon name="hero" size={18} colour={colours.muted} />
           <Muted style={styles.heroLine}>{unmarked(reply.hero)}</Muted>
         </View>
       ) : null}
       {reply.goal ? (
         <View style={styles.goalRow}>
-          <Icon name="goal" size={18} colour={Colors.accent} />
+          <Icon name="goal" size={18} colour={colours.accent} />
           <Text style={styles.goal}>{unmarked(reply.goal)}</Text>
         </View>
       ) : null}
@@ -229,17 +235,17 @@ export function ReplyView({ reply, absolute = (url) => url, token = '', onChoose
   return story ? <View style={styles.scene}>{inner}</View> : <Card>{inner}</Card>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colours) => ({
   scene: { gap: Spacing.two + 4 },
   dice: { fontFamily: Fonts.bookItalic, fontSize: 15, lineHeight: 21 },
-  heading: { color: Colors.text, fontFamily: Fonts.bookMedium, fontSize: 27, lineHeight: 32 },
+  heading: { color: colours.text, fontFamily: Fonts.bookMedium, fontSize: 27, lineHeight: 32 },
   goalRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
   heroLine: { flex: 1 },
-  goal: { flex: 1, color: Colors.accent, fontFamily: Fonts.sansBold, fontSize: 15, lineHeight: 20 },
+  goal: { flex: 1, color: colours.accent, fontFamily: Fonts.sansBold, fontSize: 15, lineHeight: 20 },
   sheet: { fontFamily: Fonts.mono, fontSize: 14 },
-  cardTitle: { color: Colors.text, fontFamily: Fonts.bookMedium, fontSize: 21, lineHeight: 27 },
+  cardTitle: { color: colours.text, fontFamily: Fonts.bookMedium, fontSize: 21, lineHeight: 27 },
   cardHead: {
-    color: Colors.text,
+    color: colours.text,
     fontFamily: Fonts.sansBold,
     fontSize: 15,
     lineHeight: 21,
@@ -248,7 +254,7 @@ const styles = StyleSheet.create({
   aside: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
   asideWords: {
     flex: 1,
-    color: Colors.muted,
+    color: colours.muted,
     fontFamily: Fonts.bookItalic,
     fontSize: 15.5,
     lineHeight: 22,
@@ -264,12 +270,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three - 2,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: Colors.line,
-    backgroundColor: Colors.surface,
+    borderColor: colours.line,
+    backgroundColor: colours.surface,
   },
   pressed: { opacity: 0.6 },
-  choiceLabel: { flex: 1, color: Colors.text, fontFamily: Fonts.sansMedium, fontSize: 15.5, lineHeight: 21 },
+  choiceLabel: { flex: 1, color: colours.text, fontFamily: Fonts.sansMedium, fontSize: 15.5, lineHeight: 21 },
   odds: { alignItems: 'flex-end', gap: 1 },
-  chance: { color: Colors.accent, fontFamily: Fonts.sansBold, fontSize: 15, lineHeight: 20 },
-  risk: { color: Colors.muted, fontFamily: Fonts.sans, fontSize: 11.5, lineHeight: 15 },
-});
+  chance: { color: colours.accent, fontFamily: Fonts.sansBold, fontSize: 15, lineHeight: 20 },
+  risk: { color: colours.muted, fontFamily: Fonts.sans, fontSize: 11.5, lineHeight: 15 },
+}));

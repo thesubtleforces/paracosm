@@ -32,6 +32,7 @@ from paracosm.game.models import CampaignState, dump_state, load_state
 from paracosm.game.pacing import chapter_count, status_line
 from paracosm.game.saga import place
 from paracosm.ids import TABLE, is_id
+from paracosm.media.palette import checked, is_light
 from paracosm.media.walk import WalkRefused
 from paracosm.notify.push import BadAddress
 from paracosm.safety.invites import PREFIX as INVITE_PREFIX
@@ -437,9 +438,13 @@ class AppFrontend:
         player = self._player(session)
         table = self._table(session, player, create=False)
         if table is None or not TableStore.exists(self.svc.config.home, table.id):
-            return {"turns": [], "last_seq": 0}
+            return {"turns": [], "last_seq": 0, "look": None}
         with TableStore(self.svc.config.home, table.id, self.svc.clock) as store:
             turns = store.turns_after(max(0, after), max(1, min(100, limit)))
+            campaign = store.campaign()
+        # The colours of the story at this table now. The story screen asks for the feed
+        # after every move, so it changes its colours as a new story begins.
+        state = load_state(campaign.state) if campaign is not None and campaign.state else None
         mine = f"app:{player.id}:"
         shown = []
         for turn in turns:
@@ -458,7 +463,8 @@ class AppFrontend:
         # being written already holds its place in the order, and an app told of that
         # place would ask only for what comes after it: the scene itself would never be
         # shown, and every button under the scene before it would be a moment too old.
-        return {"turns": shown, "last_seq": turns[-1].seq if turns else max(0, after)}
+        return {"turns": shown, "last_seq": turns[-1].seq if turns else max(0, after),
+                "look": look_of(state)}  # fmt: skip
 
     # -- pictures, clips and voice, as items in the feed ----------------------------------------
 
@@ -848,7 +854,15 @@ def summary(state: CampaignState) -> dict[str, Any]:
         "turn": state.turn,
         "form": state.form,
         "place": place(state.saga) if state.saga else "",
+        "look": look_of(state),
     }
+
+
+def look_of(state: CampaignState | None) -> dict[str, Any] | None:
+    """A story's own colours as the app is given them, or None for the quiet look. Read
+    again as they are sent: a set kept from before a rule changed is still held to it."""
+    look = checked(state.look) if state is not None else {}
+    return {**look, "light": is_light(look)} if look else None
 
 
 def shape(reply: Reply) -> dict[str, Any]:

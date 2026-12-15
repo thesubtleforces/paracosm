@@ -197,7 +197,8 @@ phone asks for less.
 | The lantern | **In the app and the site**: beside the Game Master's welcome and its asides |
 | Drawn icons | **In the app and the site** for its places, the goal, the hero, the clock, the roll, the game's own buttons and every choice in a story. The app shows no emoji |
 | A card's heading | **In the app and the site**: where a chat leads a line with an emoji, the app sets a heading and leaves the emoji to the chat |
-| A story's own colours | Not built |
+| A story's own colours | **In the game** (15 Dec). The story screen and its table wear them, with the bar under them; the shelf, the passport and everything else stay quiet. Three of the six starter stories are as drawn on the board (The Glass Ledger, The Road to Saffron Gate, The Silent Bell); the other three were set by hand in the same manner and have not been before the owner: Karrow Ford in moss and torchlight, Six Lights Below in the deep and a lamp's cold light, Wither Hollow in soot and faded rose. Every set is checked for words that can be read (4.5 to 1), and a set that fails is left for the quiet look |
+| A described story's colours | **In the game**, and not as first planned. The plan was to take them from the story's picture. The game installs nothing on the server it runs on, and reading a picture's pixels needs a library it does not have. So the opening's writer chooses two words, where the story happens (ink, violet, sea, forest, earth, wine, snow, sand, mist) and the one light in it (gold, amber, rose, red, teal, cyan, green, violet), and the set is built from those: 72 sets, each checked |
 | A choice's kind, from a fixed list | **In the game** (15 Dec): twenty kinds, named by the narrator. The app draws each; a chat shows one fixed emoji for each (`docs/design/STORY-STRUCTURE.md`) |
 | The passport, the ending and choosing a hero, as drawn | Not built |
 | Faces: the people you meet, the hero, emblems | Not built |

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
 import { Body, Busy, Card, Muted, Screen, Title } from '@/components/ui';
-import { Colors, Fonts, Spacing } from '@/constants/theme';
+import { Fonts, Spacing } from '@/constants/theme';
 import { ApiError, type TableView } from '@/lib/api';
+import { makeStyles, useColours, useWear } from '@/lib/look';
 import { useSession } from '@/lib/session';
 
 function signed(value: number): string {
@@ -12,9 +13,15 @@ function signed(value: number): string {
 }
 
 export default function TableScreen() {
+  const styles = useStyles();
+  const colours = useColours();
   const { api, table } = useSession();
   const [view, setView] = useState<TableView | null>(null);
   const [problem, setProblem] = useState('');
+  // A story's table wears the story's colours. Until the table has been fetched nothing
+  // is known, and whatever is being worn stays on: coming here from the story does not
+  // flash the quiet look in between.
+  useWear(view === null ? undefined : (view.story?.look ?? null));
 
   useEffect(() => {
     let live = true;
@@ -53,7 +60,7 @@ export default function TableScreen() {
       <Card>
         <Text style={styles.heading} accessibilityRole="header">Quest log</Text>
         <View style={styles.top}>
-          <Icon name="goal" size={18} colour={Colors.accent} />
+          <Icon name="goal" size={18} colour={colours.accent} />
           <Body style={styles.goal}>{story.goal}</Body>
         </View>
         {story.stakes ? <Muted>At stake: {story.stakes}</Muted> : null}
@@ -65,7 +72,7 @@ export default function TableScreen() {
         {story.chapter.objectives.map((objective) => (
           <View key={objective.label} style={styles.place}>
             {objective.done >= objective.total ? (
-              <Icon name="check" size={18} colour={Colors.accent} label="Done" />
+              <Icon name="check" size={18} colour={colours.accent} label="Done" />
             ) : (
               <View style={styles.box} />
             )}
@@ -77,7 +84,7 @@ export default function TableScreen() {
         ))}
         {story.clock ? (
           <View style={styles.place}>
-            <Icon name="clock" size={16} colour={Colors.muted} />
+            <Icon name="clock" size={16} colour={colours.muted} />
             <Muted>
               {story.clock.left} {story.clock.unit} until {story.clock.until}
             </Muted>
@@ -137,14 +144,14 @@ export default function TableScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  heading: { color: Colors.text, fontFamily: Fonts.bookMedium, fontSize: 20, lineHeight: 25 },
-  goal: { flex: 1, color: Colors.accent, fontFamily: Fonts.sansBold },
+const useStyles = makeStyles((colours) => ({
+  heading: { color: colours.text, fontFamily: Fonts.bookMedium, fontSize: 20, lineHeight: 25 },
+  goal: { flex: 1, color: colours.accent, fontFamily: Fonts.sansBold },
   place: { flexDirection: 'row', gap: Spacing.two, alignItems: 'center' },
   top: { flexDirection: 'row', gap: Spacing.two, alignItems: 'flex-start' },
   fill: { flex: 1 },
-  box: { width: 14, height: 14, margin: 2, borderRadius: 3, borderWidth: 1.5, borderColor: Colors.muted },
-  dot: { width: 8, height: 8, borderRadius: 4, marginHorizontal: 6, backgroundColor: Colors.line },
-  dotHere: { backgroundColor: Colors.accent },
+  box: { width: 14, height: 14, margin: 2, borderRadius: 3, borderWidth: 1.5, borderColor: colours.muted },
+  dot: { width: 8, height: 8, borderRadius: 4, marginHorizontal: 6, backgroundColor: colours.line },
+  dotHere: { backgroundColor: colours.accent },
   here: { fontFamily: Fonts.sansBold },
-});
+}));
