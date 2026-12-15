@@ -14,10 +14,16 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from paracosm.game.mechanics import OUTCOME_WORDS, Resolution, make_threat
+from paracosm.game.mechanics import (
+    Resolution,
+    chance,
+    make_threat,
+    needed,
+    rolled_words,
+    verdict,
+)
 from paracosm.game.models import (
     DIFFICULTIES,
-    DIFFICULTY_LABEL,
     MAX_INVENTORY,
     MAX_ITEM_NAME,
     RISKS,
@@ -290,6 +296,12 @@ def describe_outcome(
             "critical": "success, and better than hoped: one small thing more goes their way",
             "strong": "a clean success",
             "success": "success",
+            "narrow": (
+                "success, at a cost: the attempt works, and what it cost them (below) "
+                "lands in this same scene"
+                if res.cost
+                else "success, but only just"
+            ),
             "failure": "failure",
             "hard_failure": "failure, and it makes matters worse",
             "fumble": "failure, and it makes matters worse (never slapstick unless the tone "
@@ -320,7 +332,8 @@ def describe_outcome(
             )
     if res.complication and not res.damage_taken:
         lines.append("Something more goes wrong: a new problem enters the scene.")
-    if res.roll is not None and not res.success and not res.damage_taken:
+    paid = res.roll is not None and (not res.success or res.outcome == "narrow")
+    if paid and not res.damage_taken:
         # The sheet and the story must agree: a wound the engine did not deal is not real.
         lines.append(f"{character.name} is not hurt by this: do not describe an injury.")
     if not shared:
@@ -1292,7 +1305,13 @@ def finale_strangers(
 
 
 def dice_line(res: Resolution, shown: bool, who: str = "") -> str:
-    """The roll, shown honestly: the die, the modifier, the total and what it was against.
+    """The roll, in words anyone can read: the chance it had, what the die showed against
+    what it had to, and what came of it.
+
+    It used to be written in a rulebook's notation ("d20(16) + 2 = 18 vs Routine 11"),
+    which meant nothing to a player who had never sat at a tabletop. "Needed" is what the
+    die itself had to show for a clean success, the hero's skill already counted in, so
+    that one number is read against one. The roll log keeps everything else.
 
     ``who`` names the character at a table, where several roll in one round.
     """
@@ -1302,14 +1321,8 @@ def dice_line(res: Resolution, shown: bool, who: str = "") -> str:
     stat = (check.stat or "").capitalize()
     if who:
         stat = f"{who}, {stat}"
-    if len(roll.dice) == 2:
-        die = f"d20({roll.dice[0]}, {roll.dice[1]} → {roll.kept})"
-    else:
-        die = f"d20({roll.kept})"
-    sign = "+" if roll.modifier >= 0 else "−"
-    against = (
-        f"Defense {roll.dc}" if res.fought
-        else f"{DIFFICULTY_LABEL.get(check.difficulty or '', 'DC')} {roll.dc}"
-    )  # fmt: skip
-    words = OUTCOME_WORDS[roll.outcome]
-    return f"🎲 {stat}: {die} {sign} {abs(roll.modifier)} = {roll.total} vs {against}: {words}"
+    return (
+        f"🎲 {stat} · {chance(roll.modifier, roll.dc, roll.mode)}% chance · "
+        f"rolled {rolled_words(roll.dice, roll.kept, roll.mode)}, "
+        f"needed {needed(roll.modifier, roll.dc)} · {verdict(roll.outcome, res.cost)}"
+    )

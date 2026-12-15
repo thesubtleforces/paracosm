@@ -32,8 +32,8 @@ def render_text(reply: Reply) -> str:
             parts.append(esc(extra["hero_line"]))
         if extra.get("goal_line"):
             parts.append(f"<b>{esc(extra['goal_line'])}</b>")
-        if reply.status_line and reply.kind == "scene":
-            parts.append(f"<i>{esc(reply.status_line)}</i>")
+        if reply.kind == "scene":
+            parts.append(_standing(reply))
         if reply.kind == "ending" and extra.get("stats"):
             parts.append(esc(extra["stats"]))
         if reply.kind == "scene" and extra.get("round_line"):
@@ -42,13 +42,23 @@ def render_text(reply: Reply) -> str:
         parts.append(f"<pre>{esc(reply.text)}</pre>")
     else:
         parts.append(esc(reply.text))
-        if reply.status_line and reply.choices:
-            parts.append(f"<i>{esc(reply.status_line)}</i>")
+        if reply.choices:
+            parts.append(_standing(reply))
     if reply.hint:
         parts.append(f"<i>{esc(reply.hint)}</i>")
     if reply.free_text_hint:
         parts.append(esc(reply.free_text_hint))
     return "\n\n".join(p for p in parts if p.strip())
+
+
+def _standing(reply: Reply) -> str:
+    """Where the story stands, and under it what the choices below risk. The risks are
+    said here and not on the buttons: a button is one short line, and a phone cuts a
+    long one off."""
+    lines = [f"<i>{esc(reply.status_line)}</i>"] if reply.status_line else []
+    if reply.extra.get("risk_line"):
+        lines.append(esc(reply.extra["risk_line"]))
+    return "\n".join(lines)
 
 
 def render_markup(reply: Reply) -> dict[str, Any] | None:
@@ -74,10 +84,13 @@ def render_markup(reply: Reply) -> dict[str, Any] | None:
         scene_choice = choice.key.isdigit()
         label = f"{choice.emoji} {choice.label}".strip()
         text = f"{choice.key}  {label}" if scene_choice else label
-        if len(text) > MAX_BUTTON_TEXT:
-            text = text[: MAX_BUTTON_TEXT - 1].rstrip() + "…"
+        # The chance that it works closes the button, and is never what a long label
+        # loses: the label gives way instead.
+        odds = "" if choice.chance is None else f" · {choice.chance}%"
+        if len(text) + len(odds) > MAX_BUTTON_TEXT:
+            text = text[: MAX_BUTTON_TEXT - len(odds) - 1].rstrip() + "…"
         data = make_callback(RULES_VERSION, seq if scene_choice else 0, choice.key)
-        rows.append([button(text, data)])
+        rows.append([button(text + odds, data)])
     if tools:
         rows.append(tools)
     if rating:

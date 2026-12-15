@@ -1,8 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { liveFrom, standing } from '@/app/story';
-import { ReplyView } from '@/components/reply-view';
-import type { Reply, Turn } from '@/lib/api';
+import { ReplyView, choiceOdds } from '@/components/reply-view';
+import { zones } from '@/components/roll-bar';
+import type { Reply, Roll, Turn } from '@/lib/api';
 import { AFTER_A_MOVE, follower } from '@/lib/later';
 
 function reply(over: Partial<Reply>): Reply {
@@ -64,6 +65,68 @@ test('a scene shows its dice, its words and its choices, and a tap is passed on'
   expect(screen.getByText('🎯 Goal: relight the lamp')).toBeTruthy();
   await fireEvent.press(screen.getByTestId('choice-1'));
   expect(chosen).toEqual(['c1:4:1']);
+});
+
+test('a choice says the chance that it works and what it risks, before it is tapped', async () => {
+  const risky = { ...climb, chance: 45, risk: 'harm' };
+  const sure = { key: '2', label: 'Read the logbook', emoji: '📖', url: '', data: 'c1:4:2', chance: null, risk: '' };
+  expect(choiceOdds(risky)).toBe('45% · risks harm');
+  expect(choiceOdds({ ...risky, risk: '' })).toBe('45%');
+  expect(choiceOdds(sure)).toBe(''); // it is not rolled for: nothing to say
+  expect(choiceOdds(climb)).toBe(''); // an older game sends neither
+  const chosen: string[] = [];
+  await render(<ReplyView reply={reply({ text: 'Rain.', choices: [risky, sure] })} onChoose={(c) => chosen.push(c.data)} />);
+  // Its own smaller line under the words, so a long choice never wraps mid-number...
+  expect(screen.getByText('🪜 Climb to the lamp room')).toBeTruthy();
+  expect(screen.getByText('45% · risks harm')).toBeTruthy();
+  // ...and one sentence for someone who is listening and not looking.
+  expect(screen.getByLabelText('🪜 Climb to the lamp room · 45% · risks harm')).toBeTruthy();
+  expect(screen.getByLabelText('📖 Read the logbook')).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('choice-1'));
+  expect(chosen).toEqual(['c1:4:1']);
+});
+
+const rolled = (over: Partial<Roll>): Roll => ({
+  stat: 'Wits', chance: 75, rolled: 16, rolled_text: '16', needed: 9, works_from: 6, works: true,
+  verdict: 'it works, cleanly',
+  ...over,
+});
+
+test('a roll is drawn as one number against one threshold', async () => {
+  // Twenty faces: those under the lowest that works, the near misses, and the clean ones.
+  const faces = zones({ needed: 9, works_from: 6 });
+  expect(faces).toHaveLength(20);
+  expect(faces.slice(0, 5)).toEqual(['fails', 'fails', 'fails', 'fails', 'fails']);
+  expect(faces.slice(5, 8)).toEqual(['close', 'close', 'close']);
+  expect(faces.slice(8).every((zone) => zone === 'clean')).toBe(true);
+  expect(zones({ needed: 20, works_from: 20 }).filter((zone) => zone !== 'fails')).toEqual(['clean']);
+
+  const view = await render(
+    <ReplyView reply={reply({ text: 'The hook is bare.', dice: '🎲 Wits · 75% chance · rolled 16', roll: rolled({}) })} />,
+  );
+  expect(screen.getByText('🎲 Wits · 75% chance')).toBeTruthy();
+  expect(screen.getByText('it works, cleanly')).toBeTruthy();
+  expect(screen.getByText('Rolled 16')).toBeTruthy();
+  expect(screen.getByText('Needed 9')).toBeTruthy();
+  expect(screen.getByTestId('roll-landed-clean')).toBeTruthy();
+  expect(screen.getByLabelText('Rolled 16, needed 9')).toBeTruthy(); // one sentence, not twenty cells
+  expect(screen.queryByText('🎲 Wits · 75% chance · rolled 16')).toBeNull(); // not said twice
+
+  await view.rerender(
+    <ReplyView reply={reply({ text: 'x', roll: rolled({ rolled: 7, rolled_text: '7', verdict: 'close: it works, at a cost' }) })} />,
+  );
+  expect(screen.getByTestId('roll-landed-close')).toBeTruthy();
+  expect(screen.getByText('close: it works, at a cost')).toBeTruthy();
+
+  const failed = rolled({ rolled: 3, rolled_text: '3 (the worse of 3 and 12)', works: false, verdict: 'it fails' });
+  await view.rerender(<ReplyView reply={reply({ text: 'x', roll: failed })} />);
+  expect(screen.getByTestId('roll-landed-fails')).toBeTruthy();
+  expect(screen.getByText('Rolled 3 (the worse of 3 and 12)')).toBeTruthy();
+
+  // A game that sends no numbers, or hides its dice, is shown as it always was.
+  await view.rerender(<ReplyView reply={reply({ text: 'x', dice: '🎲 the line as sent', roll: null })} />);
+  expect(screen.getByText('🎲 the line as sent')).toBeTruthy();
+  expect(screen.queryByTestId('roll-bar')).toBeNull();
 });
 
 test('a scene that has passed shows its words and no buttons', async () => {

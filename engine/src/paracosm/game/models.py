@@ -36,11 +36,18 @@ OUTCOMES: tuple[str, ...] = (
     "critical",
     "strong",
     "success",
+    "narrow",  # a near miss: it works, and what was at risk is paid all the same
     "failure",
     "hard_failure",
     "fumble",
 )
-SUCCESSES = frozenset({"critical", "strong", "success"})
+SUCCESSES = frozenset({"critical", "strong", "success", "narrow"})
+# How far short of its mark a roll may fall and still work, at a cost. The scale above is
+# the classic edition's, on which an ordinary task was close to an even chance: played for
+# real, 46 rolls in 100 failed and a story could go nine turns with nothing gained. Easier
+# numbers would have fixed the failing and taken the bite out of the clock and of wounds.
+# A near miss keeps both: the story moves, and the cost lands as often as it did.
+NEAR_MISS = 3
 
 RATINGS: tuple[str, ...] = ("PG", "PG-13", "R")
 FORMS: tuple[str, ...] = ("short", "full", "table", "daily", "feature", "epic", "infinite")
@@ -190,8 +197,6 @@ class Round:
 @dataclass
 class Tally:
     rolls: int = 0
-    best_total: int | None = None
-    worst_total: int | None = None
     started_at: float = 0.0
     fourth_wall: int = 0
     refusals: int = 0

@@ -86,6 +86,56 @@ plays, and a story already begun keeps the copy it began with. `paracosm doctor`
 `paracosm worlds` say when a plan is old, and `paracosm worlds build --stale` writes only
 those again.
 
+## The dice
+
+One twenty-sided die, plus the hero's skill, against a fixed scale: an easy task is 8, an
+ordinary one 11, a hard one 14, heroic 17, legendary 20. A natural 20 always works and a
+natural 1 never does. That much is the classic edition's and is unchanged.
+
+**A near miss works, at a cost.** A roll that falls short by three or less
+(`models.NEAR_MISS`) still works: the story moves on as it does on any success, and what
+the choice risked (harm, time, trouble) is paid all the same. In a fight it is a blow
+landed and a blow taken. Where nothing was at risk it works with nothing to pay. Short by
+four to seven is a plain failure. Short by eight or more, or a natural 1, is a bad one,
+and brings a new problem with it.
+
+Why this and not easier numbers. On the scale alone an ordinary task was close to an even
+chance, and 46 real rolls in 100 failed. Making every step three easier would also have
+brought failure under a third, but by taking costs away: the clock and wounds would have
+lost their bite. With a near miss the cost lands about as often as it did, and the story
+moves on more.
+
+| The chance that a choice works | Best skill (+2) | Average (0) | Weak (-1) |
+| --- | --- | --- | --- |
+| Ordinary task | 75% | 65% | 60% |
+| Hard task | 60% | 50% | 45% |
+
+One thing is not softened: with death switched on, the last-chance roll of a hero who is
+struck down saves them only if it is made on its mark.
+
+**What a player is shown** (`game/mechanics.py`, `game/verbs.py`, `telegram/render.py`):
+
+- **Before a tap, each choice says the chance that it works,** worked out from the hero's
+  own sheet by the same code that will roll it (`mechanics.choice_chance`): their skill,
+  a threat's defence in a fight, the worse of two dice when they are wounded. A choice
+  that is not rolled for shows no number.
+- **What the choices risk.** In a chat, one line above the buttons ("At risk: 2 harm ·
+  3 time"), because a Telegram button is a single short line and a phone cuts a long one
+  off. In the app, on each button ("Climb to the bell chamber · 45% · risks harm").
+- **When the dice land, one line, one number against one threshold:**
+  `🎲 Wits · 75% chance · rolled 16, needed 9 · it works, cleanly`. "Needed" is what the
+  die itself had to show for a clean success, the hero's skill already counted in. A near
+  miss reads `close: it works, at a cost`. In the app the same roll is drawn as a bar of
+  the die's twenty faces, with the one it landed on standing taller.
+- **The first roll of a first story explains itself, once.**
+- **At a table** a button is shared and every hero's chance differs, so buttons carry no
+  number: each player is told their own when they move, in the line only they see.
+- **A player who hides the dice** (`ooc: hide dice`) is shown no numbers at all.
+- **ROLLS keeps everything,** in the same words and then in full: the difficulty by name,
+  who set it and when, every die, the skill's bonus and the sum.
+- **An ending says how the dice went:** "17 turns · 10 of 14 rolls went your way",
+  counted from the roll log, so it is right for a story begun on an older version too.
+
 ## Sagas: stories made of stories
 
 An Epic and a world without end are both a **saga**: a chain of ordinary stories, each with
@@ -195,12 +245,12 @@ they were played again, five rounds in all.
 
 What it did not settle:
 
-- **About half of all rolls still fail** (45 of 82 before, 39 of 76 after). What changed
-  is which: 35 of the first round's rolls were hard or heroic tests, and 4 of the last
-  round's. The rest is the dice scale itself, carried over from the classic edition: an
-  ordinary task is 11 on a d20, so a hero's best skill succeeds six times in ten and an
-  average one five. Lowering each step by two would make an ordinary task succeed about
-  two times in three. That is the owner's rule to change.
+- **About half of all rolls still failed** (45 of 82 before, 39 of 76 after). What changed
+  was which: 35 of the first round's rolls were hard or heroic tests, and 4 of the last
+  round's. The rest was the dice scale itself, carried over from the classic edition: an
+  ordinary task is 11 on a d20, so a hero's best skill succeeded six times in ten and an
+  average one five. That was the owner's rule to change, and on 15 Dec it was: see "The
+  dice", above, and what was measured, below.
 - **These are six plans, and every installation writes its own.** What was tested is the
   way plans are written and played, on one set of them. One of the six had a label that
   hinted at its chapter's reveal; the rule was tightened and that plan written again.
@@ -213,6 +263,51 @@ What it did not settle:
   They cost under half a cent each.
 - A full-length story came out at 14 to 19 turns, not 24: the limits are the most a
   chapter may take, and a player who follows the leads closes chapters sooner.
+
+### The dice rule, measured (15 Dec)
+
+The six real plans were played 1,800 times at each length by a scripted player, through
+the game's own code, with the checks a real narrator had committed in the play-throughs
+above (253 of them: which skill, how hard, what was at risk). The same play under the old
+reading of the die and the one now built:
+
+| A full-length story | Turns | Works | Works, at a cost | Fails | A cost is paid | A new problem | The world steps in | Chapters closed by events |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| As it was | 18.0 | 53% | | 47% | 43% of rolls | 32% of rolls | 2.9 times a story | 0.59 a story |
+| As built | 16.6 | 54% | 15% | 31% | 40% | 21% | 2.1 | 0.31 |
+
+| A short story | Turns | Works | Works, at a cost | Fails | A cost is paid | A new problem | The world steps in | Chapters closed by events |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| As it was | 11.0 | 55% | | 45% | 42% of rolls | 31% of rolls | 1.2 times a story | 2.03 a story |
+| As built | 10.7 | 55% | 15% | 30% | 39% | 20% | 0.9 | 1.64 |
+
+What it shows, and what it does not:
+
+- **Failure falls from nearly half of all rolls to under a third, and a cost is still
+  paid about as often** (40 rolls in 100, from 43).
+- **A new problem arises on fewer rolls** (21 in 100, from 32). A bad failure now starts
+  eight short of the mark where it started five short, so that the plain failure is still
+  the common one. Stories are a little gentler for it.
+- **In a short (free) story, events still close about two chapters in three** (1.64 a
+  story, from 2.03). A chapter of three turns asks for two steps, which is tight under
+  any dice rule. Loosening it further means a short story of twelve turns and not ten.
+- **A scripted player is not a person,** and the checks were drawn from six plans.
+
+Then all six starter stories were played once on real models under the built rule, as a
+pilot player gets them, for 73 cents. Every one reached its ending, in 10 to 17 turns,
+with no chapter under three scenes.
+
+| | Rolls | Worked | Worked, at a cost | Worked, only just | Failed |
+| --- | --- | --- | --- | --- | --- |
+| The round before (the classic scale) | 76 | 37 (49%) | | | 39 (51%) |
+| On the built rule | 68 | 43 (63%) | 6 (9%) | 2 (3%) | 17 (25%) |
+
+Each of the eight near misses was read for how it was told. All six that carried a cost
+showed both halves in the one scene: the climb made and the ribs cracked on the way up,
+the gate shored and too much of the night spent on it, the culvert sealed and the chain
+found unlocked from the inside. Neither of the two with nothing at risk invented a cost.
+Sixty-eight rolls is a small number, and luck moves it: the simulation above is the
+better guide to the rates.
 
 ### A second reader's ten findings (15 Dec)
 

@@ -41,7 +41,14 @@ from paracosm.core.outcome import (
 )
 from paracosm.core.shop import COMMANDS as SHOP_COMMANDS
 from paracosm.core.stories import HOLD_TURNS, Brief, campaign_id_for
-from paracosm.game.mechanics import Check, Resolution, apply_round, resolve_round, roll_record
+from paracosm.game.mechanics import (
+    Check,
+    Resolution,
+    apply_round,
+    choice_chance,
+    resolve_round,
+    roll_record,
+)
 from paracosm.game.models import (
     DEFAULT_PACE,
     MAX_SEATS,
@@ -848,7 +855,15 @@ class Party:
         check = self._check_of_choice(state, character, key)
         outbox = self._declare(turn, campaign, state, character, choice.label, check)
         scene = self._scene_again(store, state)
-        toast = self._t("table.locked_in", name=character.name, label=choice.label)
+        # A table's button is shared and every hero's chance differs, so each player is
+        # told their own here, in the line only they see.
+        odds = choice_chance(state, character, choice) if state.settings.dice_shown else None
+        if odds is None:
+            toast = self._t("table.locked_in", name=character.name, label=choice.label)
+        else:
+            toast = self._t(
+                "table.locked_in_chance", name=character.name, label=choice.label, chance=odds
+            )
         reply = amend(
             scene, extra={**scene.extra, "toast": toast, "edit_origin": True, "light": True}
         )
@@ -1304,7 +1319,7 @@ class Party:
             state.ended = True
             state.ending_id = direction.ending.id if direction.ending else None
             extra["title"] = direction.ending.title if direction.ending else self._t("ending.title")
-            extra["stats"] = e._ending_stats(state)
+            extra["stats"] = e._ending_stats(state, store.roll_log(campaign.id))
             outbox.append(
                 {
                     "kind": "story_ended",

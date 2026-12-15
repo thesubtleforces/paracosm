@@ -1015,7 +1015,7 @@ def test_the_demo_plays_a_story_with_no_keys_and_leaves_nothing_behind(tmp_path:
     done = run_script("--demo", stdin="1\n1\n1\n/quit\n", env={"TMPDIR": str(tmp_path)})
 
     assert done.returncode == 0, done.stderr
-    assert "Goal:" in done.stdout and "d20" in done.stdout
+    assert "Goal:" in done.stdout and "% chance · rolled " in done.stdout
     assert "costs nothing" in done.stdout
     assert list(tmp_path.iterdir()) == []
 

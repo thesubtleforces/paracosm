@@ -48,17 +48,19 @@ export function Card({ children, style }: PropsWithChildren<{ style?: ViewStyle 
 
 type ButtonProps = {
   label: string;
+  /** A smaller line under the label: what the button will cost or how likely it is. */
+  detail?: string;
   onPress: () => void;
   kind?: 'accent' | 'plain';
   disabled?: boolean;
   testID?: string;
 };
 
-export function Button({ label, onPress, kind = 'plain', disabled, testID }: ButtonProps) {
+export function Button({ label, detail, onPress, kind = 'plain', disabled, testID }: ButtonProps) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={detail ? `${label} · ${detail}` : label}
       testID={testID}
       disabled={disabled}
       onPress={onPress}
@@ -68,6 +70,7 @@ export function Button({ label, onPress, kind = 'plain', disabled, testID }: But
         (pressed || disabled) && styles.pressed,
       ]}>
       <Text style={[styles.buttonText, kind === 'accent' && styles.accentText]}>{label}</Text>
+      {detail ? <Text style={[styles.buttonDetail, kind === 'accent' && styles.accentText]}>{detail}</Text> : null}
     </Pressable>
   );
 }
@@ -114,6 +117,7 @@ const styles = StyleSheet.create({
   accent: { backgroundColor: Colors.accent },
   pressed: { opacity: 0.6 },
   buttonText: { color: Colors.text, fontSize: 16, fontWeight: '600' },
+  buttonDetail: { color: Colors.muted, fontSize: 13, lineHeight: 18, marginTop: Spacing.half },
   accentText: { color: Colors.onAccent },
   busy: { flexDirection: 'row', gap: Spacing.two, alignItems: 'center', padding: Spacing.two },
 });

@@ -6,6 +6,7 @@
 import { Linking, StyleSheet, Text, View } from 'react-native';
 
 import { Clip, Picture, Voice } from '@/components/media';
+import { RollBar } from '@/components/roll-bar';
 import { Body, Button, Card, Muted } from '@/components/ui';
 import { Colors, Spacing } from '@/constants/theme';
 import type { Choice, Reply } from '@/lib/api';
@@ -23,6 +24,18 @@ type Props = {
 
 export function isStory(reply: Reply): boolean {
   return reply.kind === 'scene' || reply.kind === 'ending';
+}
+
+/**
+ * What a player should know of a choice before tapping it, under its words: the chance
+ * that it works and what it risks. Nothing for a choice that is not rolled for: it
+ * simply works.
+ */
+export function choiceOdds(choice: Choice): string {
+  const parts: string[] = [];
+  if (choice.chance != null) parts.push(`${choice.chance}%`);
+  if (choice.risk) parts.push(`risks ${choice.risk}`);
+  return parts.join(' · ');
 }
 
 export function ReplyView({ reply, absolute = (url) => url, token = '', onChoose, busy }: Props) {
@@ -45,7 +58,11 @@ export function ReplyView({ reply, absolute = (url) => url, token = '', onChoose
   const story = isStory(reply);
   return (
     <Card style={story ? styles.scene : undefined}>
-      {reply.dice ? <Muted style={styles.dice}>{reply.dice}</Muted> : null}
+      {reply.roll ? (
+        <RollBar roll={reply.roll} />
+      ) : reply.dice ? (
+        <Muted style={styles.dice}>{reply.dice}</Muted>
+      ) : null}
       {reply.kind === 'ending' && reply.title ? <Text style={styles.heading}>{reply.title}</Text> : null}
       <Body style={reply.kind === 'sheet' ? styles.sheet : undefined}>{reply.text}</Body>
       {reply.hero ? <Muted>{reply.hero}</Muted> : null}
@@ -61,6 +78,7 @@ export function ReplyView({ reply, absolute = (url) => url, token = '', onChoose
               testID={`choice-${choice.key}`}
               disabled={busy}
               label={`${choice.emoji} ${choice.label}`.trim()}
+              detail={choiceOdds(choice)}
               onPress={() => (choice.url ? void Linking.openURL(choice.url) : onChoose(choice))}
             />
           ))}

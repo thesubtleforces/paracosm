@@ -7,12 +7,39 @@
 
 import type { Beat, Entered, Opened } from './walk';
 
-export type Choice = { key: string; label: string; emoji: string; url: string; data: string };
+export type Choice = {
+  key: string;
+  label: string;
+  emoji: string;
+  url: string;
+  data: string;
+  /** The chance in a hundred that it works. Absent or null: it is not rolled for. */
+  chance?: number | null;
+  /** What it costs if the roll goes against it ("harm", "time"). Empty: nothing. */
+  risk?: string;
+};
+
+/** A roll as numbers, for the bar: where the die fell on its twenty faces. */
+export type Roll = {
+  stat: string;
+  chance: number;
+  rolled: number;
+  /** The die as words: "16", or with two dice "16 (the better of 16 and 7)". */
+  rolled_text: string;
+  /** The lowest face that works cleanly, the hero's skill already counted in. */
+  needed: number;
+  /** The lowest face that works at all: from here up to `needed` it works at a cost. */
+  works_from: number;
+  works: boolean;
+  verdict: string;
+};
 
 export type Reply = {
   kind: 'scene' | 'ending' | 'card' | 'notice' | 'sheet' | 'media' | 'none';
   text: string;
   dice: string;
+  /** The same roll as numbers. Absent from an older game, null where nothing was rolled. */
+  roll?: Roll | null;
   status: string;
   hint: string;
   say: string;

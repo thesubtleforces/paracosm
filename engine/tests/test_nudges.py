@@ -88,7 +88,8 @@ def test_a_story_left_five_days_is_mentioned_once_and_one_tap_returns_to_it(
     assert days_pass(bench, clock, 4) == 0 and reminders(bench) == []  # not yet
     assert days_pass(bench, clock, 2) == 1
     (said,) = reminders(bench)
-    assert said.startswith("🕯 The Drowned Light is as you left it.\nChapter 1 of 3")
+    stood = f"Chapter {before.chapter + 1} of 3"
+    assert said.startswith(f"🕯 The Drowned Light is as you left it.\n{stood}")
     card = bench.last(ALICE)
     assert [b["text"] for b in card.buttons()] == ["▶️ Come back to it", "🔕 No more reminders"]
     # It is one of the game's own lines: no model was asked, and nothing in the story moved.

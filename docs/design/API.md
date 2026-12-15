@@ -119,13 +119,25 @@ A command is anything the game answers in Telegram: `passport`, `saves`, `board`
 
 ```json
 {"id": "the-move-0001", "seq": 7, "status": "done", "at": 1800000042.5,
- "reply": {"kind": "scene", "text": "…", "dice": "🎲 Agility: d20(13) + 1 = 14 vs Routine 11: success",
+ "reply": {"kind": "scene", "text": "…",
+           "dice": "🎲 Agility · 70% chance · rolled 13, needed 10 · it works",
+           "roll": {"stat": "Agility", "chance": 70, "rolled": 13, "rolled_text": "13",
+                    "needed": 10, "works_from": 7, "works": true, "verdict": "it works"},
            "status": "Chapter 1 of 3 · 1 of 2 lamp faults found · 3 hours until the ship reaches the reef",
            "goal": "", "hero": "", "hint": "", "say": "…or do anything. Just type it.",
            "title": "", "stats": "", "pin": "", "aside": false, "toast": "", "media": "", "url": "",
            "choices": [{"key": "1", "label": "Climb to the lamp room", "emoji": "🪜", "url": "",
-                        "data": "c1:7:1"}]}}
+                        "data": "c1:7:1", "chance": 70, "risk": "harm"}]}}
 ```
+
+- **`dice`** is the roll as a chat shows it, and **`roll`** the same roll as numbers, for
+  the app to draw: the face the die landed on (`rolled`), the lowest face that works at
+  all (`works_from`) and the lowest that works cleanly (`needed`). From `works_from` up
+  to `needed` the roll works at a cost. `roll` is null where nothing was rolled, or the
+  player has asked for the dice to be hidden.
+- **A choice says what a player should know before tapping it:** `chance` is the chance
+  in a hundred that it works for this hero (null: it is not rolled for), and `risk` what
+  it costs if the roll goes against it, in the player's words (empty: nothing).
 
 - **`status`** is `done`, `pending` (answered with 202: ask again for the same id),
   `stale` (the choice belonged to a scene that has passed) or `refused` (the doors are

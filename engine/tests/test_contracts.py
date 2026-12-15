@@ -23,6 +23,7 @@ from paracosm.game.narrator import (
     SceneInvalid,
     by_role,
     campaign_block,
+    dice_line,
     met,
     named_in,
     narrator_request,
@@ -1553,6 +1554,74 @@ def test_the_outcome_is_told_in_words_not_worth_lifting_into_the_story() -> None
     assert "carry none of its wording into the scene" in doctrine
 
 
+def test_a_roll_is_told_to_the_player_in_plain_words() -> None:
+    """It used to read "🎲 Wits: d20(16) + 2 = 18 vs Routine 11: clean success", which means
+    nothing to anyone who never played at a tabletop. One number against one threshold."""
+    state, hero = fresh()
+    hero.stats["might"] = -1
+
+    def line(die: int, shown: bool = True, who: str = "", **check: Any) -> str:
+        res = resolve(state, hero, Check(**{"seat": "a", "stat": "wits",
+                                            "difficulty": "routine", **check}),
+                      FixedDice([die, 17, 3]))  # fmt: skip
+        return dice_line(res, shown, who=who)
+
+    assert line(16) == "🎲 Wits · 75% chance · rolled 16, needed 9 · it works, cleanly"
+    assert line(7, risk="time") == (
+        "🎲 Wits · 75% chance · rolled 7, needed 9 · close: it works, at a cost"
+    )
+    assert line(8, stat="might", difficulty="hard") == (
+        "🎲 Might · 45% chance · rolled 8, needed 15 · it fails"
+    )
+    # A miss by a long way brings a new problem with it, and says so.
+    assert line(3, stat="might", difficulty="hard").endswith(
+        "rolled 3, needed 15 · it fails, badly"
+    )
+    assert line(7) == "🎲 Wits · 75% chance · rolled 7, needed 9 · close: it works, only just"
+    assert line(20).endswith("a natural 20: it works, and better than hoped")
+    assert line(1).endswith("a natural 1: it fails, and worse")
+    # Two dice: which of them counted, and why.
+    assert line(4, mode="advantage") == (
+        "🎲 Wits · 94% chance · rolled 17 (the better of 4 and 17), needed 9 · it works, cleanly"
+    )
+    assert line(4, mode="disadvantage").startswith(
+        "🎲 Wits · 56% chance · rolled 4 (the worse of 4 and 17), needed 9 · it fails"
+    )
+    # At a table the hero is named, and hidden dice say nothing.
+    assert line(16, who="Mira Voss").startswith("🎲 Mira Voss, Wits · 75% chance")
+    assert line(16, shown=False) == "" and line(9, stat=None, difficulty=None) == ""
+
+
+def test_the_narrator_is_told_a_near_miss_works_and_what_it_cost() -> None:
+    """A near miss is a success with something to pay. Told only "success", a narrator
+    leaves the cost out; told only of the cost, it writes a failure."""
+    state, hero = fresh()
+
+    def told(die: int, **check: Any) -> str:
+        res = rolled(state, hero, die, **check)
+        assert res.outcome == "narrow" and res.echo == "success"
+        request = narrator_request(state, SPINE, hero, res, [], budget="pilot", timeout_s=10,
+                                   meta={})  # fmt: skip
+        return request.user.split("WHAT JUST HAPPENED")[1].split("SCENE BEFORE")[0]
+
+    hurt = told(8, risk="harm", objective="lamp_faults")
+    assert "Outcome: success, at a cost: the attempt works, and what it cost them (below)" in hurt
+    assert "Mira Voss is hurt (3 harm" in hurt and "'lamp faults found' is now 1 of 2" in hurt
+    assert "is not hurt by this" not in hurt
+    late = told(7, risk="time")
+    assert "success, at a cost" in late and "Time is lost: this cost them precious time." in late
+    assert "Mira Voss is not hurt by this: do not describe an injury." in late
+    trouble = told(6, risk="trouble")
+    assert "Something more goes wrong: a new problem enters the scene." in trouble
+    free = told(8)
+    assert "Outcome: success, but only just." in free and "at a cost" not in free
+    assert "Mira Voss is not hurt by this: do not describe an injury." in free
+    doctrine = narrator_request(state, SPINE, hero, rolled(state, hero, 8), [], budget="pilot",
+                                timeout_s=10, meta={}).system[0].text  # fmt: skip
+    assert '"Success, at a cost" is a success' in doctrine
+    assert "Never turn it into a failure, never leave the cost out" in doctrine
+
+
 def test_time_lost_never_ends_a_story_before_its_last_chapter() -> None:
     """Played for real, a run of failed rolls ran the clock out by turn eleven of a
     twenty-four turn story: its last chapter was one scene. The last of the time is now
@@ -1729,6 +1798,8 @@ def test_a_scripted_story_plays_to_its_ending_in_a_terminal(
     assert "ready to play" in out
     assert "> Rain comes sideways off the sea" in out
     assert "[Chapter 1 of 3 · 0 of 2 lamp faults found · 3 hours until" in out
-    assert "🎲 Wits: d20(" in out and "…or do anything. Just type it." in out
+    assert "🎲 Wits · 75% chance · rolled " in out and "…or do anything. Just type it." in out
+    # A choice says its chance in a terminal too, and what the choices risk stands above them.
+    assert "  1  🪜 Climb to the lamp room · 70%" in out and "At risk: 1 harm · 2 time" in out
     assert "== The Light Returns ==" in out and "Tell another story" in out
     assert out.count("==") == 2  # one ending, shown once

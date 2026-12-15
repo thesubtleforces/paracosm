@@ -21,6 +21,7 @@ from typing import Any
 from paracosm.game.models import (
     DC,
     DIFFICULTIES,
+    NEAR_MISS,
     RISKS,
     ROLL_MODES,
     STATS,
@@ -28,6 +29,7 @@ from paracosm.game.models import (
     THREAT_TIERS,
     CampaignState,
     Character,
+    PendingChoice,
     Threat,
 )
 
@@ -125,8 +127,17 @@ class Resolution:
             return "none"
         return "success" if self.success else "failure"
 
+    @property
+    def cost(self) -> bool:
+        """Whether this turn cost the hero something: harm, time or a new problem."""
+        return bool(self.damage_taken or self.clock_ticks or self.complication)
+
 
 def outcome_of(kept: int, total: int, dc: int) -> str:
+    """What one die means. A natural 20 always works and a natural 1 never does. Between
+    them: clean by five or more, a success on the mark, a near miss that works at a cost,
+    a plain failure, and a bad one. The bands below the mark each sit a near miss lower
+    than they did, so that a plain failure is still the common kind."""
     if kept == 20:
         return "critical"
     if kept == 1:
@@ -136,9 +147,31 @@ def outcome_of(kept: int, total: int, dc: int) -> str:
         return "strong"
     if margin >= 0:
         return "success"
-    if margin <= -5:
+    if margin >= -NEAR_MISS:
+        return "narrow"
+    if margin <= -(NEAR_MISS + 5):
         return "hard_failure"
     return "failure"
+
+
+def needed(modifier: int, dc: int) -> int:
+    """What the die itself has to show for a clean success, the skill already counted in.
+    Never under 2 or over 20: a 1 always fails and a 20 always works."""
+    return min(20, max(2, dc - modifier))
+
+
+def chance(modifier: int, dc: int, mode: str = "normal") -> int:
+    """The chance in a hundred that a roll works at all, cleanly or at a cost: the share
+    of the die's faces that do, or of the pairs of faces when two dice are thrown and the
+    better or the worse is kept. Never 0 or 100, because neither is ever true."""
+    works = [outcome_of(face, face + modifier, dc) in SUCCESSES for face in range(1, 21)]
+    if mode == "normal":
+        share = sum(works) / 20
+    else:
+        keep = max if mode == "advantage" else min
+        pairs = [works[keep(a, b)] for a in range(20) for b in range(20)]
+        share = sum(pairs) / 400
+    return min(99, max(1, round(share * 100)))
 
 
 def effective_mode(check_mode: str, character: Character, stat: str) -> str:
@@ -162,6 +195,31 @@ def roll_d20(dice: Dice, modifier: int, dc: int, mode: str = "normal") -> Roll:
         kept = max(rolled) if mode == "advantage" else min(rolled)
     total = kept + modifier
     return Roll(rolled, kept, modifier, total, dc, outcome_of(kept, total, dc), mode)
+
+
+def test_of(
+    state: CampaignState,
+    character: Character,
+    stat: str,
+    difficulty: str | None,
+    attack: bool,
+    mode: str = "normal",
+) -> tuple[int, str]:
+    """What a roll is against, and whether it is thrown with one die or the better or
+    worse of two. An attack is against the threat in the scene; anything else against its
+    step on the fixed scale."""
+    threat = state.scene.threat
+    dc = threat.defense if attack and threat is not None else DC[difficulty or "routine"]
+    return dc, effective_mode(mode, character, stat)
+
+
+def choice_chance(state: CampaignState, character: Character, choice: PendingChoice) -> int | None:
+    """The chance that a choice works for this hero, worked out as its roll will be. None
+    for a choice that is not rolled for: it simply works."""
+    if choice.stat is None:
+        return None
+    dc, mode = test_of(state, character, choice.stat, choice.difficulty, choice.attack)
+    return chance(character.modifier(choice.stat), dc, mode)
 
 
 def make_threat(name: str, tier: str) -> Threat:
@@ -197,8 +255,7 @@ def resolve(state: CampaignState, character: Character, check: Check, dice: Dice
 
     assert check.stat is not None
     fighting = check.attack and threat is not None
-    dc = threat.defense if fighting and threat else DC[check.difficulty or "routine"]
-    mode = effective_mode(check.mode, character, check.stat)
+    dc, mode = test_of(state, character, check.stat, check.difficulty, check.attack, check.mode)
     roll = roll_d20(dice, character.modifier(check.stat), dc, mode)
     res.roll = roll
     res.outcome = roll.outcome
@@ -218,7 +275,9 @@ def resolve(state: CampaignState, character: Character, check: Check, dice: Dice
             res.progressed = check.objective if advances else None
         if check.sets_flag in state.flags:
             res.flag_set = check.sets_flag
-    else:
+    if not roll.success or roll.outcome == "narrow":
+        # What was at risk is paid on a failure, and on a near miss that worked: in a
+        # fight that is a blow landed and one taken.
         if fighting and threat:
             hit = dice.d(threat.die)
             res.extra_dice["damage_taken"] = [hit]
@@ -241,7 +300,8 @@ def resolve(state: CampaignState, character: Character, check: Check, dice: Dice
         if state.settings.permadeath:
             save = roll_d20(dice, character.modifier("spirit"), DEATH_SAVE_DC)
             res.death_save = save
-            res.died = not save.success
+            # A near miss has nothing to pay with here: only a save made on its mark saves.
+            res.died = not save.success or save.outcome == "narrow"
         else:
             res.clock_ticks += 1 if state.clock else 0
     return res
@@ -302,11 +362,7 @@ def _apply_personal(state: CampaignState, character: Character, res: Resolution)
     """What a resolution does to the one who acted, and to the threat they fought."""
     check = res.check
     if res.roll is not None:
-        tally = state.tally
-        tally.rolls += 1
-        total = res.roll.total
-        tally.best_total = total if tally.best_total is None else max(tally.best_total, total)
-        tally.worst_total = total if tally.worst_total is None else min(tally.worst_total, total)
+        state.tally.rolls += 1
         if "dazed" in character.conditions:
             character.conditions.remove("dazed")  # dazed costs one roll, then passes
 
@@ -392,14 +448,53 @@ def apply_round(state: CampaignState, results: Sequence[tuple[Character, Resolut
     _apply_story(state, [res for _, res in results])
 
 
+# A roll's outcome as a player is told it. Plain words: the old ones ("clean success",
+# "failure, with a cost") were a rulebook's, and meant little to anyone who had not read one.
 OUTCOME_WORDS = {
-    "critical": "natural 20, a flourish",
-    "strong": "clean success",
-    "success": "success",
-    "failure": "failure",
-    "hard_failure": "failure, with a cost",
-    "fumble": "natural 1, a complication",
+    "critical": "a natural 20: it works, and better than hoped",
+    "strong": "it works, cleanly",
+    "success": "it works",
+    "narrow": "close: it works, at a cost",
+    "failure": "it fails",
+    "hard_failure": "it fails, badly",
+    "fumble": "a natural 1: it fails, and worse",
 }
+NARROW_FREE = "close: it works, only just"  # a near miss with nothing at risk
+
+
+def rolled_words(dice: Sequence[int], kept: int, mode: str = "normal") -> str:
+    """What the die showed. With two dice, which of them counted and why."""
+    if len(dice) < 2:
+        return str(kept)
+    which = "better" if mode == "advantage" else "worse"
+    return f"{kept} (the {which} of {dice[0]} and {dice[1]})"
+
+
+def verdict(outcome: str, cost: bool = True) -> str:
+    """A roll's outcome in plain words. ``cost`` says whether anything was paid for it: a
+    near miss on a choice that risked nothing has no cost to name."""
+    if outcome == "narrow" and not cost:
+        return NARROW_FREE
+    return OUTCOME_WORDS.get(outcome, outcome)
+
+
+def roll_numbers(res: Resolution) -> dict[str, Any] | None:
+    """A roll as the numbers a screen draws it from: where the die fell on its twenty
+    faces, the lowest face that worked at all, and the lowest that worked cleanly."""
+    if res.roll is None:
+        return None
+    roll = res.roll
+    works = [f for f in range(1, 21) if outcome_of(f, f + roll.modifier, roll.dc) in SUCCESSES]
+    return {
+        "stat": (res.check.stat or "").capitalize(),
+        "chance": chance(roll.modifier, roll.dc, roll.mode),
+        "rolled": roll.kept,
+        "rolled_text": rolled_words(roll.dice, roll.kept, roll.mode),
+        "needed": needed(roll.modifier, roll.dc),
+        "works_from": works[0],
+        "works": roll.success,
+        "verdict": verdict(roll.outcome, res.cost),
+    }
 
 
 def roll_record(
@@ -426,6 +521,7 @@ def roll_record(
         "modifier": roll.modifier,
         "total": roll.total,
         "outcome": roll.outcome,
+        "cost": res.cost,
         "other_dice": {k: list(v) for k, v in res.extra_dice.items()},
         "death_save": None if res.death_save is None else res.death_save.total,
     }

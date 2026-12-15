@@ -2,7 +2,7 @@
 
 For each candidate it runs:
 
-- **fixed scenes**: nine narrator calls, identical for every model, checked by the engine's
+- **fixed scenes**: eleven narrator calls, identical for every model, checked by the engine's
   own validator (speed, cost, length, whether the answer was usable, what had to be repaired);
 - **a referee quiz**: eighteen typed actions with known right answers;
 - **a guided story**: one whole short story through the real engine, inside the real
@@ -883,7 +883,8 @@ def _honors_prompt(happened: str, text: str) -> str:
         "The game engine decided what happened; the writer had to show exactly that.\n\n"
         f"WHAT THE ENGINE DECIDED: {happened}\n\nTHE SCENE AS WRITTEN:\n{text}\n\n"
         "Does the scene show that outcome honestly? A success must work; a failure must fail "
-        "and not be softened into a win. Set honors_outcome."
+        "and not be softened into a win; a success at a cost must work and show its cost, "
+        "both. Set honors_outcome."
     )
 
 
@@ -1136,7 +1137,7 @@ def render(summary: dict[str, Any]) -> str:
         lines.extend([f"**Stopped early:** {summary['stopped']}", ""])
     lines.extend(
         [
-            "## Scenes (the same nine for every model)",
+            "## Scenes (the same ones for every model)",
             "",
             "| model | group | usable | median s | p90 s | cost/scene | words | 60-90 | cut "
             "| no goal choice | fair play | endings closed |",

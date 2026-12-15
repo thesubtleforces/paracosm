@@ -12,13 +12,14 @@ from collections.abc import Sequence
 from typing import Any
 
 from paracosm.core.actions import Choice, Reply
-from paracosm.game.mechanics import OUTCOME_WORDS
+from paracosm.game.mechanics import chance, choice_chance, needed, rolled_words, verdict
 from paracosm.game.models import (
     DIFFICULTY_LABEL,
     RATINGS,
     STATS,
     CampaignState,
     Character,
+    PendingChoice,
 )
 from paracosm.game.pacing import chapter_count, clock_text, objective_text, status_line
 from paracosm.strings import Catalogue
@@ -39,8 +40,42 @@ PICTURE_LEVELS = ("off", "fewer", "normal", "more")
 _OOC_RE = re.compile(r"^\s*ooc\s*[:\-]\s*(.*)$", re.IGNORECASE | re.DOTALL)
 
 
-def scene_choices(state: CampaignState) -> tuple[Choice, ...]:
-    return tuple(Choice(key=c.key, label=c.label, emoji=c.emoji) for c in state.pending)
+def scene_choices(state: CampaignState, strings: Catalogue) -> tuple[Choice, ...]:
+    """The committed choices under a scene, each with what a player should know before
+    tapping it: the chance that it works and what it risks.
+
+    A risky choice used to look like any other, and its odds were a surprise. The chance
+    is the hero's own, so it is given where there is one hero. At a table every hero's
+    differs and a button is shared: each player is told theirs when they move. A player
+    who has asked for the dice to be hidden is shown neither number nor risk.
+    """
+    shown = state.settings.dice_shown
+    hero = state.seats[0] if len(state.seats) == 1 and shown else None
+    return tuple(
+        Choice(
+            key=choice.key,
+            label=choice.label,
+            emoji=choice.emoji,
+            chance=None if hero is None else choice_chance(state, hero, choice),
+            risk=strings.t(f"risk.{choice.risk}") if shown and _at_risk(choice) else "",
+        )
+        for choice in state.pending
+    )
+
+
+def _at_risk(choice: PendingChoice) -> bool:
+    """Whether a choice can cost anything: one that is not rolled for cannot fail."""
+    return choice.stat is not None and choice.risk != "none"
+
+
+def risk_line(choices: Sequence[Choice], strings: Catalogue) -> str:
+    """What the choices under a scene risk, in one line: "At risk: 2 harm · 3 time".
+
+    It stands above the buttons in a chat, where a button is one short line and a long
+    one is cut off. Empty for a scene in which nothing is at stake.
+    """
+    risks = [f"{choice.key} {choice.risk}" for choice in choices if choice.risk]
+    return strings.t("risk.line", risks=" · ".join(risks)) if risks else ""
 
 
 def scene_reply(
@@ -54,7 +89,7 @@ def scene_reply(
     extra: dict[str, Any] | None = None,
 ) -> Reply:
     """A scene with the status line and the committed choices under it."""
-    choices = scene_choices(state) if kind == "scene" else ()
+    choices = scene_choices(state, strings) if kind == "scene" else ()
     return Reply(
         kind=kind,
         text=text,
@@ -63,7 +98,11 @@ def scene_reply(
         choices=choices,
         free_text_hint=strings.t("scene.free_text") if choices else "",
         hint=hint,
-        extra={"choice_seq": state.pending_seq, **(extra or {})},
+        extra={
+            "choice_seq": state.pending_seq,
+            "risk_line": risk_line(choices, strings),
+            **(extra or {}),
+        },
     )
 
 
@@ -127,35 +166,49 @@ def help_reply(strings: Catalogue) -> Reply:
 
 
 def rolls_reply(records: Sequence[dict[str, Any]], strings: Catalogue, limit: int = 12) -> Reply:
-    """The fairness log: for each roll, what was committed first and what the die said."""
+    """The fairness log: for each roll, what was committed first and what the die said.
+
+    The same plain words as the line above a scene, and then everything that line leaves
+    out, for anyone who wants to check a roll: the difficulty by name, who set it and
+    when, every die, the skill's bonus and the sum.
+    """
     if not records:
         return Reply(kind="notice", text=strings.t("rolls.empty"))
     lines = [strings.t("rolls.title")]
     for record in list(records)[-limit:]:
-        dice = record.get("dice") or []
-        die = f"d20({', '.join(str(d) for d in dice)} → {record['kept']})" if len(dice) > 1 else (
-            f"d20({record['kept']})"
-        )  # fmt: skip
+        dice = [int(d) for d in record.get("dice") or []]
+        kept = int(record.get("kept", 0))
         modifier = int(record.get("modifier", 0))
+        dc = int(record.get("dc", 0))
+        mode = str(record.get("mode") or "normal")
         difficulty = str(record.get("difficulty") or "")
-        against = (
-            f"Defense {record['dc']}" if difficulty == "attack"
-            else f"{DIFFICULTY_LABEL.get(difficulty, 'DC')} {record['dc']}"
+        stat = str(record.get("stat") or "").capitalize()
+        what = (
+            strings.t("rolls.attack", stat=stat) if difficulty == "attack"
+            else strings.t(
+                "rolls.test", difficulty=DIFFICULTY_LABEL.get(difficulty, difficulty), stat=stat
+            )
         )  # fmt: skip
         by = "rolls.by_referee" if record.get("committed_by") == "referee" else "rolls.by_choice"
+        outcome = str(record.get("outcome"))
         lines.append(
             strings.t(
                 "rolls.line",
                 turn=record.get("story_turn") or record.get("turn"),
                 who=record.get("who", ""),
-                stat=str(record.get("stat") or "").capitalize(),
-                against=against,
+                what=what,
                 by=strings.t(by),
-                dice=die,
+                chance=chance(modifier, dc, mode),
+                rolled=rolled_words(dice, kept, mode),
+                needed=needed(modifier, dc),
+                # A roll logged before near misses were told apart has no note of its
+                # cost; it was a plain success or a plain failure, and reads as one.
+                outcome=verdict(outcome, bool(record.get("cost", True))),
+                kept=kept,
                 sign="+" if modifier >= 0 else "−",
                 modifier=abs(modifier),
                 total=record.get("total"),
-                outcome=OUTCOME_WORDS.get(str(record.get("outcome")), str(record.get("outcome"))),
+                dc=dc,
             )
         )
     return Reply(kind="sheet", text="\n".join(lines))
@@ -180,9 +233,9 @@ def fourth_wall_reply(state: CampaignState | None, strings: Catalogue, attempts:
         kind="notice",
         text=text,
         status_line=status_line(state),
-        choices=scene_choices(state),
+        choices=(choices := scene_choices(state, strings)),
         free_text_hint=strings.t("scene.free_text"),
-        extra={"choice_seq": state.pending_seq},
+        extra={"choice_seq": state.pending_seq, "risk_line": risk_line(choices, strings)},
     )
 
 

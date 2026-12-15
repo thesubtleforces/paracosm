@@ -845,11 +845,15 @@ def shape(reply: Reply) -> dict[str, Any]:
         owned = choice.key.isdigit() or choice.key in TOOL_KEYS
         data = "" if choice.url else make_callback(RULES_VERSION, seq if owned else 0, choice.key)
         choices.append({"key": choice.key, "label": choice.label, "emoji": choice.emoji,
-                        "url": choice.url, "data": data})  # fmt: skip
+                        "url": choice.url, "data": data, "chance": choice.chance,
+                        "risk": choice.risk})  # fmt: skip
     return {
         "kind": reply.kind,
         "text": reply.text,
         "dice": reply.dice_line,
+        # The same roll as numbers, for the app to draw: None where nothing was rolled,
+        # or the player has asked for the dice to be hidden.
+        "roll": dict(extra["roll"]) if isinstance(extra.get("roll"), Mapping) else None,
         "status": reply.status_line,
         "hint": reply.hint,
         "say": reply.free_text_hint,

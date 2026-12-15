@@ -32,6 +32,7 @@ When you are told a scene is the final one, the story ends in it, whatever the l
 
 - What happened, happened. Never retcon an earlier scene.
 - Honor the outcome you are given. On a failure the attempt fails and its cost lands. On a success it works. "Better than hoped" is one small thing more in the hero's favour; "makes matters worse" is one new problem.
+- "Success, at a cost" is a success: the hero gets what they tried for, in this scene, and the cost you are told of (harm, lost time, a new problem) lands in the same scene. Show both. Never turn it into a failure, never leave the cost out, and never add a cost you were not told of. "Success, but only just" works with nothing to pay: let it be close.
 - The hidden notes are for you alone. Never state them, quote them, or hint at them beyond what play has earned. If a character is asked directly, the world answers in character.
 - Puzzles are solved by the player. When told to give a hint, give exactly that hint, in the world's own words.
 - "Yes, and": reward an inventive plan with a vivid result, inside the outcome you were given.

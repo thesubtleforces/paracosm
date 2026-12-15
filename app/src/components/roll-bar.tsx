@@ -1,0 +1,72 @@
+/**
+ * A roll, drawn: one number against one threshold. The die has twenty faces; the bar is
+ * those faces in a row, lit from the lowest that works, and the one the die landed on
+ * stands taller than the rest. Above it, the chance the roll had and what came of it.
+ *
+ * The words are the game's. The bar adds nothing a reader of them lacks, so a screen
+ * reader is given one sentence for it and not twenty cells.
+ */
+
+import { StyleSheet, Text, View } from 'react-native';
+
+import { Muted } from '@/components/ui';
+import { Colors, Spacing } from '@/constants/theme';
+import type { Roll } from '@/lib/api';
+
+export type Zone = 'fails' | 'close' | 'clean';
+
+/** What each face of the die would have meant for this roll, from 1 to 20. */
+export function zones(roll: Pick<Roll, 'needed' | 'works_from'>): Zone[] {
+  return Array.from({ length: 20 }, (_, index) => {
+    const face = index + 1;
+    if (face >= roll.needed) return 'clean';
+    return face >= roll.works_from ? 'close' : 'fails';
+  });
+}
+
+export function RollBar({ roll }: { roll: Roll }) {
+  const faces = zones(roll);
+  return (
+    <View style={styles.strip} testID="roll-bar">
+      <View style={styles.row}>
+        <Muted style={styles.small}>{`🎲 ${roll.stat} · ${roll.chance}% chance`}</Muted>
+        <Text style={[styles.verdict, !roll.works && styles.failed]}>{roll.verdict}</Text>
+      </View>
+      <View
+        style={styles.bar}
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={`Rolled ${roll.rolled}, needed ${roll.needed}`}>
+        {faces.map((zone, index) => {
+          const landed = index + 1 === roll.rolled;
+          return (
+            <View
+              key={index}
+              testID={landed ? `roll-landed-${zone}` : undefined}
+              style={[styles.face, styles[zone], landed && styles.landed, landed && !roll.works && styles.missed]}
+            />
+          );
+        })}
+      </View>
+      <View style={styles.row}>
+        <Muted style={styles.small}>{`Rolled ${roll.rolled_text}`}</Muted>
+        <Muted style={styles.small}>{`Needed ${roll.needed}`}</Muted>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  strip: { gap: Spacing.two },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: Spacing.two },
+  small: { fontSize: 13, flexShrink: 1 },
+  verdict: { color: Colors.accent, fontSize: 13, fontWeight: '700', flexShrink: 1, textAlign: 'right' },
+  failed: { color: Colors.muted },
+  bar: { flexDirection: 'row', alignItems: 'flex-end', gap: 2, height: 14 },
+  face: { flex: 1, height: 8, borderRadius: 2 },
+  fails: { backgroundColor: Colors.line },
+  close: { backgroundColor: Colors.accent, opacity: 0.3 },
+  clean: { backgroundColor: Colors.accent, opacity: 0.55 },
+  landed: { height: 14, opacity: 1, backgroundColor: Colors.accent },
+  missed: { backgroundColor: Colors.text },
+});

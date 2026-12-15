@@ -9,10 +9,12 @@ import pytest
 from helpers import Bench, FixedDice, make_bench
 from paracosm.app import Services
 from paracosm.clock import FakeClock
-from paracosm.core.actions import parse_callback
+from paracosm.core.actions import Choice, Reply, parse_callback
+from paracosm.game.models import SUCCESSES, load_state
 from paracosm.llm.base import FakeLLM, LLMError, LLMRequest, LLMResult
 from paracosm.llm.costs import Usage
 from paracosm.llm.fakes import fake_narrator, fake_referee, scripted_models
+from paracosm.telegram.render import render_reply
 
 ALICE, BOB, MALLORY = 111, 222, 666
 GROUP = -5001
@@ -182,7 +184,7 @@ def test_a_tapped_turn_rolls_shows_and_saves(services: Services) -> None:
     begin_story(bench)
     bench.tap(ALICE, ALICE, 1)  # "Search the keeper's quarters": wits, routine
     scene = bench.scenes(ALICE)[-1]
-    assert "🎲 Wits: d20(15) + 2 = 17 vs Routine 11: clean success" in scene.text
+    assert "🎲 Wits · 75% chance · rolled 15, needed 9 · it works, cleanly" in scene.text
     assert "1 of 2 lamp faults found" in scene.text
     state = bench.state(ALICE)
     assert state.turn == 1 and state.chapters[0].objectives[0].done == 1
@@ -363,7 +365,7 @@ def test_no_usable_scene_asks_for_one_tap_and_keeps_the_dice(services: Services)
     bench.tap(ALICE, ALICE, 0)  # the first try-again also fails
     bench.tap(ALICE, ALICE, 0)  # the second succeeds
     scene = bench.scenes(ALICE)[-1]
-    assert "d20(9) + 2 = 11 vs Routine 11: success" in scene.text
+    assert "rolled 9, needed 9 · it works" in scene.text
     assert bench.state(ALICE).turn == 1
     with bench.store(ALICE) as store:
         campaign = store.campaign()
@@ -390,8 +392,8 @@ def test_a_failed_scene_cannot_be_used_to_roll_again(services: Services) -> None
     assert "Tap to try again" in bench.last(ALICE).text
     bench.say(ALICE, ALICE, "1")  # the player tries the climb instead of "try again"
     scene = bench.scenes(ALICE)[-1]
-    assert "Wits: d20(3) + 2 = 5 vs Routine 11: failure" in scene.text  # the search, as rolled
-    assert "Agility" not in scene.text and "d20(20)" not in scene.text
+    assert "Wits · 75% chance · rolled 3, needed 9 · it fails" in scene.text  # as rolled
+    assert "🎲 Agility" not in scene.text and "rolled 20" not in scene.text
     assert dice.rolled == [(20, 3)] and bench.state(ALICE).turn == 1
     with bench.store(ALICE) as store:
         campaign = store.campaign()
@@ -422,7 +424,7 @@ def test_a_refused_move_is_over_and_is_not_replayed(services: Services) -> None:
     assert bench.services.events.count("turn.refused") == 1
     bench.say(ALICE, ALICE, "1")  # a different move now starts fresh, with its own dice
     scene = bench.scenes(ALICE)[-1]
-    assert "Agility: d20(15)" in scene.text and bench.state(ALICE).turn == 1
+    assert "Agility · 70% chance · rolled 15" in scene.text and bench.state(ALICE).turn == 1
 
 
 def test_a_scene_that_contradicts_the_dice_is_not_shown(services: Services) -> None:
@@ -441,7 +443,7 @@ def test_a_scene_that_contradicts_the_dice_is_not_shown(services: Services) -> N
     begin_story(bench)
     bench.tap(ALICE, ALICE, 0)  # agility, routine, risk harm: a 2 fails
     scene = bench.scenes(ALICE)[-1]
-    assert "failure" in scene.text and "It does not work" in scene.text
+    assert "it fails" in scene.text and "It does not work" in scene.text
     state = bench.state(ALICE)
     assert state.seats[0].hp == 6 and "a crown of command" not in state.seats[0].inventory
     assert services.events.count("turn.invalid_output") == 1 and len(honest.calls) == 1
@@ -539,7 +541,7 @@ def test_a_crash_at_any_step_leaves_exactly_one_reply(services: Services, point:
 
     new = revived.scenes(ALICE)[scenes:]
     assert len(new) == 1, f"crash at '{point}': {len(new)} new scenes"
-    assert "d20(13) + 2 = 15 vs Routine 11: success" in new[0].text
+    assert "rolled 13, needed 9 · it works" in new[0].text
     state = revived.state(ALICE)
     assert state.turn == 1 and state.chapters[0].objectives[0].done == 1
     with revived.store(ALICE) as store:
@@ -645,14 +647,119 @@ def test_code_rendered_commands_cost_nothing_and_change_nothing(bench: Bench) ->
     assert bench.state(ALICE).turn == 1
 
 
+def test_a_choice_says_its_chance_and_a_scene_says_what_is_at_risk(services: Services) -> None:
+    """A risky choice used to look like any other, and its odds were a surprise. Now each
+    button says the chance that it works, worked out from the hero's own sheet, and one
+    line above the buttons says what they risk."""
+    bench = make_bench(services, allow=[ALICE], dice=FixedDice([8, 5, 15, 2]))
+    bench.tg.add_user(ALICE, "Alice")
+    begin_story(bench)
+    opening = bench.scenes(ALICE)[-1]
+    assert [found["text"] for found in opening.buttons()][:3] == [
+        "1  🪜 Climb to the lamp room · 70%",  # Agility +1 against an ordinary 11
+        "2  🔎 Search the keeper's quarters · 75%",  # Wits +2
+        "3  🏮 Pick up the keeper's lantern",  # not rolled for: it simply works
+    ]
+    # Under where the story stands, as one block, and never on a button.
+    assert "<i>Chapter 1 of 3 · 0 of 2 lamp faults found · " in opening.text
+    assert "</i>\nAt risk: 1 harm · 2 time\n\n" in opening.text
+
+    # A near miss: the climb works, and the harm it risked is paid all the same.
+    bench.tap(ALICE, ALICE, 0)
+    climbed = bench.scenes(ALICE)[-1]
+    assert "🎲 Agility · 70% chance · rolled 8, needed 10 · close: it works, at a cost" in (
+        climbed.text
+    )
+    state = bench.state(ALICE)
+    assert state.chapters[0].objectives[0].done == 1 and state.seats[0].hp == 5
+    assert "1 of 2 lamp faults found" in climbed.text
+    # Wounded, the hero tests the body on the worse of two dice, and the button says so:
+    # a hard test of Might is an even chance sound, and one in four hurt.
+    assert "wounded" in state.seats[0].conditions
+    assert [found["text"] for found in climbed.buttons()] == [
+        "1  🧭 Follow the strongest lead · 75%",
+        "2  💥 Force the issue, whatever it costs · 25%",
+        "3  👀 Wait and watch a moment",
+        "4  ⚖️ Settle the matter of spared brine · 65%",
+    ]
+    assert "At risk: 2 harm · 4 trouble" in climbed.text
+
+    # The log says the same in the same words, and then the sum in full.
+    bench.say(ALICE, ALICE, "rolls")
+    assert bench.last(ALICE).text.splitlines()[1] == (
+        "Turn 1 · Mira Voss · Routine test of Agility (set by the scene before) · 70% chance · "
+        "rolled 8, needed 10 · close: it works, at a cost · in full: 8 + 1 = 9 against 11"
+        "</pre>"
+    )
+
+    # A player who hides the dice is shown no numbers at all.
+    bench.say(ALICE, ALICE, "ooc: hide dice")
+    assert "so are the chances and risks on choices" in bench.last(ALICE).text
+    bench.say(ALICE, ALICE, "look")
+    quiet = bench.scenes(ALICE)[-1]
+    assert not any("%" in found["text"] for found in quiet.buttons())
+    assert "At risk" not in quiet.text and "🎲" not in quiet.text
+
+
+def test_a_long_choice_keeps_its_chance_on_the_button() -> None:
+    """A Telegram button is one line of 64 characters. The label gives way, never the odds."""
+    long = "Thread the standing glass by the short way through the hills"
+    reply = Reply(
+        kind="scene", text="x", status_line="Chapter 1 of 3",
+        choices=(
+            Choice(key="1", label=long, emoji="🧭", chance=45, risk="harm"),
+            Choice(key="2", label="Wait", emoji="⏳"),
+        ),
+        extra={"choice_seq": 4, "risk_line": "At risk: 1 harm"},
+    )  # fmt: skip
+    text, markup = render_reply(reply)
+    assert markup is not None
+    first, second = (row[0]["text"] for row in markup["inline_keyboard"])
+    assert len(first) <= 64 and first.endswith("… · 45%") and first.startswith("1  🧭 Thread the")
+    assert second == "2  ⏳ Wait"
+    assert text.endswith("<i>Chapter 1 of 3</i>\nAt risk: 1 harm")
+    # A reply saved before choices carried a chance reads back with none.
+    old = reply.to_json()
+    for choice in old["choices"]:
+        del choice["chance"], choice["risk"]
+    assert [c.chance for c in Reply.from_json(old).choices] == [None, None]
+    assert Reply.from_json(reply.to_json()) == reply
+
+
+def test_an_ending_says_how_the_dice_went_in_plain_words(services: Services) -> None:
+    """It used to say "best roll 21 · worst roll 2", which told a player nothing."""
+    bench = make_bench(services, allow=[ALICE], confirmed=[ALICE])
+    bench.tg.add_user(ALICE, "Alice")
+    begin_story(bench)
+    for _ in range(60):
+        if bench.state_or_none(ALICE) is None:
+            break
+        bench.tap(ALICE, ALICE, 0)
+    with bench.store(ALICE) as store:
+        campaign = store.campaign()
+        assert campaign is not None
+        state, log = load_state(campaign.state), store.roll_log(campaign.id)
+    assert state.ended and log
+    won = sum(1 for roll in log if roll["outcome"] in SUCCESSES)
+    ending = next(m for m in reversed(bench.tg.bot_messages(ALICE)) if "<blockquote>" in m.text)
+    assert f"{state.turn} turns · {won} of {len(log)} rolls went your way" in ending.text
+    assert 0 < won <= len(log) and "best roll" not in ending.text
+
+
 def test_out_of_character_settings(bench: Bench) -> None:
     begin_story(bench)
     bench.say(ALICE, ALICE, "ooc: hide dice")
     assert bench.state(ALICE).settings.dice_shown is False
     bench.tap(ALICE, ALICE, 0)
     assert "🎲" not in bench.scenes(ALICE)[-1].text  # still rolled, and still in the log
+    with bench.store(ALICE) as store:
+        told = store.turn_by_seq(bench.state(ALICE).pending_seq)
+        assert told is not None and told.reply is not None
+        assert told.reply["dice_line"] == "" and "roll" not in told.reply["extra"]  # nor drawn
     bench.say(ALICE, ALICE, "rolls")
-    assert "d20(" in bench.last(ALICE).text and "set by the scene before" in bench.last(ALICE).text
+    log = bench.last(ALICE).text
+    assert "set by the scene before" in log and "rolled 8, needed 10" in log
+    assert "in full: 8 + 1 = 9 against 11" in log  # the log keeps what the line leaves out
     bench.say(ALICE, ALICE, "ooc: rating R")
     assert bench.state(ALICE).settings.rating == "R"
     bench.say(ALICE, ALICE, "ooc: fewer pictures please")
@@ -780,7 +887,7 @@ def test_dice_cast_by_a_turn_that_broke_still_stand(services: Services) -> None:
     assert dice.rolled == [(20, 13)] and bench.state(ALICE).turn == 0
     bench.tap(ALICE, ALICE, 0)  # a different choice does not buy a different roll
     scene = bench.scenes(ALICE)[-1]
-    assert "Wits: d20(13) + 2 = 15 vs Routine 11: success" in scene.text
+    assert "Wits · 75% chance · rolled 13, needed 9 · it works" in scene.text
     assert dice.rolled == [(20, 13)], "a broken turn was rolled again"
     with bench.store(ALICE) as store:
         campaign = store.campaign()

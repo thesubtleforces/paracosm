@@ -60,6 +60,8 @@ class Choice:
     label: str
     emoji: str = ""
     url: str = ""  # a choice that opens a link (a checkout) and sends nothing back
+    chance: int | None = None  # the chance in a hundred that it works; None: no roll
+    risk: str = ""  # what it costs if the roll goes against it, in the player's words
 
 
 @dataclass(frozen=True)
@@ -108,6 +110,8 @@ class Reply:
                     label=str(c["label"]),
                     emoji=str(c.get("emoji", "")),
                     url=str(c.get("url", "")),
+                    chance=None if c.get("chance") is None else int(c["chance"]),
+                    risk=str(c.get("risk", "")),
                 )
                 for c in raw.get("choices", [])
             ),

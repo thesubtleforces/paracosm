@@ -43,6 +43,8 @@ Rerun it with `python -m paracosm bakeoff` (about $5 of the bake-off line for al
 ## The numbers
 
 Scenes: the same nine narrator calls for every model, checked by the engine's own validator.
+(The check has grown since this run: it now has eleven, with a staged finale and a near
+miss that works at a cost.)
 
 | Model | Group | Usable | Median s | Slowest tenth s | Cost per scene | Words | Fair play | Whole story | Story cost | Referee quiz |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |

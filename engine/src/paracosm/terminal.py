@@ -39,6 +39,8 @@ def format_reply(reply: Reply, width: int = WIDTH) -> str:
         lines.extend(["", str(reply.extra["goal_line"])])
     if reply.status_line and reply.kind != "ending":
         lines.extend(["", f"[{reply.status_line}]"])
+    if reply.choices and reply.extra.get("risk_line"):
+        lines.append(str(reply.extra["risk_line"]))
     if reply.kind == "ending" and reply.extra.get("stats"):
         lines.extend(["", str(reply.extra["stats"])])
     if reply.hint:
@@ -47,7 +49,8 @@ def format_reply(reply: Reply, width: int = WIDTH) -> str:
         lines.append("")
         for index, choice in enumerate(reply.choices, start=1):
             link = f"  <{choice.url}>" if choice.url else ""
-            lines.append(f"  {index}  {choice.emoji} {choice.label}".rstrip() + link)
+            odds = "" if choice.chance is None else f" · {choice.chance}%"
+            lines.append(f"  {index}  {choice.emoji} {choice.label}".rstrip() + odds + link)
     if reply.free_text_hint:
         lines.append(f"  {reply.free_text_hint}")
     return "\n".join(lines)

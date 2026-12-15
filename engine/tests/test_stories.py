@@ -556,11 +556,15 @@ def test_a_first_story_teaches_one_thing_at_a_time_and_a_second_does_not(
     second = bench.scenes(ALICE)[-1].text
     assert "Or say it your own way. Try typing: examine the lamp mechanism" in second
     bench.say(ALICE, ALICE, "examine the lamp mechanism")
-    assert "That die was real" in bench.scenes(ALICE)[-1].text
+    taught = bench.scenes(ALICE)[-1].text
+    assert "The number on a choice is your chance that it works." in taught
+    assert "a real 20-sided die" in taught and "ROLLS shows every one." in taught
     bench.tap(ALICE, ALICE, 0)
     last = bench.scenes(ALICE)[-1].text
     assert (
-        "That die was real" not in last and "Try typing" not in last and "Tap a choice" not in last
+        "a real 20-sided die" not in last
+        and "Try typing" not in last
+        and "Tap a choice" not in last
     )
 
     final = play_to_the_end(bench, jobs=True)

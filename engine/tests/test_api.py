@@ -395,16 +395,29 @@ def test_a_story_is_played_through_the_api_from_the_shelf_to_its_ending(rig: Rig
     assert scene["status"].startswith("Chapter 1 of 3") and scene["hero"].startswith("🎭 You are")
     assert [c["key"] for c in scene["choices"]][:3] == ["1", "2", "3"]
     assert all(c["data"] for c in scene["choices"])
+    # Each choice says the chance that it works and what it risks, before it is tapped;
+    # one that is not rolled for says neither.
+    assert [(c["chance"], c["risk"]) for c in scene["choices"][:3]] == [
+        (70, "harm"), (75, "time"), (None, ""),
+    ]  # fmt: skip
+    assert scene["roll"] is None  # nothing has been rolled yet
 
     second = app.tap(scene, index=1)
-    assert second["reply"]["kind"] == "scene" and "d20(" in second["reply"]["dice"]
+    assert second["reply"]["kind"] == "scene"
+    # The roll comes as the line a chat shows, and as the numbers the app draws it from.
+    roll = second["reply"]["roll"]
+    assert second["reply"]["dice"].startswith(f"🎲 Wits · 75% chance · rolled {roll['rolled']}, ")
+    assert (roll["stat"], roll["chance"], roll["needed"], roll["works_from"]) == ("Wits", 75, 9, 6)
+    assert roll["works"] is (roll["rolled"] >= 6) and roll["verdict"] in second["reply"]["dice"]
     typed = app.turn("text", text="search the stair for the keeper's lantern")["reply"]
     assert typed["kind"] == "scene" and rig.state(app).turn == 2
     # The story's standing, for the map, the sheet, the bag and the quest log.
     status, view = app.call("GET", "/v1/table")
     story, hero = view["story"], view["heroes"][0]
     assert story["title"] == "The Drowned Light" and story["chapter"]["of"] == 3
-    assert story["chapter"]["objectives"][0]["label"] == "lamp faults found"
+    state = rig.state(app)
+    now = state.chapters[state.chapter].objectives[0].label
+    assert story["chapter"]["objectives"][0]["label"] == now  # the chapter the story stands in
     assert story["places"] and story["here"] == story["places"][-1]
     assert hero["name"] == "Mira Voss" and hero["mine"] and "tinderbox" in hero["inventory"]
     # Nothing of the plan behind the story is in what the app is given.
@@ -606,7 +619,8 @@ def test_a_crash_at_any_step_of_an_app_turn_leaves_one_turn_and_asking_again_ret
         assert rig.svc.queues.join(timeout=20)
         made = app.turn("tap", id="the-move-0001", data=scene["choices"][1]["data"])
         assert made["status"] == "done" and made["reply"]["kind"] == "scene"
-        assert "d20(13)" in made["reply"]["dice"]  # the roll that was made stands
+        assert "rolled 13" in made["reply"]["dice"]  # the roll that was made stands
+        assert made["reply"]["roll"]["rolled"] == 13
         if rolled:
             assert dice.rolled == [], "the dice were rolled again after a crash"
         assert rig.state(app).turn == 1

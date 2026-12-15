@@ -108,6 +108,20 @@ def _scene(
         budget=budget, timeout_s=SCENE_TIMEOUT, meta={"turn_id": f"bakeoff:{scene_id}"},
     )  # fmt: skip
     outcome = {"none": "no test was needed"}.get(res.outcome, res.outcome.replace("_", " "))
+    if res.outcome == "narrow":
+        # The judges are told both halves, so that a scene which drops either is caught.
+        paid = [
+            words
+            for landed, words in (
+                (res.damage_taken, "the hero is hurt"),
+                (res.clock_ticks, "time is lost"),
+                (res.complication, "a new problem arises"),
+            )
+            if landed
+        ]
+        outcome = "a success at a cost: the attempt works, and " + (
+            " and ".join(paid) or "nothing more is paid"
+        )
     return FixedScene(
         id=scene_id, title=title, request=request, state=state, character=hero, res=res,
         spine=spine, mode=direction.mode, directives=list(direction.directives),
@@ -175,6 +189,14 @@ def fixed_scenes(budget: str = "bakeoff") -> list[FixedScene]:
                      objective="lamp_faults",
                      intent="Climb the outside of the tower to reach the lamp room."),
                [4, 5], budget=budget),
+        # A near miss: it works, and what was at risk is paid all the same. The scene has
+        # to show both, the hero through the door and hurt for it, and a model that tells
+        # it as a failure, or leaves the cost out, is one this check is here to catch.
+        _scene("near_miss", "a near miss that works, at a cost",
+               Check(seat="a", stat="agility", difficulty="hard", risk="harm",
+                     objective="lamp_faults",
+                     intent="Swing across the broken gallery to the lamp room door."),
+               [11, 3], budget=budget),
         _scene("time_lost", "a failure that costs time",
                wits(risk="time", intent="Search the keeper's quarters for the crank."),
                [5], setup=late_clock, budget=budget),

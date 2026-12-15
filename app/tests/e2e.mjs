@@ -160,13 +160,28 @@ try {
   check((await goal.innerText()).includes('Chapter 1 of 3'), 'and so is where the story stands');
   await shot(page, '3-scene-one');
 
+  // Before anything is tapped, each choice says the chance that it works and what it
+  // risks. One that is not rolled for says neither.
+  const onButton = (key) => page.getByTestId(`choice-${key}`).last().innerText();
+  check(/Climb to the lamp room\s+70% · risks harm$/.test(await onButton(1)), 'a choice says its chance and its risk');
+  check(/\s75% · risks time$/.test(await onButton(2)), 'and so does the next, from the hero’s own skill');
+  check(!(await onButton(3)).includes('%'), 'a choice that cannot fail shows no number');
+
   // A tap, then a typed action, then taps to the ending. The goal stays in view throughout.
   await page.getByTestId('choice-2').last().click();
-  await page.getByText('d20(').first().waitFor();
+  const bar = page.getByTestId('roll-bar').first();
+  await bar.waitFor();
+  const drawn = await bar.innerText();
+  check(/Wits · 75% chance/.test(drawn), 'the roll says the chance it had');
+  check(/Rolled \d+/.test(drawn) && /Needed 9/.test(drawn), 'and what the die showed against what it needed');
+  check(/it works|it fails/.test(drawn), 'and what came of it, in plain words');
+  const landed = await bar.locator('[data-testid^="roll-landed-"]').count();
+  check(landed === 1, 'the bar marks the one face the die landed on');
+  check(!(await page.locator('body').innerText()).includes('d20('), 'no tabletop notation is shown');
   check(await goal.isVisible(), 'the goal is still in view after a turn');
   await page.getByTestId('say').fill('search the stair for the keeper’s lantern');
   await page.getByTestId('send').click();
-  await page.waitForFunction(() => document.body.innerText.split('d20(').length > 2);
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="roll-bar"]').length > 1);
   await shot(page, '4-after-typing');
   let ended = false;
   for (let turn = 0; turn < 30 && !ended; turn += 1) {
@@ -182,6 +197,8 @@ try {
     ended = await page.getByText('Tell another story').isVisible().catch(() => false);
   }
   check(ended, 'the story reaches a real ending, with a way on');
+  check(/\d+ turns · \d+ of \d+ rolls went your way/.test(await page.locator('body').innerText()),
+    'the ending says how the dice went, in plain words');
   await page.getByText('A card to pass on').waitFor({ timeout: 15000 });
   check(true, 'the card to pass on arrives after the ending, unasked');
   await shot(page, '5-ending');

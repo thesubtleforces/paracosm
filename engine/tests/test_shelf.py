@@ -74,6 +74,7 @@ def test_a_story_put_aside_is_kept_and_comes_back_where_it_was(bench: Bench) -> 
     start(bench)
     play(bench, 2)
     first = campaign_id(bench)
+    chapter = bench.state(ALICE).chapter + 1
     old_scene = bench.scenes(ALICE)[-1]
     bench.say(ALICE, ALICE, "/new")
     bench.say(ALICE, ALICE, f"/build {IDEA}")
@@ -85,13 +86,13 @@ def test_a_story_put_aside_is_kept_and_comes_back_where_it_was(bench: Bench) -> 
     assert shelf.text.startswith("📚 Your stories\n\nStill open\n")
     lines = shelf.text.splitlines()
     assert lines[3].startswith(f"  1. {second_title} · ") and lines[3].endswith("▶ open now")
-    assert lines[4].startswith("  2. The Drowned Light · Chapter 1 of 3 · ")
+    assert lines[4].startswith(f"  2. The Drowned Light · Chapter {chapter} of 3 · ")
     assert lines[4].endswith("· today")
     assert labels(bench) == [f"📖 1. {second_title}", "📖 2. The Drowned Light"]
 
     bench.tap(ALICE, ALICE, 1)
     card = bench.last(ALICE)
-    assert card.text.startswith("📖 The Drowned Light\nChapter 1 of 3")
+    assert card.text.startswith(f"📖 The Drowned Light\nChapter {chapter} of 3")
     assert "Goal: Relight the lamp" in card.text and "Previously: " in card.text
     assert labels(bench) == [
         "▶️ Come back to it", "🌿 Branch it: try another way", "📜 Take a copy (a text file)",
@@ -227,7 +228,7 @@ def test_dice_that_are_waiting_for_their_scene_wait_with_their_story(services: S
     bench.tap_label(ALICE, ALICE, "Branch it")
     bench.say(ALICE, ALICE, "1")  # in the copy, the player tries the climb instead
     told = bench.scenes(ALICE)[-1]
-    assert "Wits: d20(3) + 2 = 5 vs Routine 11: failure" in told.text  # the search, as rolled
+    assert "Wits · 75% chance · rolled 3, needed 9 · it fails" in told.text  # as rolled
     assert len(dice.rolled) == rolled, "branching bought a second roll"
     # And the original still holds the same dice.
     bench.say(ALICE, ALICE, "/saves")
@@ -235,7 +236,7 @@ def test_dice_that_are_waiting_for_their_scene_wait_with_their_story(services: S
     bench.tap_label(ALICE, ALICE, "Come back to it")
     assert campaign_id(bench) == first
     bench.say(ALICE, ALICE, "1")
-    assert "Wits: d20(3) + 2 = 5 vs Routine 11: failure" in bench.scenes(ALICE)[-1].text
+    assert "Wits · 75% chance · rolled 3, needed 9 · it fails" in bench.scenes(ALICE)[-1].text
     assert len(dice.rolled) == rolled, "coming back bought a second roll"
 
 
@@ -262,7 +263,7 @@ def test_taking_a_copy_sends_the_whole_story_as_a_text_file(bench: Bench) -> Non
     assert f"{turns} turns." in words and "Goal: Relight the lamp" in words
     assert "Played: Mira Voss, the keeper's apprentice" in words
     assert "HOW IT WENT" in words and f"\n{turns:>3}. " in words and "\n  1. " in words
-    assert "HOW IT ENDED: " in words and "d20(" in words
+    assert "HOW IT ENDED: " in words and "% chance · rolled " in words and "in full: " in words
     assert words.rstrip().endswith("The story is yours.")
     # Asked for once, sent once.
     assert bench.run_jobs() == 0
@@ -277,7 +278,8 @@ def test_a_story_still_open_can_be_taken_away_as_it_stands(bench: Bench) -> None
     bench.tap_label(ALICE, ALICE, "Take a copy")
     _, data = bench.tg.documents[bench.last(ALICE).message_id]
     words = data.decode("utf-8")
-    assert "NOT FINISHED: it stands in chapter 1 of 3." in words and "\n  2. " in words
+    chapter = bench.state(ALICE).chapter + 1
+    assert f"NOT FINISHED: it stands in chapter {chapter} of 3." in words and "\n  2. " in words
     assert bench.state(ALICE).turn == 2  # and it is still there to play
 
 

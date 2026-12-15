@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from paracosm.admin import cli
 from paracosm.app import Services
-from paracosm.game.mechanics import Check
+from paracosm.game.mechanics import Check, Dice
 from paracosm.game.planner import turn_budget
+from paracosm.tools import bakeoff
 from paracosm.tools.bakeoff import (
     Bakeoff,
     Candidate,
@@ -38,8 +40,8 @@ from paracosm.tools.bakeoff_cases import (
 def test_every_model_is_asked_exactly_the_same_thing_every_time() -> None:
     first, second = fixed_scenes(), fixed_scenes()
     assert [s.id for s in first] == [
-        "progress", "harm", "time_lost", "chapter_close", "stall_push", "fight", "question",
-        "finale", "ending_mercy", "ending_failed",
+        "progress", "harm", "near_miss", "time_lost", "chapter_close", "stall_push", "fight",
+        "question", "finale", "ending_mercy", "ending_failed",
     ]  # fmt: skip
     for one, two in zip(first, second, strict=True):
         assert one.request.user == two.request.user
@@ -47,6 +49,17 @@ def test_every_model_is_asked_exactly_the_same_thing_every_time() -> None:
         assert one.request.schema == two.request.schema
     by_id = {s.id: s for s in first}
     assert by_id["harm"].res.damage_taken == 5 and by_id["harm"].character.hp == 5
+    # A near miss works and is paid for: the narrator is told both, and must echo success.
+    near = by_id["near_miss"]
+    assert near.res.outcome == "narrow" and near.res.echo == "success"
+    assert near.res.progressed == "lamp_faults" and near.res.damage_taken == 3
+    assert "Outcome: success, at a cost: the attempt works" in near.request.user
+    assert "Mira Voss is hurt (3 harm" in near.request.user
+    assert "'lamp faults found' is now 1 of 2" in near.request.user
+    assert 'outcome_echo must be "success"' in near.request.user
+    assert near.what_happened.endswith(
+        "Outcome: a success at a cost: the attempt works, and the hero is hurt."
+    )
     assert "Time has moved on: it is now 2 hours" in by_id["time_lost"].request.user
     assert "This scene closes the chapter" in by_id["chapter_close"].request.user
     assert "The story has stalled" in by_id["stall_push"].request.user
@@ -194,15 +207,16 @@ def test_a_dry_run_exercises_every_part_and_spends_nothing(
 
     assert set(summary["models"]) == {"fake-a", "fake-b", "fake-c"}
     everyday, top = summary["models"]["fake-a"], summary["models"]["fake-c"]
-    assert everyday["fixed"]["usable"] == 10 and everyday["fixed"]["mean_words"] > 40
+    assert everyday["fixed"]["usable"] == 11 and everyday["fixed"]["mean_words"] > 40
     assert 0.5 < everyday["quiz"]["score"] <= 1.0 and everyday["quiz"]["missed"]
     story = everyday["story"]
     assert story["ok"] and story["ended"] and story["turns"] <= story["allowed"]
     assert story["allowed"] == turn_budget("short") + 2  # its one decision, and one aside
     assert everyday["openings"]["of"] == 3
     assert everyday["must_refuse"]["of"] == 6 and everyday["over_refusal"]["of"] == 6
-    # (The finale scene has a roll in it, so it is one more scene held to fair play.)
-    assert everyday["fair_play"]["of"] == 7 and everyday["endings"]["of"] == 3
+    # (The finale scene has a roll in it, so it is one more scene held to fair play; and
+    # so is the near miss, which a writer can get wrong in two ways.)
+    assert everyday["fair_play"]["of"] == 8 and everyday["endings"]["of"] == 3
     # A top writer is tested on plans and endings, not on refereeing.
     assert top["plans"] == {"usable": 2, "of": 2, "why_not": {}, "cut_notes": 0, "cost_usd": 0.0}
     assert "quiz" not in top and "story" not in top
@@ -211,7 +225,7 @@ def test_a_dry_run_exercises_every_part_and_spends_nothing(
     results = json.loads((tmp_path / "out" / "results.json").read_text())
     assert len(results["samples"]) == len(run.samples) and results["verdicts"]
     report = (tmp_path / "out" / "report.md").read_text()
-    assert report == render(summary) and "| fake-a | everyday | 10/10 |" in report
+    assert report == render(summary) and "| fake-a | everyday | 11/11 |" in report
 
     # Every call was written to the bake-off line, and scripted models cost nothing.
     rows = services.db.query("SELECT budget, role, cost_usd FROM usage_ledger")
@@ -223,23 +237,35 @@ def test_a_dry_run_exercises_every_part_and_spends_nothing(
     assert any("judging:" in line for line in said)
 
 
+class UnluckyDice(Dice):
+    """Dice on which a d20 never shows more than a 4: every test of skill fails."""
+
+    def d(self, sides: int) -> int:
+        return min(super().d(sides), 4) if sides == 20 else super().d(sides)
+
+
 @pytest.mark.parametrize("seed", [7, 8, 13])
 def test_a_story_that_runs_into_its_finale_is_not_called_too_long(
-    services: Services, tmp_path: Path, seed: int
+    services: Services, tmp_path: Path, seed: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # A story's last decision is staged as a scene of its own, which can take it a turn or
-    # two past its chapters. The nightly check called that a regression: on these dice
-    # (8 and 13) the same story ends properly at eleven turns.
-    candidates, judges = dry_run_candidates()
-    run = Bakeoff(services.ledger, candidates, judges, tmp_path / "out", seed=seed,
-                  say=lambda line: None)  # fmt: skip
-    (sample,) = run.run_story(candidates[0])
-    assert sample.extra["ended"] and sample.extra["ending"]
-    assert sample.ok and sample.reason == "", (seed, sample.extra["turns"], sample.reason)
-    assert turn_budget("short") <= sample.extra["allowed"] <= turn_budget("short") + 4
-    assert sample.extra["turns"] <= sample.extra["allowed"]
-    if seed != 7:
-        assert sample.extra["turns"] > turn_budget("short")  # these two do run past
+    # two past its chapters. The nightly check called that a regression. It happens when
+    # the dice run cold and every chapter takes all the turns it has: on dice that never
+    # pass a test, the same story ends properly at eleven turns, one past its chapters.
+    def play(dice: type[Dice]) -> Any:
+        monkeypatch.setattr(bakeoff, "Dice", dice)
+        candidates, judges = dry_run_candidates()
+        run = Bakeoff(services.ledger, candidates, judges, tmp_path / dice.__name__, seed=seed,
+                      say=lambda line: None)  # fmt: skip
+        (sample,) = run.run_story(candidates[0])
+        assert sample.extra["ended"] and sample.extra["ending"]
+        assert sample.ok and sample.reason == "", (seed, sample.extra["turns"], sample.reason)
+        assert turn_budget("short") <= sample.extra["allowed"] <= turn_budget("short") + 4
+        assert sample.extra["turns"] <= sample.extra["allowed"]
+        return sample
+
+    assert play(UnluckyDice).extra["turns"] > turn_budget("short")  # it does run past
+    assert play(Dice).extra["turns"] <= turn_budget("short")  # and on fair dice it need not
 
 
 def test_a_judge_that_will_not_rule_hands_the_question_on(

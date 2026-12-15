@@ -14,7 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import threading
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import Future
 from dataclasses import replace
 from typing import Any
@@ -58,9 +58,18 @@ from paracosm.core.stories import (
     StoryMaker,
     campaign_id_for,
 )
-from paracosm.game.mechanics import Check, Dice, Resolution, apply, resolve, roll_record
+from paracosm.game.mechanics import (
+    Check,
+    Dice,
+    Resolution,
+    apply,
+    resolve,
+    roll_numbers,
+    roll_record,
+)
 from paracosm.game.models import (
     STATS,
+    SUCCESSES,
     TABLE_MAX_RATING,
     CampaignState,
     Character,
@@ -1448,6 +1457,8 @@ class Engine:
             # The point by which a player should be able to say what they are after.
             outbox.append({"kind": "event", "name": "story.turn3_reached", "props": {}})
         extra: dict[str, Any] = {"picture": draft.picture}
+        if line:
+            extra["roll"] = roll_numbers(res)  # the same roll, for a screen that draws it
         if ended:
             state.ended = True
             state.ending_id = direction.ending.id if direction.ending else None
@@ -1455,7 +1466,7 @@ class Engine:
             if state.saga is not None:
                 key = "saga.ends" if is_last(state.saga) else "saga.arc_ends"
                 extra["title"] = self._t(key, place=place(state.saga), title=extra["title"])
-            extra["stats"] = self._ending_stats(state)
+            extra["stats"] = self._ending_stats(state, store.roll_log(campaign.id))
             outbox.append(
                 {
                     "kind": "story_ended",
@@ -1742,13 +1753,17 @@ class Engine:
             Reply(kind="notice", text=self._t("system.try_again"), choices=(button,))
         )
 
-    def _ending_stats(self, state: CampaignState) -> str:
-        tally = state.tally
-        if tally.rolls == 0 or tally.best_total is None or tally.worst_total is None:
+    def _ending_stats(self, state: CampaignState, rolls: Sequence[Mapping[str, Any]]) -> str:
+        """A story's numbers, under its ending: how long it ran and how the dice went.
+
+        Counted from the roll log, which holds every roll of the story however old the
+        version that began it. It used to give the best and worst totals ("best roll 21"),
+        which told a player nothing about how they had fared.
+        """
+        if not rolls:
             return self._t("ending.stats_no_rolls", turns=state.turn)
-        return self._t(
-            "ending.stats", turns=state.turn, best=tally.best_total, worst=tally.worst_total
-        )
+        won = sum(1 for roll in rolls if roll.get("outcome") in SUCCESSES)
+        return self._t("ending.stats", turns=state.turn, won=won, rolls=len(rolls))
 
     # -- after the reply is shown ------------------------------------------------------------
 

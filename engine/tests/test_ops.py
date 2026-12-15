@@ -132,7 +132,7 @@ def test_a_backup_taken_mid_turn_restores_and_finishes_that_turn_once(
         revived.pump()
         assert dice.rolled == [], "a restored turn was rolled again"
         new = revived.scenes(ALICE)[scenes:]
-        assert len(new) == 1 and "d20(13) + 2 = 15 vs Routine 11: success" in new[0].text
+        assert len(new) == 1 and "rolled 13, needed 9 · it works" in new[0].text
         assert revived.state(ALICE).turn == 1
     finally:
         again.close()

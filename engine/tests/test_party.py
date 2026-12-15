@@ -226,14 +226,21 @@ def test_a_table_never_plays_above_pg13_whatever_its_host_prefers(bench: Bench) 
 
 
 def test_a_round_resolves_once_when_everyone_has_moved(services: Services) -> None:
-    bench = make_bench(services, allow=[GROUP], worlds=table_library(), dice=FixedDice([13, 9, 3]))
+    bench = make_bench(services, allow=[GROUP], worlds=table_library(), dice=FixedDice([13, 6, 3]))
     seat_users(bench)
     begin(bench, BOB)
     messages = len(bench.tg.bot_messages(GROUP))
 
+    # A table's buttons are shared and every hero's chance differs, so they carry none:
+    # each player is told their own, in the line only they see. What is at risk is the
+    # same for everyone, and stands above the buttons.
+    words = [found["text"] for found in scene(bench).buttons()]
+    assert "1  🪜 Climb to the lamp room" in words and not any("%" in word for word in words)
+    assert "At risk: 1 harm · 2 time" in scene(bench).text
     word = press(bench, ALICE, "Climb to the lamp room")
     assert word == (
-        "Mira Voss: Climb to the lamp room. You can change your move until the round closes."
+        "Mira Voss: Climb to the lamp room. Your chance that it works: 70%. "
+        "You can change your move until the round closes."
     )
     assert len(bench.tg.bot_messages(GROUP)) == messages  # a move makes no new message
     first = scene(bench)
@@ -246,8 +253,8 @@ def test_a_round_resolves_once_when_everyone_has_moved(services: Services) -> No
     press(bench, BOB, "Search the keeper's quarters")
     assert len(bench.scenes(GROUP)) == 2 and len(narrator_calls(bench)) == 1
     second = scene(bench)
-    assert "🎲 Mira Voss, Agility: d20(13) + 1 = 14 vs Routine 11: success" in second.text
-    assert "🎲 Tobias Kell, Wits: d20(9) + 0 = 9 vs Routine 11: failure" in second.text
+    assert "🎲 Mira Voss, Agility · 70% chance · rolled 13, needed 10 · it works" in second.text
+    assert "🎲 Tobias Kell, Wits · 65% chance · rolled 6, needed 11 · it fails" in second.text
     assert "Mira Voss makes it work. Tobias Kell comes off worse." in second.text
     assert "1 of 2 lamp faults found" in second.text and "Round 2." in second.text
     assert not scene(bench).text.startswith("…")
@@ -267,7 +274,7 @@ def test_a_round_resolves_once_when_everyone_has_moved(services: Services) -> No
         assert campaign is not None
         log = store.roll_log(campaign.id)
         assert [(r["who"], r["total"], r["story_turn"]) for r in log] == [
-            ("Mira Voss", 14, 1), ("Tobias Kell", 9, 1),
+            ("Mira Voss", 14, 1), ("Tobias Kell", 6, 1),
         ]  # fmt: skip
         assert store.open_turns() == []
     # The table plays on its host's plan: the round's call is booked to the host.
@@ -602,7 +609,7 @@ CRASH_POINTS = ["accepted", "begun", "rolled", "played", "committed", "shown", "
 def test_a_crash_while_a_round_closes_leaves_exactly_one_scene(
     services: Services, point: str
 ) -> None:
-    bench = make_bench(services, allow=[GROUP], worlds=table_library(), dice=FixedDice([13, 9, 4]))
+    bench = make_bench(services, allow=[GROUP], worlds=table_library(), dice=FixedDice([13, 6, 4]))
     seat_users(bench)
     begin(bench, BOB)
     press(bench, ALICE, "Climb to the lamp room")
@@ -623,7 +630,7 @@ def test_a_crash_while_a_round_closes_leaves_exactly_one_scene(
     press(bench, BOB, "Search the keeper's quarters")
 
     rolled_before_crash = point not in ("accepted", "begun")
-    new_dice = FixedDice([1, 1, 1] if rolled_before_crash else [13, 9, 4])
+    new_dice = FixedDice([1, 1, 1] if rolled_before_crash else [13, 6, 4])
     revived = bench.restart(dice=new_dice, worlds=table_library())
     revived.engine.recover()
     revived.poller.replay_pending()
@@ -633,8 +640,8 @@ def test_a_crash_while_a_round_closes_leaves_exactly_one_scene(
 
     scenes = revived.scenes(GROUP)
     assert len(scenes) == 2, f"crash at '{point}': {len(scenes) - 1} new scenes"
-    assert "Mira Voss, Agility: d20(13) + 1 = 14" in scenes[-1].text
-    assert "Tobias Kell, Wits: d20(9) + 0 = 9" in scenes[-1].text
+    assert "Mira Voss, Agility · 70% chance · rolled 13" in scenes[-1].text
+    assert "Tobias Kell, Wits · 65% chance · rolled 6" in scenes[-1].text
     state = revived.state(GROUP)
     assert state.turn == 1 and state.round is not None and state.round.number == 2
     with revived.store(GROUP) as store:
@@ -658,7 +665,7 @@ def test_a_round_that_fails_to_narrate_keeps_its_dice_and_is_tried_again(
     from paracosm.llm.fakes import fake_planner, fake_referee
 
     model = FakeLLM({"referee": fake_referee, "narrator": narrator, "planner": fake_planner})
-    dice = FixedDice([13, 9, 4])
+    dice = FixedDice([13, 6, 4])
     bench = make_bench(
         services, allow=[GROUP], worlds=table_library(), dice=dice, models={"fake": model}
     )
@@ -685,7 +692,7 @@ def test_a_round_that_fails_to_narrate_keeps_its_dice_and_is_tried_again(
     clock.advance(31)  # nobody need be watching: the round is tried again unasked
     bench.pump()
     assert len(bench.scenes(GROUP)) == 2
-    assert "Mira Voss, Agility: d20(13) + 1 = 14" in scene(bench).text
+    assert "Mira Voss, Agility · 70% chance · rolled 13" in scene(bench).text
     assert dice.rolled == rolled, "a failed round was rolled again"
     with bench.store(GROUP) as store:
         campaign = store.campaign()
@@ -708,7 +715,7 @@ def test_try_again_under_a_failed_round_uses_the_same_dice(services: Services) -
     from paracosm.llm.fakes import fake_planner, fake_referee
 
     model = FakeLLM({"referee": fake_referee, "narrator": narrator, "planner": fake_planner})
-    dice = FixedDice([13, 9, 4])
+    dice = FixedDice([13, 6, 4])
     bench = make_bench(
         services, allow=[GROUP], worlds=table_library(), dice=dice, models={"fake": model}
     )
@@ -719,7 +726,7 @@ def test_try_again_under_a_failed_round_uses_the_same_dice(services: Services) -
     rolled = list(dice.rolled)
     press(bench, BOB, "Try again")
     assert len(bench.scenes(GROUP)) == 2 and dice.rolled == rolled
-    assert "Tobias Kell, Wits: d20(9) + 0 = 9" in scene(bench).text
+    assert "Tobias Kell, Wits · 65% chance · rolled 6" in scene(bench).text
 
 
 def test_a_round_the_narrator_declines_is_thrown_out_whole(
