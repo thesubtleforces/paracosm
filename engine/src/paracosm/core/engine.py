@@ -1847,11 +1847,7 @@ class Engine:
         if spine is None or not starter or total < 2 or not state.ending_id:
             return None
         has = {ending.id for ending in spine.endings}
-        before = {
-            stamp.ending_id
-            for stamp in self.svc.passport.stamps(player_id, limit=500)
-            if stamp.world_id == state.world_id
-        }
+        before = self.svc.passport.found(player_id, state.world_id)
         return min(total, len((before & has) | {state.ending_id})), total
 
     def ending_aside(self, player_id: str, state: CampaignState, spine: Spine | None) -> str:

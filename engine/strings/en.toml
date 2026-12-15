@@ -592,6 +592,8 @@ title = "🛂 Your passport"
 empty = "Your passport is empty. Finish a story and its ending is stamped here, with something to keep."
 endings = "Endings found:"
 shelf = "  • {title}: {found} of {total}"
+# A story finished before its plan was written again: none of today's endings is found.
+shelf_anew = "  • {title}: told anew since you finished it, with {total} endings to find"
 shelf_one = "  • {title}"
 more = "  … and {n} more"
 keepsakes = "What you kept:"

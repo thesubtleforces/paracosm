@@ -8,6 +8,7 @@ None of it is written by a model: it is read off the story as it stood when it e
 from __future__ import annotations
 
 import secrets
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 
 from paracosm.clock import Clock, SystemClock
@@ -80,20 +81,42 @@ class Passport:
             for r in rows
         ]  # fmt: skip
 
-    def gallery(self, player_id: str) -> list[Shelf]:
+    def gallery(
+        self, player_id: str, today: Mapping[str, Collection[str]] | None = None
+    ) -> list[Shelf]:
         """Each story a player has finished, with how many of its endings they have found.
-        A story they made themselves is one of a kind, and listed by its own title."""
+        A story they made themselves is one of a kind, and listed by its own title.
+
+        ``today`` names, for a story on the shelf, the endings its plan has now. A plan is
+        written again now and then. An ending found under an earlier one stays a stamp in
+        the passport, and is not one of the endings there are to find in the story as it
+        is told today: for a story named there the count is of today's endings alone,
+        and it is nought for a story finished only as it was told before.
+        """
         rows = self.db.query(
-            "SELECT world_id, MAX(title) AS title, COUNT(DISTINCT ending_id) AS found, "
-            "MAX(endings_total) AS total, COUNT(*) AS times, MAX(created_at) AS last "
+            "SELECT world_id, MAX(title) AS title, MAX(endings_total) AS total, "
+            "COUNT(*) AS times, MAX(created_at) AS last "
             "FROM stamps WHERE player_id = ? GROUP BY world_id ORDER BY last DESC",
             (player_id,),
         )
-        return [
-            Shelf(r["world_id"], r["title"], int(r["found"]), max(int(r["total"]), int(r["found"])),
-                  int(r["times"]))
-            for r in rows
-        ]  # fmt: skip
+        shelves = []
+        for r in rows:
+            ids = self.found(player_id, r["world_id"])
+            now = (today or {}).get(r["world_id"])
+            if now:
+                found, total = len(ids & set(now)), len(now)
+            else:
+                found, total = len(ids), max(int(r["total"]), len(ids))
+            shelves.append(Shelf(r["world_id"], r["title"], found, total, int(r["times"])))
+        return shelves
+
+    def found(self, player_id: str, world_id: str) -> set[str]:
+        """The endings of one story this player has ever reached, by their hidden ids."""
+        rows = self.db.query(
+            "SELECT DISTINCT ending_id FROM stamps WHERE player_id = ? AND world_id = ?",
+            (player_id, world_id),
+        )
+        return {str(r["ending_id"]) for r in rows}
 
     def keepsakes(self, player_id: str, limit: int = 5) -> list[tuple[str, str]]:
         """The newest keepsakes, each with the story it came from."""

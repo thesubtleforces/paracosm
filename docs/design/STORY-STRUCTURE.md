@@ -464,6 +464,31 @@ three runs of three, and in 55 scenes asked of the three narrators none was sent
 Not measured: how often this cost a player a turn before. It needed the first narrator to
 fail and the story to be closing a chapter at that moment.
 
+### How many endings are found, after a plan is written again (15 Dec)
+
+Found while drawing the count of endings under an ending, and older than it. The count
+was of every ending of a story a player had ever reached. A starter story's plan is
+written again when the game changes how it plans (as on 14 Dec) or when its maker asks,
+and the new plan names its own endings. So a player who had found one ending under the
+old plan and one under the new was told "you have now found all two of its endings",
+with one of today's two never reached, and the passport stopped offering that story
+again. Nobody reported it: it needed a story finished on both sides of a rewrite.
+
+What changed:
+
+- **The count is of the endings the story has today**, under an ending, in the chat's
+  passport card and in the app's passport alike. An ending found under an earlier plan
+  stays in the passport: it was found, and in the app it keeps its arch.
+- **A story finished only as it was told before says so**: "told anew since you finished
+  it, with three endings to find", and it is offered again.
+- **The app's "found of all" adds up**: the endings found, plus today's endings of each
+  story on the shelf that have not been reached. A story on no shelf (one a player
+  described, a Daily) adds what was found of it and no more, because it cannot be gone
+  back to. Before, its other endings were counted among the ones there are to find.
+
+Not done: a story still in progress under its old plan when the rewrite happens is
+counted, at its ending, against that old plan, and from then on against the new one.
+
 ### Sagas (12 Dec)
 
 One Epic arc change and one set of factions were asked of the real models on 12 Dec.

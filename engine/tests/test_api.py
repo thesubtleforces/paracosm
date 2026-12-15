@@ -550,15 +550,19 @@ def test_the_passport_is_sent_as_arches_to_draw_and_is_each_players_own(rig: Rig
     # own, which is on no shelf, has an arch with no picture and nothing left to find.
     player = rig.svc.identities.find_player("app", device_id(app.install) or "")
     assert player is not None
-    rig.svc.passport.stamp(player.id, world_id=DEMO_ID, title="The Drowned Light", ending_id="x",
-                           ending_title=found["title"], endings_total=2, turns=9)  # fmt: skip
-    first = rig.svc.passport.stamps(player.id)[-1]
+    (first,) = rig.svc.passport.stamps(player.id)
+    second = next(e for e in demo_spine().endings if e.id != first.ending_id)
+    rig.svc.passport.stamp(player.id, world_id=DEMO_ID, title="The Drowned Light",
+                           ending_id=second.id, ending_title=second.title,
+                           endings_total=2, turns=9)  # fmt: skip
     rig.svc.passport.stamp(player.id, world_id=DEMO_ID, title="The Drowned Light",
                            ending_id=first.ending_id, ending_title=first.ending_title,
                            endings_total=2, turns=12)  # fmt: skip
+    # (It had three endings. It cannot be gone back to, so the other two are not counted
+    # among the ones there are to find.)
     rig.svc.passport.stamp(player.id, world_id="w_own", title="A Story Of Their Own",
                            ending_id="home", ending_title="Home by the long way",
-                           endings_total=1, keepsake="a shell", turns=11)  # fmt: skip
+                           endings_total=3, keepsake="a shell", turns=11)  # fmt: skip
     book = app.call("GET", "/v1/passport")[1]
     titles = [(e["story"], e["title"]) for e in book["endings"]]
     assert ("A Story Of Their Own", "Home by the long way") in titles
@@ -569,6 +573,39 @@ def test_the_passport_is_sent_as_arches_to_draw_and_is_each_players_own(rig: Rig
     assert own["art"] == "" and own["look"] is None
     assert book["unfound"] == []  # both of the shelf story's endings are found now
     assert book["keepsakes"][0] == {"item": "a shell", "story": "A Story Of Their Own"}
+
+
+def test_an_ending_found_under_an_earlier_plan_is_kept_and_not_counted_toward_todays(
+    rig: Rig,
+) -> None:
+    """A story's plan is written again now and then. What a player found before is still
+    theirs; what there is to find is what the story has today."""
+    app = rig.client()
+    app.sign_in()
+    app.turn("start")
+    player = rig.svc.identities.find_player("app", device_id(app.install) or "")
+    assert player is not None
+    rig.svc.passport.stamp(player.id, world_id=DEMO_ID, title="The Drowned Light",
+                           ending_id="as_it_was_told_last_year", ending_title="The lamp stays dark",
+                           endings_total=2, turns=14)  # fmt: skip
+    book = app.call("GET", "/v1/passport")[1]
+    # One arch for what was found. Both of today's endings are still to find, and the
+    # count is of all of them: the one found, and the two there are.
+    found = [(e["story"], e["title"]) for e in book["endings"]]
+    assert found == [("The Drowned Light", "The lamp stays dark")]
+    assert (book["found"], book["of"]) == (1, 3)
+    (left,) = book["unfound"]
+    assert (left["story"], left["left"]) == ("The Drowned Light", 2)
+    assert book["words"]["count"] == "Endings found · 1 of 3"
+
+    # Playing it today finds one of today's two: one of them is left, and nothing is lost.
+    scene = app.tap(app.turn("start")["reply"], "The Drowned Light")["reply"]
+    ending = play_out(rig, app, scene)
+    assert ending["endings"] == {"found": 1, "of": 2, "words": "1 of 2 endings"}
+    rig.settle()
+    book = app.call("GET", "/v1/passport")[1]
+    assert (book["found"], book["of"]) == (2, 3)
+    assert [each["left"] for each in book["unfound"]] == [1]
 
     other = rig.client()
     other.sign_in()

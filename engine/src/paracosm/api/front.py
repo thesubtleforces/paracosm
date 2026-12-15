@@ -745,8 +745,8 @@ class AppFrontend:
         """
         player = self._player(session)
         book = self.svc.passport
-        worlds = self.engine.worlds
-        on_shelf = {world.id for world in worlds.playable()}
+        # For each story on the shelf, the endings it has today: what is counted against.
+        today = self.engine.worlds.endings_today()
         endings: list[dict[str, Any]] = []
         seen: set[tuple[str, str]] = set()
         for stamp in book.stamps(player.id, limit=200):  # the newest first
@@ -757,25 +757,28 @@ class AppFrontend:
             endings.append({"world": stamp.world_id, "story": stamp.title,
                             "title": stamp.ending_title, "turns": stamp.turns,
                             **self._dress(stamp.world_id)})  # fmt: skip
-        shelves = book.gallery(player.id)
+        shelves = book.gallery(player.id, today)
         unfound = [
             {"world": shelf.world_id, "story": shelf.title, "left": shelf.total - shelf.found,
              # What tapping it sends: the shelf's own button for that story.
              "data": make_callback(RULES_VERSION, 0, f"start:{shelf.world_id}"),
              **self._dress(shelf.world_id)}
-            for shelf in shelves if shelf.world_id in on_shelf and shelf.found < shelf.total
+            for shelf in shelves if shelf.world_id in today and shelf.found < shelf.total
         ]  # fmt: skip
-        # Every ending there is to find: those of each story on the shelf, and those of
-        # anything else this player finished (a story of their own, a Daily).
-        there = sum(len(spine.endings) for world in worlds.playable()
-                    if (spine := worlds.spine(world.id)) is not None)  # fmt: skip
-        there += sum(shelf.total for shelf in shelves if shelf.world_id not in on_shelf)
+        # Every ending there is: the ones found, and the ones still to find, which are
+        # today's endings of each story on the shelf that this player has not reached.
+        # An ending found under an earlier plan of a story is one found, and takes
+        # nothing away from the ones its story has to find today. A story on no shelf
+        # (one of the player's own, a Daily) adds what was found of it and no more: it
+        # cannot be gone back to, so nothing of it is left to find.
+        left = sum(len(has - book.found(player.id, world_id)) for world_id, has in today.items())
+        there = len(endings) + left
         founder = self.svc.sales.founder(player.id)
         t = self.svc.strings.t
         return {
             "founder": founder.number if founder else None,
             "found": len(endings),
-            "of": max(there, len(endings)),
+            "of": there,
             "endings": endings[:60],
             "unfound": unfound[:12],
             "keepsakes": [
@@ -784,7 +787,7 @@ class AppFrontend:
             ],  # fmt: skip
             "words": {
                 "line": t("passport.line"),
-                "count": t("passport.count", found=len(endings), of=max(there, len(endings))),
+                "count": t("passport.count", found=len(endings), of=there),
                 "not_yet": t("passport.not_yet"),
                 "kept": t("passport.kept"),
                 "kept_from": t("passport.kept_from", title="{title}"),

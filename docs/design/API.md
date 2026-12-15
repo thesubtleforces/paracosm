@@ -172,8 +172,11 @@ once, the newest first: its own name (`title`), its `story`, and that story's pi
 (`art`) and colours (`look`) where the story is on the shelf. `unfound` is each shelf
 story finished at least once with endings still to find: how many are `left`, and `data`,
 which begins that story again when sent as a tap. `found` and `of` count endings found
-against all there are to find. `keepsakes` are the newest things kept, each with its
-story. `words` is what the screen says. Nothing in it says which ending is left, and no
+against all there are: the ones found, plus the endings each story on the shelf has
+today that this player has not reached. An ending found under an earlier plan of a story
+is one found and keeps its arch; it is not counted toward the endings that story has
+today (`left`). A story on no shelf adds what was found of it and no more. `keepsakes`
+are the newest things kept, each with its story. `words` is what the screen says. Nothing in it says which ending is left, and no
 ending's hidden id is sent.
 
 `GET /v1/home` sends the shelf's words in `words`, in the order they are said: `opening`

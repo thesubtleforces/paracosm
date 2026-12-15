@@ -345,6 +345,15 @@ class WorldLibrary:
     def spine(self, world_id: str) -> Spine | None:
         return self._spines.get(world_id)
 
+    def endings_today(self) -> dict[str, frozenset[str]]:
+        """For each story that can be started, the endings its plan has now, by their
+        hidden ids. What a player's count of endings found is taken against."""
+        return {
+            world.id: frozenset(ending.id for ending in spine.endings)
+            for world in self.playable()
+            if (spine := self.spine(world.id)) is not None
+        }
+
     def playable(self) -> list[World]:
         """Worlds that have a plan and can be started right now."""
         return [w for w in self._worlds.values() if w.id in self._spines]

@@ -245,6 +245,61 @@ def test_the_passport_lists_endings_found_and_what_was_kept(svc: Services) -> No
     assert "/passport" in bench.last(ALICE).text
 
 
+def test_a_story_told_anew_counts_only_the_endings_it_has_today(svc: Services) -> None:
+    """A story's plan is written again now and then, and its endings change with it. An
+    ending found before stays in the passport. The count of endings found, which is what
+    brings a player back, is of the endings the story has today."""
+    bench = people(make_bench(svc, confirmed=[ALICE]))
+    start(bench)  # so that there is someone to stamp
+    book = bench.services.passport
+    who = pid(bench, ALICE)
+    today = bench.engine.worlds.endings_today()
+    has = sorted(today[DEMO_ID])
+    assert len(has) >= 2
+
+    def stamp(ending_id: str, world_id: str = DEMO_ID, total: int = 3) -> None:
+        book.stamp(who, world_id=world_id, title="The Drowned Light", ending_id=ending_id,
+                   ending_title=ending_id, endings_total=total)  # fmt: skip
+
+    stamp("an_ending_of_last_year")
+    stamp("another_of_last_year")
+    # Counted as they always were where nobody says what the story has today...
+    (old,) = book.gallery(who)
+    assert (old.found, old.total, old.times) == (2, 3, 2)
+    # ...and against today's endings where somebody does: none of them is found.
+    (shelf,) = book.gallery(who, today)
+    assert (shelf.found, shelf.total, shelf.times) == (0, len(has), 2)
+    assert book.found(who, DEMO_ID) == {"an_ending_of_last_year", "another_of_last_year"}
+
+    bench.say(ALICE, ALICE, "/passport")
+    page = bench.last(ALICE)
+    anew = f"told anew since you finished it, with {len(has)} endings to find"
+    assert f"  • The Drowned Light: {anew}" in page.text
+    # It is offered again: there are endings here that were never reached.
+    assert "There are endings here you have not found:" in page.text
+    assert [b["text"] for b in page.buttons()] == ["🔁 The Drowned Light"]
+
+    # One of today's found, and then all of them, however many of last year's there are.
+    stamp(has[0])
+    (shelf,) = book.gallery(who, today)
+    assert (shelf.found, shelf.total) == (1, len(has))
+    bench.say(ALICE, ALICE, "/passport")
+    assert f"  • The Drowned Light: 1 of {len(has)}" in bench.last(ALICE).text
+    for ending_id in has:
+        stamp(ending_id)
+    (shelf,) = book.gallery(who, today)
+    assert (shelf.found, shelf.total) == (len(has), len(has))
+    bench.say(ALICE, ALICE, "/passport")
+    page = bench.last(ALICE)
+    assert f"  • The Drowned Light: {len(has)} of {len(has)}" in page.text
+    assert "There are endings here you have not found:" not in page.text and not page.buttons()
+
+    # A story that is on no shelf is counted as it always was: by what was stamped.
+    stamp("home", world_id="w_own", total=1)
+    own = next(s for s in book.gallery(who, today) if s.world_id == "w_own")
+    assert (own.found, own.total) == (1, 1)
+
+
 # -- a story of the player's own -----------------------------------------------------------------
 
 

@@ -299,12 +299,17 @@ class Commons:
 
     def passport(self, action: Action) -> TurnOutcome:
         book = self.svc.passport
-        shelves = book.gallery(action.player_id)
+        # Counted against the endings each story has today: see ``Passport.gallery``.
+        shelves = book.gallery(action.player_id, self.e.worlds.endings_today())
         if not shelves:
             return self._notice("passport.empty")
         lines = [self._t("passport.title"), "", self._t("passport.endings")]
         for shelf in shelves[:12]:
-            if self.e.worlds.get(shelf.world_id) is not None and shelf.total > 1:
+            counted = self.e.worlds.get(shelf.world_id) is not None and shelf.total > 1
+            if counted and shelf.found == 0:
+                # Finished only as it was told before its plan was written again.
+                lines.append(self._t("passport.shelf_anew", title=shelf.title, total=shelf.total))
+            elif counted:
                 lines.append(self._t("passport.shelf", title=shelf.title, found=shelf.found,
                                      total=shelf.total))  # fmt: skip
             else:
