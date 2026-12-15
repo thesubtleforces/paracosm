@@ -11,9 +11,14 @@ export type Watch = {
   onStream: (stream: unknown) => void;
   /** disconnected | connecting | waiting | ready */
   onStatus: (status: string) => void;
-  /** Something the model said: "generation_started", "chunk_complete", "command_error". */
+  /** Something the model said: "state", "conditions_ready", "generation_started". */
   onMessage: (type: string, data: unknown) => void;
-  onError: (words: string) => void;
+  /**
+   * Something went wrong that did not end the connection, most often a command the model
+   * refused. ``operation`` is the call ("sendCommand"), ``code`` the vendor's own short
+   * code for it ("no_image").
+   */
+  onError: (trouble: { operation: string; code: string }) => void;
 };
 
 export type Projector = {

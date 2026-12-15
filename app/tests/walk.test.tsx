@@ -1,15 +1,20 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { Platform } from 'react-native';
 
 import WalkScreen from '@/app/walk';
 import * as projector from '@/lib/projector';
 import {
   clock,
+  codeOf,
   compose,
   isPicture,
   MAX_PROMPT,
   passFrom,
+  readModel,
+  SAYS_NOTHING,
   type SceneWords,
   showIn,
+  stoppedAt,
   wordCounts,
 } from '@/lib/walk';
 
@@ -59,7 +64,9 @@ function picture() {
 }
 
 /** The page's own pace, quickened: nothing here waits on a real clock for long. */
-const QUICK = { beat: 60, tick: 20, prompt: 10, act: 120 };
+const QUICK = { beat: 60, tick: 20, prompt: 10, act: 120, start: 60, patience: 80 };
+/** What the vendor's model says of itself once it has taken in its picture and its words. */
+const ARMED = { has_image: true, has_prompt: true, started: false, running: false };
 const pause = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 
 async function open(answers: Record<string, { status: number; body: unknown }[]>, pass = PASS) {
@@ -79,11 +86,34 @@ async function playing(more: Record<string, { status: number; body: unknown }[]>
     ...more,
   });
   await waitFor(() => expect(showing.project).toHaveBeenCalled());
+  // As the vendor speaks: the line is open, the model has what it needs, and, once told
+  // to begin, it has begun.
   await act(async () => {
     shown.state.watch?.onStatus('ready');
+    shown.state.watch?.onMessage('state', ARMED);
+  });
+  await waitFor(() => expect(shown.said).toEqual([['start', undefined]]));
+  await act(async () => {
     shown.state.watch?.onMessage('generation_started', {});
   });
   await screen.findByTestId('walk-left');
+  return { ...shown, ...made };
+}
+
+/** Open a scene and bring it to where its page has joined, and nothing has yet played. */
+async function joined(more: Record<string, { status: number; body: unknown }[]> = {}) {
+  const shown = picture();
+  const made = await open({
+    'POST /v1/walk/open': [opened],
+    'POST /v1/walk/enter': [go, go],
+    'POST /v1/walk/beat': Array(60).fill(live),
+    'POST /v1/walk/leave': [done],
+    ...more,
+  });
+  await waitFor(() => expect(showing.project).toHaveBeenCalled());
+  await act(async () => {
+    shown.state.watch?.onStatus('ready');
+  });
   return { ...shown, ...made };
 }
 
@@ -96,7 +126,8 @@ test('a pass is traded once, the scene is joined, and its first frame starts the
   expect(calls.map((c) => [c.url.replace('http://game', ''), c.body])).toEqual([
     ['/v1/walk/open', { pass: PASS }],
     ['/v1/walk/enter', { token: 'page-token' }],
-    ['/v1/walk/beat', { token: 'page-token', live: true }],
+    // With its first frame it also says how far it has got: a picture is on the page.
+    ['/v1/walk/beat', { token: 'page-token', live: true, at: 'picture' }],
   ]);
   // The page is nobody's session: what it holds goes in the body, never as a header.
   expect(calls.every((c) => c.auth === '')).toBe(true);
@@ -106,6 +137,87 @@ test('a pass is traded once, the scene is joined, and its first frame starts the
   expect(screen.getByTestId('walk-left').props.children).toBe('1:30');
   expect(screen.getByText('Ring the bell')).toBeTruthy();
   expect(screen.getByText('Raise the lantern')).toBeTruthy();
+});
+
+test('the scene is told to begin once the model says it has its picture and its words', async () => {
+  // The model refuses to begin before then, and the vendor's own example waits for its
+  // word. The page used to say "start" the moment the line was open, once, and never
+  // looked at the answer: a page that was early waited forty seconds for nothing.
+  const { said, state } = await joined();
+  expect(said).toEqual([]);
+  await act(async () => state.watch?.onMessage('state', { has_image: false, has_prompt: true, started: false }));
+  await pause(30);
+  expect(said).toEqual([]); // its picture is not in yet
+  await act(async () => state.watch?.onMessage('conditions_ready', { has_image: true, has_prompt: true }));
+  expect(said).toEqual([['start', undefined]]);
+  await act(async () => state.watch?.onMessage('generation_started', {}));
+  await screen.findByTestId('walk-left');
+  await pause(150);
+  expect(said.filter(([name]) => name === 'start')).toHaveLength(1); // begun: not asked again
+});
+
+test('a start the model refuses is asked again, and what it said is kept', async () => {
+  const { said, state, calls } = await joined();
+  await act(async () => state.watch?.onMessage('state', ARMED));
+  expect(said).toEqual([['start', undefined]]);
+  // As the vendor reports a refused command: the call resolves, and an error is raised.
+  await act(async () => state.watch?.onError({ operation: 'sendCommand', code: 'no_image' }));
+  await waitFor(() => expect(said.filter(([name]) => name === 'start').length).toBeGreaterThan(1));
+  // The game hears how far the page has got, and the vendor's own code for what is in the way.
+  await waitFor(() =>
+    expect(calls.filter((c) => c.url.endsWith('/beat')).at(-1)?.body).toEqual({
+      token: 'page-token',
+      live: false,
+      at: 'armed',
+      why: 'no_image',
+    }),
+  );
+  await act(async () => state.watch?.onMessage('generation_started', {}));
+  await screen.findByTestId('walk-left');
+});
+
+test('a model that says nothing of itself is told to begin anyway, after a moment', async () => {
+  const { said } = await joined();
+  expect(said).toEqual([]);
+  await waitFor(() => expect(said).toContainEqual(['start', undefined]));
+});
+
+test('a scene the game ends as never begun says how far it had got', async () => {
+  const never = { status: 200, body: { status: 'ready', left: 0 } };
+  const { state } = await joined({ 'POST /v1/walk/beat': [live, live, never] });
+  await act(async () => state.watch?.onMessage('state', { has_image: false, has_prompt: true }));
+  await act(async () => state.watch?.onError({ operation: 'sendCommand', code: 'no_image' }));
+  expect(await screen.findByText('The scene did not start. Nothing was taken for it.')).toBeTruthy();
+  expect(screen.getByTestId('walk-where').props.children).toBe(
+    'This page joined the scene, and the scene never said it had its picture. Code: no_image.',
+  );
+  expect(state.left).toBe(1); // the page's own line to the vendor is let go
+  // Trying again begins with nothing said.
+  await fireEvent.press(screen.getByTestId('walk-again'));
+  await waitFor(() => expect(showing.project).toHaveBeenCalledTimes(2));
+  expect(screen.queryByTestId('walk-where')).toBeNull();
+});
+
+test('in a browser, a scene that begins and never shows a picture says so, and is told to begin once', async () => {
+  // What a connection that cannot carry the picture looks like from the page: the line
+  // opens, the model begins, and no frame of real size ever arrives.
+  const os = jest.replaceProperty(Platform, 'OS', 'web');
+  try {
+    const never = { status: 200, body: { status: 'ready', left: 0 } };
+    const { said, state, calls } = await joined({ 'POST /v1/walk/beat': [live, live, live, never] });
+    await act(async () => state.watch?.onMessage('state', ARMED));
+    await act(async () => state.watch?.onMessage('generation_started', {}));
+    expect(screen.queryByTestId('walk-left')).toBeNull(); // the model's word alone is not the picture
+    expect(await screen.findByText('The scene did not start. Nothing was taken for it.')).toBeTruthy();
+    expect(screen.getByTestId('walk-where').props.children).toMatch(
+      /^The scene began, and its picture did not reach this page\. That is usually the network/,
+    );
+    // A scene that has begun is not told to begin again while its picture is awaited.
+    expect(said.filter(([name]) => name === 'start')).toHaveLength(1);
+    expect(calls.filter((c) => c.url.endsWith('/beat')).at(-1)?.body).toMatchObject({ live: false, at: 'started' });
+  } finally {
+    os.restore();
+  }
 });
 
 test('walking, looking and acting are sent as the model takes them, and the words keep step', async () => {
@@ -182,13 +294,32 @@ test('trouble on the way to the picture takes nothing, and the scene can be trie
     'POST /v1/walk/leave': [done],
   });
   expect(await screen.findByText('The scene did not start. Nothing was taken for it.')).toBeTruthy();
-  // The game is told at once, so that the scene it started is not left running.
-  expect(calls.at(-1)?.url).toBe('http://game/v1/walk/leave');
+  // The game is told at once, so that the scene it started is not left running, and told
+  // where the page had got to. An error's own sentence is never passed on.
+  expect(calls.at(-1)).toMatchObject({ url: 'http://game/v1/walk/leave', body: { token: 'page-token', at: 'join' } });
+  expect(screen.getByTestId('walk-where').props.children).toBe(
+    'It stopped while this page was joining the scene.',
+  );
   await fireEvent.press(screen.getByTestId('walk-again'));
   await waitFor(() => expect(showing.project).toHaveBeenCalledTimes(2));
   // The pass was traded once: trying again asks only for the scene to begin.
   expect(calls.filter((c) => c.url.endsWith('/open'))).toHaveLength(1);
   expect(shown.state.watch).not.toBeNull();
+});
+
+test('trouble joining the scene is said with the vendor’s own short code', async () => {
+  picture();
+  showing.project.mockRejectedValueOnce(Object.assign(new Error('403 from https://vendor/sessions/abc?token=jwt'), { code: 'UNAUTHORIZED' }));
+  const { calls } = await open({
+    'POST /v1/walk/open': [opened],
+    'POST /v1/walk/enter': [go],
+    'POST /v1/walk/leave': [done],
+  });
+  expect(await screen.findByText('The scene did not start. Nothing was taken for it.')).toBeTruthy();
+  expect(screen.getByTestId('walk-where').props.children).toBe(
+    'It stopped while this page was joining the scene. Code: UNAUTHORIZED.',
+  );
+  expect(calls.at(-1)?.body).toEqual({ token: 'page-token', at: 'join', why: 'UNAUTHORIZED' });
 });
 
 test('a scene the game will not start is said in its words, with no way to hammer at it', async () => {
@@ -199,6 +330,7 @@ test('a scene the game will not start is said in its words, with no way to hamme
   });
   expect(await screen.findByText('Scenes are resting for today. Yours is kept: open it tomorrow.')).toBeTruthy();
   expect(screen.queryByTestId('walk-again')).toBeNull();
+  expect(screen.queryByTestId('walk-where')).toBeNull(); // the game's own word needs no placing
 });
 
 test('when its time runs out the page leaves, and says the story is as it was', async () => {
@@ -242,6 +374,37 @@ test('a pass is read from the address only if it is one, and a clock reads as a 
     expect(passFrom(bad)).toBe('');
   }
   expect([clock(90), clock(65.4), clock(9), clock(0), clock(-3)]).toEqual(['1:30', '1:05', '0:09', '0:00', '0:00']);
+});
+
+test('what the model says of itself is read, and nothing else is taken from it', () => {
+  const armed = { hasImage: true, hasPrompt: true, started: false };
+  expect(readModel('state', ARMED, SAYS_NOTHING)).toEqual(armed);
+  expect(readModel('state', { has_image: true, has_prompt: true, running: true }, SAYS_NOTHING).started).toBe(true);
+  expect(readModel('conditions_ready', { has_image: true, has_prompt: false }, SAYS_NOTHING)).toEqual({
+    hasImage: true,
+    hasPrompt: false,
+    started: false,
+  });
+  expect(readModel('image_accepted', { width: 1664, height: 960 }, { ...SAYS_NOTHING, hasPrompt: true })).toEqual(armed);
+  expect(readModel('prompt_accepted', {}, { ...SAYS_NOTHING, hasImage: true })).toEqual(armed);
+  expect(readModel('chunk_complete', {}, SAYS_NOTHING).started).toBe(true);
+  expect(readModel('generation_reset', {}, { ...armed, started: true })).toEqual(SAYS_NOTHING);
+  // A message it does not know, or one that is not what it should be, changes nothing.
+  expect(readModel('command_error', { reason: 'x' }, armed)).toBe(armed);
+  expect(readModel('state', null, armed)).toEqual(SAYS_NOTHING);
+  expect(readModel('state', 'has_image', armed)).toEqual(SAYS_NOTHING);
+});
+
+test('only the vendor’s short code is ever passed on, never an error’s own sentence', () => {
+  expect(codeOf({ code: 'TRANSPORT_ERROR' })).toBe('TRANSPORT_ERROR');
+  expect(codeOf({ code: 'no_image' })).toBe('no_image');
+  for (const bad of [null, undefined, 'UNAUTHORIZED', {}, { code: 7 }, { code: '' }, { code: 'two words' }, { code: 'x'.repeat(41) }, { code: 'https://vendor/?token=jwt' }, new Error('ice failed')]) {
+    expect(codeOf(bad)).toBe('');
+  }
+  expect(stoppedAt('started', 'TRANSPORT_ERROR')).toMatch(/^The scene began, and its picture did not reach this page\. .* Code: TRANSPORT_ERROR\.$/);
+  expect(stoppedAt('armed', '')).toBe('The scene had its picture and its words, and would not begin.');
+  expect(stoppedAt('', '<b>x</b>')).toBe('It stopped before this page could join the scene.');
+  expect(stoppedAt('picture', 'x')).toBe(''); // a scene that played has nowhere it stopped
 });
 
 test('a black speck where the picture should be is not the scene having begun', () => {

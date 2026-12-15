@@ -158,6 +158,11 @@ export const APP_VERSION = '1.0.0';
 const POLL_MS = 1200;
 const POLL_TRIES = 40;
 
+/** How far a scene's page has got, as it is sent: left out when there is nothing to say. */
+function placed(at: string, why: string): { at?: string; why?: string } {
+  return { ...(at ? { at } : {}), ...(at && why ? { why } : {}) };
+}
+
 export function newId(): string {
   const bytes = new Uint8Array(12);
   globalThis.crypto.getRandomValues(bytes);
@@ -308,13 +313,17 @@ export class Api {
     return (await this.call<Entered>('POST', '/v1/walk/enter', { token })).body;
   }
 
-  /** Say the page is still there, and whether its picture is moving. */
-  async walkBeat(token: string, live: boolean): Promise<Beat> {
-    return (await this.call<Beat>('POST', '/v1/walk/beat', { token, live })).body;
+  /**
+   * Say the page is still there, whether its picture is moving, and how far it has got:
+   * a step from a fixed list, and the vendor's own short code for whatever is in the way.
+   */
+  async walkBeat(token: string, live: boolean, at = '', why = ''): Promise<Beat> {
+    return (await this.call<Beat>('POST', '/v1/walk/beat', { token, live, ...placed(at, why) })).body;
   }
 
-  async walkLeave(token: string): Promise<void> {
-    await this.call('POST', '/v1/walk/leave', { token });
+  /** The page is leaving, or has given up. It says where it had got to. */
+  async walkLeave(token: string, at = '', why = ''): Promise<void> {
+    await this.call('POST', '/v1/walk/leave', { token, ...placed(at, why) });
   }
 
   /**

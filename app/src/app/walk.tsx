@@ -19,7 +19,22 @@ import { Colors, Spacing } from '@/constants/theme';
 import { Api, ApiError } from '@/lib/api';
 import { CAN_PROJECT, project, type Projector } from '@/lib/projector';
 import { API_URL } from '@/lib/session';
-import { clock, compose, isPicture, type Opened, passFrom, showIn, wordCounts } from '@/lib/walk';
+import {
+  clock,
+  codeOf,
+  compose,
+  isPicture,
+  type ModelSays,
+  type Opened,
+  passFrom,
+  readModel,
+  SAYS_NOTHING,
+  showIn,
+  type Step,
+  STEPS,
+  stoppedAt,
+  wordCounts,
+} from '@/lib/walk';
 
 type Phase = 'opening' | 'waiting' | 'connecting' | 'forming' | 'live' | 'over' | 'stopped';
 
@@ -27,13 +42,22 @@ type Phase = 'opening' | 'waiting' | 'connecting' | 'forming' | 'live' | 'over' 
 type Picture = { srcObject: unknown; videoWidth?: number; videoHeight?: number };
 
 /** How often the page does things, in milliseconds. A test gives shorter ones. */
-export type Timing = { beat: number; tick: number; prompt: number; act: number };
+export type Timing = {
+  beat: number;
+  tick: number;
+  prompt: number;
+  act: number;
+  start: number;
+  patience: number;
+};
 
 const TIMING: Timing = {
   beat: 5000, // how often the page says it is still here
   tick: 500, // how often the clock on the screen is brought up to date
   prompt: 150, // how long the words wait for a second change before they are sent
   act: 1600, // how long a tapped action stays in the words
+  start: 2500, // how often a scene that has not begun is told to begin again
+  patience: 3000, // how long the model's own word that it is ready is waited for first
 };
 const MOST_WAITS = 150; // about ten minutes in the line
 
@@ -81,6 +105,7 @@ export default function WalkScreen(props: WalkProps) {
   const [left, setLeft] = useState(0);
   const [held, setHeld] = useState<number[]>([]);
   const [again, setAgain] = useState(false);
+  const [where, setWhere] = useState('');
   const [round, setRound] = useState(0);
 
   const opened = useRef<Opened | null>(null);
@@ -93,20 +118,60 @@ export default function WalkScreen(props: WalkProps) {
   const heldNow = useRef<number[]>([]);
   const promptTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const actTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+  // How far this try has got, and the vendor's own code for whatever last stood in the way.
+  const stepNow = useRef<Step | ''>('');
+  const whyNow = useRef('');
+  const model = useRef<ModelSays>(SAYS_NOTHING);
+  const readyAt = useRef(0);
+  const askedAt = useRef(0);
 
   const go = useCallback((next: Phase) => {
     phaseNow.current = next;
     setPhase(next);
   }, []);
 
+  /**
+   * The scene is not going to play on this try. ``placed`` is for a scene that was begun
+   * and did not start: the page then also says how far it had got, which is what whoever
+   * looks into it needs to hear.
+   */
   const stop = useCallback(
-    (why: string, mayTryAgain = false) => {
+    (why: string, mayTryAgain = false, placed = false) => {
       setWords(why);
       setAgain(mayTryAgain);
+      setWhere(placed ? stoppedAt(stepNow.current, whyNow.current) : '');
       go('stopped');
     },
     [go],
   );
+
+  /** This try has got as far as ``step``. What stood in the way before is behind it. */
+  const reach = useCallback((step: Step) => {
+    if (STEPS.indexOf(step) > (stepNow.current ? STEPS.indexOf(stepNow.current) : -1)) {
+      stepNow.current = step;
+      whyNow.current = '';
+    }
+  }, []);
+
+  /**
+   * Tell the scene to begin, when it can. The model refuses to begin until it has taken
+   * in its picture and its words, and it says when it has. So the page waits for that
+   * word; if none comes it asks anyway after a moment; and it asks again, at a steady
+   * pace, for as long as the scene has not begun. Asking a scene that has begun, or one
+   * that is not ready, changes nothing.
+   */
+  const begin = useCallback(() => {
+    const showing = projector.current;
+    if (!showing || phaseNow.current !== 'forming' || model.current.started) return;
+    const now = Date.now();
+    const sure = model.current.hasImage && model.current.hasPrompt;
+    if (!sure && now - readyAt.current < timing.patience) return;
+    if (now - askedAt.current < timing.start) return;
+    askedAt.current = now;
+    void showing.command('start').catch((error: unknown) => {
+      whyNow.current = codeOf(error) || whyNow.current;
+    });
+  }, [timing]);
 
   /** The scene is over for this page: let go of the picture, and tell the game. */
   const leave = useCallback(
@@ -116,7 +181,7 @@ export default function WalkScreen(props: WalkProps) {
       projector.current = null;
       if (phaseNow.current !== 'stopped') go(toPhase);
       if (showing) await showing.leave();
-      if (token) await api.walkLeave(token).catch(() => undefined);
+      if (token) await api.walkLeave(token, stepNow.current, whyNow.current).catch(() => undefined);
     },
     [api, go],
   );
@@ -125,16 +190,17 @@ export default function WalkScreen(props: WalkProps) {
     if (phaseNow.current !== 'forming' && phaseNow.current !== 'connecting') return;
     const scene = opened.current;
     if (!scene) return;
+    reach('picture');
     endsAt.current = Date.now() + scene.seconds * 1000;
     setLeft(scene.seconds);
     go('live');
     void api
-      .walkBeat(scene.token, true)
+      .walkBeat(scene.token, true, stepNow.current)
       .then((beat) => {
         if (beat.status === 'live') endsAt.current = Date.now() + beat.left * 1000;
       })
       .catch(() => undefined);
-  }, [api, go]);
+  }, [api, go, reach]);
 
   // -- opening, waiting for a place, joining the scene ------------------------------------------
 
@@ -178,23 +244,45 @@ export default function WalkScreen(props: WalkProps) {
             continue;
           }
           go('connecting');
+          // A new try: nothing is known of it yet.
+          stepNow.current = 'join';
+          whyNow.current = '';
+          model.current = SAYS_NOTHING;
+          readyAt.current = 0;
+          askedAt.current = 0;
           endsAt.current = Date.now() + answer.left * 1000;
+          const joined = () => {
+            reach('ready');
+            if (!readyAt.current) readyAt.current = Date.now();
+            if (phaseNow.current === 'connecting') go('forming');
+            begin();
+          };
           const showing = await project(answer, {
             onStream: (found) => {
               stream.current = found;
               showIn(video.current, found);
             },
             onStatus: (status) => {
-              if (status === 'ready' && phaseNow.current === 'connecting') {
-                go('forming');
-                void projector.current?.command('start').catch(() => undefined);
+              if (status === 'ready') joined();
+            },
+            onMessage: (type, data) => {
+              const before = model.current;
+              const says = readModel(type, data, before);
+              model.current = says;
+              if (says.hasImage && says.hasPrompt) {
+                // Its picture and its words are in: it may be told to begin at once.
+                if (!(before.hasImage && before.hasPrompt)) askedAt.current = 0;
+                reach('armed');
               }
+              if (says.started) reach('started');
+              begin();
+              if (says.started && wordCounts(Platform.OS, video.current)) becameLive();
             },
-            onMessage: (type) => {
-              if (type !== 'generation_started' && type !== 'chunk_complete') return;
-              if (wordCounts(Platform.OS, video.current)) becameLive();
+            onError: (trouble) => {
+              // Most often a command the model refused ("no_image"): kept, to be said if
+              // the scene does not start, and asked again in a moment either way.
+              whyNow.current = codeOf(trouble) || whyNow.current;
             },
-            onError: () => undefined,
           });
           if (!here) {
             await showing.leave();
@@ -202,26 +290,32 @@ export default function WalkScreen(props: WalkProps) {
             return;
           }
           projector.current = showing;
-          if (phaseNow.current === 'connecting') {
-            // The picture's line was open before its first word was heard.
-            go('forming');
-            void showing.command('start').catch(() => undefined);
-          }
+          // The picture's line may have been open before its first word was heard.
+          joined();
           return;
         }
         if (here) stop('The line did not move. Nothing was taken: open the scene again from the game.');
       } catch (error) {
         if (!here) return;
         const refused = error instanceof ApiError;
-        await api.walkLeave(scene.token).catch(() => undefined);
+        if (!refused) whyNow.current = codeOf(error) || whyNow.current;
+        await api.walkLeave(scene.token, stepNow.current, whyNow.current).catch(() => undefined);
         // The game's own word is final. Trouble on the way to the picture may be tried again.
-        stop(refused ? sentence(error.message) : DID_NOT_START, !refused);
+        stop(refused ? sentence(error.message) : DID_NOT_START, !refused, !refused);
       }
     })();
     return () => {
       here = false;
     };
-  }, [api, becameLive, go, props.api, props.pass, round, stop, wait]);
+  }, [api, becameLive, begin, go, props.api, props.pass, reach, round, stop, wait]);
+
+  // -- a scene that has not begun is told to begin, and told again --------------------------------
+
+  useEffect(() => {
+    if (phase !== 'forming') return undefined;
+    const asking = setInterval(begin, timing.tick);
+    return () => clearInterval(asking);
+  }, [begin, phase, timing]);
 
   // -- still here, and how long is left -----------------------------------------------------------
 
@@ -231,14 +325,16 @@ export default function WalkScreen(props: WalkProps) {
       const scene = opened.current;
       if (!scene) return;
       void api
-        .walkBeat(scene.token, phaseNow.current === 'live')
+        .walkBeat(scene.token, phaseNow.current === 'live', stepNow.current, whyNow.current)
         .then((beat) => {
           if (beat.status === 'live') endsAt.current = Date.now() + beat.left * 1000;
           else if (phaseNow.current === 'live') void leave();
           else if (beat.status === 'ready') {
             // The game ended a scene that never began: nothing was taken for it.
+            const showing = projector.current;
             projector.current = null;
-            stop(DID_NOT_START, true);
+            void showing?.leave();
+            stop(DID_NOT_START, true, true);
           } else void leave();
         })
         .catch(() => undefined);
@@ -261,7 +357,9 @@ export default function WalkScreen(props: WalkProps) {
     const bye = () => {
       const token = opened.current?.token;
       if (token && phaseNow.current !== 'over' && phaseNow.current !== 'stopped') {
-        web.navigator?.sendBeacon?.(`${API_URL}/v1/walk/leave`, JSON.stringify({ token }));
+        const at = stepNow.current ? { at: stepNow.current } : {};
+        const why = stepNow.current && whyNow.current ? { why: whyNow.current } : {};
+        web.navigator?.sendBeacon?.(`${API_URL}/v1/walk/leave`, JSON.stringify({ token, ...at, ...why }));
       }
     };
     web.addEventListener?.('pagehide', bye);
@@ -467,6 +565,7 @@ export default function WalkScreen(props: WalkProps) {
               <>
                 <Title>The scene is not open</Title>
                 <Body testID="walk-status">{words}</Body>
+                {where ? <Muted testID="walk-where">{where}</Muted> : null}
                 {again ? (
                   <Button
                     kind="accent"

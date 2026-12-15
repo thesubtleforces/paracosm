@@ -74,6 +74,23 @@ def test_a_page_trades_its_pass_begins_says_it_is_there_and_leaves(
     assert (status, over) == (200, {"status": "over", "left": 0})
 
 
+def test_a_page_says_how_far_it_got_as_it_says_it_is_there_and_as_it_leaves(
+    stage: Stage, page: Client
+) -> None:
+    opened = page.call("POST", "/v1/walk/open", {"pass": stage.ready()})[1]
+    page.token = opened["token"]
+    page.call("POST", "/v1/walk/enter", {})
+    status, beat = page.call("POST", "/v1/walk/beat", {"at": "ready"})
+    assert status == 200 and beat["status"] == "live" and stage.walk().page_step == "ready"
+    # What is not a step from the list is not an error and is not written down.
+    status, _ = page.call("POST", "/v1/walk/beat", {"at": {"$ne": 1}, "why": "<b>x</b>"})
+    assert status == 200 and (stage.walk().page_step, stage.walk().page_why) == ("ready", "")
+    status, left = page.call("POST", "/v1/walk/leave", {"at": "armed", "why": "no_image"})
+    assert (status, left) == (200, {"ok": True})
+    walk = stage.walk()
+    assert (walk.status, walk.page_step, walk.page_why) == ("ready", "armed", "no_image")
+
+
 def test_the_pages_routes_are_those_four_and_nothing_else(stage: Stage, page: Client) -> None:
     for method, path in (("GET", "/v1/walk/open"), ("POST", "/v1/walk"),
                          ("POST", "/v1/walk/open/extra"), ("POST", "/v1/walk/delete")):  # fmt: skip

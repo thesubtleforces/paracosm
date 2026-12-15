@@ -6,7 +6,7 @@ import json
 import threading
 import tomllib
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +19,22 @@ from paracosm.llm.base import LLMRequest
 from paracosm.media.reactor import Reactor
 from paracosm.media.reactor_standin import KEY
 from paracosm.media.reactor_standin import Vendor as Projector
-from paracosm.media.walk import CREDIT, DONE, ENTERED, FAILED, LIVE, READY, WalkRefused, Walks
+from paracosm.media.walk import (
+    CREDIT,
+    DONE,
+    ENTERED,
+    FAILED,
+    LIVE,
+    READY,
+    Rehearsal,
+    WalkRefused,
+    Walks,
+    answer_drift,
+    drift_words,
+    held_since,
+    recent,
+    rehearse,
+)
 from paracosm.media.walk_scene import CAMERA_STILL
 from paracosm.store.tables import TableStore
 from test_keepsake import Desk
@@ -339,6 +354,286 @@ def test_a_scene_that_never_begins_costs_its_player_nothing_and_can_be_opened_ag
     with pytest.raises(WalkRefused):
         stage.walks.enter(page)
     assert len(stage.booked()) == 3 and not stage.video.open_sessions()
+
+
+# -- a scene that does not play says how far it got ----------------------------------------------
+
+
+def test_a_page_says_how_far_it_got_and_that_is_all_it_may_say(stage: Stage) -> None:
+    page = stage.walks.open(stage.ready())["token"]
+    stage.walks.enter(page)
+    stage.walks.beat(page, at="ready")
+    assert (stage.walk().page_step, stage.walk().page_why) == ("ready", "")
+    # A step from the list and a short code: nothing a browser makes up is written down.
+    stage.walks.beat(page, at="<script>alert(1)</script>", why="x")
+    assert stage.walk().page_step == "ready"
+    stage.walks.beat(page, at="armed", why="DROP TABLE walks; --")
+    assert (stage.walk().page_step, stage.walk().page_why) == ("armed", "")
+    stage.walks.beat(page, at=7, why=["no_image"])
+    assert stage.walk().page_step == "armed"
+    stage.walks.beat(page, at="armed", why="no_image")
+    assert stage.walk().page_why == "no_image"
+    # A page that gives up says where it had got to as it leaves.
+    stage.clock.advance(12)
+    stage.walks.leave(page, at="started", why="TRANSPORT_ERROR")
+    walk = stage.walk(READY)
+    assert (walk.page_step, walk.page_why) == ("started", "TRANSPORT_ERROR")
+    failed = stage.svc.db.query("SELECT props FROM events WHERE name = 'walk.failed'")[-1]
+    said = json.loads(failed["props"])
+    assert (said["page"], said["why"]) == ("started", "TRANSPORT_ERROR")
+    # A new start begins with nothing said.
+    stage.walks.enter(page)
+    assert stage.walk(ENTERED).page_step is None and stage.walk().page_why is None
+
+
+def test_a_scene_its_page_is_showing_is_given_time_for_the_vendors_recording(
+    stage: Stage,
+) -> None:
+    # The game believes a scene has begun when the vendor's recording shows it, and the
+    # recording runs behind the picture. Any scene not yet recorded was ended forty seconds
+    # after it was started, whoever was watching it.
+    page = stage.walks.open(stage.ready())["token"]
+    session = stage.walks.enter(page)["session"]
+    stage.pass_time(35, page=page)
+    stage.walks.beat(page, live=True, at="picture")  # a picture is on the page at 35 seconds
+    stage.pass_time(10, page=page)  # 45: past the forty, and the record shows nothing yet
+    assert stage.walk(ENTERED).session_id == session and stage.left(ALICE, "walks") == 2
+    stage.video.play(session, 5.0)  # now the vendor's recording shows it
+    stage.pass_time(5, page=page)
+    assert stage.walk(LIVE).live_at is not None
+    assert stage.left(ALICE, "walks") == 1  # and only now is anything taken
+    started = stage.svc.db.query("SELECT props FROM events WHERE name = 'walk.started'")[-1]
+    assert json.loads(started["props"])["behind"] == 15.0  # the record ran this far behind
+
+
+def test_a_page_cannot_hold_a_scene_by_its_own_word_past_the_wait_for_the_recording(
+    stage: Stage,
+) -> None:
+    page = stage.walks.open(stage.ready())["token"]
+    session = stage.walks.enter(page)["session"]
+    stage.pass_time(20, page=page)
+    stage.walks.beat(page, live=True, at="picture")
+    stage.pass_time(25, page=page)  # 45: thirty seconds from its first picture are not up
+    stage.walk(ENTERED)
+    stage.pass_time(10, page=page)  # 55: they are, and the vendor recorded nothing
+    walk = stage.walk(READY)
+    assert stage.video.sessions[session]["ended"]["message"] == "it never began"
+    assert stage.left(ALICE, "walks") == 2  # nothing is taken on a page's word alone
+    assert (walk.page_step, walk.vendor_state) == ("picture", "ACTIVE")
+
+
+def test_what_became_of_the_last_scenes_is_said_in_a_line_each(stage: Stage) -> None:
+    assert recent(stage.svc.db) == []
+    page = stage.walks.open(stage.ready())["token"]
+    stage.walks.enter(page)
+    assert recent(stage.svc.db)[0].endswith("a player's scene: running now.")
+    stage.walks.beat(page, at="started", why="TRANSPORT_ERROR")
+    stage.pass_time(45, page=page)
+    line = recent(stage.svc.db)[0]
+    assert ("did not play. The model began, and no picture reached the page (TRANSPORT_ERROR). "
+            "1 start, 40 seconds at the vendor, $0.28, booked to the game and not to the "
+            "player.") in line  # fmt: skip
+    # A page that said nothing: what the vendor saw is all there is to go on.
+    stage.walks.enter(page)
+    stage.pass_time(45)
+    line = recent(stage.svc.db)[0]
+    assert "Its page never said it had reached the scene; the vendor had it running." in line
+    assert "2 starts in all, 65 seconds at the vendor" in line  # forty, and twenty-five
+    # One that plays.
+    stage.walks.enter(page)
+    session = stage.walk(ENTERED).session_id
+    stage.video.play(session, 5.0)
+    stage.walks.beat(page, live=True, at="picture")
+    stage.pass_time(20, page=page)
+    stage.walks.leave(page)
+    line = recent(stage.svc.db)[0]
+    cost = stage.walk(DONE).cost_usd
+    assert line.endswith(
+        f"a player's scene: played. 3 starts in all, 85 seconds at the vendor, ${cost:.2f}."
+    )
+    # Safe to paste: nobody's id, no session's name, no page's token.
+    walk = stage.walk()
+    for secret in (walk.id, walk.player_id, walk.table_id, walk.campaign_id, session, page):
+        assert secret and secret not in line
+
+
+def _rehearse(stage: Stage) -> tuple[Rehearsal, list[dict[str, Any]]]:
+    booked: list[dict[str, Any]] = []
+    shown = rehearse(stage.svc.db, stage.clock, stage.walks.config, stage.reactor,
+                     lambda **row: booked.append(row))  # fmt: skip
+    return shown, booked
+
+
+def test_the_games_own_half_of_a_scene_is_run_with_nobody_watching(stage: Stage) -> None:
+    shown, booked = _rehearse(stage)
+    assert shown.ok and shown.done == (
+        "the still was handed to the vendor",
+        "a token was made",
+        "a scene was started with the token",
+        "the token read its own scene",
+        "the model ran its three steps and stopped",
+        "the vendor's recording shows it playing",
+    )
+    # The token was used as itself, which could not be done where the game was built: the
+    # scene was started by it and not by the account's key, and it read the scene back.
+    (session,) = stage.video.sessions.values()
+    assert session["by"] in stage.video.tokens and session["by"] != stage.reactor._key
+    assert session["steps"] == 3 and session["state"] == "CLOSED"
+    # It is given its words and its picture, and told to begin, before anyone could watch.
+    told = [command["command"] for command in session["starting"]["commands"]]
+    assert told == ["set_image", "start"] and session["starting"]["state"]["prompt"]
+    # It is booked once, and written down as a run of the game's own: the day's count
+    # beside the vendor's still agrees.
+    assert len(booked) == 1 and booked[0]["ok"] is True
+    assert booked[0]["cost_usd"] == shown.cost_usd == round(shown.seconds * 0.007, 6)
+    run = stage.svc.db.query_one("SELECT * FROM vendor_runs")
+    assert run is not None and run["what"] == "rehearsal" and run["closed"] == 1
+    assert run["seconds"] == shown.seconds > 0
+    day = datetime.fromtimestamp(stage.clock.now(), tz=UTC).date()
+    assert stage.walks.audit(day)["drift"] == []
+    assert stage.walks.orphans() == 0 and not stage.video.open_sessions()
+
+
+def test_a_rehearsal_says_which_step_failed_and_what_the_vendor_answered(stage: Stage) -> None:
+    stage.video.funds = False
+    shown, booked = _rehearse(stage)
+    assert not shown.ok and shown.failed == "start a scene with that token"
+    assert shown.answer.startswith("402") and booked == []
+    assert shown.done == ("the still was handed to the vendor", "a token was made")
+    assert stage.svc.db.query("SELECT 1 FROM vendor_runs") == []
+    stage.video.funds = True
+    # The step that was never run for real until the maker's own machine: a token, as itself.
+    stage.video.token_starts = False
+    shown, booked = _rehearse(stage)
+    assert shown.failed == "start a scene with that token" and shown.answer.startswith("403")
+    stage.video.token_starts = True
+    # The model will not take what it was given: no scene would play, so this is a failure.
+    stage.video.moderates = True
+    shown, booked = _rehearse(stage)
+    assert shown.failed == "have the model take its picture and its words"
+    assert shown.answer.startswith("MODERATED") and booked[0]["ok"] is False
+    stage.video.moderates = False
+    # What was not seen in time is said, and stops nothing: how long the vendor takes over
+    # these was never measured, and a wrong guess must not keep the maker from trying a scene.
+    stage.video.stalls = True  # a run that does not finish is ended, and what it ran is booked
+    shown, booked = _rehearse(stage)
+    assert shown.ok and shown.done[-1] == "the token read its own scene"
+    assert shown.doubts == (
+        "the model had not finished its three steps after 45 seconds (the vendor had the "
+        "scene as ACTIVE), so it was ended",
+    )
+    assert not stage.video.open_sessions() and booked[0]["cost_usd"] > 0
+    stage.video.stalls = False
+    stage.video.blank = True  # a recording that has not appeared
+    shown, booked = _rehearse(stage)
+    assert shown.ok and shown.done[-1] == "the model ran its three steps and stopped"
+    assert shown.doubts[0].startswith("the vendor's recording had not shown the scene 30 seconds")
+    stage.video.blank = False
+    # A model that keeps no recording is no doubt at all: there the page's word is taken.
+    stage.video.records = False
+    shown, booked = _rehearse(stage)
+    assert shown.ok and shown.doubts == ()
+    assert shown.done[-1].startswith("the model keeps no recording")
+    # Whatever happened, nothing was left running and every run is written down as closed.
+    assert not stage.video.open_sessions()
+    assert stage.svc.db.scalar("SELECT COUNT(*) FROM vendor_runs WHERE closed = 0") == 0
+    # With the vendor away, it says so at the first step.
+    stage.video.down = True
+    shown, booked = _rehearse(stage)
+    assert shown.failed == "hand the vendor the still" and shown.done == () and booked == []
+
+
+class _Beside:
+    """The game's clock, with the running game's own sweep for runs nothing holds made at
+    every wait: what a rehearsal meets when it is run beside a game that is up."""
+
+    def __init__(self, stage: Stage, on_sleep: Any = None) -> None:
+        self.stage, self.on_sleep, self.swept = stage, on_sleep, 0
+
+    def now(self) -> float:
+        return self.stage.clock.now()
+
+    def monotonic(self) -> float:
+        return self.stage.clock.monotonic()
+
+    def sleep(self, seconds: float) -> None:
+        if self.on_sleep is not None:
+            self.on_sleep()
+        self.stage.clock.sleep(seconds)
+        self.swept += self.stage.walks.orphans()
+
+
+def test_a_rehearsal_in_progress_is_not_taken_for_a_run_nothing_holds(stage: Stage) -> None:
+    # The rehearsal is the maker's command, run beside the game, and its run has no scene
+    # to name it. The game's sweep looks every twenty seconds for exactly that. It would
+    # have ended the rehearsal half-way and booked it a second time, as a run gone astray.
+    beside = _Beside(stage)
+    booked: list[dict[str, Any]] = []
+    shown = rehearse(stage.svc.db, beside, stage.walks.config, stage.reactor,
+                     lambda **row: booked.append(row))  # fmt: skip
+    assert shown.ok and shown.doubts == () and beside.swept == 0
+    assert shown.done[-1] == "the vendor's recording shows it playing"
+    (session,) = stage.video.sessions.values()
+    assert session["ended"]["reason"] == "STOPPED"  # it ran its steps: nobody cut it short
+    assert len(booked) == 1
+    assert stage.svc.db.scalar("SELECT COUNT(*) FROM usage_ledger WHERE idem LIKE 'orphan:%'") == 0
+
+
+def test_a_rehearsal_that_is_stopped_half_way_leaves_nothing_running_and_is_booked(
+    stage: Stage,
+) -> None:
+    def stopped() -> None:
+        raise KeyboardInterrupt  # the maker presses Ctrl+C while it waits
+
+    booked: list[dict[str, Any]] = []
+    with pytest.raises(KeyboardInterrupt):
+        rehearse(stage.svc.db, _Beside(stage, stopped), stage.walks.config, stage.reactor,
+                 lambda **row: booked.append(row))  # fmt: skip
+    assert not stage.video.open_sessions() and len(booked) == 1
+    run = stage.svc.db.query_one("SELECT * FROM vendor_runs")
+    assert run is not None and run["closed"] == 1
+
+
+def test_a_rehearsal_the_games_sweep_has_closed_is_not_booked_a_second_time(
+    stage: Stage,
+) -> None:
+    # A rehearsal that hangs for minutes (a vendor that barely answers) is, to the game's
+    # sweep, a command that died. The sweep ends and books it. When the rehearsal comes
+    # back to tidy up, there is nothing left of it to book.
+    def hang() -> None:
+        stage.clock.advance(200)
+
+    beside = _Beside(stage, hang)
+    booked: list[dict[str, Any]] = []
+    rehearse(stage.svc.db, beside, stage.walks.config, stage.reactor,
+             lambda **row: booked.append(row))  # fmt: skip
+    assert beside.swept == 1 and booked == []
+    rows = stage.svc.db.query("SELECT idem FROM usage_ledger WHERE kind = 'walk'")
+    assert len(rows) == 1 and rows[0]["idem"].startswith("orphan:")
+    assert not stage.video.open_sessions()
+
+
+def test_a_rehearsal_whose_command_died_is_ended_and_booked_once_by_the_game(
+    stage: Stage,
+) -> None:
+    # A command that is killed outright can clean up nothing. Its run is written down the
+    # moment it starts, so the game's sweep finds it, once it is older than a rehearsal
+    # can be, and does what the command would have done.
+    token = stage.reactor.mint_token(WALK_MODEL, lasts=600, session_seconds=600)
+    left = stage.reactor.create_session(WALK_MODEL, token=token)
+    with stage.svc.db.tx() as conn:
+        conn.execute(
+            "INSERT INTO vendor_runs (session_id, model, what, made_at) "
+            "VALUES (?, ?, 'rehearsal', ?)",
+            (left.id, WALK_MODEL, stage.clock.now()),
+        )
+    stage.clock.advance(60)
+    assert stage.walks.orphans() == 0 and stage.video.open_sessions() == [left.id]
+    stage.clock.advance(130)
+    assert stage.walks.orphans() == 1 and not stage.video.open_sessions()
+    rows = stage.svc.db.query("SELECT budget, cost_usd, idem FROM usage_ledger WHERE kind = 'walk'")
+    assert [(row["budget"], row["idem"]) for row in rows] == [("media_tests", f"orphan:{left.id}")]
+    assert stage.walks.orphans() == 0  # and it is not found a second time
 
 
 def test_after_three_starts_that_came_to_nothing_none_is_made_until_tomorrow(stage: Stage) -> None:
@@ -954,6 +1249,134 @@ def test_each_day_the_vendors_count_is_set_beside_the_games(stage: Stage) -> Non
     assert stage.svc.switches.get("walks") is False  # scenes pause until the maker has looked
     raised = stage.svc.db.query("SELECT props FROM events WHERE name = 'alarm.raised'")
     assert any("walk_drift" in str(row["props"]) for row in raised)
+
+
+def _midday(stage: Stage, days: int = 1) -> None:
+    """Move to noon (UTC), so many days on: well after a day's last scenes have closed."""
+    now = datetime.fromtimestamp(stage.clock.now(), tz=UTC)
+    noon = datetime(now.year, now.month, now.day, 12, tzinfo=UTC).timestamp()
+    stage.clock.advance(noon + days * 86_400 - stage.clock.now())
+
+
+def _stray(stage: Stage, seconds: float = 200.0) -> None:
+    """A scene the game knows nothing of, run on the same account."""
+    made = stage.reactor.create_session(WALK_MODEL)
+    stage.clock.advance(seconds)
+    stage.reactor.end(made.id)
+
+
+def test_a_machine_new_to_scenes_is_not_judged_on_what_its_account_did_before(
+    stage: Stage,
+) -> None:
+    # Seen on the maker's own machine: the account had run scenes the day before the game
+    # was given its key, and the game closed its own scenes over them at every start.
+    _stray(stage)
+    _midday(stage)
+    assert stage.walks.daily_check() is None  # the key was not here for the whole of that day
+    _midday(stage)
+    assert stage.walks.daily_check() is None  # nor for the whole of the day it arrived
+    assert stage.svc.switches.get("walks") is True
+    assert stage.svc.db.kv_get("walk.audit") is None
+    _midday(stage)
+    found = stage.walks.daily_check()  # the first whole day: this one is the game's to count
+    assert found is not None and found["drift"] == []
+    assert stage.svc.switches.get("walks") is True
+
+
+def test_a_day_is_checked_once_so_a_difference_answered_does_not_close_scenes_again(
+    stage: Stage,
+) -> None:
+    assert stage.walks.daily_check() is None  # the key is noted as here from now
+    _midday(stage, 2)
+    _stray(stage)
+    _midday(stage)
+    found = stage.walks.daily_check()
+    assert found is not None and found["drift"] == [WALK_MODEL] and found["seen"] is False
+    assert stage.svc.switches.get("walks") is False
+    told = drift_words(found)
+    assert "the vendor counted 1 started and 200 seconds, the game 0 started and 0 seconds" in told
+    assert "`paracosm walks on` opens scenes again" in told and "--again" in told
+    # The maker looks, and opens scenes again. The game restarts, any number of times.
+    assert answer_drift(stage.svc.db) is True
+    stage.svc.switches.set("walks", True)
+    for _ in range(3):
+        assert stage.walks.daily_check() is None
+        stage.clock.advance(3600)
+    assert stage.svc.switches.get("walks") is True
+    # Asked outright for the same day, it is still the difference already answered.
+    day = datetime.fromtimestamp(stage.clock.now(), tz=UTC).date() - timedelta(days=1)
+    again = stage.walks.audit(day)
+    assert again["drift"] == [WALK_MODEL] and again["seen"] is True
+    assert stage.svc.switches.get("walks") is True
+    raised = stage.svc.db.query("SELECT props FROM events WHERE name = 'alarm.raised'")
+    assert sum("walk_drift" in str(row["props"]) for row in raised) == 1
+
+
+def test_the_next_days_difference_closes_scenes_again(stage: Stage) -> None:
+    stage.walks.daily_check()
+    _midday(stage, 2)
+    _stray(stage)
+    _midday(stage)
+    assert stage.walks.daily_check() is not None
+    answer_drift(stage.svc.db)
+    stage.svc.switches.set("walks", True)
+    _stray(stage)  # and another, the day after
+    _midday(stage)
+    found = stage.walks.daily_check()
+    assert found is not None and found["drift"] == [WALK_MODEL] and found["seen"] is False
+    assert stage.svc.switches.get("walks") is False
+
+
+def test_the_running_game_tells_its_maker_once_and_starting_again_changes_nothing(
+    stage: Stage,
+) -> None:
+    from paracosm.admin.cli import build_chores
+
+    def start() -> None:
+        """The game starts: every chore is due at once, the day's check among them."""
+        build_chores(stage.svc, stage.bench.frontend, stage.bench.poller).tick()
+
+    def told() -> list[str]:
+        return [t for t in stage.bench.tg.texts(999) if "the video vendor counted more" in t]
+
+    stage.bench.tg.add_user(999, "The Maker")
+    stage.bench.say(999, 999, "/start")  # the maker's own chat with the bot
+    start()  # its first start with the key: there is no whole day of its own to check yet
+    _midday(stage, 2)
+    _stray(stage)
+    _midday(stage)
+    start()
+    assert len(told()) == 1 and stage.svc.switches.get("walks") is False
+    assert "the vendor counted 1 started and 200 seconds, the game 0 started" in told()[0]
+    assert "Scenes are closed." in told()[0] and "`paracosm walks on`" in told()[0]
+    # `paracosm walks on` marks it as seen, opens scenes and restarts the game. Before, the
+    # restarted game made the check again and closed them, every time.
+    assert answer_drift(stage.svc.db)
+    stage.svc.switches.set("walks", True)
+    for _ in range(3):
+        start()
+    assert len(told()) == 1 and stage.svc.switches.get("walks") is True
+
+
+def test_a_day_is_not_checked_while_its_last_scenes_may_still_be_closing(stage: Stage) -> None:
+    stage.walks.daily_check()
+    _midday(stage, 2)
+    now = datetime.fromtimestamp(stage.clock.now(), tz=UTC)
+    midnight = datetime(now.year, now.month, now.day, tzinfo=UTC).timestamp() + 86_400
+    stage.clock.advance(midnight + 600 - stage.clock.now())  # ten minutes into the next day
+    assert stage.walks.daily_check() is None
+    stage.clock.advance(1800)
+    assert stage.walks.daily_check() is not None
+
+
+def test_a_key_of_another_account_starts_the_count_afresh(stage: Stage) -> None:
+    now = stage.clock.now()
+    assert held_since(stage.svc.db, now, "account-one") == now
+    stage.clock.advance(5 * 86_400)
+    assert held_since(stage.svc.db, stage.clock.now(), "account-one") == now
+    assert held_since(stage.svc.db, stage.clock.now()) == now
+    later = stage.clock.now()
+    assert held_since(stage.svc.db, later, "account-two") == later
 
 
 def test_the_vendors_own_price_is_what_is_booked_once_it_has_been_read(stage: Stage) -> None:

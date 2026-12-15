@@ -490,10 +490,15 @@ class AppFrontend:
             if step == "enter":
                 entered: dict[str, Any] = walks.enter(token)
                 return entered
+            # A page may also say how far it has got (``at``, a step from a fixed list) and
+            # the vendor's own short code for what stopped it (``why``). Both are checked
+            # where they are written down; anything else it sends there is dropped.
             if step == "beat":
-                beating: dict[str, Any] = walks.beat(token, body.get("live") is True)
+                beating: dict[str, Any] = walks.beat(
+                    token, body.get("live") is True, body.get("at"), body.get("why")
+                )
                 return beating
-            left: dict[str, Any] = walks.leave(token)
+            left: dict[str, Any] = walks.leave(token, body.get("at"), body.get("why"))
             return left
         except WalkRefused as refused:
             raise Refused(refused.status, refused.code, refused.words) from None

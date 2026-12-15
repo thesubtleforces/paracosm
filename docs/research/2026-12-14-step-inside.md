@@ -165,6 +165,44 @@ places, as before (`test_in_a_chat_what_the_game_says_late_is_sent_then_and_ever
   shows it as a video is expected and untried.
 - A token's own reach, as above.
 
+## The first run on the maker's own machine (15 December)
+
+The maker gave their game the vendor's key and tried a scene. Two things went wrong.
+
+**1. Scenes closed again at every restart.** The daily check set the vendor's count for
+the day before beside the game's own. The account's count for that day was the scenes
+run from where the game was built; the game on this machine had run none. So the check
+found the vendor ahead, closed scenes, and told the maker to run `paracosm walks on`,
+which restarts the game, which made the check again. Two faults in it: it judged a day
+from before this machine held the key, and it was made at every start. Fixed: a day is
+checked once, a day that began before the key arrived is never judged, and a difference
+the maker has answered is not raised again.
+
+**2. With scenes opened another way, a link was made and the scene did not load.** Not
+placed. The page hid every error the vendor's code reported, and `paracosm walks` showed
+counts only. The vendor's reference was read again that day against the game's code:
+
+| Read on 15 December | And the game |
+| --- | --- |
+| A file made with the key may be named by any session of the account until it expires | Does this: the still is made with the key and named by the scene |
+| A token may start a session, and each session it starts is bound to it at once, so the same token can then read it and negotiate its connection | Does this: the scene is started with the token the page is then handed |
+| A browser joins a session a server started by naming it, with a token bound to it | Does this |
+| The walk model will not begin until it has a prompt and a reference picture. A refused command fails the call that sent it, with a short code (`no_image`, `no_prompt`). The vendor's own example waits for the model to say the picture is in before it starts | **Did not.** The page said "start" the moment the line was open, once, and ignored the answer |
+| The model says what it has: `state` on joining, `conditions_ready` when a picture or words arrive | The page now reads these, starts when both are in, asks anyway after three seconds of silence, and asks again every few seconds until the model has begun |
+| A recording's list answers "not yet" for a part the recording has not reached, and advances with the model's output | **Never measured.** The game ended any scene its recording did not yet show forty seconds after starting it. A scene its page is showing now gets thirty seconds from its first picture |
+| The walk model's page gives its picture as 1664 by 960 at 48 frames a second | The run of 14 December recorded 832 by 480. Not looked into: the page takes whatever size arrives |
+
+What was built so that the next try places the fault: the page tells the game how far
+it got (a step from a fixed list and the vendor's short code), the page says the same
+under "The scene did not start", `paracosm walks` and `paracosm report` list what
+became of the last scenes, and `paracosm walks try` first runs the game's own half of a
+scene for three steps with nobody watching, with the token used as itself, which could
+not be done where the game was built.
+
+None of this was run against the real vendor from where the game was built: it cannot
+see the picture there, cannot use a token as itself, and any scene run there shows in
+the maker's own daily check.
+
 ## What a scene costs
 
 | Part | Cost |

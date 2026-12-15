@@ -193,6 +193,25 @@ def build_report(
             limit = "no limit" if line.limit is None else f"of ${line.limit:.2f}"
             out.append(f"  {line.name:<16} ${line.used:.4f} {limit}")
 
+    # Scenes to step into: what became of the newest, a line each, and the day's count
+    # beside the vendor's. Each line is made of fixed words, a time, a count and the
+    # vendor's own short code: nobody's name, id or words.
+    from paracosm.media.walk import last_audit, recent
+
+    scenes = recent(svc.db, 8)
+    counted = last_audit(svc.db)
+    if scenes or counted:
+        out.extend(["", "Scenes (newest first)"])
+        out.extend(f"  {line}" for line in scenes)
+        if counted:
+            drift = counted.get("drift") or []
+            out.append(
+                f"  the vendor's count beside the game's, for {counted.get('day')}: "
+                + (f"the vendor counted more ({', '.join(map(str, drift))})"
+                   + (", and the maker has looked" if counted.get("seen") else "")
+                   if drift else "they agreed")
+            )  # fmt: skip
+
     paid = svc.db.query(
         "SELECT kind, COUNT(*) AS n, SUM(refunded_at IS NOT NULL) AS back FROM payments "
         "GROUP BY kind ORDER BY kind"

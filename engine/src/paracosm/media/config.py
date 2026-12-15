@@ -34,6 +34,7 @@ class WalkConfig:
     model: str = "reactor/lingbot-world-2"
     seconds: int = 90  # how long a scene plays
     attach_seconds: int = 40  # a scene made ready waits this long for its page
+    record_seconds: int = 30  # once its page shows it, the vendor's record has this long to
     grace_seconds: int = 30  # beyond both, the vendor ends it by itself
     places: int = 4  # scenes at once
     tries: int = 3  # times a scene that never played may be opened again
@@ -145,6 +146,7 @@ def _walk(raw: dict[str, Any]) -> WalkConfig:
         model=str(raw.get("model", base.model)),
         seconds=whole("seconds", 30, 180),
         attach_seconds=whole("attach_seconds", 15, 120),
+        record_seconds=whole("record_seconds", 0, 60),
         grace_seconds=whole("grace_seconds", 10, 120),
         places=whole("places", 1, 100),
         tries=whole("tries", 1, 5),

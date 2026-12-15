@@ -64,6 +64,18 @@ if [ ! -f "$out/walk.html" ] || ! grep -rlE "@reactor-team" "$out/_expo/static/j
 fi
 
 if [ "$check" = 1 ]; then
+  # A game is installed from what is committed, not from this folder. A page that an
+  # ignore rule keeps out of the repository is here, so the comparison below passes, and
+  # is missing from every installed game. That happened: a rule for package folders also
+  # matched a folder of pictures inside the built site.
+  hidden="$(git -C "$kept/.." ls-files --others --ignored --exclude-standard -- site 2>/dev/null | head -5 || true)"
+  if [ -n "$hidden" ]; then
+    echo "These files in site/ are kept out of the repository by an ignore rule, so an" >&2
+    echo "installed game would not have them:" >&2
+    echo "$hidden" >&2
+    rm -rf "$(dirname "$out")"
+    exit 1
+  fi
   if diff -r "$out" "$kept" > /dev/null 2>&1; then
     echo "site/ is up to date with the app."
     rm -rf "$(dirname "$out")"

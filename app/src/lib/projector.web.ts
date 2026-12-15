@@ -22,7 +22,7 @@ export async function project(go: Go, watch: Watch): Promise<Projector> {
     if (track.kind === 'video') watch.onStream(stream);
   });
   reactor.on('message', (message) => watch.onMessage(message.type, message.data));
-  reactor.on('error', (error) => watch.onError(error.message));
+  reactor.on('error', (error) => watch.onError({ operation: error.operation ?? '', code: error.code ?? '' }));
   await reactor.connect(go.jwt, { sessionId: go.session, maxAttempts: 2 });
   return {
     command: async (name, data = {}) => {

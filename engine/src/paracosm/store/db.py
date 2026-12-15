@@ -572,9 +572,18 @@ CREATE TABLE vendor_runs (
 CREATE INDEX vendor_runs_made ON vendor_runs (made_at);
 """
 
+# How far a scene got, so that one which never played can be placed: what its page last
+# said of itself (a step from a fixed list, and the vendor's own short code for what
+# stopped it there), and how the vendor had the scene when the game ended it.
+_V16 = """
+ALTER TABLE walks ADD COLUMN page_step TEXT;
+ALTER TABLE walks ADD COLUMN page_why TEXT;
+ALTER TABLE walks ADD COLUMN vendor_state TEXT;
+"""
+
 MIGRATIONS: list[tuple[int, str]] = [
     (1, _V1), (2, _V2), (3, _V3), (4, _V4), (5, _V5), (6, _V6), (7, _V7), (8, _V8), (9, _V9),
-    (10, _V10), (11, _V11), (12, _V12), (13, _V13), (14, _V14), (15, _V15),
+    (10, _V10), (11, _V11), (12, _V12), (13, _V13), (14, _V14), (15, _V15), (16, _V16),
 ]  # fmt: skip
 
 

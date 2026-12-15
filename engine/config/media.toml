@@ -77,6 +77,8 @@ wait_seconds = 60
 model = "reactor/lingbot-world-2"
 seconds = 90             # how long a scene plays
 attach_seconds = 40      # a scene made ready waits this long for its page, then is ended
+record_seconds = 30      # once its page shows a picture, the vendor's own recording has this
+                         # long to show it too. Nothing is taken until it does
 grace_seconds = 30       # beyond both, the vendor ends the scene by itself
 places = 4               # scenes at once: never more than the account's own limit, less one
 tries = 3                # times a scene that never played may be opened again

@@ -247,7 +247,13 @@ try {
   check(!playerFetched.some((url) => SCENE_FILES.test(url)),
     "a player who never steps inside fetched none of the video vendor's code");
   maker('switch', 'walks', 'on');
-  const link = (maker('walks', 'try').match(/\S+\/walk#\S+/) || [''])[0];
+  // Before it makes a link, the command runs the game's own half of a scene with nobody
+  // watching. Run with the stand-in's key, it reaches a stand-in and never the vendor.
+  const tried = maker('walks', 'try');
+  check(tried.includes("yes  a scene was started with the token")
+    && tried.includes("yes  the vendor's recording shows it playing"),
+    "trying a scene first runs the game's own half of one, and says each step that worked");
+  const link = (tried.match(/\S+\/walk#\S+/) || [''])[0];
   check(link.startsWith(`${base}/walk#`), "the maker's test scene is a link to the site, with a pass in it");
   // Everyone in this test comes from one machine, and the game counts what one address
   // asks in a minute. This visitor is given an address of their own, the way the tunnel
@@ -267,6 +273,8 @@ try {
   });
   await scene.goto(link);
   await scene.getByText('The scene did not start. Nothing was taken for it.').waitFor();
+  check((await scene.getByTestId('walk-where').innerText()).startsWith('It stopped while this page was joining the scene.'),
+    'a scene that does not start says how far its page had got');
   check(!scene.url().includes('#'), 'the pass is taken out of the address as soon as it is read');
   check(asked[0][0] === 'open' && asked[1][0] === 'enter', 'the page trades its pass once, then asks for its scene');
   check(asked.every(([, body]) => !body.includes('rk_')) && !(await scene.content()).includes('rk_'),
@@ -289,8 +297,10 @@ try {
   check(!(await scene.getByTestId('walk-again').isVisible().catch(() => false)),
     'after three starts that came to nothing the game says the scene is over, and there is no fourth');
   const stood = maker('walks');
-  check(stood.includes('Scenes: open.') && stood.includes('In the last day: 3 started'),
-    'the maker is told how scenes stand: three were started, and none is still held');
+  check(stood.includes('Scenes: open.') && stood.includes('In the last day: 4 started'),
+    'the maker is told how scenes stand: the rehearsal and three starts, and none is still held');
+  check(/your test scene: did not play\. Its page could not join the scene at the vendor/.test(stood.replace(/\s+/g, ' ')),
+    'and what became of the scene: its page could not join it, which places the fault in the browser');
   check(stood.includes('Held at the vendor now: 0 of'), 'and none of them was left running at the vendor');
   // The same link, opened again by anyone.
   const copied = await stage.newPage();

@@ -33,6 +33,9 @@ dist/
 
 # Node and Expo
 node_modules/
+# The built site keeps the app framework's own stock pictures in a folder of that name.
+# They are part of what the game serves, so they are kept.
+!/site/assets/node_modules/
 .expo/
 web-build/
 *.tsbuildinfo

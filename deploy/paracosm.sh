@@ -34,7 +34,7 @@ paracosm media off     pause them (starter pictures still show)
 paracosm purchases on  plans bought in the iPhone app: asks for the provider's two keys
 paracosm purchases     where that stands, and whether the provider's notices arrive
 paracosm walks on      scenes to step into: asks for the video vendor's key, once
-paracosm walks try     one link to tap on your phone, to see a scene yourself
+paracosm walks try     see a scene yourself: checks the game's half, then sends you one link to tap
 paracosm walks pilot 2 offer everyone you have let in two scenes a month (0 for none)
 paracosm walks         how scenes stand, beside the vendor's own count
 paracosm paytest on    every price 1 Star, for you alone; then /paytest in Telegram

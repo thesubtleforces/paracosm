@@ -27,6 +27,81 @@ export type Entered =
 
 export type Beat = { status: 'live' | 'over' | 'ready'; left: number };
 
+/**
+ * How far a scene's page has got, in the order it gets there: it is joining the scene at
+ * the vendor; it has joined; the model has its picture and its words; the model has begun;
+ * a picture of real size is on the page. The page tells the game which, so that a scene
+ * which never plays can be placed afterwards: the game writes down a step from this list
+ * and nothing else a page says of itself.
+ */
+export const STEPS = ['join', 'ready', 'armed', 'started', 'picture'] as const;
+export type Step = (typeof STEPS)[number];
+
+/** The vendor's own short code for what went wrong ("UNAUTHORIZED", "no_image"). */
+const CODE = /^[A-Za-z0-9_.:-]{1,40}$/;
+
+/**
+ * The short code an error carries, if it carries one that is safe to pass on. An error's
+ * own sentence is never passed on: it is free text, and may hold an address or a token.
+ */
+export function codeOf(error: unknown): string {
+  const found = (error as { code?: unknown } | null | undefined)?.code;
+  return typeof found === 'string' && CODE.test(found) ? found : '';
+}
+
+/** What the vendor's model has said of itself so far. */
+export type ModelSays = { hasImage: boolean; hasPrompt: boolean; started: boolean };
+
+export const SAYS_NOTHING: ModelSays = { hasImage: false, hasPrompt: false, started: false };
+
+/**
+ * Read one of the model's messages into what is known of it. The model will not begin
+ * until it has taken in both its picture and its words, and it says when it has: on
+ * joining ("state"), and each time either arrives ("conditions_ready"). A page that tells
+ * it to begin before then is refused, so the page waits for these.
+ */
+export function readModel(type: string, data: unknown, was: ModelSays): ModelSays {
+  const said = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+  switch (type) {
+    case 'state':
+      return {
+        hasImage: said.has_image === true,
+        hasPrompt: said.has_prompt === true,
+        started: said.started === true || said.running === true,
+      };
+    case 'conditions_ready':
+      return { ...was, hasImage: said.has_image === true, hasPrompt: said.has_prompt === true };
+    case 'image_accepted':
+      return { ...was, hasImage: true };
+    case 'prompt_accepted':
+      return { ...was, hasPrompt: true };
+    case 'generation_started':
+    case 'chunk_complete':
+      return { hasImage: true, hasPrompt: true, started: true };
+    case 'generation_reset':
+      return SAYS_NOTHING;
+    default:
+      return was;
+  }
+}
+
+const STOPPED: Record<Step | '', string> = {
+  '': 'It stopped before this page could join the scene.',
+  join: 'It stopped while this page was joining the scene.',
+  ready: 'This page joined the scene, and the scene never said it had its picture.',
+  armed: 'The scene had its picture and its words, and would not begin.',
+  started:
+    'The scene began, and its picture did not reach this page. That is usually the network this device is on: another one (mobile data in place of Wi-Fi, or the other way round) often carries it.',
+  picture: '',
+};
+
+/** Where a scene that did not start had got to, in words that can be read out to someone. */
+export function stoppedAt(step: Step | '', why: string): string {
+  const words = STOPPED[step];
+  if (!words) return '';
+  return why && CODE.test(why) ? `${words} Code: ${why}.` : words;
+}
+
 /** The vendor's model stops reading at about 2,000 characters. */
 export const MAX_PROMPT = 1900;
 

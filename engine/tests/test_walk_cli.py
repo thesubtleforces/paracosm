@@ -40,6 +40,7 @@ class Terminal:
             return Reactor(key, http=self.vendor.http, raw=self.vendor.raw, clock=svc.clock)
 
         monkeypatch.setattr(cli, "Reactor", reactor)
+        monkeypatch.setattr(cli, "_video_vendor", lambda svc, key: reactor(key))
         monkeypatch.setattr(setup, "Console", lambda: self.person)
         monkeypatch.setenv("PARACOSM_KEYS_FILE", str(self.keys))
         monkeypatch.delenv(KEY_ENV, raising=False)
@@ -159,6 +160,134 @@ def test_the_maker_is_given_one_link_to_tap(desk: Terminal) -> None:
     assert "about $0.73 at the vendor" in " ".join(said.split())
 
 
+def test_trying_a_scene_runs_the_games_own_half_first_and_books_it(desk: Terminal) -> None:
+    desk.run("on", KEY)
+    desk.restart()
+    code, said = desk.run("try")
+    assert code == 0, said
+    assert "First the game's own half of a scene, with nobody watching" in said
+    for step in ("the still was handed to the vendor", "a token was made",
+                 "a scene was started with the token", "the token read its own scene",
+                 "the model ran its three steps and stopped",
+                 "the vendor's recording shows it playing"):  # fmt: skip
+        assert f"  yes  {step}" in said
+    run: Any = desk.svc.db.query_one("SELECT * FROM vendor_runs")
+    assert run["what"] == "rehearsal" and run["closed"] == 1 and run["seconds"] > 0
+    assert f"It ran {run['seconds']:.0f} seconds at the vendor: ${run['cost_usd']:.2f}" in said
+    booked: Any = desk.svc.db.query_one("SELECT * FROM usage_ledger WHERE kind = 'walk'")
+    assert booked["budget"] == "media_tests" and booked["cost_usd"] == run["cost_usd"]
+    assert "If it does not play, `paracosm walks` says how far it got." in said
+    assert not desk.vendor.open_sessions()
+
+
+def test_a_scene_this_machine_cannot_start_gets_no_link_and_the_vendors_answer(
+    desk: Terminal,
+) -> None:
+    desk.run("on", KEY)
+    desk.restart()
+    desk.vendor.funds = False
+    code, said = desk.run("try")
+    assert code == 1
+    assert "  yes  a token was made" in said
+    assert "  NO   could not start a scene with that token: 402" in said
+    assert "The vendor says its account has no funds." in said
+    assert "No link was made: a scene cannot be started from this machine yet." in said
+    assert desk.svc.db.query("SELECT 1 FROM walks") == []  # nothing to open, so nothing made
+    assert "/walk#" not in said
+    desk.vendor.funds = True
+    # The step that could never be tried where the game was built says so of itself.
+    desk.vendor.token_starts = False
+    code, said = desk.run("try")
+    assert code == 1 and "could not start a scene with that token: 403" in said
+    assert "the part that could not be tried where the game was built" in " ".join(said.split())
+    desk.vendor.token_starts = True
+    desk.vendor.busy = 1
+    code, said = desk.run("try")
+    assert code == 1 and "Run this again in a minute." in said
+    assert desk.run("try")[0] == 0
+    # What was only not seen in time is marked, and the link is made all the same.
+    desk.vendor.blank = True
+    code, said = desk.run("try")
+    assert code == 0 and "  ?    the vendor's recording had not shown the scene" in said
+    assert "A line marked ? stops nothing" in said and "/walk#" in said
+
+
+def test_the_link_is_sent_to_the_maker_in_their_own_chat_as_a_button(
+    tmp_path: Path, home: Path, clock: FakeClock, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    desk, svc = terminal(tmp_path, home, clock, monkeypatch, capsys, SITE,
+                         'mode = "open"\nowner_telegram_id = 999')  # fmt: skip
+    sent: list[tuple[str, dict[str, Any]]] = []
+
+    class Telegram:
+        def __init__(self, token: str, base: str = "") -> None:
+            assert token == "kept-as-it-was"  # the bot's own token, from the keys file
+
+        def call(self, method: str, params: Any = None, *, timeout: float = 15.0) -> Any:
+            sent.append((method, dict(params or {})))
+            if desk.vendor.down:
+                raise OSError("Telegram is away")
+            return {"message_id": 1}
+
+    monkeypatch.setattr(desk.cli, "BotAPI", Telegram)
+    try:
+        desk.run("on", KEY)
+        desk.restart()
+        code, said = desk.run("try")
+        assert code == 0 and "The link is in your chat with the bot, as a button" in said
+        link = next(line.strip() for line in said.splitlines() if line.strip().startswith(SITE))
+        ((method, params),) = sent
+        assert method == "sendMessage" and params["chat_id"] == 999
+        (button,) = params["reply_markup"]["inline_keyboard"][0]
+        assert button["url"] == link and "Step inside" in button["text"]
+        assert link not in params["text"]  # the address is the button's, not the words'
+        # A chat that cannot be reached loses nothing: the link is still printed.
+        monkeypatch.setattr(Telegram, "call", lambda *a, **k: (_ for _ in ()).throw(OSError()))
+        code, said = desk.run("try")
+        assert code == 0 and "Open this on your phone within ten minutes." in said
+    finally:
+        svc.close()
+
+
+def test_what_became_of_the_last_scenes_is_listed(desk: Terminal) -> None:
+    desk.run("on", KEY)
+    desk.restart()
+    assert "The last scenes" not in desk.run()[1]  # none has been started
+    desk.run("try")
+    now = desk.svc.clock.now()
+    with desk.svc.db.tx() as conn:  # the maker's test scene, started once and never joined
+        conn.execute(
+            "UPDATE walks SET tries = 1, session_made = ?, seconds = 40, cost_usd = 0.28, "
+            "page_step = 'join', page_why = 'TRANSPORT_ERROR', vendor_state = 'PENDING'",
+            (now,),
+        )
+    said = " ".join(desk.run()[1].split())
+    assert "The last scenes, newest first:" in said
+    assert ("your test scene: did not play. Its page could not join the scene at the vendor "
+            "(TRANSPORT_ERROR). 1 start, 40 seconds at the vendor, $0.28, booked to the "
+            "game.") in said  # fmt: skip
+
+
+def test_the_stand_ins_own_key_never_reaches_the_vendor_itself(
+    desk: Terminal, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The app's browser test runs the maker's commands with the stand-in's key, from a
+    network where a request to the vendor would be let through with a real key put in
+    its place. Trying a scene there must spend nothing and reach nobody."""
+    from paracosm.admin import cli
+
+    def real(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("the real vendor's client was made for the stand-in's key")
+
+    monkeypatch.undo()  # the command as it really is, with nothing stood in for it
+    monkeypatch.setattr(cli, "Reactor", real)
+    vendor = cli._video_vendor(desk.svc, KEY)
+    assert vendor.me()["account"] and vendor.http.__self__.__class__.__name__ == "Vendor"
+    with pytest.raises(AssertionError):
+        cli._video_vendor(desk.svc, "rk_a_key_of_the_makers_own")
+
+
 def test_the_days_count_is_shown_beside_the_vendors(desk: Terminal) -> None:
     desk.run("on", KEY)
     desk.restart()
@@ -170,6 +299,40 @@ def test_the_days_count_is_shown_beside_the_vendors(desk: Terminal) -> None:
     assert "The vendor's count beside the game's, for 2027-01-14:" in said
     assert ("reactor/lingbot-world-2: the vendor counted 3 started and 400 seconds; the game "
             "2 started and 190 seconds  <-- the vendor counted more") in said  # fmt: skip
+
+
+def test_scenes_the_daily_check_closed_are_opened_again_and_stay_open(desk: Terminal) -> None:
+    desk.run("on", KEY)
+    desk.restart()
+    # The game notes whose key it holds, and from when: no earlier day is ever judged.
+    when, _, account = (desk.svc.db.kv_get("walk.since") or "").partition("|")
+    assert float(when) == desk.svc.clock.now() and account
+    # The daily check finds the vendor ahead, and closes scenes.
+    audit = ('{"day": "2027-01-14", "drift": ["reactor/lingbot-world-2"], "seen": false, '
+             '"models": {"reactor/lingbot-world-2": {"vendor_sessions": 4, "vendor_seconds": '
+             '212, "sessions": 0, "seconds": 0}}}')  # fmt: skip
+    desk.svc.db.kv_set("walk.audit", audit)
+    desk.svc.switches.set("walks", False, by="audit")
+    # Trying one says why there is none, and what opens them. It used to say "run
+    # `paracosm walks on` first" to someone who had.
+    code, said = desk.run("try")
+    assert code == 1 and "The daily check closed scenes: for 2027-01-14" in " ".join(said.split())
+    assert "Run `paracosm walks on` first." not in said
+    assert "<-- the vendor counted more" in desk.run()[1]
+    assert "(you have looked)" not in desk.run()[1]
+    # `paracosm walks on` is the answer: the key is not asked for again.
+    code, said = desk.run("on")
+    assert code == 0 and desk.person.prompts == []
+    assert "is marked as seen" in said and "Scenes are open." in said
+    assert desk.svc.switches.get("walks") is True
+    assert "<-- the vendor counted more (you have looked)" in desk.run()[1]
+    assert desk.run("try")[0] == 0
+    # Opening them a second time has nothing left to answer.
+    assert "is marked as seen" not in desk.run("on")[1]
+    # Closed by the maker's own hand, there is no check to blame.
+    desk.run("off")
+    code, said = desk.run("try")
+    assert code == 1 and "Run `paracosm walks on` first." in said
 
 
 def test_a_run_that_nothing_held_is_said_to_the_maker_and_only_when_there_was_one(
@@ -265,6 +428,11 @@ def test_the_checker_says_where_scenes_stand(desk: Terminal) -> None:
     assert said({KEY_ENV: KEY})["scenes"].startswith(
         "WARN on 2027-01-14 the video vendor counted more scene time than the game did"
     )
+    # Once the maker has looked and opened scenes again, it is no longer a warning.
+    desk.svc.db.kv_set(
+        "walk.audit", '{"day": "2027-01-14", "drift": ["reactor/x"], "models": {}, "seen": true}'
+    )
+    assert said({KEY_ENV: KEY})["scenes"].startswith("PASS open")
     desk.svc.switches.set("walks", False)
     desk.svc.db.kv_set("walk.audit", '{"day": "2027-01-15", "drift": [], "models": {}}')
     assert said({KEY_ENV: KEY})["scenes"].startswith("PASS closed (the key is here")

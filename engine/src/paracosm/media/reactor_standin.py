@@ -44,6 +44,7 @@ class Vendor:
         self.busy = 0  # this many session starts are answered "no place free"
         self.refuse_key = False
         self.funds = True
+        self.token_starts = True  # whether a token may start a session, as a page's must
         self.records = True  # whether sessions are recorded
         self.prices = dict(PRICES)
         # A recording's own bytes: its opening piece and the pieces after it. Left unset,
@@ -226,6 +227,8 @@ class Vendor:
         if model not in self.prices:
             raise HttpError(404, '{"error": "not_found", "resource": "model"}')
         if token is not None and (model not in token["models"] or token["left"] < 1):
+            raise HttpError(403, '{"error": "forbidden"}')
+        if token is not None and not self.token_starts:
             raise HttpError(403, '{"error": "forbidden"}')
         if not self.funds:
             raise HttpError(402, '{"error": "credits_depleted"}')

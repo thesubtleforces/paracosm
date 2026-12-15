@@ -377,11 +377,12 @@ class Reactor:
         made = session_from(answer)
         return made if made.created_at else _at(made, self.clock.now())
 
-    def session(self, session_id: str) -> Session:
-        """A session as it stands now."""
+    def session(self, session_id: str, token: Token | None = None) -> Session:
+        """A session as it stands now. Asked with a ``token``, it is asked as a page
+        would ask: the token must be one that reaches this session."""
         if not ID_RE.match(session_id):
             raise VendorRefused("that is not a session's name")
-        answer = self._ask("GET", f"/sessions/{session_id}")
+        answer = self._ask("GET", f"/sessions/{session_id}", bearer=token.jwt if token else None)
         if not isinstance(answer, dict):
             raise VendorUnavailable("an answer that is not a session")
         return session_from({"session_id": session_id, **answer})

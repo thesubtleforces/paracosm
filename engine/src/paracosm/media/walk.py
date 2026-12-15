@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import secrets
 import threading
 from collections.abc import Mapping
@@ -88,6 +89,8 @@ OPEN = (BUILDING, READY, ENTERED, LIVE)  # not yet over
 RUNNING = (ENTERED, LIVE)  # a scene is held at the vendor
 WRITER_SECONDS = 75.0
 PRICE_KEY, PLACES_KEY, AUDIT_KEY = "walk.price", "walk.places", "walk.audit"
+# When this machine first held the vendor's key, and for which account: "<time>|<account>".
+SINCE_KEY = "walk.since"
 FRESH_SECONDS = 6 * 3600.0  # how long the vendor's word on price and places is kept
 LINE_FRESH = 12.0  # a page that has not asked for this long has left the line
 TRY_SECONDS = 600  # how long the maker's own test pass is good for
@@ -98,9 +101,22 @@ USED = ("this link has been used, or a newer one has taken its place. In the gam
         "“Step inside” for a fresh one")  # fmt: skip
 # The vendor's count may run this far past the game's before an alarm is raised.
 DRIFT_SECONDS, DRIFT_SHARE = 60, 0.10
+# A day is not checked until this long after it is over: its last scenes are still closing.
+AUDIT_AFTER = 1800.0
+# How far a scene's page says it has got, in the order it gets there: it is joining the
+# scene at the vendor; it has joined; the model has its picture and its words; the model
+# has begun; a picture of real size is on the page. A page may say one of these and
+# nothing else of itself: what it says is written down as it is, so it is never free text.
+PAGE_STEPS = ("join", "ready", "armed", "started", "picture")
+# The vendor's own short code for what stopped a page ("UNAUTHORIZED", "no_image").
+WHY_RE = re.compile(r"[A-Za-z0-9_.:-]{1,40}")
 # How often the watcher looks for a run at the vendor that nothing here holds, and how old
 # a cutscene's run must be before it is taken for one: its maker may still be at work.
 ORPHAN_EVERY, CLIP_ORPHAN_AFTER = 20.0, 1800.0
+# A rehearsal (the maker's own command, run beside the game) has no scene either. It is
+# taken for a run nothing holds only when it is older than a rehearsal can be: then the
+# command that began it has died, and what it left running is ended and booked here.
+REHEARSAL_ORPHAN_AFTER = 180.0
 
 
 class WalkRefused(Exception):
@@ -135,6 +151,9 @@ class Walk:
     cost_usd: float
     ended_reason: str | None
     created_at: float
+    page_step: str | None = None
+    page_why: str | None = None
+    vendor_state: str | None = None
 
 
 def _hash(secret: str) -> str:
@@ -151,8 +170,18 @@ def _walk(row: Any) -> Walk:
         session_id=row["session_id"], session_made=row["session_made"], token=row["token"],
         live_at=row["live_at"], ends_at=row["ends_at"], seconds=float(row["seconds"]),
         cost_usd=float(row["cost_usd"]), ended_reason=row["ended_reason"],
-        created_at=float(row["created_at"]),
+        created_at=float(row["created_at"]), page_step=row["page_step"],
+        page_why=row["page_why"], vendor_state=row["vendor_state"],
     )  # fmt: skip
+
+
+def page_says(at: Any, why: Any) -> dict[str, str]:
+    """What a page may say of how far it has got: a step from the list, and a short code.
+    Anything else it sends is dropped, so nothing a browser makes up is written down."""
+    if not isinstance(at, str) or at not in PAGE_STEPS:
+        return {}
+    code = why if isinstance(why, str) and WHY_RE.fullmatch(why) else ""
+    return {"page_step": at, "page_why": code}
 
 
 # A scene with no story behind it, for the maker's own test: a starter world's opening
@@ -791,6 +820,7 @@ class Walks:
             taken = conn.execute(
                 "UPDATE walks SET status = ?, tries = ?, session_id = ?, session_made = ?, "
                 "token = ?, waiting_since = NULL, live_at = NULL, page_live = NULL, "
+                "page_step = NULL, page_why = NULL, vendor_state = NULL, "
                 "page_seen = ?, ends_at = ?, updated_at = ? "
                 "WHERE id = ? AND status = ? AND page_hash = ?",
                 (ENTERED, walk.tries + 1, session.id, now, token.jwt, now,
@@ -814,14 +844,14 @@ class Walks:
                 "model": self.config.model, "seconds": walk.cap_seconds,
                 "left": max(0, int((walk.ends_at or now) - now))}  # fmt: skip
 
-    def beat(self, token: str, live: bool = False) -> dict[str, Any]:
-        """The page says it is still there, and whether its picture is moving. It is told
-        how long the scene has left, or that it is over."""
+    def beat(self, token: str, live: bool = False, at: Any = "", why: Any = "") -> dict[str, Any]:
+        """The page says it is still there, whether its picture is moving, and how far
+        it has got. It is told how long the scene has left, or that it is over."""
         walk = self._by_page(token)
         now = self.svc.clock.now()
         if walk.status not in RUNNING:
             return {"status": "over" if walk.status != READY else "ready", "left": 0}
-        fields: dict[str, Any] = {"page_seen": now}
+        fields: dict[str, Any] = {"page_seen": now, **page_says(at, why)}
         ends = walk.ends_at or now
         if live and walk.page_live is None:
             # The scene's time is counted from when its player saw it move, and never from
@@ -837,10 +867,15 @@ class Walks:
             ends = walk.ends_at or now
         return {"status": "live", "left": max(0, int(ends - now))}
 
-    def leave(self, token: str) -> dict[str, Any]:
-        """The player has left: the scene is ended now."""
+    def leave(self, token: str, at: Any = "", why: Any = "") -> dict[str, Any]:
+        """The player has left, or the page has given up: the scene is ended now. A page
+        that gives up says where it had got to, which is how a scene that never played
+        can be placed afterwards."""
         walk = self._by_page(token)
         if walk.status in RUNNING:
+            said = page_says(at, why)
+            if said:
+                self._set_if(walk, **said)
             self._end(walk, "its player left")
             self._watch(walk)
         return {"ok": True}
@@ -905,18 +940,31 @@ class Walks:
                     self._spend(walk)
             if began != 1:
                 return  # another look has moved it on: the next one sees where it stands
-            self._log("walk.started", walk, waited=round(now - made, 1))
+            # How long the vendor's recording ran behind the page's own picture: what the
+            # wait for it (record_seconds) has to cover. Never measured before a scene
+            # was first watched for real.
+            behind = round(now - walk.page_live, 1) if walk.page_live is not None else None
+            self._log("walk.started", walk, waited=round(now - made, 1), behind=behind)
             walk = self.get(walk.id) or walk
             if walk.status not in RUNNING:
                 return
         why = ""
-        if walk.live_at is None and now >= made + config.attach_seconds:
+        # A scene its page is showing is given a little longer for the vendor's recording
+        # to show it too: the recording runs behind the picture, and ending a scene that
+        # someone is watching because its record is late would be the worse mistake.
+        # Nothing is taken until the recording shows it, as ever.
+        latest = made + config.attach_seconds
+        if walk.page_live is not None:
+            latest = max(latest, walk.page_live + config.record_seconds)
+        if walk.live_at is None and now >= latest:
             why = "it never began"
         elif now >= (walk.ends_at or now):
             why = "its time was up"
         elif now - (walk.page_seen or made) > config.quiet_seconds:
             why = "its page went away"
         if why:
+            # How the vendor had it at that moment says whether a browser ever reached it.
+            self._set_if(walk, vendor_state=session.state[:24])
             self._end(walk, why)
             try:
                 over = self.reactor.session(walk.session_id or "")
@@ -997,8 +1045,12 @@ class Walks:
             conn.execute(f"UPDATE walks SET {names} WHERE id = ?", (*fields.values(), walk.id))
             if played and reason == MODERATED:
                 self._give_back(walk)
-        self._log("walk.ended" if played else "walk.failed", walk, seconds=seconds,
-                  reason=reason, cost=cost)  # fmt: skip
+        if played:
+            self._log("walk.ended", walk, seconds=seconds, reason=reason, cost=cost)
+        else:
+            self._log("walk.failed", walk, seconds=seconds, reason=reason, cost=cost,
+                      page=walk.page_step or "", why=walk.page_why or "",
+                      vendor=walk.vendor_state or "")  # fmt: skip
         if walk.means != "maker" and walk.table_id:
             self.e.system_action(walk.table_id, SAY, key=f"walk:{walk.id}:{walk.tries}:over",
                                  data={"say": say})  # fmt: skip
@@ -1026,7 +1078,8 @@ class Walks:
         never reach the books, where the day's count beside the vendor's would find it.
 
         A cutscene's run has no scene to name it, so it is taken for one only when it is
-        too old for its maker to be still at work.
+        too old for its maker to be still at work. The same goes for a rehearsal, which
+        the maker's own command runs beside the game.
         """
         if self.reactor is None:
             return 0
@@ -1039,9 +1092,10 @@ class Walks:
             rows = self.svc.db.query(
                 "SELECT r.* FROM vendor_runs r WHERE r.closed = 0 "
                 "AND (r.what != 'clip' OR r.made_at < ?) "
+                "AND (r.what != 'rehearsal' OR r.made_at < ?) "
                 "AND NOT EXISTS (SELECT 1 FROM walks w WHERE w.session_id = r.session_id) "
                 "ORDER BY r.made_at",
-                (now - CLIP_ORPHAN_AFTER,),
+                (now - CLIP_ORPHAN_AFTER, now - REHEARSAL_ORPHAN_AFTER),
             )
         closed = 0
         for row in rows:
@@ -1075,7 +1129,7 @@ class Walks:
             # No word from the vendor: no longer than it lets such a run go on.
             seconds = round(max(0.0, min(now - made, longest)), 1)
         cost = round(seconds * self._price_of(model), 6)
-        test = run["what"] == "test" and self.svc.config.env != "prod"
+        test = run["what"] in ("test", "rehearsal") and self.svc.config.env != "prod"
         with self.svc.db.tx() as conn:
             took = conn.execute(
                 "UPDATE vendor_runs SET seconds = ?, cost_usd = ?, closed = 1 "
@@ -1139,6 +1193,31 @@ class Walks:
 
     # -- the day's count, beside the vendor's ----------------------------------------------------
 
+    def daily_check(self) -> dict[str, Any] | None:
+        """The day's check, made once for each day: yesterday (UTC) is set beside the
+        vendor's count if this machine held the vendor's key for the whole of it. Returns
+        what ``audit`` found, or None when there was nothing to check.
+
+        It is asked far more often than once a day (every hour, and whenever the game
+        starts), and that must be harmless: a day that has been checked is not checked
+        again, so a difference the maker has looked at cannot close scenes a second
+        time. And a day that began before the key was here is never judged: whatever the
+        account did then was not this game's to count.
+        """
+        if self.reactor is None:
+            return None
+        now = self.svc.clock.now()
+        since = held_since(self.svc.db, now)
+        today = datetime.fromtimestamp(now, tz=UTC).date()
+        midnight = datetime(today.year, today.month, today.day, tzinfo=UTC).timestamp()
+        day = today - timedelta(days=1)
+        if now < midnight + AUDIT_AFTER or since > midnight - 86_400.0:
+            return None
+        last = last_audit(self.svc.db)
+        if last is not None and str(last.get("day") or "") >= day.isoformat():
+            return None
+        return self.audit(day)
+
     def audit(self, day: date | None = None) -> dict[str, Any]:
         """Set the vendor's own count for a day beside the game's, model by model. The
         day is yesterday (UTC) unless one is named. Returns what was found; ``drift``
@@ -1165,14 +1244,24 @@ class Walks:
             over = theirs.seconds - mine[1]
             if theirs.sessions > mine[0] or over > max(DRIFT_SECONDS, DRIFT_SHARE * mine[1]):
                 drift.append(model)
+        # A difference the maker has already answered for this day stays answered, unless
+        # another model has since run past the game's count as well.
+        last = last_audit(self.svc.db)
+        seen = bool(
+            drift
+            and last is not None
+            and last.get("seen")
+            and last.get("day") == day.isoformat()
+            and set(drift) <= set(last.get("drift") or [])
+        )
         self.svc.db.kv_set(AUDIT_KEY, json.dumps({"day": day.isoformat(), "models": found,
-                                                  "drift": drift}))  # fmt: skip
-        if drift:
+                                                  "drift": drift, "seen": seen}))  # fmt: skip
+        if drift and not seen:
             self.svc.events.log("alarm.raised", alarm="walk_drift", day=day.isoformat(),
                                 models=", ".join(drift))  # fmt: skip
             self.svc.switches.set(SWITCH, False, by="audit",
                                   reason="the vendor's count ran past the game's")  # fmt: skip
-        return {"day": day.isoformat(), "models": found, "drift": drift}
+        return {"day": day.isoformat(), "models": found, "drift": drift, "seen": seen}
 
     # -- the maker's own test, and an account that goes ------------------------------------------
 
@@ -1198,6 +1287,83 @@ class Walks:
 
 
 # -- what needs no running game: the maker's commands use these as they are ----------------------
+
+
+def held_since(db: MainDB, now: float, account: str = "") -> float:
+    """When this machine first held the vendor's key. It is noted the first time anyone
+    asks, and noted afresh when the key is found to belong to another account: nothing
+    that account did before is this game's to answer for."""
+    stored = db.kv_get(SINCE_KEY) or ""
+    when, _, whose = stored.partition("|")
+    try:
+        since = float(when)
+    except ValueError:
+        since = 0.0
+    if since <= 0 or (account and whose and whose != account):
+        since, whose = now, account
+    elif account and not whose:
+        whose = account
+    else:
+        return since
+    db.kv_set(SINCE_KEY, f"{since:.0f}|{whose}")
+    return since
+
+
+def last_audit(db: MainDB) -> dict[str, Any] | None:
+    """The newest day's count beside the vendor's, as it was written down."""
+    try:
+        found = json.loads(db.kv_get(AUDIT_KEY) or "null")
+    except ValueError:
+        return None
+    return found if isinstance(found, dict) else None
+
+
+def unanswered(db: MainDB) -> dict[str, Any] | None:
+    """The day's count, if the vendor ran past the game's and the maker has not yet
+    answered it."""
+    found = last_audit(db)
+    return found if found and found.get("drift") and not found.get("seen") else None
+
+
+def answer_drift(db: MainDB) -> bool:
+    """The maker has looked at the difference and opened scenes again: it is not raised
+    a second time. Returns whether there was one to answer."""
+    found = unanswered(db)
+    if found is None:
+        return False
+    db.kv_set(AUDIT_KEY, json.dumps({**found, "seen": True}))
+    return True
+
+
+def _day_words(day: str) -> str:
+    try:
+        when = date.fromisoformat(day)
+    except ValueError:
+        return day
+    return f"{when.day} {when:%B}"
+
+
+def drift_words(found: Mapping[str, Any]) -> str:
+    """What the maker is told when the vendor counted more than the game: the day, both
+    counts, and the two ways on. Nothing is left to look up."""
+    counts = []
+    models = found.get("models")
+    for model in found.get("drift") or []:
+        row = models.get(model) if isinstance(models, Mapping) else None
+        row = row if isinstance(row, Mapping) else {}
+        counts.append(
+            f"{model}: the vendor counted {row.get('vendor_sessions', 0)} started and "
+            f"{row.get('vendor_seconds', 0)} seconds, the game {row.get('sessions', 0)} "
+            f"started and {row.get('seconds', 0)} seconds"
+        )
+    return (
+        f"On {_day_words(str(found.get('day') or ''))} the video vendor counted more scene "
+        f"time than the game did ({'; '.join(counts)}). Scenes are closed. If something else "
+        "used the same vendor account that day, nothing needs fixing: `paracosm walks on` "
+        "opens scenes again, and that day is not checked a second time. If nothing else "
+        "did, the key may be in other hands: make a new one at the vendor and give it to "
+        "the game with `paracosm walks on --again`."
+    )
 
 
 def places_held(db: MainDB, config: WalkConfig) -> int:
@@ -1233,6 +1399,231 @@ def try_link(db: MainDB, clock: Clock, config: WalkConfig, site: str) -> str:
             (walk_id, READY, config.seconds, _hash(secret), now + TRY_SECONDS, now, now),
         )
     return f"{site.rstrip('/')}/walk#{secret}"
+
+
+# -- what became of the last scenes ----------------------------------------------------------
+
+# How far a scene that never played had got, from what its page last said of itself.
+_FAR = {
+    "": "its page never said it had reached the scene",
+    "join": "its page could not join the scene at the vendor",
+    "ready": "its page joined the scene, and the model never said it had its picture and words",
+    "armed": "its page joined and the model had its picture and words, but the model did not "
+             "begin",
+    "started": "the model began, and no picture reached the page",
+    "picture": "its page showed a picture, and the vendor's own recording never showed it "
+               "playing",
+}  # fmt: skip
+# And what the vendor's own state adds when the page said nothing at all.
+_VENDOR_SAW = {
+    "CREATED": "the vendor had not yet given it a machine",
+    "PENDING": "the vendor saw no browser reach it",
+    "SUSPENDED": "the vendor had no machine free for it",
+    "WAITING": "the vendor saw a browser begin to join",
+    "ACTIVE": "the vendor had it running",
+    "INACTIVE": "the vendor saw a browser join and go",
+}
+
+
+def fate(row: Any) -> str:
+    """One scene, in a line: how far it got, why it stopped, and what it cost. No name,
+    no id, and none of anyone's words: it is safe to paste to whoever builds the game."""
+    whose = "your test scene" if row["means"] == "maker" else "a player's scene"
+    when = datetime.fromtimestamp(float(row["session_made"] or row["updated_at"]), tz=UTC)
+    head = f"{when.day} {when:%b %H:%M} UTC, {whose}"
+    seconds, cost = round(float(row["seconds"] or 0)), float(row["cost_usd"] or 0.0)
+    spent = f"{seconds} seconds at the vendor, ${cost:.2f}"
+    tries = int(row["tries"] or 0)
+    status = row["status"]
+    if status in RUNNING:
+        return f"{head}: running now."
+    # What a scene ran and cost is counted over every start made for it.
+    if tries > 1:
+        spent = f"{tries} starts in all, {spent}"
+    if status == DONE:
+        return f"{head}: played. {spent}."
+    if row["live_at"] is not None:
+        return f"{head}: played, and the vendor's own checker stopped it. {spent}."
+    if tries == 0:
+        return f"{head}: built, and not opened yet."
+    if tries == 1:
+        spent = f"1 start, {spent}"
+    step = str(row["page_step"] or "")
+    far = _FAR.get(step, _FAR[""])
+    saw = _VENDOR_SAW.get(str(row["vendor_state"] or ""), "") if not step else ""
+    code = f" ({row['page_why']})" if row["page_why"] else ""
+    payer = "the game" if row["means"] == "maker" else "the game and not to the player"
+    return (f"{head}: did not play. {far[0].upper()}{far[1:]}{code}"
+            f"{'; ' + saw if saw else ''}. {spent}, booked to {payer}.")  # fmt: skip
+
+
+def recent(db: MainDB, limit: int = 5) -> list[str]:
+    """The newest scenes that were at least started, newest first, a line each."""
+    rows = db.query(
+        "SELECT * FROM walks WHERE tries > 0 OR status IN (?, ?) "
+        "ORDER BY COALESCE(session_made, updated_at) DESC LIMIT ?",
+        (ENTERED, LIVE, int(limit)),
+    )
+    return [fate(row) for row in rows]
+
+
+# -- the game's own half, run with nobody watching ----------------------------------------------
+
+REHEARSAL_STEPS = 3  # about three seconds of the model: enough for its record to show it
+REHEARSAL_WAIT = 45.0  # how long the run is given to finish
+REHEARSAL_RECORD = 30.0  # and how long its recording is then waited for
+# A run that ends for one of these never played: the model would not take what it was given.
+REHEARSAL_REFUSED = ("START_REFUSED", "MODERATED")
+
+
+@dataclass(frozen=True)
+class Rehearsal:
+    """What running the game's half of a scene showed: each step that worked, in order;
+    if a step a scene cannot do without failed, which, and what the vendor answered; and
+    anything that was not seen in time, which is worth knowing and stops nothing."""
+
+    done: tuple[str, ...]
+    failed: str = ""  # the step that did not work, in words
+    answer: str = ""  # what the vendor said
+    doubts: tuple[str, ...] = ()
+    seconds: float = 0.0
+    cost_usd: float = 0.0
+
+    @property
+    def ok(self) -> bool:
+        return not self.failed
+
+
+def rehearse(
+    db: MainDB, clock: Clock, config: WalkConfig, reactor: Reactor, record: Any,
+    *, worlds_dir: Path = WORLDS_DIR,
+) -> Rehearsal:  # fmt: skip
+    """Run everything of a scene that needs no browser, for a few seconds: the still is
+    handed to the vendor, a token is made and used as a page's own, a scene is started
+    with it and told to begin, and the vendor's record of it is read back.
+
+    A scene has two halves. This is the game's, and it could never be run whole from
+    where the game was built: there, every credential sent to the vendor was swapped for
+    the account's key on the way, so a token was never used as itself. When a scene does
+    not play, this says whether to look on this side or in the browser.
+
+    Only what a scene cannot start without counts as failing: the still, the token, the
+    start, the token reading its own scene, and a model that refuses what it is given.
+    A run that is slow to finish, or a recording that is slow to appear, is said and
+    stops nothing: how long the vendor takes over those was never measured, and a wrong
+    guess here must not stand between the maker and trying a scene.
+
+    What ran is booked through ``record`` (the ledger's) and written down as a run of
+    the game's own, so that the day's count beside the vendor's stays true.
+    """
+    done: list[str] = []
+    doubts: list[str] = []
+    art = worlds_dir / TRY_WORLD / "opening.jpg"
+    if not art.is_file():
+        return Rehearsal((), "find the test scene's picture on this machine", art.name)
+    step = "hand the vendor the still"
+    try:
+        file_id = reactor.create_file("still.jpg", art.read_bytes(), "image/jpeg")
+        done.append("the still was handed to the vendor")
+        step = "make a page's token"
+        token = reactor.mint_token(config.model, lasts=600, session_seconds=60)
+        done.append("a token was made")
+        step = "start a scene with that token"
+        session = reactor.create_session(
+            config.model, token=token, files=[file_id], state={"prompt": TRY_SCENE.prompt()},
+            commands=[{"command": "set_image", "data": {"image": {"upload_id": file_id}}},
+                      {"command": "start", "data": {}}],
+            steps=REHEARSAL_STEPS,
+        )  # fmt: skip
+    except VendorError as wrong:
+        return Rehearsal(tuple(done), step, str(wrong)[:80])
+    session_id, made = session.id, clock.now()
+    with db.tx() as conn:
+        conn.execute(
+            "INSERT OR IGNORE INTO vendor_runs (session_id, model, what, made_at) "
+            "VALUES (?, ?, 'rehearsal', ?)",
+            (session_id, config.model, made),
+        )
+    done.append("a scene was started with the token")
+    failed, answer = "", ""
+    over: Session | None = None
+    try:
+        try:
+            reactor.session(session_id, token)
+            done.append("the token read its own scene")
+        except VendorError as wrong:
+            failed = "read the scene back with the token, as a page does"
+            answer = str(wrong)[:80]
+        if not failed:
+            try:
+                while True:
+                    over = reactor.session(session_id)
+                    if over.closed or clock.now() >= made + REHEARSAL_WAIT:
+                        break
+                    clock.sleep(1.0)
+            except VendorError as wrong:
+                doubts.append(
+                    f"the vendor could not be asked how the scene stood ({str(wrong)[:60]})"
+                )
+            if over is not None and over.closed and over.ended_reason in REHEARSAL_REFUSED:
+                failed = "have the model take its picture and its words"
+                answer = f"{over.ended_reason} {over.ended_message}".strip()[:80]
+            elif over is not None and over.closed:
+                done.append("the model ran its three steps and stopped")
+            elif over is not None:
+                doubts.append(
+                    f"the model had not finished its three steps after {REHEARSAL_WAIT:.0f} "
+                    f"seconds (the vendor had the scene as {over.state or 'nothing'}), so it "
+                    "was ended"
+                )
+        if not failed and over is not None and over.closed:
+            listed = ""
+            until = clock.now() + REHEARSAL_RECORD
+            try:
+                while True:
+                    listed, again = reactor.playlist(session_id)
+                    if listed or clock.now() >= until:
+                        break
+                    clock.sleep(min(again, 4.0))
+                if listed and pieces(listed)[1]:
+                    done.append("the vendor's recording shows it playing")
+                else:
+                    doubts.append(
+                        f"the vendor's recording had not shown the scene {REHEARSAL_RECORD:.0f} "
+                        "seconds after it ended. A scene is counted as played when that "
+                        "recording shows it, so say so if one you are watching ends early"
+                    )
+            except VendorRefused as refused:
+                if refused.status == 404:
+                    done.append("the model keeps no recording, so the page's word will be taken")
+                else:
+                    doubts.append(f"the vendor would not show its recording ({str(refused)[:60]})")
+            except VendorError as wrong:
+                doubts.append(f"the vendor's recording could not be read ({str(wrong)[:60]})")
+    finally:
+        # Whatever happened, the command being stopped included: nothing is left running,
+        # and what ran is booked, once. If the game's own sweep has closed it meanwhile
+        # (it does that to a rehearsal whose command has died), it has booked it too.
+        try:
+            if over is None or not over.closed:
+                reactor.end(session_id, "a rehearsal")
+                over = reactor.session(session_id)
+        except VendorError:
+            pass
+        ran = over.seconds if over is not None and over.seconds > 0 else clock.now() - made
+        seconds = round(max(0.0, min(ran, REHEARSAL_WAIT + REHEARSAL_RECORD)), 1)
+        cost = round(seconds * price_booked(db, config), 6)
+        with db.tx() as conn:
+            took = conn.execute(
+                "UPDATE vendor_runs SET seconds = ?, cost_usd = ?, closed = 1 "
+                "WHERE session_id = ? AND closed = 0",
+                (seconds, cost, session_id),
+            ).rowcount
+        if took == 1:
+            record(kind="walk", cost_usd=cost, role="walk", model=config.model, units=seconds,
+                   ok=not failed, note="the game's half of a scene, rehearsed",
+                   idem=f"rehearsal:{session_id}")  # fmt: skip
+    return Rehearsal(tuple(done), failed, answer, tuple(doubts), seconds, cost)
 
 
 def standing(db: MainDB, clock: Clock, config: WalkConfig) -> dict[str, Any]:

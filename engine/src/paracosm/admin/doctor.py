@@ -329,10 +329,10 @@ class Doctor:
             return
         found = standing(self.svc.db, self.svc.clock, load_media().walk)
         audit = found["audit"]
-        if audit and audit.get("drift"):
+        if audit and audit.get("drift") and not audit.get("seen"):
             self.add(WARN, "scenes", f"on {audit['day']} the video vendor counted more scene "
                      f"time than the game did ({', '.join(audit['drift'])}): `paracosm walks` "
-                     "shows both counts")  # fmt: skip
+                     "shows both counts, and `paracosm walks on` opens scenes again")  # fmt: skip
             return
         state = "open" if on else "closed (the key is here: `paracosm walks on` opens them)"
         self.add(PASS, "scenes", f"{state}: {found['places']} at once at most, booked at "

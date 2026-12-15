@@ -63,6 +63,35 @@ def test_a_report_holds_no_key_no_id_no_name_and_none_of_anyones_words(
     assert "Telegram said: Bad Request: chat [id] not found for @[name] using [token]" in report
 
 
+def test_a_report_says_what_became_of_the_last_scenes_and_names_nobody(
+    services: Services,
+) -> None:
+    assert "Scenes (newest first)" not in build_report(services)  # there have been none
+    now = services.clock.now()
+    with services.db.tx() as conn:
+        conn.execute(
+            "INSERT INTO walks (id, player_id, table_id, campaign_id, means, status, "
+            "cap_seconds, tries, session_made, seconds, cost_usd, page_step, page_why, "
+            "vendor_state, created_at, updated_at) VALUES ('w_secretwalk', 'p_secretplayer', "
+            "'t_secrettable', 'c_secretstory', 'plan', 'ready', 90, 1, ?, 40, 0.28, 'ready', "
+            "'no_image', 'ACTIVE', ?, ?)",
+            (now, now, now),
+        )
+    services.db.kv_set(
+        "walk.audit", '{"day": "2027-01-14", "drift": ["reactor/x"], "models": {}, "seen": true}'
+    )
+
+    report = build_report(services)
+
+    assert "Scenes (newest first)" in report
+    assert ("a player's scene: did not play. Its page joined the scene, and the model never "
+            "said it had its picture and words (no_image). 1 start, 40 seconds at the vendor, "
+            "$0.28") in " ".join(report.split())  # fmt: skip
+    assert "for 2027-01-14: the vendor counted more (reactor/x), and the maker has looked" in report
+    for secret in ("w_secretwalk", "p_secretplayer", "t_secrettable", "c_secretstory"):
+        assert secret not in report
+
+
 def test_a_report_says_which_version_of_the_code_it_is(
     services: Services, monkeypatch: pytest.MonkeyPatch
 ) -> None:

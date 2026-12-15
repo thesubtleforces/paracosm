@@ -258,9 +258,9 @@ paracosm gates ultra
 | Gate | The command, or where it is done |
 | --- | --- |
 | The game has the video vendor's key, and the site has an address of its own | `paracosm walks on`. It asks for the key, hidden, checks whose it is, and says how many scenes the account may run at once and what a second costs |
-| You opened a scene on your own phone, walked around in it, and it ended at its time | `paracosm walks try`, one tap on your phone (about 70 cents of the vendor's balance), then `paracosm gates say walk_seen yes` |
+| You opened a scene on your own phone, walked around in it, and it ended at its time | `paracosm walks try`. It first runs the game's own half of a scene with nobody watching (about two cents) and says each step, then sends you the link as a button in your chat with the bot: one tap on your phone (about 70 cents of the vendor's balance). Then `paracosm gates say walk_seen yes`. If it does not play, `paracosm walks` says how far it got |
 | A scene has played from this machine and is on the books | That tap is it |
-| The vendor's count for a day has been set beside the game's, and they agree | `paracosm walks`. It is done once a day by itself |
+| The vendor's count for a day has been set beside the game's, and they agree | `paracosm walks`. It is done once for each day by itself, from the first whole day after the game was given its key |
 | On measured costs, with scenes in them, a typical month still keeps half | `paracosm econ --measured` |
 
 Then what is sold:
@@ -291,10 +291,14 @@ know as its maker:
   the network refuses the vendor's relay, so a scene has been started, watched, ended and
   booked for real, and its moving picture has never been seen. Your tap is the first.
 - **If the vendor's count for a day runs past the game's, scenes close by themselves**
-  and you are told. `paracosm walks` shows both counts. `paracosm walks on` opens them
-  again once you know why.
-- **A scene that will not start costs the game about fourteen cents and the player
-  nothing.** After three in a day a player gets no more until tomorrow.
+  and you are told the day and both counts. `paracosm walks on` opens them again, and
+  that day is not checked a second time. A day that began before the game had its key
+  is never judged. If anything besides the game uses the same vendor account (a scene
+  you start by hand, another program with the key), this will trip on each day it does:
+  give the game an account of its own if that is a habit.
+- **A scene that will not start costs the game fourteen to forty-nine cents and the
+  player nothing.** After three in a day a player gets no more until tomorrow.
+  `paracosm walks` lists the last scenes and says how far each one got.
 
 The longer cutscene is a switch of its own, and no gate stands in front of it:
 
@@ -519,16 +523,23 @@ Everything here was built and tested against stand-ins for Telegram, for a serve
 service manager and for Cloudflare. On the maker's own machine it has since run for real
 (12 to 15 December 2026): the game on the real Telegram as a service, an update in place,
 the site at an address of its own through one tunnel, and the video vendor's key taken by
-`paracosm walks on`. That run found two things, both fixed: a port another program held,
-which stopped the game from starting, and scenes that were open with nobody they could be
-offered to in a pilot. `paracosm report` prints a summary that is safe to paste back to
-whoever is building the game: no keys, no ids, none of anyone's words.
+`paracosm walks on`. That run found four things. Three are fixed: a port another program
+held, which stopped the game from starting; scenes that were open with nobody they could
+be offered to in a pilot; and the daily check of the vendor's count, which judged a day
+from before the game had its key and closed scenes again at every restart. The fourth is
+not placed yet: a test scene's link was made and its scene did not load. The page and
+`paracosm walks` now say how far a scene got, and `paracosm walks try` first runs the
+game's own half, so the next try says which side the fault is on. `paracosm report` prints
+a summary that is safe to paste back to whoever is building the game: no keys, no ids,
+none of anyone's words.
 
 Still tried against stand-ins only: a Raspberry Pi, real Stars, and everything about a
 real phone.
 
 A scene to step into has been started, watched, ended and booked at the real video
 vendor, and its moving picture has never been seen: the network this was built on
-refuses the vendor's relay. `paracosm walks try`, and one tap on your phone, is the first
-time it will be. The longer cutscene has been made for real and plays in a browser; that
+refuses the vendor's relay, and swaps every credential sent to the vendor for the
+account's key, so a page's own token was never used as itself there either. The maker's
+first try on their own machine (15 December) made a link, and the scene did not load.
+`paracosm walks try`, and one tap on your phone, is still the first time it will be. The longer cutscene has been made for real and plays in a browser; that
 Telegram shows its file as a video has not been tried.
