@@ -53,6 +53,11 @@ promised.
    world adds a button for each action it has of its own (a door, a horse). A clock
    counts the minute down, and there is a way to leave. On a keyboard, W A S D walk, the
    arrows look, Space jumps and Shift sprints.
+
+   A link tapped in a chat opens in the chat app's own browser. There the page stops
+   before anything is started: "Open this in Safari", with a button that hands the link
+   to the phone's browser, one that copies it, and "Play it here" for whoever would
+   rather try.
 5. Back in the game: "You are back. The story is as you left it."
 
 ## The rules, and where each is held
@@ -63,7 +68,8 @@ promised.
 | Every word bound for the vendor passes the hard lines and the rating, and holds no name | Each part is checked as a picture's prompt is; names are replaced by looks | `tests/test_walk_scene.py` |
 | A link opens once, and only its buyer can make one | A pass is made by a tap from the signed-in buyer, kept only as a hash, and traded for the page's own token in one statement | A used, stale, replaced, made-up or raced pass is refused |
 | The vendor's key never leaves the engine | The page is handed a token that reaches that one scene | The key is in nothing the page is sent (unit tests and the browser test) |
-| Nothing is taken until the scene is playing | A credit, or one of the plan's scenes, is spent when the vendor's own recording shows the scene playing. The vendor keeps no recording of a world, so there the page's word is what there is: that it holds a picture of real size | A scene that never begins costs its player nothing; a page that lies about when it began gains nothing where there is a recording to go by |
+| Nothing is taken until the scene is playing | A credit, or one of the plan's scenes, is spent when the vendor's own recording shows the scene playing. The vendor keeps no recording of a world, so there the page's word is what there is: that it holds a picture of real size. A world is marked as playing, and paid for, on that word and not when the watcher next comes round, so that a player who looks and leaves at once has still stepped inside | A scene that never begins costs its player nothing; a page that lies about when it began gains nothing where there is a recording to go by; `test_a_world_left_the_moment_its_picture_arrived_was_still_stepped_into` |
+| Nothing is started where a scene may not play | Before its pass is traded, the page looks at where it was opened. In a browser inside another app, or in one that cannot receive live video, it stops and offers the way to the phone's own browser. Nothing is asked of the game until the player goes on, so the pass is still good and no scene is running. If they play it where they are, the game is told where that was, and the scene's line to the maker says so | `app/tests/door.test.tsx`; the browser test, as a visitor inside Telegram's browser; `test_a_scene_says_where_its_page_was_opened` |
 | A scene someone is watching is not ended because its record is late | The recording runs behind the picture. A scene not yet recorded is ended forty seconds after it was started, unless its page is showing a picture: then the recording has thirty seconds from that first picture to show it too (`record_seconds`). Nothing is taken in that time, and how far the record ran behind is logged with each scene that starts | `test_a_scene_its_page_is_showing_is_given_time_for_the_vendors_recording`; a page that only says it shows one is ended when that time is up |
 | A scene that does not play says how far it got | Its page tells the game which step it has reached (joining, joined, the model has its picture and words or its world is being built and then is built, the model has begun, a picture is on the page) and the vendor's own short code for whatever is in the way. Only a step from that list and a code of that shape are written down: never an error's own sentence. When the game ends a scene it also notes how the vendor had it | `test_a_page_says_how_far_it_got_and_that_is_all_it_may_say`, and the browser test |
 | A scene stops at its time however the page behaves | The engine ends it when its time is up (sixty seconds for a world), when its page goes quiet, or when its player leaves. A watcher with a thread of its own does this, and picks scenes up again after a restart. Behind that, the vendor ends it by itself at a length set when it was made | An engine restarted mid-scene; an engine that stays down |
@@ -154,6 +160,31 @@ away from would steer for ever, so looking away lets everything go.
 
 With the phone on its side the picture is nearly twice as large, and the page says so
 while it is held upright.
+
+**Before the pass is traded** (`src/lib/door.ts`). On the maker's phone the first scenes
+loaded in Safari and not in the browser inside Telegram, and on this model a scene that
+is started and shows no picture costs the game as much as one that plays. So the page
+looks first. What it goes by was read from Telegram's own published source on 15 December
+2026, and has not been seen on a phone:
+
+- Telegram's browser, on iPhone and on Android, calls itself what Safari or Chrome does,
+  so its name tells nothing. It does give every page an object of its own
+  (`TelegramWebviewProxy`), and that is what the page looks for. Other apps' browsers are
+  told by the usual signs: on an iPhone, no "Safari" in the name; on Android, the mark of
+  a web view; or the app's own name.
+- On iPhone, Telegram's browser hands any address that is not a web address to the phone,
+  and Safari answers to `x-safari-https://` from iOS 17. On Android it does the same, and
+  Chrome answers to `googlechrome://navigate?url=`. That is the "Open in Safari" or
+  "Open in Chrome" button. Only the game's own link, over https, is ever handed on.
+- If the phone does not take it, two ways out need nothing of the app: the link can be
+  copied, and every such browser has "Open in Safari" or "Open in Chrome" in its own
+  menu. The pass stays in the page's address while the page asks, so that menu carries
+  it.
+
+Whether the new model plays inside Telegram's browser is not known. A player may try
+("Play it here"), and each scene's line in `paracosm walks` then ends "It was opened in
+the browser inside Telegram", whether it played or not. A few of those lines will say
+whether the question should go on being asked.
 
 **A picture kept moving by its words.** The page sends the description again as the player
 starts and stops walking, and adds a sentence while something is being done, as the
@@ -277,8 +308,7 @@ test runs these commands, and must not start a scene anywhere real.
 - Buying the world model from Alibaba Cloud directly, at about three fifths of the
   reseller's price, with a recording of every scene to go by. It needs an Alibaba Cloud
   account and its own half of the engine: the maker chose the reseller first.
-- A check, before anything is started, that the page is somewhere a scene can play. A
-  link tapped inside a chat app opens in that app's own browser, where the first scenes
-  did not load.
+- Having Telegram itself open a scene's link in the phone's browser. A bot cannot say
+  how a link in a chat is opened; a Mini App can, and a scene's link is not one.
 - Limiting where the vendors' code on the scene's page may send anything. It runs on the
   game's own address, as all of a page's code does.

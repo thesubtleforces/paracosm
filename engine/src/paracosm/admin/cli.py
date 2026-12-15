@@ -1994,9 +1994,10 @@ def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
               "at the vendor.")  # fmt: skip
         print("If it does not play, `paracosm walks` says how far it got.")
         if config.kind == "world":
-            print("Open it in your phone's own browser (Safari or Chrome). Its world takes about")
-            print("half a minute to build before the picture moves, and that half minute is")
-            print("billed.")
+            print("Open it in your phone's own browser (Safari or Chrome). Tapped in Telegram, it")
+            print("opens in Telegram's own browser first: the page stops there, before anything is")
+            print("started, and offers the way to Safari or Chrome. Its world takes about half a")
+            print("minute to build before the picture moves, and that half minute is billed.")
             if look:
                 print("This one opens like a photograph. `paracosm walks try` opens the same place")
                 print("in the game's painted look.")

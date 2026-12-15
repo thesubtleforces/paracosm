@@ -203,6 +203,10 @@ test('in a browser, a scene that begins and never shows a picture says so, and i
   // What a connection that cannot carry the picture looks like from the page: the line
   // opens, the model begins, and no frame of real size ever arrives.
   const os = jest.replaceProperty(Platform, 'OS', 'web');
+  // In a browser the page first looks at where it is. This one can receive live video,
+  // and is nobody's app: the page goes straight on.
+  const browser = globalThis as { RTCPeerConnection?: unknown };
+  browser.RTCPeerConnection = function RTCPeerConnection() {};
   try {
     const never = { status: 200, body: { status: 'ready', left: 0 } };
     const { said, state, calls } = await joined({ 'POST /v1/walk/beat': [live, live, live, never] });
@@ -218,6 +222,7 @@ test('in a browser, a scene that begins and never shows a picture says so, and i
     expect(calls.filter((c) => c.url.endsWith('/beat')).at(-1)?.body).toMatchObject({ live: false, at: 'started' });
   } finally {
     os.restore();
+    delete browser.RTCPeerConnection;
   }
 });
 

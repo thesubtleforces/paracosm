@@ -355,5 +355,9 @@ where to read each:
 | Whether a page's token may hand over a picture, which the page needs only in that fallback | The page's own line, if it stops at "building" |
 | Whether the picture plays in the phone's own browser, upright and on its side, and how the sticks feel | The maker's phone. Nothing here can receive live video |
 
-Still to build: a check, before anything is started or spent, that a scene's link was
-opened somewhere it can play. A failed start on this model can cost as much as a scene.
+A failed start on this model can cost as much as a scene, so the page now looks at
+where it was opened before it trades its pass, and stops inside a chat app's own browser
+to offer the way out (`docs/design/WALK.md`, "Before the pass is traded"). What that
+goes by was read from Telegram's published source for its iPhone and Android apps, the
+same day: its browser cannot be told by its name on either, and is told by an object it
+gives every page.

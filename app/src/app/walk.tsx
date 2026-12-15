@@ -8,6 +8,11 @@
  * decide: when the scene begins to count, when it ends, and whether anything is taken for
  * it. The page only shows the picture, steers it, and says that it is still here.
  *
+ * Before the pass is traded, and so before anything is started, the page looks at where it
+ * was opened. Inside another app's browser (a link tapped in a chat) it stops and offers
+ * the way to the phone's own browser, because a scene that is started and shows no
+ * picture costs the game as much as one that plays (src/lib/door.ts).
+ *
  * There are two kinds of scene, and the game says which this is when the pass is traded.
  * A world, built once and then travelled, is shown by its own screen
  * (src/components/walk-world.tsx). The rest of this file shows the first kind: a picture
@@ -23,6 +28,7 @@ import { Body, Busy, Button, Muted, Title } from '@/components/ui';
 import WalkWorld from '@/components/walk-world';
 import { Colors, Spacing } from '@/constants/theme';
 import { Api, ApiError } from '@/lib/api';
+import { asksFirst, browserName, doorWords, insideOf, type Place, placeOf, sceneLink, type Seen, wayOut } from '@/lib/door';
 import { CAN_PROJECT, project, type Projector } from '@/lib/projector';
 import { API_URL } from '@/lib/session';
 import {
@@ -46,7 +52,10 @@ import {
   wordCounts,
 } from '@/lib/walk';
 
-type Phase = 'opening' | 'waiting' | 'connecting' | 'forming' | 'live' | 'over' | 'stopped';
+type Phase = 'opening' | 'door' | 'waiting' | 'connecting' | 'forming' | 'live' | 'over' | 'stopped';
+
+/** What the page shows while it asks first: where it is, the scene's whole link, and a way out. */
+type Door = { place: Place; link: string; out: string };
 
 /** The browser's video element, as far as this page uses it. */
 type Picture = { srcObject: unknown; videoWidth?: number; videoHeight?: number };
@@ -59,6 +68,7 @@ export type Timing = {
   act: number;
   start: number;
   patience: number;
+  tried: number;
 };
 
 const TIMING: Timing = {
@@ -68,6 +78,7 @@ const TIMING: Timing = {
   act: 1600, // how long a tapped action stays in the words
   start: 2500, // how often a scene that has not begun is told to begin again
   patience: 3000, // how long the model's own word that it is ready is waited for first
+  tried: 1500, // how long after "Open in Safari" the page says what to do if nothing happened
 };
 const MOST_WAITS = 150; // about ten minutes in the line
 
@@ -80,17 +91,34 @@ export type WalkProps = {
   pass?: string;
   wait?: (ms: number) => Promise<void>;
   timing?: Partial<Timing>;
+  /** Given by a test: what the page would read of the browser it is in. */
+  seen?: Seen;
 };
 
 type Web = {
-  location?: { hash: string; pathname: string; search: string };
+  location?: { hash: string; pathname: string; search: string; origin?: string; href: string };
   history?: { replaceState: (state: unknown, title: string, url: string) => void };
-  navigator?: { sendBeacon?: (url: string, body: string) => boolean };
+  navigator?: {
+    sendBeacon?: (url: string, body: string) => boolean;
+    userAgent?: string;
+    clipboard?: { writeText?: (text: string) => Promise<void> };
+  };
   addEventListener?: (name: string, handler: (event: never) => void) => void;
   removeEventListener?: (name: string, handler: (event: never) => void) => void;
+  TelegramWebviewProxy?: { postEvent?: unknown };
+  RTCPeerConnection?: unknown;
 };
 
 const web = globalThis as unknown as Web;
+
+/** What this page can read of the browser it is in. */
+function seenHere(): Seen {
+  return {
+    userAgent: web.navigator?.userAgent ?? '',
+    proxy: typeof web.TelegramWebviewProxy?.postEvent === 'function',
+    rtc: typeof web.RTCPeerConnection === 'function',
+  };
+}
 
 /** The pass in this page's address. It is taken out of the address as soon as it is read. */
 function passInAddress(): string {
@@ -119,6 +147,19 @@ export default function WalkScreen(props: WalkProps) {
   const [round, setRound] = useState(0);
   // A world has a screen of its own: once the pass is traded for one, that screen has it.
   const [world, setWorld] = useState<OpenedWorld | null>(null);
+  // Asked first, inside another app's browser: nothing is traded or started while it is up.
+  const [door, setDoor] = useState<Door | null>(null);
+  const [copied, setCopied] = useState<'' | 'yes' | 'no'>('');
+  const [tried, setTried] = useState(false);
+  const through = useRef(false); // the player chose to play it where they are
+  const inside = useRef<'' | 'telegram' | 'app'>('');
+  const saying = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (saying.current) clearTimeout(saying.current);
+    },
+    [],
+  );
 
   const opened = useRef<OpenedKeys | null>(null);
   const projector = useRef<Projector | null>(null);
@@ -224,6 +265,24 @@ export default function WalkScreen(props: WalkProps) {
         return;
       }
       if (!opened.current) {
+        const seen = props.seen ?? (Platform.OS === 'web' ? seenHere() : null);
+        if (seen && !through.current) {
+          const place = placeOf(seen);
+          inside.current = insideOf(place);
+          if (asksFirst(place)) {
+            // The pass is left in the address while this is asked, so that the browser's
+            // own "Open in…" carries it. Nothing has been traded, and nothing is started.
+            const held = props.pass ?? passFrom(web.location?.hash ?? '');
+            if (!held) {
+              stop(NOT_HERE);
+              return;
+            }
+            const link = sceneLink(web.location?.origin ?? '', held);
+            setDoor({ place, link, out: place.where === 'browser' ? '' : wayOut(place.phone, link) });
+            go('door');
+            return;
+          }
+        }
         const secret = props.pass ?? passInAddress();
         if (!secret) {
           stop(NOT_HERE);
@@ -246,7 +305,7 @@ export default function WalkScreen(props: WalkProps) {
       const scene = opened.current;
       try {
         for (let tries = 0; here && tries < MOST_WAITS; tries += 1) {
-          const answer = await api.walkEnter(scene.token, CAN);
+          const answer = await api.walkEnter(scene.token, CAN, inside.current);
           if (!here) {
             // The page went while it was asking. A scene begun for it is handed straight
             // back: left to be found quiet, it would be held at the vendor meanwhile, at the
@@ -506,8 +565,18 @@ export default function WalkScreen(props: WalkProps) {
       : null;
 
   if (world) {
-    return <WalkWorld opened={world} api={api} wait={wait} timing={props.timing} tested={Boolean(props.api)} />;
+    return (
+      <WalkWorld
+        opened={world}
+        api={api}
+        wait={wait}
+        timing={props.timing}
+        tested={Boolean(props.api)}
+        inside={inside.current}
+      />
+    );
   }
+  const asking = door ? doorWords(door.place) : null;
   const scene = opened.current;
   return (
     <View style={styles.stage}>
@@ -561,6 +630,66 @@ export default function WalkScreen(props: WalkProps) {
           <View style={styles.words}>
             {title ? <Muted>{title}</Muted> : null}
             {phase === 'opening' ? <Busy label="Opening your scene" /> : null}
+            {phase === 'door' && door && asking ? (
+              <>
+                <Title>{asking.title}</Title>
+                <Body testID="walk-status">{asking.body}</Body>
+                {door.out ? (
+                  <Button
+                    kind="accent"
+                    testID="walk-out"
+                    label={`Open in ${browserName(door.place.phone)}`}
+                    onPress={() => {
+                      if (web.location) web.location.href = door.out;
+                      // If the phone took it, this page is no longer looked at. If it did
+                      // not, the other ways out are said plainly.
+                      if (saying.current) clearTimeout(saying.current);
+                      saying.current = setTimeout(() => setTried(true), timing.tried);
+                    }}
+                  />
+                ) : null}
+                {tried ? (
+                  <Muted testID="walk-tried">
+                    If nothing happened, copy the link and paste it into {browserName(door.place.phone)}.
+                  </Muted>
+                ) : null}
+                <Button
+                  testID="walk-copy"
+                  label={copied === 'yes' ? 'Copied' : 'Copy the link'}
+                  onPress={() => {
+                    const write = web.navigator?.clipboard?.writeText;
+                    if (!write) {
+                      setCopied('no');
+                      return;
+                    }
+                    write
+                      .call(web.navigator?.clipboard, door.link)
+                      .then(() => setCopied('yes'))
+                      .catch(() => setCopied('no'));
+                  }}
+                />
+                {copied === 'yes' ? (
+                  <Muted testID="walk-copied">
+                    Paste it into {browserName(door.place.phone)}. It opens once, and for two minutes: if it has
+                    run out, tap “Step inside” in the game again.
+                  </Muted>
+                ) : null}
+                {copied === 'no' ? <Muted testID="walk-copied">It could not be copied here.</Muted> : null}
+                {asking.menu ? <Muted>{asking.menu}</Muted> : null}
+                {door.place.can ? (
+                  <Button
+                    testID="walk-here"
+                    label="Play it here"
+                    onPress={() => {
+                      through.current = true;
+                      setDoor(null);
+                      go('opening');
+                      setRound((n) => n + 1);
+                    }}
+                  />
+                ) : null}
+              </>
+            ) : null}
             {phase === 'waiting' ? (
               <>
                 <Title>{ahead > 0 ? `${ahead} ahead of you` : 'You are next'}</Title>

@@ -72,6 +72,8 @@ export type WalkWorldProps = {
   timing?: Partial<WorldTiming>;
   /** Whether a test stands in for the browser: then a scene may be shown with no picture. */
   tested?: boolean;
+  /** Where the page was opened, if inside another app's browser: the game is told. */
+  inside?: '' | 'telegram' | 'app';
 };
 
 type Web = {
@@ -82,7 +84,7 @@ type Web = {
 
 const web = globalThis as unknown as Web;
 
-export default function WalkWorld({ opened, api, wait, tested, ...props }: WalkWorldProps) {
+export default function WalkWorld({ opened, api, wait, tested, inside = '', ...props }: WalkWorldProps) {
   const timing = useMemo(() => ({ ...TIMING, ...props.timing }), [props.timing]);
   const [phase, setPhase] = useState<Phase>('connecting');
   const [words, setWords] = useState('');
@@ -171,7 +173,7 @@ export default function WalkWorld({ opened, api, wait, tested, ...props }: WalkW
       }
       try {
         for (let tries = 0; here && tries < MOST_WAITS; tries += 1) {
-          const answer = await api.walkEnter(opened.token, CAN);
+          const answer = await api.walkEnter(opened.token, CAN, inside);
           if (!here) {
             // The page went while it was asking. A scene begun for it is handed straight
             // back: left to be found quiet, it would be held at the vendor meanwhile, at the
@@ -241,7 +243,7 @@ export default function WalkWorld({ opened, api, wait, tested, ...props }: WalkW
     return () => {
       here = false;
     };
-  }, [api, becameLive, go, leave, opened, reach, round, stop, tested, wait]);
+  }, [api, becameLive, go, inside, leave, opened, reach, round, stop, tested, wait]);
 
   // -- still here, and how long is left -----------------------------------------------------------
 

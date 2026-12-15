@@ -124,6 +124,11 @@ AUDIT_AFTER = 1800.0
 PAGE_STEPS = ("join", "ready", "armed", "building", "built", "started", "picture")
 # The vendor's own short code for what stopped a page ("UNAUTHORIZED", "no_image").
 WHY_RE = re.compile(r"[A-Za-z0-9_.:-]{1,40}")
+# Where a page may say it was opened, when not in a browser of the phone's own.
+PAGE_INS = {
+    "telegram": "It was opened in the browser inside Telegram.",
+    "app": "It was opened in a browser inside another app.",
+}
 # How often the watcher looks for a run at the vendor that nothing here holds, and how old
 # a cutscene's run must be before it is taken for one: its maker may still be at work.
 ORPHAN_EVERY, CLIP_ORPHAN_AFTER = 20.0, 1800.0
@@ -168,6 +173,7 @@ class Walk:
     page_step: str | None = None
     page_why: str | None = None
     vendor_state: str | None = None
+    page_in: str | None = None
 
 
 def _hash(secret: str) -> str:
@@ -185,7 +191,7 @@ def _walk(row: Any) -> Walk:
         live_at=row["live_at"], ends_at=row["ends_at"], seconds=float(row["seconds"]),
         cost_usd=float(row["cost_usd"]), ended_reason=row["ended_reason"],
         created_at=float(row["created_at"]), page_step=row["page_step"],
-        page_why=row["page_why"], vendor_state=row["vendor_state"],
+        page_why=row["page_why"], vendor_state=row["vendor_state"], page_in=row["page_in"],
     )  # fmt: skip
 
 
@@ -816,7 +822,7 @@ class Walks:
             "SELECT COUNT(*) FROM usage_ledger WHERE kind = 'walk' AND ok = 0 AND player_id = ? "
             "AND ts >= ?", (player_id, since)) or 0)  # fmt: skip
 
-    def enter(self, token: str, can: Any = ()) -> dict[str, Any]:
+    def enter(self, token: str, can: Any = (), inside: Any = "") -> dict[str, Any]:
         """A page asks for its scene to begin. It is told to go, with a token that
         reaches that one scene, or to wait, with how many are ahead of it.
 
@@ -824,7 +830,12 @@ class Walks:
         has loaded before, so after the game is brought up to date a page from before
         may still ask: one that cannot show the kind of scene the game now runs is
         turned away here, before anything is started at the vendor or counted against
-        anyone."""
+        anyone.
+
+        ``inside`` is where the page says it was opened, when that is a browser inside
+        another app: one of two words, and anything else is not written down. It is kept
+        beside the scene for its maker to read, and decides nothing."""
+        where = inside if isinstance(inside, str) and inside in PAGE_INS else None
         walk = self._by_page(token)
         if not self.on():
             raise WalkRefused("not_open", "scenes are not open just now", 404)
@@ -878,11 +889,12 @@ class Walks:
             free = self.places() - held
             if free <= ahead:
                 return {"status": "wait", "ahead": ahead, "again_in": 4}
-            return self._start(walk, page)
+            return self._start(walk, page, where)
 
-    def _start(self, walk: Walk, page: str) -> dict[str, Any]:
+    def _start(self, walk: Walk, page: str, where: str | None = None) -> dict[str, Any]:
         """Start the scene at the vendor, with its picture and its words in place.
-        ``page`` is the hash of the token of the page it is started for."""
+        ``page`` is the hash of the token of the page it is started for, and ``where``
+        is what that page said of the browser it was opened in."""
         assert self.reactor is not None
         config, now = self.config, self.svc.clock.now()
         scene, still, kind, _ = self._material(walk)
@@ -928,10 +940,10 @@ class Walks:
             taken = conn.execute(
                 "UPDATE walks SET status = ?, tries = ?, session_id = ?, session_made = ?, "
                 "token = ?, waiting_since = NULL, live_at = NULL, page_live = NULL, "
-                "page_step = NULL, page_why = NULL, vendor_state = NULL, "
+                "page_step = NULL, page_why = NULL, vendor_state = NULL, page_in = ?, "
                 "page_seen = ?, ends_at = ?, updated_at = ? "
                 "WHERE id = ? AND status = ? AND page_hash = ?",
-                (ENTERED, walk.tries + 1, session.id, now, token.jwt, now,
+                (ENTERED, walk.tries + 1, session.id, now, token.jwt, where, now,
                  now + config.attach_seconds + walk.cap_seconds, now, walk.id, READY, page),
             ).rowcount  # fmt: skip
         if taken != 1:
@@ -967,7 +979,8 @@ class Walks:
             return {"status": "over" if walk.status != READY else "ready", "left": 0}
         fields: dict[str, Any] = {"page_seen": now, **page_says(at, why)}
         ends = walk.ends_at or now
-        if live and walk.page_live is None:
+        first = live and walk.page_live is None
+        if first:
             # The scene's time is counted from when its player saw it move, and never from
             # later than the engine itself would have allowed.
             ends = min(ends, now + walk.cap_seconds)
@@ -979,6 +992,12 @@ class Walks:
             if walk.status not in RUNNING:
                 return {"status": "over" if walk.status != READY else "ready", "left": 0}
             ends = walk.ends_at or now
+        elif first and self.config.kind == WORLD:
+            # A world is playing on its page's word, which is all there is to go by. So
+            # it is marked as playing, and paid for, now, and not when the watcher next
+            # comes round: a player who leaves in the seconds between has still stepped
+            # inside, and the scene they saw is not one that "never began".
+            self._watch(walk)
         return {"status": "live", "left": max(0, int(ends - now))}
 
     def leave(self, token: str, at: Any = "", why: Any = "") -> dict[str, Any]:
@@ -1713,6 +1732,10 @@ def fate(row: Any) -> str:
         spent = f"{tries} starts in all, {spent}"
     by_page, why = _page_code(row)
     own = _BUILT_BY_PAGE if by_page else ""
+    # Where it was opened, when that was not a browser of the phone's own.
+    opened_in = PAGE_INS.get(str(row["page_in"] or ""), "")
+    if opened_in:
+        own = f"{own} {opened_in}"
     if status == DONE:
         return f"{head}: played. {spent}.{own}"
     if row["live_at"] is not None:

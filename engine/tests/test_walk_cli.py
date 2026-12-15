@@ -168,6 +168,7 @@ def test_the_maker_is_given_one_link_to_tap(desk: Terminal) -> None:
     assert "about $2.92 at the vendor" in whole
     # A world is built on the vendor's clock, and plays in a phone's own browser.
     assert "Open it in your phone's own browser" in whole and "half a minute to build" in whole
+    assert "the page stops there, before anything is started" in whole
     assert "`paracosm walks try photo` opens the same place like a photograph" in whole
 
 

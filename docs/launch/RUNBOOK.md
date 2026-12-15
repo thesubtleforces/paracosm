@@ -258,7 +258,7 @@ paracosm gates ultra
 | Gate | The command, or where it is done |
 | --- | --- |
 | The game has the video vendor's key, and the site has an address of its own | `paracosm walks on`. It asks for the key, hidden, checks whose it is, and says how many scenes the account may run at once and what a second costs |
-| You opened a scene on your own phone, walked around in it, and it ended at its time | `paracosm walks try`. It first runs the game's own half of a scene with nobody watching (about ten cents) and says each step, then sends you the link as a button in your chat with the bot. Open it in the phone's own browser (Safari or Chrome), not the one inside Telegram: about $3 of the vendor's balance a scene. Then `paracosm gates say walk_seen yes`. If it does not play, `paracosm walks` says how far it got |
+| You opened a scene on your own phone, walked around in it, and it ended at its time | `paracosm walks try`. It first runs the game's own half of a scene with nobody watching (about ten cents) and says each step, then sends you the link as a button in your chat with the bot. Tapped there, it opens in the browser inside Telegram, where the page stops before anything is started and offers "Open in Safari" (or Chrome): take that. About $3 of the vendor's balance a scene. Then `paracosm gates say walk_seen yes`. If it does not play, `paracosm walks` says how far it got |
 | A scene has played from this machine and is on the books | That tap is it |
 | The vendor's count for a day has been set beside the game's, and they agree | `paracosm walks`. It is done once for each day by itself, from the first whole day after the game was given its key |
 | On measured costs, with scenes in them, a typical month still keeps half | `paracosm econ --measured` |

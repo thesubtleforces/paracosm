@@ -315,8 +315,11 @@ export class Api {
    * list is the caller's to hand over: this file is loaded by every page, and the scene's
    * own code is loaded by one.
    */
-  async walkEnter(token: string, can: readonly string[]): Promise<Entered> {
-    return (await this.call<Entered>('POST', '/v1/walk/enter', { token, can })).body;
+  async walkEnter(token: string, can: readonly string[], inside: '' | 'telegram' | 'app' = ''): Promise<Entered> {
+    // ``in``: the page was opened in a browser inside another app. The game writes it
+    // beside the scene, so that its maker can see where scenes do and do not play.
+    const where = inside ? { in: inside } : {};
+    return (await this.call<Entered>('POST', '/v1/walk/enter', { token, can, ...where })).body;
   }
 
   /**

@@ -139,9 +139,12 @@ def test_the_page_of_a_world_is_handed_its_picture_by_its_own_token_and_nobody_e
         # A page from before the game's last update does not say it can show a world.
         status, old = page.call("POST", "/v1/walk/enter", {"token": opened["token"]})
         assert (status, old["error"]) == (409, "old_page")
+        # It says what it can show, and that it was opened in the browser inside a chat app.
         status, go = page.call(
-            "POST", "/v1/walk/enter", {"token": opened["token"], "can": ["world"]}
-        )
+            "POST", "/v1/walk/enter",
+            {"token": opened["token"], "can": ["world"], "in": "telegram"},
+        )  # fmt: skip
         assert status == 200 and (go["status"], go["kind"]) == ("go", "world")
+        assert stage.walk().page_in == "telegram"
     finally:
         api.stop()

@@ -214,6 +214,29 @@ def test_a_scene_says_when_its_page_had_to_build_the_world_itself(stage: Travels
     assert "build the world itself" not in recent(stage.svc.db)[0]
 
 
+def test_a_scene_says_where_its_page_was_opened(stage: Travels) -> None:
+    page = stage.walks.open(stage.ready())["token"]
+    stage.walks.enter(page, CAN, "telegram")
+    assert stage.walk(ENTERED).page_in == "telegram"
+    stage.walks.leave(page, at="join", why="NETWORK_ERROR")
+    assert recent(stage.svc.db)[0].endswith("It was opened in the browser inside Telegram.")
+    # A page may say one of two words. Anything else it sends is not written down, and a
+    # new try says afresh where it is.
+    stage.walks.enter(page, CAN, "<b>anywhere</b>")
+    assert stage.walk(ENTERED).page_in is None
+    stage.walks.leave(page)
+    assert "It was opened in" not in recent(stage.svc.db)[0]
+    # A scene that played there says so too: that is how its maker learns where scenes
+    # play, and where they do not.
+    stage.walks.enter(page, CAN, "app")
+    stage.pass_time(40, page=page)
+    stage.walks.beat(page, live=True, at="picture")
+    stage.pass_time(70, page=page)
+    line = recent(stage.svc.db)[0]
+    assert ": played. 3 starts in all, " in line
+    assert line.endswith("It was opened in a browser inside another app.")
+
+
 def test_a_page_is_told_when_no_vendor_stands_behind_its_scene(stage: Travels) -> None:
     # A game that holds the vendor's key never says it: this stage's client is made the
     # way a running game's is.
@@ -226,6 +249,33 @@ def test_a_page_is_told_when_no_vendor_stands_behind_its_scene(stage: Travels) -
     stage.walks.reactor, stage.video = stood, vendor
     go = stage.walks.enter(page, CAN)
     assert go["standin"] is True and go["session"] in vendor.sessions
+
+
+def test_a_world_left_the_moment_its_picture_arrived_was_still_stepped_into(
+    stage: Travels,
+) -> None:
+    page = stage.walks.open(stage.ready())["token"]
+    stage.walks.enter(page, CAN)
+    stage.clock.advance(40)
+    stage.walks.beat(page, at="started")
+    stage.walk(ENTERED)
+    stage.clock.advance(1)
+    assert stage.walks.beat(page, live=True, at="picture")["left"] == 60
+    # The watcher has not come round since. The page's word is the scene's beginning: it
+    # is playing, and paid for, from that word, once.
+    assert stage.walk(LIVE).live_at == stage.clock.now()
+    assert stage.left(ALICE, "walks") == 1
+    stage.clock.advance(2)
+    stage.walks.leave(page)  # the player looks, and leaves at once
+    stage.bench.pump()
+    walk = stage.walk()
+    assert walk.status == "done" and stage.left(ALICE, "walks") == 1
+    assert stage.video.open_sessions() == []
+    assert ": played. 43 seconds at the vendor" in recent(stage.svc.db)[0]
+    assert stage.said() == "You are back. The story is as you left it."
+    # The watcher's own look afterwards changes nothing, and takes nothing more.
+    stage.walks.tick()
+    assert stage.walk().status == "done" and stage.left(ALICE, "walks") == 1
 
 
 def test_a_world_plays_for_its_minute_from_when_its_picture_arrived(stage: Travels) -> None:

@@ -314,6 +314,7 @@ try {
   check(!scene.url().includes('#'), 'the pass is taken out of the address as soon as it is read');
   check(play.asked[0][0] === 'open' && play.asked[1][0] === 'enter', 'the page trades its pass once, then asks for its scene');
   check(JSON.parse(play.asked[1][1]).can.includes('world'), 'and says that it can show a world, so that an older page is turned away');
+  check(!('in' in JSON.parse(play.asked[1][1])), "in a browser of the phone's own it is asked nothing first, and says nothing of where it is");
   check(/^(1:00|0:5\d)$/.test(await scene.getByTestId('walk-left').innerText()), 'its world is built and opened, and a minute begins to count down');
   await until(() => play.asked.some(([step, body]) => step === 'beat' && body.includes('"live":true') && body.includes('"at":"picture"')));
   check(true, 'the game is told at once that a picture is on the page: that is when the minute is counted from');
@@ -454,6 +455,45 @@ try {
   check(true, 'the link works once: opened again, it is refused');
   await play.context.close();
 
+  // -- a link tapped in a chat, which opens in the chat app's own browser ---------------------------
+  // Telegram's browser calls itself Safari, and gives every page an object of its own:
+  // that is what tells it. The page stops before its pass is traded, so before anything is
+  // started, and offers the way to the phone's own browser. (The button that hands the
+  // link to Safari is for a site with an https address, which this test's is not: the
+  // screen tests hold that part.)
+  const tapped = linkIn(maker('walks', 'try'));
+  const chat = await visit('203.0.113.11', {
+    userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1',
+    permissions: ['clipboard-read', 'clipboard-write'],
+  });
+  await chat.context.addInitScript(() => {
+    window.TelegramWebviewProxy = { postEvent() {} };
+  });
+  const inChat = chat.page;
+  inChat.on('pageerror', (error) => failures.push(`scene page error: ${error.message}`));
+  await inChat.goto(tapped);
+  await inChat.getByText('Open this in Safari').waitFor();
+  check((await inChat.getByTestId('walk-status').innerText()).startsWith('This is the browser inside Telegram.'),
+    "opened in Telegram's own browser, the page says where it is and that a scene plays best in Safari");
+  await inChat.waitForTimeout(400);
+  check(chat.asked.length === 0, 'it asks nothing of the game first: its pass is not traded, and nothing is started');
+  check(inChat.url() === tapped, "the pass stays in the address, so the browser's own “Open in Safari” carries it");
+  await shot(inChat, '13-asked-first');
+  await inChat.getByTestId('walk-copy').click();
+  await inChat.getByTestId('walk-copied').waitFor();
+  check(await inChat.evaluate(() => navigator.clipboard.readText()) === tapped, 'the link can be copied whole, to paste into Safari');
+  check(chat.asked.length === 0, 'and copying it starts nothing either');
+  // The player may play it where they are. The game is told where that was.
+  await inChat.getByTestId('walk-here').click();
+  await inChat.getByTestId('walk-left').waitFor();
+  check(!inChat.url().includes('#'), 'once the player goes on, the pass is traded and taken out of the address');
+  check(JSON.parse(chat.asked.find(([step]) => step === 'enter')[1]).in === 'telegram', 'the game is told that the page is inside Telegram');
+  await inChat.getByTestId('walk-leave').click();
+  await inChat.getByText('You are back').waitFor();
+  stood = await scenesStand(/your test scene: played\. \d+ seconds at the vendor, \$[\d.]+\. It was opened in the browser inside Telegram\./);
+  check(true, "and the maker's line for the scene says so: that is how it is learned where scenes play");
+  await chat.context.close();
+
   // -- a world whose picture cannot reach the page -------------------------------------------------
   // The same page with the vendors' own code doing the work, as it does for a player: this
   // visitor's page is not told that the vendor is stood in for. Nothing off the game's own
@@ -481,7 +521,7 @@ try {
     "the vendor's key is nowhere in what this page sends or holds either");
   check(shut.asked.some(([step, body]) => step === 'leave' && body.includes('"at":"join"')),
     'a scene that cannot start is handed back to the game at once, with how far it got');
-  await shot(dark, '13-world-did-not-start');
+  await shot(dark, '14-world-did-not-start');
   // It took nothing, so it may be tried again: three starts in all, and then no more.
   for (let round = 2; round <= 3; round += 1) {
     await dark.getByTestId('walk-again').click();
