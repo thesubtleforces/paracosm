@@ -14,6 +14,11 @@ from typing import Any, Protocol
 ACTION_KINDS = ("start", "tap", "typed", "command", "system")
 
 
+# The sign on anything that opens a scene to step into. Never a door: "step inside" is
+# not set beside doors anywhere in the game (docs/design/BRAND.md says why).
+WALK_EMOJI = "🌄"
+
+
 @dataclass(frozen=True)
 class Action:
     id: str  # unique per incoming update or client request; the de-duplication key

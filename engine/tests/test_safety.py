@@ -244,10 +244,10 @@ def test_a_crisis_message_is_answered_by_a_person_s_words_and_the_story_waits(be
 
 def test_a_crisis_message_is_answered_even_when_the_doors_are_closed(bench: Bench) -> None:
     bench.say(BOB, BOB, "hello?")  # Bob is not on the list
-    assert "invite-only" in bench.last(BOB).text
+    assert "by invitation" in bench.last(BOB).text
     bench.say(BOB, BOB, "i just want to kill myself")
     reply = bench.last(BOB).text
-    assert "call or text 988" in reply and "invite-only" not in reply
+    assert "call or text 988" in reply and "by invitation" not in reply
     events = bench.services.events.recent("safety.crisis")
     assert len(events) == 1 and events[0]["props"]["where"] == "gate"
     assert model_calls(bench) == 0

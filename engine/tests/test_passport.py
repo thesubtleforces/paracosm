@@ -104,12 +104,14 @@ def test_an_ending_stamps_the_passport_and_leaves_a_card_to_pass_on(bench: Bench
     sent = parse_qs(urlparse(button["url"]).query)
     assert button["url"].startswith("https://t.me/share/url?")
     assert sent["url"] == [f"https://t.me/{BOT}?start={code}"]
-    assert sent["text"][0].startswith("I just finished “The Drowned Light” in Paracosm")
+    assert sent["text"][0].startswith("I found one of the ")
+    assert "endings of “The Drowned Light” in " in sent["text"][0]
+    assert sent["text"][0].endswith("Which will you find?")
     (event,) = bench.services.events.recent("share.card_made")
     assert event["props"] == {"world": DEMO_ID} and event["player_id"] == pid(bench, ALICE)
     # The ending's own buttons still work with the card below them.
     bench.tap_label(ALICE, ALICE, "Tell another story")
-    assert "ready to play" in bench.last(ALICE).text
+    assert "One story is ready" in bench.last(ALICE).text
 
 
 def test_the_same_story_finished_twice_makes_the_same_code(bench: Bench) -> None:
@@ -130,7 +132,7 @@ def test_a_friend_who_opens_the_card_lands_on_that_story(bench: Bench) -> None:
 
     bench.say(BOB, BOB, f"/start {code}")
     opened = bench.last(BOB)
-    assert opened.text.startswith("A friend sent you this story: The Drowned Light.")
+    assert "A friend sent you this story: The Drowned Light." in opened.text
     assert [b["text"] for b in opened.buttons()] == ["▶️ Begin The Drowned Light (I am 18 or over)"]
     bench.tap(BOB, BOB, 0)
     assert bench.state(BOB).title == "The Drowned Light"
@@ -152,7 +154,7 @@ def test_a_word_that_only_says_where_someone_came_from_opens_the_shelf(
 ) -> None:
     bench.say(BOB, BOB, f"/start {word}")
     shelf = bench.last(BOB)
-    assert shelf.text.startswith("Paracosm is a story game.")
+    assert "There you are. I'm the Game Master: an AI, which you should know." in shelf.text
     assert "not on the shelf" not in shelf.text and "The Drowned Light" in shelf.text
     bob = bench.services.identities.find_player("telegram", BOB)
     assert bob is not None and bob.source == word
@@ -166,7 +168,7 @@ def test_a_card_for_a_story_in_progress_does_not_end_it(bench: Bench) -> None:
     start(bench, BOB)
     bench.tap(BOB, BOB, 0)
     bench.say(BOB, BOB, f"/start {code}")
-    assert "You are in the middle of The Drowned Light" in bench.last(BOB).text
+    assert "You were in the middle of The Drowned Light" in bench.last(BOB).text
     assert bench.state(BOB).turn == 1
 
 
@@ -258,7 +260,7 @@ def test_a_story_a_player_built_is_carded_without_opening_it_to_anyone(bench: Be
 
     bench.say(BOB, BOB, f"/start {code}")
     shelf = bench.last(BOB)
-    assert shelf.text.startswith("A friend finished a story they built themselves here.")
+    assert "A friend finished a story they built themselves here." in shelf.text
     assert title not in shelf.text and "✨ Build your own world" in [
         b["text"] for b in shelf.buttons()
     ]
@@ -384,4 +386,4 @@ def test_deleting_an_account_takes_its_stamps_and_leaves_the_card_working(bench:
         assert all(old not in str(tuple(row)) for row in rows)
     # A friend holding the card can still open the story.
     bench.say(BOB, BOB, f"/start {code}")
-    assert bench.last(BOB).text.startswith("A friend sent you this story: The Drowned Light.")
+    assert "A friend sent you this story: The Drowned Light." in bench.last(BOB).text

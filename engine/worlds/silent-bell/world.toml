@@ -5,6 +5,9 @@ shape = "mystery"
 rating = "PG-13"
 genre = "mountain mystery"
 pitch = "You live in a mountain town whose great bell has been silenced, three days before the festival that depends on it. Find out who took its clapper, and why, before the whole valley gathers under the snow."
+# Two lines that have already begun this story. One opens the shelf, a different one
+# each time. It tells only what the first scene shows.
+hook = "Someone has cut the clapper out of the great bell. The festival is in three days."
 goal = "Find the Thaw Bell's stolen clapper and ring the bell before the festival."
 stakes = "The festival that feeds Varnholt through winter, and the old promise that the bell keeps the snow asleep."
 tone = "cosy alpine folk mystery with a cold edge"

@@ -128,6 +128,22 @@ Before the opening, set the bot up in @BotFather. These cannot be set from here,
 - **Topics in private chats: off.** They add a 15% fee to every Stars purchase.
 - A description, a picture, and the privacy policy link (the site's `/privacy` page once
   there is a site; until then leave it empty: `/privacy` in the chat sends the notice).
+  The words, to paste. "Edit Description" is what a stranger sees before pressing Start:
+
+  ```text
+  The ferryman said three coins. You have two.
+
+  I'm the Game Master: an AI, which you should know. I tell the story and you are its hero: you say what you do, the dice have their say, and we both find out what happens. Every story on my shelf has more than one ending. For adults. Press Start.
+  ```
+
+  "Edit About" is the line on the bot's profile:
+
+  ```text
+  Many endings. Find yours. A story game told by an AI Game Master. For adults.
+  ```
+
+  Both are the game's own words (`about.bot_description` and `about.bot_short` in
+  `engine/strings/en.toml`), and a first public word like any other: yours to approve.
 
 ### 4. First payments
 

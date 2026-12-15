@@ -5,6 +5,9 @@ shape = "journey"
 rating = "PG-13"
 genre = "desert adventure"
 pitch = "You crew a sand-skiff carrying the only serum for a city where fever is already in the wells. Cross four hundred miles of glass desert before the storm closes the pass, or forty thousand people go without."
+# Two lines that have already begun this story. One opens the shelf, a different one
+# each time. It tells only what the first scene shows.
+hook = "The cask behind the mast is the only serum there is. The city it is for lies four hundred miles off, and the storm is behind you."
 goal = "Carry the serum across the Glass Flats to Saffron Gate before the storm wall closes the pass."
 stakes = "A city of forty thousand, already counting its sick."
 tone = "sun-bleached desert adventure, hopeful and hard-travelled"

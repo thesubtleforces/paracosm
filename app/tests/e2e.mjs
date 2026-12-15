@@ -103,6 +103,14 @@ try {
   await visitor.getByTestId('play-telegram').waitFor();
   check(!(await visitor.getByTestId('agree').isVisible().catch(() => false)), 'where the app is not open yet, a visitor gets the front page and is asked nothing');
   check(await visitor.evaluate(() => window.localStorage.length === 0), 'and nothing is kept on their device');
+  // The page does not describe the game, it begins one: two lines of a story, the Game
+  // Master (an AI, said in its first breath), and the promise. The words are the game's own.
+  check((await visitor.getByTestId('epigraph').innerText()) === 'The ferryman said three coins.\nYou have two.',
+    'the front page opens on two lines of a story');
+  check((await visitor.getByTestId('front-welcome').innerText()).startsWith("There you are. I'm the Game Master: an AI, which you should know."),
+    'then the Game Master speaks, and says at once that it is an AI');
+  check((await visitor.getByTestId('promise').innerText()) === 'Many endings. Find yours.', 'and the promise is the one that was chosen');
+  check((await visitor.getByTestId('the-word').innerText()) === 'n. a richly detailed imaginary world.', "with the word's meaning under the name");
   await shot(visitor, '0-front-page');
   const [telegram] = await Promise.all([passing.waitForEvent('page'), visitor.getByTestId('play-telegram').click()]);
   await telegram.waitForURL('https://t.me/**');
@@ -124,8 +132,13 @@ try {
   await guest.goto(invitation);
   await guest.getByTestId('agree').click();
   await guest.getByTestId('shelf').waitFor();
-  check((await guest.getByTestId('shelf').innerText()).includes('written by the AI as you go'),
+  const shelfSays = await guest.getByTestId('shelf').innerText();
+  check(shelfSays.includes('ready') && shelfSays.includes('more than one ending') && shelfSays.includes('describe a world of your own'),
     'the first screen says what the stories are, and asks for one, before it shows them');
+  check((await guest.getByTestId('epigraph').innerText()) === 'The ferryman said three coins.\nYou have two.',
+    'the shelf opens on two lines of a story, as a chat does');
+  check((await guest.getByTestId('welcome').innerText()).includes("I'm the Game Master: an AI, which you should know."),
+    'and the Game Master says who it is, to someone new');
   check(true, 'the invitation lets its holder in, through the same first screen');
   await invited.close();
   const late = await browser.newContext({ viewport: { width: 390, height: 844 } });

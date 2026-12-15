@@ -257,6 +257,16 @@ class AppFrontend:
             "telegram": f"https://t.me/{bot}" if bot else "",
             "ios": str(section.get("ios_url") or ""),
             "devices": self.svc.switches.get("app_devices"),
+            # What the front page says, from the one catalogue every platform reads: two
+            # lines that have already begun a story, the Game Master, the promise.
+            "words": {
+                "opening": self._t("lobby.opening"),
+                "welcome": self._t("lobby.welcome"),
+                "word": self._t("about.word"),
+                "promise": self._t("about.promise"),
+                "promise_more": self._t("about.promise_more"),
+                "plain": self._t("about.plain"),
+            },  # fmt: skip
             # What fills the blanks in the terms and notices, so that the app's pages
             # read as the chat's file does.
             "legal": {**legal.facts(self.svc.config), "draft": legal.is_draft(self.svc.config)},
@@ -594,8 +604,14 @@ class AppFrontend:
             "news": [{"title": n.title, "kind": n.kind, "at": n.created_at}
                      for n in svc.news.latest(3)],
             "last_seq": last_seq,
-            "words": {"welcome": self._t("lobby.welcome"), "adults": self._t("lobby.adults"),
-                      "shelf": shelf_line(svc.strings, len(worlds))},
+            # What the shelf says, in the order it says it: two lines that have already
+            # begun a story, the Game Master's greeting, what the stories are, the age line.
+            "words": {"opening": self.engine.opening_line(player.id),
+                      "welcome": self.engine.welcome("lobby", player.id, arriving=True),
+                      "adults": self._t("lobby.adults"),
+                      "shelf": shelf_line(svc.strings, len(worlds), "lobby",
+                                          self.engine.branching()),
+                      "word": self._t("about.word")},
         }  # fmt: skip
 
     # -- plans, and what was bought in the app ---------------------------------------------------
@@ -859,6 +875,7 @@ def shape(reply: Reply) -> dict[str, Any]:
         "say": reply.free_text_hint,
         "pin": reply.pin,
         "title": str(extra.get("title") or ""),
+        "epigraph": str(extra.get("epigraph") or ""),
         "goal": str(extra.get("goal_line") or ""),
         "hero": str(extra.get("hero_line") or ""),
         "stats": str(extra.get("stats") or ""),

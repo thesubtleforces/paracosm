@@ -4,7 +4,7 @@ import { Image, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { useAsk } from '@/components/card-screen';
 import { ReplyView } from '@/components/reply-view';
-import { Body, Busy, Button, Card, Muted, Screen, Title } from '@/components/ui';
+import { Body, Busy, Button, Card, Epigraph, Muted, Name, Screen } from '@/components/ui';
 import { Colors, Spacing } from '@/constants/theme';
 import type { Choice, Home } from '@/lib/api';
 import { useSession } from '@/lib/session';
@@ -49,7 +49,7 @@ export default function HomeScreen() {
   if (reply) {
     return (
       <Screen>
-        <Title>Paracosm</Title>
+        <Name />
         <ReplyView
           reply={reply}
           absolute={(url) => api.absolute(url)}
@@ -71,8 +71,9 @@ export default function HomeScreen() {
   }
   return (
     <Screen>
-      <Title>Paracosm</Title>
-      <Muted>{home.words.welcome}</Muted>
+      <Name word={home.words.word} />
+      <Epigraph>{home.words.opening}</Epigraph>
+      <Body testID="welcome">{home.words.welcome}</Body>
       {problem ? <Body style={styles.problem}>{problem}</Body> : null}
       {home.open ? (
         <Card>
@@ -104,9 +105,7 @@ export default function HomeScreen() {
               />
             </Card>
           ) : null}
-          <Body testID="shelf" style={styles.strong}>
-            {home.words.shelf ?? 'Choose a story'}
-          </Body>
+          <Body testID="shelf">{home.words.shelf ?? 'Choose a story'}</Body>
           {home.worlds.map((world) => (
             <Pressable
               key={world.id}
@@ -130,10 +129,10 @@ export default function HomeScreen() {
             </Pressable>
           ))}
           <Card>
-            <Body style={styles.strong}>✨ Or build your own world</Body>
+            <Body style={styles.strong}>✨ Or tell me about a world of your own</Body>
             <Muted>
-              Describe it in a sentence or two. Your own idea, or something in the spirit of a
-              story you love.
+              A sentence or two will do: your own idea, or something in the spirit of a story
+              you love. I'll build it.
             </Muted>
             <TextInput
               accessibilityLabel="Describe the world you want"

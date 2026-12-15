@@ -14,6 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, MaxContentWidth, Spacing } from '@/constants/theme';
+import { twoLines } from '@/lib/words';
 
 export function Screen({ children, footer }: PropsWithChildren<{ footer?: ReactNode }>) {
   return (
@@ -30,6 +31,30 @@ export function Title({ children }: PropsWithChildren) {
   return (
     <Text accessibilityRole="header" style={styles.title}>
       {children}
+    </Text>
+  );
+}
+
+/** The name, with the word's meaning under it: wherever the name stands by itself. */
+export function Name({ word }: { word?: string }) {
+  return (
+    <View style={styles.name}>
+      <Title>Paracosm</Title>
+      {word ? (
+        <Text testID="the-word" style={styles.word}>
+          {word}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/** Two lines that have already begun a story: the first thing said, set apart, a line each. */
+export function Epigraph({ children, testID }: { children?: string | null; testID?: string }) {
+  if (!children) return null;
+  return (
+    <Text testID={testID ?? 'epigraph'} accessibilityLabel={children} style={styles.epigraph}>
+      {twoLines(children)}
     </Text>
   );
 }
@@ -96,6 +121,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   title: { color: Colors.text, fontSize: 24, fontWeight: '700' },
+  name: { gap: Spacing.half },
+  word: { color: Colors.muted, fontSize: 14, lineHeight: 20, fontStyle: 'italic' },
+  epigraph: { color: Colors.text, fontSize: 20, lineHeight: 28, fontStyle: 'italic' },
   body: { color: Colors.text, fontSize: 16, lineHeight: 24 },
   muted: { color: Colors.muted, fontSize: 14, lineHeight: 20 },
   card: {

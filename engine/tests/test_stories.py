@@ -272,7 +272,7 @@ def test_a_starter_plan_is_fitted_to_the_length_on_a_copy() -> None:
 def test_build_your_own_shows_scene_one_then_gets_its_full_plan(bench: Bench) -> None:
     bench.say(ALICE, ALICE, "/start")
     bench.tap(ALICE, ALICE, 1)  # "Build your own world"
-    assert "Describe the world or story you want" in bench.last(ALICE).text
+    assert "Tell me about the world you want" in bench.last(ALICE).text
 
     bench.tg.user_says(ALICE, ALICE, IDEA)
     bench.pump(jobs=False)
@@ -354,7 +354,7 @@ def test_an_opening_that_never_comes_together_says_so(services: Services) -> Non
 
     bench = _planner_bench(services, garbage)
     bench.say(ALICE, ALICE, "/build " + IDEA)
-    assert "would not come together" in bench.last(ALICE).text
+    assert "would not hold together" in bench.last(ALICE).text
     assert bench.state_or_none(ALICE) is None
     assert bench.services.events.count("turn.invalid_output") == 1  # one model, one try
 
@@ -551,20 +551,21 @@ def test_a_first_story_teaches_one_thing_at_a_time_and_a_second_does_not(
     bench.tg.add_user(ALICE, "Alice")
     bench.say(ALICE, ALICE, "/start")
     bench.tap(ALICE, ALICE, 0)
-    assert "Tap a choice to act." in bench.scenes(ALICE)[-1].text
+    assert "Tap one. Or tell me what you'd rather do." in bench.scenes(ALICE)[-1].text
     bench.tap(ALICE, ALICE, 0)
     second = bench.scenes(ALICE)[-1].text
-    assert "Or say it your own way. Try typing: examine the lamp mechanism" in second
+    assert "You can say it your own way, too. Try typing: examine the lamp mechanism" in second
     bench.say(ALICE, ALICE, "examine the lamp mechanism")
     taught = bench.scenes(ALICE)[-1].text
     assert "The number on a choice is your chance that it works." in taught
-    assert "a real 20-sided die" in taught and "ROLLS shows every one." in taught
+    assert "The die is real" in taught and "I do not fudge." in taught
+    assert "ROLLS shows every one." in taught
     bench.tap(ALICE, ALICE, 0)
     last = bench.scenes(ALICE)[-1].text
     assert (
-        "a real 20-sided die" not in last
+        "The die is real" not in last
         and "Try typing" not in last
-        and "Tap a choice" not in last
+        and "Tap one. Or tell me" not in last
     )
 
     final = play_to_the_end(bench, jobs=True)
@@ -572,7 +573,7 @@ def test_a_first_story_teaches_one_thing_at_a_time_and_a_second_does_not(
     bench.tap(ALICE, ALICE, 1)  # "Tell another story"
     bench.tap(ALICE, ALICE, 0)
     again = bench.scenes(ALICE)[-1].text
-    assert "the lighthouse stands over you" in again and "Tap a choice to act." not in again
+    assert "the lighthouse stands over you" in again and "Tap one. Or tell me" not in again
 
 
 def test_continuing_a_finished_story_keeps_the_hero_and_plans_from_how_it_ended(

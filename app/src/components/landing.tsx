@@ -2,6 +2,10 @@
  * The front page, for a visitor the game is not open to here: what the game is, and how
  * to get in. Nothing is asked of them and nothing of theirs is sent.
  *
+ * It does not describe the game, it begins one: two lines of a story, then the Game
+ * Master, then the promise. The words are the game's own (it sends them), so the page
+ * says what the first message in a chat says.
+ *
  * In a browser it says where the game can be played. On a phone the app is the place, so
  * it says the app is opening by invitation and takes one: an invitation that arrives as a
  * web link cannot open an app, so its code is pasted here.
@@ -11,9 +15,10 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Platform, StyleSheet, TextInput } from 'react-native';
 
-import { Body, Button, Card, Muted, Screen, Title } from '@/components/ui';
+import { Body, Button, Card, Epigraph, Muted, Name, Screen } from '@/components/ui';
 import { Colors, Spacing } from '@/constants/theme';
 import { useSession } from '@/lib/session';
+import { frontWords } from '@/lib/words';
 
 function Invitation() {
   const { invite } = useSession();
@@ -62,19 +67,21 @@ export function Landing() {
   const inBrowser = Platform.OS === 'web';
   const telegram = inBrowser ? (site?.telegram ?? '') : '';
   const iphone = inBrowser ? (site?.ios ?? '') : '';
+  const words = frontWords(site?.words);
   return (
     <Screen>
-      <Title>Paracosm</Title>
-      <Body>
-        A Game Master at your table. It rolls real dice, it plays fair, and every story has an
-        ending.
-      </Body>
+      <Name word={words.word} />
+      <Epigraph>{words.opening}</Epigraph>
+      <Body testID="front-welcome">{words.welcome}</Body>
       <Card>
-        <Body>
-          Choose a world, or describe one of your own. Play by tapping a choice or by saying
-          what you do. A first story takes about ten minutes.
+        <Body testID="promise" style={styles.strong}>
+          {words.promise}
         </Body>
-        <Muted>An AI writes the story. This game is for adults.</Muted>
+        <Body>
+          {words.promise_more} Take a story from the shelf, or describe a world of your own.
+          Your first takes about ten minutes.
+        </Body>
+        <Muted>{words.plain}</Muted>
       </Card>
       {problem ? <Body testID="landing-note">{problem}</Body> : null}
       {inBrowser ? null : <Invitation />}

@@ -1,31 +1,39 @@
 # PARACOSM
 
-*n. — a richly detailed imaginary world.*
+*n. a richly detailed imaginary world.*
 
-A text-adventure Game Master that lives in your Telegram. Describe any world you can
-imagine, or pick one, and play a fair, finished story: real dice, a goal you can always
-see, and an ending that depends on what you chose. Alone, or with the group chat you
-already have.
+**Many endings. Find yours.**
 
 ```
 > You stand at the edge of the ruined causeway. Below, the salt marsh
 > exhales its evening fog. Something in the reeds is wearing a lantern
-> the way a angler-fish wears its lure.
+> the way an angler-fish wears its lure.
 >
 > The ferryman said three coins. You have two.
 
 what do you do?
 ```
 
+A story game with a Game Master. You say what your hero does, the dice have their say,
+and you both find out what happens. Every story on the shelf has more than one ending,
+and what you choose, and how your luck runs, decides which you find. It is played in
+Telegram, alone or with the group chat you already have, and in an iPhone app. Take a
+story from the shelf, or describe any world you can imagine.
+
 **Where it stands (December 2026).** The game is built and tested, and not yet open to
-the public. It has been proven against stand-ins for Telegram and on real models; its
-first run on the real Telegram is the one command below. What is and is not proven is
-listed under "Where it stands", further down.
+the public. It has been tested against stand-ins for Telegram and on real models, and
+has run on the maker's own machine, on the real Telegram, since 12 December. What is and
+is not proven is listed under "Where it stands", further down.
 
 ## What it is
 
+- **It begins a story before it explains itself.** The first thing anyone reads is two
+  lines of one ("The ferryman said three coins. You have two."). Then the Game Master
+  speaks, as itself: glad you came, wry, brief, and plain in its first breath about
+  being an AI. Money, the law and safety are said plainly, by nobody in character.
+  ([Where it stands in the market, who speaks where, and the look](docs/design/BRAND.md).)
 - **One tap to start.** A stranger presses Start, confirms they are an adult, and is in
-  the first scene. The first story takes about ten minutes and has a real ending.
+  the first scene. The first story takes about ten minutes and ends properly.
 - **You always know what you are doing.** Every story has a goal, stakes and a clock, in
   view from the first scene to the last: `Chapter 2 of 3 · 1 of 3 bell clues · 2 days to
   the festival`.
@@ -36,8 +44,10 @@ listed under "Where it stands", further down.
   for your hero and what it risks. When the die lands it is told in plain words: `🎲 Wits ·
   75% chance · rolled 16, needed 9 · it works, cleanly`. A near miss still works, at a
   cost.
-- **Stories end.** Three chapters, a finale, and one of several endings chosen by what
-  you did. Then a card to pass on, and "Continue this story".
+- **Stories end, more than one way.** Three chapters, a finale, and one of two or three
+  endings chosen by what you did. The line under an ending says how many the story has
+  and how many of them you have found. Then a card to pass on, and "Continue this
+  story".
 - **Any world you can describe.** Your own idea, a mash-up, or something in the spirit of
   a film, show, book or game you love. The game tells a new story with its own plot and
   people. It does not copy anyone's.
@@ -142,7 +152,7 @@ hermes/, templates/, install.sh, IMPLEMENTATION.md
 | | |
 | --- | --- |
 | Built | The game on Telegram, alone and in groups; story structure with goals, clocks and endings; real models with fallbacks; safety and limits in code; Stars payments (switched off); pictures, clips and voice; the board, the desk and Founders; the Daily, the passport and the chronicle; long campaigns; the app's API; the app's pages, served by the engine; the iPhone app, with purchases through Apple (switched off), Sign in with Apple, notifications, and one command that builds it; the store kit for the App Store ([`docs/launch/IPHONE.md`](docs/launch/IPHONE.md)); a scene to step into where a story ends, a cutscene where a chapter closes, and a longer cutscene made at the video vendor (all switched off: [`docs/design/WALK.md`](docs/design/WALK.md)) |
-| Checked | 1,279 engine tests; a drill of 200 chats, 50 phones and 140 links to a scene at once, with crashes and outages injected, and shown failing when isolation is broken on purpose; 132 tests of the app's screens; a real browser playing a story through the pages to its ending, opening them the way Telegram opens a Mini App, and stepping into a scene with two thumbs at once, from a phone's own browser and from the one inside Telegram (109 checks); what the iPhone build will declare to Apple, held line by line |
+| Checked | 1,294 engine tests; a drill of 200 chats, 50 phones and 140 links to a scene at once, with crashes and outages injected, and shown failing when isolation is broken on purpose; 135 tests of the app's screens; a real browser playing a story through the pages to its ending, opening them the way Telegram opens a Mini App, and stepping into a scene with two thumbs at once, from a phone's own browser and from the one inside Telegram (115 checks); what the iPhone build will declare to Apple, held line by line |
 | Proven on real services | The models (a bake-off across the roles), pictures, an illustrated chronicle, the Daily's first week (written twice), a whole story played through the app's pages on real models and real pictures (the App Store's screenshots are that story), and at the video vendor, on the first model scenes ran on: a scene written from a real story, started, ended and booked to the second, the daily check of the game's books against the vendor's, and a 22-second cutscene. Every scene model the vendor offers was then run and compared ([`docs/research/2026-12-15-scene-models.md`](docs/research/2026-12-15-scene-models.md)) |
 | Run on the maker's own machine | The game on the real Telegram, as a service; an update in place; the site at an address of its own through one Cloudflare tunnel; the video vendor's key taken (12 to 15 December 2026) |
 | Not yet proven | A Raspberry Pi, real Stars, and a scene on the model scenes now run on. On the maker's phone the first model's scenes loaded and could not be played, so scenes were moved to a world model the maker chose by playing each one. Nothing of that model has been run for real: the network this was built on carries no live video. Also everything about a real phone: Apple, the build service, the purchase provider, a notification, a purchase |

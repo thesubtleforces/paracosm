@@ -412,7 +412,7 @@ def test_a_spent_free_budget_pauses_new_stories_at_once_and_spares_those_begun(
     start_story(bench)  # Alice is mid-story
     spend(svc, 50.0)  # the whole of the free-play budget, before any alarm has looked
     start_story(bench, BOB)
-    assert "new stories are resting. Please try again tomorrow" in bench.last(BOB).text
+    assert "new stories are resting. Come back tomorrow" in bench.last(BOB).text
     assert bench.state_or_none(BOB) is None
     bench.tap(ALICE, ALICE, 0)
     assert bench.state(ALICE).turn == 1  # never cut off mid-story

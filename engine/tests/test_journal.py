@@ -75,7 +75,7 @@ def test_a_turn_asked_to_try_again_is_in_the_log_with_its_reason(
 
     bench = _begin(services, down)
     bench.tap(ALICE, ALICE, 0)
-    assert "Tap to try again" in bench.last(ALICE).text
+    assert "tap Try again" in bench.last(ALICE).text
     lines = written.getvalue().splitlines()
     asked = [line for line in lines if line.startswith("turn.over_budget: ")]
     assert len(asked) == 1

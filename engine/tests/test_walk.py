@@ -108,7 +108,7 @@ class Stage(Desk):
     def ready(self, user: int = ALICE) -> str:
         """A finished story, a scene asked for and built, and the pass that opens it."""
         self.finish(user)
-        assert self.step_inside(user).startswith("🚪 Your scene from The Drowned Light is ready")
+        assert self.step_inside(user).startswith("🌄 Your scene from The Drowned Light is ready")
         return self.secret(user)
 
     def walk(self, status: str | None = None) -> Any:
@@ -245,7 +245,7 @@ def test_the_hidden_plan_never_leaves_the_engine(stage: Stage) -> None:
         spine["endings"] = [{**e, "title": SECRET_IN_THE_PLAN} for e in spine.get("endings", [])]
         store.save_spine(row.id, spine)
     stage.asked.clear()
-    assert stage.step_inside().startswith("🚪 Your scene")
+    assert stage.step_inside().startswith("🌄 Your scene")
     page = stage.walks.open(stage.secret())
     stage.walks.enter(page["token"])
     writers = [r for r in stage.asked if r.meta.get("context", {}).get("kind") == "walk"]
@@ -269,7 +269,7 @@ def test_a_second_scene_of_the_same_story_is_the_same_place_and_is_not_written_t
     stage.bench.say(ALICE, ALICE, "/saves")
     stage.bench.tap_label(ALICE, ALICE, "1. ")
     stage.bench.tap_label(ALICE, ALICE, "Step inside")
-    assert stage.said().startswith("🚪 Your scene from The Drowned Light is ready")
+    assert stage.said().startswith("🌄 Your scene from The Drowned Light is ready")
     assert (
         len([r for r in stage.asked if r.meta.get("context", {}).get("kind") == "walk"]) == written
     )
@@ -668,7 +668,7 @@ def test_after_three_starts_that_came_to_nothing_none_is_made_until_tomorrow(sta
     assert stage.left(ALICE, "walks") == 2
     # Tomorrow it is asked for again, and made.
     stage.clock.advance(86_400)
-    assert stage.step_inside().startswith("🚪 Your scene from The Drowned Light is ready")
+    assert stage.step_inside().startswith("🌄 Your scene from The Drowned Light is ready")
 
 
 def test_a_scene_still_good_is_kept_through_the_day_its_player_ran_out_of_starts(
@@ -1066,7 +1066,7 @@ def test_a_scene_bought_on_its_own_is_spent_when_it_plays_and_one_refunded_is_no
     stage.bench.say(ALICE, ALICE, "/saves")
     stage.bench.tap_label(ALICE, ALICE, "1. ")
     stage.bench.tap_label(ALICE, ALICE, "Step inside")
-    assert stage.said().startswith("🚪 Your scene from The Drowned Light is ready")
+    assert stage.said().startswith("🌄 Your scene from The Drowned Light is ready")
     page = stage.walks.open(stage.secret())["token"]
     credit = stage.svc.allowances.credits(stage.player(), CREDIT)[0]
     assert stage.svc.allowances.revoke_credit(credit.id)  # its payment was refunded
@@ -1089,7 +1089,7 @@ def test_one_scene_is_built_on_the_strength_of_one(stage: Stage, svc: Services) 
     stage.bench.say(BOB, BOB, "/saves")
     stage.bench.tap_label(BOB, BOB, "1. ")
     stage.bench.tap_label(BOB, BOB, "Step inside")
-    assert stage.said(BOB).startswith("🚪 Your scene")
+    assert stage.said(BOB).startswith("🌄 Your scene")
     assert stage.walks._means(stage.player(BOB), None) == ""  # the one credit is spoken for
 
 

@@ -291,8 +291,21 @@ def test_the_sites_front_page_is_told_where_the_game_can_be_played(rig: Rig) -> 
     status, facts = visitor.call("GET", "/v1/site")
     assert status == 200
     legal = facts.pop("legal")
+    words = facts.pop("words")
     assert facts == {"version": "0.1.0", "telegram": "https://t.me/paracosm_test_bot",
                      "ios": "", "devices": True}  # fmt: skip
+    # What the front page says, before anyone is signed in: the game's own words, so a
+    # page and a chat begin the same way.
+    strings = rig.svc.strings
+    assert words == {
+        "opening": "The ferryman said three coins. You have two.",
+        "welcome": strings.t("lobby.welcome"),
+        "word": "n. a richly detailed imaginary world.",
+        "promise": "Many endings. Find yours.",
+        "promise_more": "What you choose, and how your luck runs, decides which ending you find.",
+        "plain": "An AI writes the story. This game is for adults.",
+    }
+    assert words["welcome"].startswith("There you are. I'm the Game Master: an AI,")
     # What fills the blanks in the app's own pages of terms and notices.
     assert legal["seller"] == "the maker of Paracosm" and legal["version"] == "draft-1"
     assert legal["draft"] is True and legal["contact"] == "/support in the game"
@@ -383,8 +396,10 @@ def test_a_story_is_played_through_the_api_from_the_shelf_to_its_ending(rig: Rig
     }]  # fmt: skip
     assert app.call("GET", home["worlds"][0]["art"], raw=True) == (200, ART)
     # The app's first screen says what the stories are before it shows them, as the chat does.
-    assert home["words"]["shelf"].startswith("One story is ready to play, written by the AI")
-    assert home["words"]["welcome"].startswith("Paracosm is a story game.")
+    assert home["words"]["shelf"].startswith("One story is ready, and it has more than one ending.")
+    assert home["words"]["welcome"].startswith("There you are. I'm the Game Master: an AI,")
+    assert home["words"]["opening"] == "The ferryman said three coins. You have two."
+    assert home["words"]["word"] == "n. a richly detailed imaginary world."
 
     shelf = app.turn("start")
     assert shelf["status"] == "done" and shelf["reply"]["kind"] == "card"
@@ -531,7 +546,7 @@ def test_everything_the_game_answers_with_is_there_for_the_app_to_draw(rig: Rig)
     app.tap(app.turn("start")["reply"], "The Drowned Light")
     for name, opening in (("passport", "Your passport is empty."), ("saves", "📚 Your stories"),
                           ("board", "📋 The board"), ("me", "🪪 You, here"), ("about", "Paracosm"),
-                          ("help", "How to play")):  # fmt: skip
+                          ("help", "How we play")):  # fmt: skip
         reply = app.turn("command", name=name)["reply"]
         assert opening in reply["text"], name
     # A note to the maker reaches the desk with where it came from.

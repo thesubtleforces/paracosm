@@ -41,6 +41,9 @@ def render_text(reply: Reply) -> str:
     elif reply.kind == "sheet":
         parts.append(f"<pre>{esc(reply.text)}</pre>")
     else:
+        if extra.get("epigraph"):
+            # Two lines that have already begun a story, set apart from who speaks next.
+            parts.append(f"<i>{esc(extra['epigraph'])}</i>")
         parts.append(esc(reply.text))
         if reply.choices:
             parts.append(_standing(reply))

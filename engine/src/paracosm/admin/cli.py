@@ -58,6 +58,7 @@ from paracosm.billing.appstore import SWITCH as STORE_SWITCH
 from paracosm.billing.plans import CatalogueError
 from paracosm.billing.sales import outage_days
 from paracosm.config import SEED_LINES, ConfigError, load_config
+from paracosm.core.actions import WALK_EMOJI
 from paracosm.core.counter import FORGET_JOB
 from paracosm.core.engine import TAKEDOWN_JOB, Engine
 from paracosm.core.jobs import JobRunner, Jobs
@@ -1779,7 +1780,7 @@ def _send_scene_link(svc: Services, link: str, seconds: int) -> bool:
     try:
         Bot(BotAPI(token, svc.config.telegram_api_base)).send_message(
             int(owner), words, parse_mode=None,
-            reply_markup=inline_keyboard([[url_button("🚪 Step inside", link)]]),
+            reply_markup=inline_keyboard([[url_button(f"{WALK_EMOJI} Step inside", link)]]),
         )  # fmt: skip
     except Exception:  # the link is printed as well: a chat that cannot be reached loses nothing
         return False

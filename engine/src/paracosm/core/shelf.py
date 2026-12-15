@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from paracosm.core.actions import Action, Choice, Reply
+from paracosm.core.actions import WALK_EMOJI, Action, Choice, Reply
 from paracosm.core.jobs import Job
 from paracosm.core.outcome import HELD_ROLL, TurnOutcome
 from paracosm.core.stories import campaign_id_for
@@ -242,7 +242,7 @@ class Shelf:
                 action.player_id, action.platform, state, table, row.id
             ):
                 choices.append(Choice(key=f"sv:w:{row.id}", label=self._t("walk.button"),
-                                      emoji="🚪"))  # fmt: skip
+                                      emoji=WALK_EMOJI))  # fmt: skip
         choices.append(Choice(key=f"sv:d:{row.id}", label=self._t("saves.delete"), emoji="🗑"))
         choices.append(Choice(key="saves", label=self._t("saves.back_to_shelf"), emoji="📚"))
         return self._card(lines, choices)

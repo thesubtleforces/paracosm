@@ -40,7 +40,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from paracosm.clock import Clock
-from paracosm.core.actions import Action, Choice, Reply
+from paracosm.core.actions import WALK_EMOJI, Action, Choice, Reply
 from paracosm.core.commons import SAY, WALK
 from paracosm.core.deadline import Deadline
 from paracosm.core.jobs import Job
@@ -489,7 +489,7 @@ class Walks:
         return self._ready_card(walk, title)
 
     def _ready_card(self, walk: Walk, title: str) -> TurnOutcome:
-        go = Choice(key=f"wk:go:{walk.id}", label=self._t("walk.button"), emoji="🚪")
+        go = Choice(key=f"wk:go:{walk.id}", label=self._t("walk.button"), emoji=WALK_EMOJI)
         text = self._t("walk.ready", title=title, seconds=walk.cap_seconds)
         return TurnOutcome(Reply(kind="card", text=text, choices=(go,), extra={"aside": True}))
 
@@ -542,7 +542,7 @@ class Walks:
             if now is not None and now.status in (BUILDING, *RUNNING):
                 return self._standing(now, title)
             return self._notice("walk.gone")
-        opens = Choice(key="open", label=self._t("walk.open"), emoji="🚪", url=url)
+        opens = Choice(key="open", label=self._t("walk.open"), emoji=WALK_EMOJI, url=url)
         text = self._t("walk.pass", minutes=max(1, self.config.pass_seconds // 60))
         return TurnOutcome(Reply(kind="card", text=text, choices=(opens,), extra={"aside": True}))
 

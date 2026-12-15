@@ -25,7 +25,15 @@ from paracosm.billing.entitlements import Refusal
 from paracosm.billing.sales import BILL_TELL_JOB
 from paracosm.community import legal
 from paracosm.community.desk import DESK_DELIVER_JOB
-from paracosm.core.actions import Action, Choice, Deliverer, Reply, amend, parse_callback
+from paracosm.core.actions import (
+    WALK_EMOJI,
+    Action,
+    Choice,
+    Deliverer,
+    Reply,
+    amend,
+    parse_callback,
+)
 from paracosm.core.commons import ANSWER, MEDIA, SAY, SHARE, UNASKED_JOB, WALK, Commons
 from paracosm.core.counter import DESK_NOTIFY_JOB, FORGET_JOB, LEGAL_JOB, Counter
 from paracosm.core.daily import DAILY, DailyRoom
@@ -433,6 +441,8 @@ class Engine:
     def handle(self, action: Action) -> bool:
         """Run one action to its reply. Returns False if delivery has to be retried later."""
         self._acting.table_id = action.table_id
+        self._acting.player_id = action.player_id
+        self._acting.arriving = action.kind == "start"  # come to the shelf, or still at it
         deliverer = self.deliverers[action.platform]
         with TableStore(self.svc.config.home, action.table_id, self.svc.clock) as store:
             turn = store.turn_by_action(action.id)
@@ -655,7 +665,7 @@ class Engine:
             world = self.worlds.get(world_id) if world_id else None
             if world is not None and not self._confirmed(action):
                 # A link straight into a world still takes the one tap that confirms age.
-                return self._confirm_card(f"start:{world.id}", world.title, lead)
+                return self._confirm_card(f"start:{world.id}", world.title, lead, world.hook)
             return self._start(store, turn, action, world.id if world else None, lead)
         if action.kind == "command":
             return self._command(store, turn, action)
@@ -675,21 +685,73 @@ class Engine:
     # (``shelf_line`` and ``world_card``, at the foot of this file, word it.)
 
     def _lobby(self, lead: str = "", *, table: bool = False) -> TurnOutcome:
-        """The shelf of stories. ``table`` words it for a group, where whoever picks hosts."""
+        """The shelf of stories. ``table`` words it for a group, where whoever picks hosts.
+
+        It opens on two lines that have already begun a story, and then the Game Master
+        speaks: at length to someone new, who is told in its first breath that it is an
+        AI and how the game is played, and in a line to someone who has been before.
+        """
         worlds = self.worlds.playable()
         where = "table" if table else "lobby"
-        lines = [lead] if lead else [self._t(f"{where}.welcome")]
+        lines = [lead] if lead else [self.welcome(where)]
         # One line before the stories says what they are and asks for one to be chosen:
         # a new player shown a blurb and then six openings did not know what they were
         # looking at.
-        lines.extend(["", shelf_line(self.svc.strings, len(worlds), where)])
+        lines.extend(["", shelf_line(self.svc.strings, len(worlds), where, self.branching())])
         for world in worlds:
             lines.extend(["", world_card(self.svc.strings, world)])
         lines.extend(["", self._t("lobby.adults")])
         choices = [Choice(key=f"start:{w.id}", label=w.title, emoji=w.emoji) for w in worlds]
         choices.append(Choice(key="build", label=self._t("build.button"), emoji="✨"))
         choices.append(Choice(key="surprise", label=self._t("build.surprise"), emoji="🎲"))
-        return TurnOutcome(Reply(kind="card", text="\n".join(lines), choices=tuple(choices)))
+        return TurnOutcome(
+            Reply(
+                kind="card", text="\n".join(lines), choices=tuple(choices),
+                extra={"epigraph": self.opening_line()},
+            )
+        )  # fmt: skip
+
+    # -- the words at the head of the shelf ------------------------------------------------------
+
+    def _been_before(self, player_id: str | None = None) -> bool:
+        """Whether whoever is acting has begun a story here before: the tap that begins a
+        first story is the one that confirms their age."""
+        player_id = player_id or getattr(self._acting, "player_id", None)
+        player = self.svc.identities.get_player(player_id) if player_id else None
+        return player is not None and player.age_confirmed
+
+    def welcome(
+        self, where: str = "lobby", player_id: str | None = None, arriving: bool | None = None
+    ) -> str:
+        """The Game Master's greeting. To someone new: who it is, that it is an AI, and
+        how the game is played. To someone who has played before, a line: one for coming
+        back to the shelf, another for turning to it without having left."""
+        if not self._been_before(player_id):
+            return self._t(f"{where}.welcome")
+        if arriving is None:
+            arriving = bool(getattr(self._acting, "arriving", True))
+        return self._t(f"{where}.welcome_back" if arriving else f"{where}.another")
+
+    def opening_line(self, player_id: str | None = None) -> str:
+        """Two lines that have already begun a story, for the head of the shelf.
+
+        Someone new is given the game's own. Once they have played, it is a different one
+        from day to day: the game's own, or one from a story that is on the shelf now.
+        """
+        own = self._t("lobby.opening")
+        player_id = player_id or getattr(self._acting, "player_id", None)
+        if not self._been_before(player_id):
+            return own
+        lines = [own, *(w.hook for w in self.worlds.playable() if w.hook)]
+        day = int(self.svc.clock.now() // 86_400)
+        seed = hashlib.sha256(f"{player_id}:{day}".encode()).digest()
+        return lines[int.from_bytes(seed[:4], "big") % len(lines)]
+
+    def branching(self) -> bool:
+        """Whether every story on the shelf has more than one ending. The shelf says so
+        only when it is true of all of them."""
+        spines = [self.worlds.spine(world.id) for world in self.worlds.playable()]
+        return bool(spines) and all(s is not None and len(s.endings) > 1 for s in spines)
 
     def _open_story(self, store: TableStore) -> tuple[CampaignRow, CampaignState] | None:
         campaign = store.campaign()
@@ -791,10 +853,13 @@ class Engine:
         self.svc.identities.confirm_age(action.player_id, version)
         self._event("player.age_confirmed", action, terms=version)
 
-    def _confirm_card(self, key: str, title: str = "", lead: str = "") -> TurnOutcome:
-        """One button that both confirms age and begins the story."""
+    def _confirm_card(
+        self, key: str, title: str = "", lead: str = "", hook: str = ""
+    ) -> TurnOutcome:
+        """One button that both confirms age and begins the story. ``hook`` is the two
+        lines of the story it begins, where it begins one: they stand at its head."""
         label = self._t("lobby.begin_world", title=title) if title else self._t("lobby.begin")
-        lines = [self._t("lobby.welcome"), "", self._t("lobby.ready"), self._t("lobby.adults")]
+        lines = [self.welcome(), "", self._t("lobby.ready"), self._t("lobby.adults")]
         if lead:
             lines = [lead, "", *lines]
         return TurnOutcome(
@@ -802,6 +867,7 @@ class Engine:
                 kind="card",
                 text="\n".join(lines),
                 choices=(Choice(key=key, label=label, emoji="▶️"),),
+                extra={"epigraph": hook or self.opening_line()},
             )
         )
 
@@ -833,7 +899,7 @@ class Engine:
             lead = self._t("lobby.in_progress", title=state.title)
             return TurnOutcome(look_reply(state, self.svc.strings, lead))
         if world_id is None:
-            return self._lobby(f"{lead}\n\n{self._t('lobby.welcome')}" if lead else "")
+            return self._lobby(f"{lead}\n\n{self.welcome()}" if lead else "")
         world = self.worlds.get(world_id)
         spine = self.worlds.spine(world_id)
         if world is None or spine is None:
@@ -1523,6 +1589,9 @@ class Engine:
                     # The player may say what they are after next, or let the world decide.
                     store.meta_set("awaiting", NEXT_ARC)
                     reply = _with(reply, hint=self._t("saga.say_goal"))
+            if not reply.hint and state.form != "daily":
+                # The host's word on it, and how many of this story's endings are found.
+                reply = _with(reply, hint=self.ending_aside(action.player_id, state, spine))
             keep: tuple[Choice, ...] = ()
             if (
                 self.illustrator is not None
@@ -1538,7 +1607,7 @@ class Engine:
             ):
                 # And its last place, to step into: offered where the story has just ended.
                 keep = (*keep, Choice(key=f"sv:w:{campaign.id}", label=self._t("walk.button"),
-                                      emoji="🚪"))  # fmt: skip
+                                      emoji=WALK_EMOJI))  # fmt: skip
             reply = _with(
                 reply,
                 choices=(
@@ -1753,6 +1822,25 @@ class Engine:
             Reply(kind="notice", text=self._t("system.try_again"), choices=(button,))
         )
 
+    def ending_aside(self, player_id: str, state: CampaignState, spine: Spine | None) -> str:
+        """The line under an ending. For a story from the shelf it says how many of its
+        endings this player has now found: the others are what there is to come back for."""
+        total = len(spine.endings) if spine is not None else 0
+        starter = self.worlds.get(state.world_id) is not None
+        if not starter or total < 2 or not state.ending_id:
+            return self._t("ending.aside")
+        before = {
+            stamp.ending_id
+            for stamp in self.svc.passport.stamps(player_id, limit=500)
+            if stamp.world_id == state.world_id
+        }
+        found = len(before | {state.ending_id})
+        if found >= total:
+            return self._t("ending.found_all", total=_count(total))
+        if found == 1:
+            return self._t("ending.found_first", total=_count(total))
+        return self._t("ending.found_more", found=_count(found), total=_count(total))
+
     def _ending_stats(self, state: CampaignState, rolls: Sequence[Mapping[str, Any]]) -> str:
         """A story's numbers, under its ending: how long it ran and how the dice went.
 
@@ -1870,15 +1958,22 @@ COUNT_WORDS = ("No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eig
                "Ten", "Eleven", "Twelve")  # fmt: skip
 
 
-def shelf_line(strings: Any, count: int, where: str = "lobby") -> str:
+def _count(n: int) -> str:
+    """A small number as a word in the middle of a sentence."""
+    return COUNT_WORDS[n].lower() if 0 <= n < len(COUNT_WORDS) else str(n)
+
+
+def shelf_line(strings: Any, count: int, where: str = "lobby", branching: bool = True) -> str:
     """The line before the stories on the shelf: what they are, and that one is chosen.
-    With none ready, the way on is a world of the player's own."""
+    With none ready, the way on is a world of the player's own. ``branching`` says each
+    story has more than one ending: where one has not, the line does not claim it."""
     if count <= 0:
         return str(strings.t(f"{where}.pick"))
+    plain = "" if branching else "_plain"
     if count == 1:
-        return str(strings.t(f"{where}.shelf_one"))
+        return str(strings.t(f"{where}.shelf_one{plain}"))
     word = COUNT_WORDS[count] if count < len(COUNT_WORDS) else str(count)
-    return str(strings.t(f"{where}.shelf", count=word))
+    return str(strings.t(f"{where}.shelf{plain}", count=word))
 
 
 def world_card(strings: Any, world: World) -> str:

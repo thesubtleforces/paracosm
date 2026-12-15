@@ -7,7 +7,7 @@ import { Linking, StyleSheet, Text, View } from 'react-native';
 
 import { Clip, Picture, Voice } from '@/components/media';
 import { RollBar } from '@/components/roll-bar';
-import { Body, Button, Card, Muted } from '@/components/ui';
+import { Body, Button, Card, Epigraph, Muted } from '@/components/ui';
 import { Colors, Spacing } from '@/constants/theme';
 import type { Choice, Reply } from '@/lib/api';
 
@@ -64,6 +64,7 @@ export function ReplyView({ reply, absolute = (url) => url, token = '', onChoose
         <Muted style={styles.dice}>{reply.dice}</Muted>
       ) : null}
       {reply.kind === 'ending' && reply.title ? <Text style={styles.heading}>{reply.title}</Text> : null}
+      {reply.epigraph ? <Epigraph>{reply.epigraph}</Epigraph> : null}
       <Body style={reply.kind === 'sheet' ? styles.sheet : undefined}>{reply.text}</Body>
       {reply.hero ? <Muted>{reply.hero}</Muted> : null}
       {reply.goal ? <Text style={styles.goal}>{reply.goal}</Text> : null}

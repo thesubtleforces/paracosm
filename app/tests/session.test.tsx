@@ -71,7 +71,43 @@ test('before the player agrees, nothing of theirs is sent anywhere, and the firs
   expect(screen.getByText(/Anthropic/)).toBeTruthy();
   expect(screen.getByText(/OpenRouter/)).toBeTruthy();
   expect(screen.getByText(/sent to fal/)).toBeTruthy();
-  expect(screen.getByText('I agree, and I am 18 or over')).toBeTruthy();
+  expect(screen.getByText('Sit down (I agree, and I am 18 or over)')).toBeTruthy();
+});
+
+test('the first screen opens on two lines of a story, and says the promise and what an AI does in plain words', async () => {
+  const { api } = game({ 'GET /v1/site': [OPEN] });
+  await open(api);
+  await waitFor(() => screen.getByTestId('agree'));
+  // The game is met as a story already begun, not as a list of what it has.
+  expect(screen.getByTestId('epigraph').props.children).toBe('The ferryman said three coins.\nYou have two.');
+  expect(screen.getByTestId('the-word').props.children).toBe('n. a richly detailed imaginary world.');
+  expect(screen.getByTestId('promise').props.children).toBe('Many endings. Find yours.');
+  expect(screen.getByText('An AI writes the story.')).toBeTruthy(); // plain, and still there
+  expect(screen.queryByText(/real dice, it plays fair/)).toBeNull(); // the list of features is gone
+});
+
+test('the front page says the game\u2019s own words where the game sends them', async () => {
+  const os = jest.replaceProperty(Platform, 'OS', 'web');
+  const words = {
+    opening: 'Twelve of you hold the bridge. Across the river they are still lighting campfires.',
+    welcome: 'There you are. I\u2019m the Game Master: an AI, which you should know.',
+    word: 'n. a world.',
+    promise: 'Several endings. One is yours.',
+    promise_more: 'Luck has a say.',
+    plain: 'An AI writes it. Adults only.',
+  };
+  const { api } = game({ 'GET /v1/site': [{ status: 200, body: { ...SHUT.body, words } }] });
+  await open(api);
+  await waitFor(() => screen.getByTestId('play-telegram'));
+  expect(screen.getByTestId('epigraph').props.children).toBe(
+    'Twelve of you hold the bridge.\nAcross the river they are still lighting campfires.',
+  );
+  expect(screen.getByTestId('front-welcome').props.children).toBe(words.welcome);
+  expect(screen.getByTestId('promise').props.children).toBe(words.promise);
+  expect(screen.getByTestId('the-word').props.children).toBe(words.word);
+  expect(screen.getByText(/^Luck has a say\. Take a story from the shelf/)).toBeTruthy();
+  expect(screen.getByText('An AI writes it. Adults only.')).toBeTruthy();
+  os.restore();
 });
 
 test('one tap agrees, and this install signs in with a secret of its own and the code it was opened with', async () => {
@@ -101,6 +137,10 @@ test('in a browser, where the app is not open yet, a visitor gets the front page
   expect(screen.queryByTestId('get-iphone')).toBeNull(); // no App Store address has been set
   expect(screen.queryByTestId('invitation')).toBeNull(); // in a browser an invitation is a link
   expect(screen.getByText('An AI writes the story. This game is for adults.')).toBeTruthy();
+  // An older game sends no words of its own: the page says the same ones from its own copy.
+  expect(screen.getByTestId('epigraph').props.children).toBe('The ferryman said three coins.\nYou have two.');
+  expect(screen.getByTestId('front-welcome').props.children).toMatch(/^There you are\. I'm the Game Master: an AI, which you should know\./);
+  expect(screen.getByTestId('promise').props.children).toBe('Many endings. Find yours.');
   expect(calls.map((call) => call.url)).toEqual(['http://game/v1/site']); // nobody was signed in
   expect(mockKept.size).toBe(0);
   opened.mockRestore();

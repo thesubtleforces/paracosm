@@ -93,7 +93,7 @@ Everything is JSON. Every route but the first five needs `Authorization: Bearer 
 | Route | What it does |
 | --- | --- |
 | `GET /v1/health` | Whether it is up, its version, and the oldest app it will talk to |
-| `GET /v1/site` | What the site's front page says to anyone: the bot's address, the App Store address, and whether the app is open to new installs |
+| `GET /v1/site` | What the site's front page says to anyone: the bot's address, the App Store address, whether the app is open to new installs, and `words`: the page's own words from the game's catalogue (`opening`, two lines that have already begun a story; `welcome`, the Game Master's greeting; `word`; `promise`; `promise_more`; `plain`). A page and a chat begin the same way because they read the same file |
 | `GET /v1/art/<world>/opening.jpg` | A starter world's own picture. Nothing else is served as a file |
 | `POST /v1/session/device` `{install, source}` | Sign in as a device. `source` is the start code that brought them, as after `/start` |
 | `POST /v1/session/telegram` `{init_data}` | Sign in from inside Telegram |
@@ -124,11 +124,22 @@ A command is anything the game answers in Telegram: `passport`, `saves`, `board`
            "roll": {"stat": "Agility", "chance": 70, "rolled": 13, "rolled_text": "13",
                     "needed": 10, "works_from": 7, "works": true, "verdict": "it works"},
            "status": "Chapter 1 of 3 · 1 of 2 lamp faults found · 3 hours until the ship reaches the reef",
-           "goal": "", "hero": "", "hint": "", "say": "…or do anything. Just type it.",
-           "title": "", "stats": "", "pin": "", "aside": false, "toast": "", "media": "", "url": "",
+           "goal": "", "hero": "", "hint": "", "say": "…or tell me what you'd rather do.",
+           "title": "", "epigraph": "", "stats": "", "pin": "", "aside": false, "toast": "",
+           "media": "", "url": "",
            "choices": [{"key": "1", "label": "Climb to the lamp room", "emoji": "🪜", "url": "",
                         "data": "c1:7:1", "chance": 70, "risk": "harm"}]}}
 ```
+
+`epigraph` is set on a card that is the head of the shelf: two lines that have already
+begun a story, to be shown before the card's own words and set apart from them. Under an
+ending, `hint` is the Game Master's line on it: for a story from the shelf, how many
+endings it has and how many of them this player has found.
+
+`GET /v1/home` sends the shelf's words in `words`, in the order they are said: `opening`
+(the two lines), `welcome` (at length to someone new, a line to someone who has played),
+`shelf` (what the stories are, and the question), `adults` (the age line, plain), and
+`word` (what stands under the name).
 
 - **`dice`** is the roll as a chat shows it, and **`roll`** the same roll as numbers, for
   the app to draw: the face the die landed on (`rolled`), the lowest face that works at

@@ -157,7 +157,7 @@ def test_a_scene_kept_for_the_other_kind_of_model_is_made_again(stage: Travels) 
     stage.walks.config = Travels.config
     with stage.svc.db.tx() as conn:
         conn.execute("UPDATE walks SET status = 'expired'")
-    assert stage.step_inside(ALICE).startswith("🚪 Your scene from The Drowned Light is ready")
+    assert stage.step_inside(ALICE).startswith("🌄 Your scene from The Drowned Light is ready")
     assert stage.table_meta()["scene"]["kind"] == "world"
     assert len([r for r in stage.asked if r.schema_name.startswith("walk")]) == writes + 1
     assert stage.asked[-1].schema_name == "walk_world"

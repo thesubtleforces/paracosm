@@ -73,10 +73,11 @@ Look at "Replies". Half of all moves should be answered within a few seconds.
 | `paracosm doctor` has a line "hidden reasoning" | One model is served by many hosts, and one of them is reasoning although told not to, which cuts scenes short. The game already asks for the scene again elsewhere and keeps away from that host for six hours. To keep away for good, add the line the checker names to `engine/config/models.toml` and restart. It first happened on 13 Dec 2026, a day after the same model had behaved |
 | One player says the story is stuck | `paracosm desk` to read what they said. Their turn can always be played again: nothing is rolled twice |
 
-## A player is told "The story caught on something"
+## A player is told "I have dropped the dice"
 
-That line means a scene could not be told this time. The dice already rolled stand, and
-"Try again" asks for the scene once more.
+That line (until 15 December 2026 it read "The story caught on something") means a scene
+could not be told this time. The dice already rolled stand, and "Try again" asks for the
+scene once more.
 
 ```sh
 paracosm logs -p warning

@@ -89,7 +89,7 @@ def test_a_story_left_five_days_is_mentioned_once_and_one_tap_returns_to_it(
     assert days_pass(bench, clock, 2) == 1
     (said,) = reminders(bench)
     stood = f"Chapter {before.chapter + 1} of 3"
-    assert said.startswith(f"🕯 The Drowned Light is as you left it.\n{stood}")
+    assert said.startswith(f"🕯 The Drowned Light is as you left it. I kept a light on.\n{stood}")
     card = bench.last(ALICE)
     assert [b["text"] for b in card.buttons()] == ["▶️ Come back to it", "🔕 No more reminders"]
     # It is one of the game's own lines: no model was asked, and nothing in the story moved.
@@ -127,7 +127,7 @@ def test_three_reminders_five_days_apart_and_then_silence(bench: Bench, clock: F
     assert days_pass(bench, clock, 6) == 1
     said = reminders(bench)
     assert [line.split("\n")[0] for line in said] == [
-        "🕯 The Drowned Light is as you left it.",
+        "🕯 The Drowned Light is as you left it. I kept a light on.",
         "🕯 The Drowned Light is still waiting, just where you stopped.",
         "🕯 The Drowned Light stays on your shelf for whenever you want it. "
         "I will not mention it again.",

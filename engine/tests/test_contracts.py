@@ -1901,10 +1901,10 @@ def test_a_scripted_story_plays_to_its_ending_in_a_terminal(
     args = ["--home", str(home), "play", "--fake-llm", "--seed", "7", "--script", str(script)]
     assert main(args) == 0
     out = capsys.readouterr().out
-    assert "ready to play" in out
+    assert "One story is ready" in out
     assert "> Rain comes sideways off the sea" in out
     assert "[Chapter 1 of 3 · 0 of 2 lamp faults found · 3 hours until" in out
-    assert "🎲 Wits · 75% chance · rolled " in out and "…or do anything. Just type it." in out
+    assert "🎲 Wits · 75% chance · rolled " in out and "…or tell me what you'd rather do." in out
     # A choice says its chance in a terminal too, and what the choices risk stands above them.
     assert "  1  🪜 Climb to the lamp room · 70%" in out and "At risk: 1 harm · 2 time" in out
     assert "== The Light Returns ==" in out and "Tell another story" in out

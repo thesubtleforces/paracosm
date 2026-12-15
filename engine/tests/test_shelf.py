@@ -217,7 +217,7 @@ def test_dice_that_are_waiting_for_their_scene_wait_with_their_story(services: S
     bench.tg.add_user(ALICE, "Alice")
     start(bench)
     bench.tap(ALICE, ALICE, 1)  # "Search the keeper's quarters": the die shows 3
-    assert "Tap to try again" in bench.last(ALICE).text
+    assert "tap Try again" in bench.last(ALICE).text
     first = campaign_id(bench)
     bench.say(ALICE, ALICE, "/new")
     bench.say(ALICE, ALICE, f"/build {IDEA}")

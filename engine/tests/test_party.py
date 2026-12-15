@@ -133,7 +133,8 @@ def everything_on_disk(home: Path) -> bytes:
 def test_a_host_opens_a_table_and_the_others_take_their_seats(bench: Bench) -> None:
     bench.say(GROUP, ALICE, "/start")
     shelf = bench.last(GROUP)
-    assert "a story game for this table" in shelf.text
+    assert "I tell one story and each of you is a hero in it" in shelf.text
+    assert shelf.text.startswith("<i>The ferryman said three coins. You have two.</i>")
     assert "whoever chooses it is the host." in shelf.text and "18 or older" in shelf.text
 
     press(bench, ALICE, "The Drowned Light")
@@ -672,7 +673,7 @@ def test_a_tables_round_is_not_stopped_by_a_fault_in_every_try(services: Service
     begin(bench, BOB)
     press(bench, ALICE, "Climb to the lamp room")
     press(bench, BOB, "Search the keeper's quarters")
-    assert "The story caught on something" not in bench.last(GROUP).text
+    assert "I have dropped the dice" not in bench.last(GROUP).text
     assert len(bench.scenes(GROUP)) == 2 and bench.state(GROUP).turn == 1
     told = scene(bench).text
     assert "You check the engine." in told and "rolled the dice" not in told
@@ -704,7 +705,7 @@ def test_a_round_that_fails_to_narrate_keeps_its_dice_and_is_tried_again(
     climb = first.buttons()[0]["callback_data"]
     press(bench, ALICE, "Climb to the lamp room")
     press(bench, BOB, "Search the keeper's quarters")
-    assert "The story caught on something. Nothing was lost." in bench.last(GROUP).text
+    assert "I have dropped the dice. Nothing is lost" in bench.last(GROUP).text
     assert len(bench.scenes(GROUP)) == 1 and bench.state(GROUP).turn == 0
     rolled = list(dice.rolled)
     assert len(rolled) == 2

@@ -41,7 +41,7 @@ def begin_story(bench: Bench, chat: int = ALICE, user: int = ALICE) -> None:
 def test_one_tap_from_the_card_to_scene_one_with_the_goal_in_view(bench: Bench) -> None:
     bench.say(ALICE, ALICE, "/start")
     card = bench.last(ALICE)
-    assert "an AI Game Master" in card.text and "18 or older" in card.text
+    assert "I'm the Game Master: an AI" in card.text and "18 or older" in card.text
     assert [b["text"] for b in card.buttons()] == [
         "🗼 The Drowned Light", "✨ Build your own world", "🎲 Surprise me",
     ]  # fmt: skip
@@ -56,7 +56,8 @@ def test_one_tap_from_the_card_to_scene_one_with_the_goal_in_view(bench: Bench) 
     assert "🎯 Goal: Relight the lamp before the supply ship reaches the reef." in scene.text
     assert "🎭 You are Mira Voss, the keeper's apprentice." in scene.text  # who, then what for
     assert scene.text.index("You are Mira Voss") < scene.text.index("🎯 Goal")
-    assert "Tap a choice to act." in scene.text  # a first story teaches by playing
+    # A first story teaches by playing.
+    assert "Tap one. Or tell me what you'd rather do." in scene.text
     labels = [b["text"] for b in scene.buttons()]
     assert labels[0].startswith("1  🪜") and labels[-1] == "🎭 Play someone else"
     assert len(labels) == 4
@@ -71,20 +72,76 @@ def test_the_welcome_says_what_the_stories_are_and_asks_for_one_before_it_lists_
     services: Services,
 ) -> None:
     """From the live test: the welcome gave a blurb and then went straight to the stories.
-    It never said what they were, or that the player picks one to start."""
+    It never said what they were, or that the player picks one to start.
+
+    And from the review of the words: what it said read as the brief the game was built
+    from, not as the game. Now it begins one. Two lines of a story come first, then the
+    Game Master: that it is an AI, in its first breath; how the game is played; what the
+    stories on the shelf are; and the question."""
     bench = make_bench(services, allow=[ALICE])
     bench.tg.add_user(ALICE, "Alice")
     bench.say(ALICE, ALICE, "/start")
     text = bench.last(ALICE).text
 
-    blurb = text.index("Paracosm is a story game.")
-    asks = text.index("One story is ready to play, written by the AI as you go. Choose it below")
+    scene = text.index("<i>The ferryman said three coins. You have two.</i>")
+    host = text.index("There you are. I'm the Game Master: an AI, which you should know.")
+    how = text.index("you say what you do, the dice have their say, and we both find out")
+    asks = text.index("One story is ready, and it has more than one ending.")
+    way = text.index("Begin it below, or describe a world of your own and I'll build it.")
     story = text.index("🗼 The Drowned Light · storm-night mystery")
     adults = text.index("Stories can turn dark.")
-    assert blurb < asks < story < adults
+    assert scene == 0 and scene < host < how < asks < way < story < adults
+    assert "What you choose, and how your luck runs, decides which you find." in text
     # Under its title, the story says who the player is in it.
     assert text[story:].split("\n")[1].startswith("You are the lighthouse keeper's apprentice")
-    assert "an AI Game Master writes what happens" in text and "real dice" in text
+    # The list of what the game has is gone: it is not what a newcomer came for.
+    assert "Paracosm is a story game" not in text and "real dice settle" not in text
+
+
+def test_someone_who_has_played_before_is_greeted_in_a_line_and_by_a_different_scene(
+    services: Services, clock: FakeClock
+) -> None:
+    """The Game Master says who it is and how the game is played to someone new. To someone
+    who has been before it says one line. The two lines of a story above it change from
+    day to day, and each is the game's own or belongs to a story that is on the shelf."""
+    from paracosm.game.demo import demo_spine, demo_world
+    from paracosm.game.worlds import WorldLibrary
+
+    other = demo_world()
+    other.id, other.title = "second-light", "The Second Light"
+    other.hook = "The lamp went out at nine. The ship is due at ten."
+    hookless = demo_world()
+    hookless.id, hookless.title = "third-light", "The Third Light"
+    library = WorldLibrary()
+    for world in (demo_world(), other, hookless):
+        library.add(world, demo_spine())
+    bench = make_bench(services, allow=[ALICE], worlds=library)
+    bench.tg.add_user(ALICE, "Alice")
+    bench.say(ALICE, ALICE, "/start")
+    first = bench.last(ALICE).text
+    assert first.startswith("<i>The ferryman said three coins. You have two.</i>")
+
+    assert "I'm the Game Master: an AI, which you should know." in first
+    bench.tap(ALICE, ALICE, 0)  # they begin a story: from here on they have been before
+    bench.say(ALICE, ALICE, "/new")
+    seen = set()
+    for _ in range(40):
+        clock.advance(86_400)
+        bench.say(ALICE, ALICE, "/start")
+        text = bench.last(ALICE).text
+        assert "There you are. I kept a light on." in text
+        assert "I'm the Game Master" not in text  # said once, to someone new
+        assert "Stories can turn dark." in text  # the age line is said every time
+        seen.add(text.split("\n")[0])
+    assert seen == {
+        "<i>The ferryman said three coins. You have two.</i>",
+        "<i>The lamp went out at nine. The ship is due at ten.</i>",
+    }
+    # Within a day it is the same two lines however often the shelf is looked at.
+    bench.say(ALICE, ALICE, "/start")
+    again = bench.last(ALICE).text.split("\n")[0]
+    bench.say(ALICE, ALICE, "/start")
+    assert bench.last(ALICE).text.split("\n")[0] == again
 
 
 def test_the_line_before_the_shelf_counts_the_stories_and_points_on_when_there_are_none(
@@ -94,11 +151,20 @@ def test_the_line_before_the_shelf_counts_the_stories_and_points_on_when_there_a
     from paracosm.game.demo import demo_world
 
     strings = services.strings
-    assert shelf_line(strings, 6).startswith("Six stories are ready to play, each written by")
-    assert shelf_line(strings, 6).endswith("Choose one below, or describe a world of your own.")
+    assert shelf_line(strings, 6).startswith("Six stories are ready, and each has more than one")
+    assert shelf_line(strings, 6).endswith(
+        "Pick one below, or describe a world of your own and I'll build it."
+    )
     assert shelf_line(strings, 14).startswith("14 stories are ready")
-    assert shelf_line(strings, 0) == "Describe a world of your own below, or ask to be surprised."
+    assert shelf_line(strings, 0) == (
+        "Describe a world of your own below and I'll build it, or let me surprise you."
+    )
     assert "whoever chooses it is the host" in shelf_line(strings, 6, "table")
+    # Where a story on the shelf has the one ending, nothing is claimed for any of them.
+    for where in ("lobby", "table"):
+        for count in (1, 6):
+            assert "more than one ending" in shelf_line(strings, count, where)
+            assert "ending" not in shelf_line(strings, count, where, branching=False)
     # A world somebody built has no kind beside its title.
     built = demo_world()
     built.genre = ""
@@ -117,7 +183,7 @@ def _player(bench: Bench, user: int = ALICE) -> Any:
 def test_the_tap_that_begins_a_first_story_is_the_age_confirmation(bench: Bench) -> None:
     bench.say(ALICE, ALICE, "/start")
     card = bench.last(ALICE).text
-    assert "an AI Game Master writes what happens" in card  # it says an AI writes the story
+    assert "I'm the Game Master: an AI, which you should know." in card  # said before anything
     assert "you confirm you are 18 or older and accept the terms (/terms)" in card
     assert not _player(bench).age_confirmed  # looking at the shelf confirms nothing
     bench.tap(ALICE, ALICE, 0)
@@ -251,7 +317,10 @@ def test_a_whole_story_reaches_its_ending(bench: Bench) -> None:
     assert bench.services.events.count("story.ended") == 1
     # After the ending, the table is back at the shelf.
     bench.say(ALICE, ALICE, "hello?")
-    assert "ready to play" in bench.last(ALICE).text
+    shelf = bench.last(ALICE).text
+    assert "One story is ready" in shelf
+    # They have not left: the Game Master does not greet them as if they had just come in.
+    assert "Another, then." in shelf and "There you are" not in shelf
 
 
 # -- never twice -------------------------------------------------------------------------
@@ -337,7 +406,7 @@ def test_a_refusal_ends_the_turn_and_is_never_sent_to_another_model(services: Se
     bench.tap(ALICE, ALICE, 0)
     after = bench.state(ALICE)
     assert backup.calls == [], "a refused scene was retried on another model"
-    assert "Some doors stay shut" in bench.last(ALICE).text
+    assert "Some things stay off my table" in bench.last(ALICE).text
     assert len(bench.last(ALICE).buttons()) == 3  # the same choices are offered again
     assert after.turn == before.turn and after.pending_seq == before.pending_seq
     assert after.tally.refusals == 1 and services.events.count("turn.refused") == 1
@@ -359,7 +428,7 @@ def test_no_usable_scene_asks_for_one_tap_and_keeps_the_dice(services: Services)
     begin_story(bench)
     bench.tap(ALICE, ALICE, 1)
     notice = bench.last(ALICE)
-    assert "Tap to try again" in notice.text
+    assert "tap Try again" in notice.text
     assert [b["text"] for b in notice.buttons()] == ["🔁 Try again"]
     assert bench.state(ALICE).turn == 0  # nothing moved
     bench.tap(ALICE, ALICE, 0)  # the first try-again also fails
@@ -389,7 +458,7 @@ def test_a_failed_scene_cannot_be_used_to_roll_again(services: Services) -> None
     bench.tg.add_user(ALICE, "Alice")
     begin_story(bench)
     bench.tap(ALICE, ALICE, 1)  # "Search the keeper's quarters": wits, and the die shows 3
-    assert "Tap to try again" in bench.last(ALICE).text
+    assert "tap Try again" in bench.last(ALICE).text
     bench.say(ALICE, ALICE, "1")  # the player tries the climb instead of "try again"
     scene = bench.scenes(ALICE)[-1]
     assert "Wits · 75% chance · rolled 3, needed 9 · it fails" in scene.text  # as rolled
@@ -451,9 +520,10 @@ def test_a_scene_that_contradicts_the_dice_is_not_shown(services: Services) -> N
 
 def test_a_story_with_a_ship_in_it_is_not_stopped_by_the_word_engine(services: Services) -> None:
     """From the maker's own play: a story he described opened, and its first turn failed on
-    every try with "The story caught on something". The narrator is told of "the engine"
-    that keeps the rules, so those two words stood on the list of machinery that must not
-    show; and a story with a ship in it speaks of the engine in scene after scene."""
+    every try with "The story caught on something", as it then said. The narrator is told
+    of "the engine" that keeps the rules, so those two words stood on the list of machinery
+    that must not show; and a story with a ship in it speaks of the engine in scene after
+    scene."""
 
     def aboard(request: LLMRequest) -> dict[str, Any]:
         scene = fake_narrator(request)
@@ -499,7 +569,7 @@ def test_a_fault_in_every_try_costs_a_sentence_and_never_the_turn(services: Serv
     begin_story(bench)
     bench.tap(ALICE, ALICE, 0)
     scene = bench.scenes(ALICE)[-1]
-    assert "Tap to try again" not in bench.last(ALICE).text
+    assert "tap Try again" not in bench.last(ALICE).text
     assert "rolled the dice" not in scene.text and "that is that" not in scene.text
     assert bench.state(ALICE).turn == 1 and len(scene.buttons()) >= 2
     assert services.events.count("turn.over_budget") == 0
@@ -529,7 +599,7 @@ def test_the_time_budget_covers_retry_and_fallback_together(
     begin_story(bench)
     began = clock.now()
     bench.tap(ALICE, ALICE, 0)
-    assert "Tap to try again" in bench.last(ALICE).text
+    assert "tap Try again" in bench.last(ALICE).text
     spent_on_models = sum(c.timeout_s for c in primary.calls + backup.calls)
     assert spent_on_models <= services.config.turn_budget_seconds
     assert clock.now() - began < services.config.turn_budget_seconds + 10
@@ -623,8 +693,7 @@ def test_a_crash_at_any_step_leaves_exactly_one_reply(services: Services, point:
 def test_the_doors_are_closed_to_strangers_and_say_so_once(bench: Bench) -> None:
     bench.say(MALLORY, MALLORY, "/start")
     assert bench.tg.texts(MALLORY) == [
-        "The doors are not open yet. This table is invite-only for now, and your name is "
-        "not on the list."
+        "Not yet, I'm afraid. My table is by invitation for now, and your name is not on the list."
     ]
     bench.say(MALLORY, MALLORY, "let me in")
     bench.say(MALLORY, MALLORY, "/start")
@@ -694,7 +763,7 @@ def test_code_rendered_commands_cost_nothing_and_change_nothing(bench: Bench) ->
         ("quests", "Goal: Relight the lamp"),
         ("recap", "The story has only just begun."),
         ("rolls", "No dice have been rolled"),
-        ("help", "How to play"),
+        ("help", "How we play"),
         ("/help", "ooc:"),
         ("xyzzy", "Fool."),
         ("/nonsense", "I do not know that command"),
@@ -836,7 +905,8 @@ def test_new_puts_a_story_back_on_the_shelf_without_deleting_it(bench: Bench) ->
     begin_story(bench)
     bench.tap(ALICE, ALICE, 0)
     bench.say(ALICE, ALICE, "/new")
-    assert "ready to play" in bench.last(ALICE).text
+    assert "One story is ready" in bench.last(ALICE).text
+    assert "Another, then." in bench.last(ALICE).text
     with bench.store(ALICE) as store:
         assert store.active_campaign_id() is None
         (kept,) = store.campaigns()
@@ -975,7 +1045,7 @@ def test_a_stale_try_again_is_answered_with_a_word_not_with_the_scene_again(
     begin_story(bench)
     bench.tap(ALICE, ALICE, 0)
     notice = bench.last(ALICE)
-    assert "Tap to try again" in notice.text
+    assert "tap Try again" in notice.text
     retry = notice.buttons()[0]["callback_data"]
     bench.tap(ALICE, ALICE, 0)  # the first try again fails too, and leaves a second notice
     bench.tap(ALICE, ALICE, 0)  # the second one tells the scene

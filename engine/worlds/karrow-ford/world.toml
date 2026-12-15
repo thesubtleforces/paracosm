@@ -5,6 +5,9 @@ shape = "siege"
 rating = "PG-13"
 genre = "fantasy last stand"
 pitch = "You are one of twelve tired soldiers holding the only bridge for thirty miles, and a mercenary army means to cross it tonight. Hold it until dawn, or the valley behind you loses its winter grain."
+# Two lines that have already begun this story. One opens the shelf, a different one
+# each time. It tells only what the first scene shows.
+hook = "Twelve of you hold the bridge. Across the river they are still lighting campfires."
 goal = "Hold the bridge at Karrow Ford until the relief column arrives at dawn."
 stakes = "The valley's winter grain, and everyone who starves without it."
 tone = "gritty low-fantasy last stand, grim humour, hard choices"

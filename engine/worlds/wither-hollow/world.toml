@@ -5,6 +5,9 @@ shape = "escape"
 rating = "PG-13"
 genre = "gothic ghost story"
 pitch = "You are in an old house on the night its owner's will is to be read. Every door has locked itself, and every clock is running toward midnight. Find the way out, or the house keeps you."
+# Two lines that have already begun this story. One opens the shelf, a different one
+# each time. It tells only what the first scene shows.
+hook = "Every door in the house has locked itself. Every clock agrees that it is almost midnight."
 goal = "Get out of Wither Hollow before the clocks strike midnight."
 stakes = "The house keeps whoever is still inside."
 tone = "gothic chiller, candlelit and uneasy, more dread than gore"

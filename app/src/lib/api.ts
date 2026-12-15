@@ -5,6 +5,7 @@
  * same turn, so a lost connection is answered by asking again, never by playing twice.
  */
 
+import type { FrontWords } from './words';
 import type { Beat, Entered, Opened } from './walk';
 
 export type Choice = {
@@ -45,6 +46,8 @@ export type Reply = {
   say: string;
   pin: string;
   title: string;
+  /** Two lines that have already begun a story, at the head of the shelf. */
+  epigraph?: string;
   goal: string;
   hero: string;
   stats: string;
@@ -84,7 +87,9 @@ export type Home = {
   news: { title: string; kind: string; at: number }[];
   last_seq: number;
   /** `shelf` is the line before the stories: what they are, and that one is chosen. */
-  words: { welcome: string; adults: string; shelf?: string };
+  /** What the shelf says, in order: two lines of a story, the greeting, what the stories
+   *  are, the age line. ``opening`` and ``word`` are absent from an older game. */
+  words: { welcome: string; adults: string; shelf?: string; opening?: string; word?: string };
 };
 
 export type Summary = {
@@ -160,6 +165,8 @@ export type Site = {
   devices: boolean;
   /** Who sells the game and how to write to them, as the terms give it. */
   legal?: { contact?: string; seller?: string; draft?: boolean };
+  /** What the front page says, from the game's own catalogue. Absent from an older game. */
+  words?: Partial<FrontWords>;
 };
 
 /** One of the terms and notices, with the seller's own details filled in by the game. */

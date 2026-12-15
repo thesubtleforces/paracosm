@@ -79,11 +79,11 @@ numbers them and gives each the Worldbuilder plan for thirty days.
 Asking for testers is welcome in most places where asking for players is not. Say what
 it is, how long it takes, and what you want back.
 
-> I've built a text-adventure game master that runs in Telegram. You describe a world, or
-> pick one, and it runs a short story with real dice and a real ending in about ten
-> minutes. It is written by an AI and says so. I'm looking for ten adults (18+) to play
-> one story with nobody helping, and tell me the moment it lost them. It is free. Reply
-> or message me and I'll send you an invitation.
+> I've built a story game that runs in Telegram, told by an AI Game Master. You pick a
+> story or describe a world, say what you do, and real dice settle what is uncertain.
+> Each story can end more than one way, and the first takes about ten minutes. I'm
+> looking for ten adults (18+) to play one story with nobody helping, and tell me the
+> moment it lost them. It is free. Reply or message me and I'll send you an invitation.
 
 One invitation each, so that a link cannot be passed around:
 
@@ -105,7 +105,7 @@ answered.
 | Your own Telegram channel (the dev log) | The game's one home. Everything else points here | What changed this week and what is next: `paracosm news draft` prints the facts | It is yours: no rules but your own. Comments on |
 | The Daily, wherever you already post | A serial people can follow. Every post is playable in one tap | Yesterday's result and today's premise, with the Daily's link | Never spoil how a chapter can end |
 | Solo role-playing and tabletop communities | The audience the game is for: people who want a fair game with no group to hand | A devlog post as yourself: what you built, what is hard, what you want to know | Read each place's rules on the day. Many allow your own work only in a weekly thread, or after you have taken part. Say that an AI writes the stories: some places do not want that, and it is better to learn so from the rules than from the replies |
-| Interactive-fiction communities | People who care about a fair parser, a real ending and good prose | The design problem, not the product: how the game commits a check before the dice roll | The same. They will test whether the dice are honest: `/rolls` shows every roll |
+| Interactive-fiction communities | People who care about a fair parser, a proper ending and good prose | The design problem, not the product: how the game commits a check before the dice roll | The same. They will test whether the dice are honest: `/rolls` shows every roll |
 | An itch.io page with a devlog | A page that lasts, where this audience already looks | One paragraph, three screenshots of a starter world, the link | A page for a game played elsewhere should say so in its first line |
 | Telegram's own directories | People there are already in Telegram | The bot's description and picture, set once in @BotFather | A bot is listed in the Mini App Store only once it has a main Mini App, which you set in @BotFather when the site is up (`RUNBOOK.md`, "The site") |
 | The people who keep comparison lists of AI story games | Where someone choosing between these games already looks | A short note, once: what it is, what is different, a link, and that you will answer questions | One message. Never a second if there is no answer |
@@ -115,12 +115,18 @@ would have to post more than once to be seen.
 
 ### Drafts to rewrite
 
+These are in your voice, the maker's, and not the Game Master's: a post is a person
+talking. What they lead with follows [the brand notes](../design/BRAND.md): a story with
+more than one ending, where your choices and your luck decide which. They do not call
+it a tabletop game with an AI in it, which is where every other game of the kind stands.
+
 **The dev log, on opening day**
 
-> The doors are open. Paracosm is a game master in your Telegram: pick a world or
-> describe your own, and play a short story with real dice to a real ending. The first
-> story takes about ten minutes and is free. It is written by an AI, it is for adults,
-> and I read every note you send with /feedback. Start here: [link]
+> The doors are open. Paracosm is a story game in your Telegram, told by an AI Game
+> Master: pick a story, or describe a world of your own. You choose, the dice have their
+> say, and each story can end more than one way. The first takes about ten minutes and
+> is free. It is for adults, and I read every note you send with /feedback. Start here:
+> [link]
 
 **The Daily, each day**
 

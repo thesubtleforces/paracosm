@@ -39,6 +39,7 @@ PLAN_META_FILE = "plan-meta.json"
 # still plays. 2: a plan lists the story's people, its labels give nothing away, its finale
 # is one scene with the decision in it, and five first chapters gained a third step.
 PLAN_VERSION = 2
+MAX_HOOK = 160  # a hook is two short lines: longer, and it is a pitch
 
 
 class WorldError(ValueError):
@@ -72,6 +73,7 @@ class World:
     first_objectives: list[dict[str, Any]] = field(default_factory=list)  # id, label, total
     first_chapter_title: str = ""
     clock: dict[str, Any] | None = None
+    hook: str = ""  # two lines that have already begun the story, for the head of the shelf
 
 
 def valid_world_id(world_id: str) -> bool:
@@ -173,12 +175,20 @@ def world_from_toml(raw: dict[str, Any]) -> World:
         first_objectives=objectives,
         first_chapter_title=str(first.get("title", "")),
         clock=dict(raw["clock"]) if raw.get("clock") else None,
+        hook=shorten(str(raw.get("hook", "")), MAX_HOOK),
     )
 
 
 def brief_digest(world: World) -> str:
-    """A fingerprint of a world's public brief, to notice when it changes under its plan."""
-    text = json.dumps(to_json(world), sort_keys=True, ensure_ascii=False)
+    """A fingerprint of a world's public brief, to notice when it changes under its plan.
+
+    The hook is left out: it is said on the shelf and nowhere in the story, so no plan
+    depends on it, and a plan written before a story had one is still that story's plan.
+    """
+    brief = to_json(world)
+    assert isinstance(brief, dict)
+    brief.pop("hook", None)
+    text = json.dumps(brief, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 

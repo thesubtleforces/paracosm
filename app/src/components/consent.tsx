@@ -2,22 +2,26 @@
  * The first screen, once. It says an AI writes the story, names who the player's words
  * are sent to, and asks for agreement and for their age in one tap, before anything is
  * sent anywhere.
+ *
+ * Two lines of a story come first, as they do everywhere the game is met. What is asked
+ * and what is promised is said plainly, with nobody in character: the Game Master speaks
+ * on the next screen.
  */
 
 import { router } from 'expo-router';
 
-import { Body, Button, Card, Muted, Screen, Title } from '@/components/ui';
+import { Body, Button, Card, Epigraph, Muted, Name, Screen } from '@/components/ui';
 import { useSession } from '@/lib/session';
+import { frontWords } from '@/lib/words';
 
 export function Consent() {
-  const { agree } = useSession();
+  const { agree, site } = useSession();
+  const words = frontWords(site?.words);
   return (
     <Screen>
-      <Title>Paracosm</Title>
-      <Body>
-        A Game Master at your table. It rolls real dice, it plays fair, and every story has an
-        ending.
-      </Body>
+      <Name word={words.word} />
+      <Epigraph>{words.opening}</Epigraph>
+      <Body testID="promise">{words.promise}</Body>
       <Card>
         <Body>An AI writes the story.</Body>
         <Muted>
@@ -31,7 +35,7 @@ export function Consent() {
       <Button
         kind="accent"
         testID="agree"
-        label="I agree, and I am 18 or over"
+        label="Sit down (I agree, and I am 18 or over)"
         onPress={() => void agree()}
       />
       <Button label="Read the terms" onPress={() => router.navigate('/terms')} />

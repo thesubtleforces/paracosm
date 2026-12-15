@@ -40,9 +40,11 @@ const home: Home = {
   news: [],
   last_seq: 0,
   words: {
-    welcome: 'Paracosm is a story game.',
+    opening: 'Someone has cut the clapper out of the great bell. The festival is in three days.',
+    welcome: 'There you are. I kept a light on.',
     adults: 'For adults.',
-    shelf: 'One story is ready to play, written by the AI as you go. Choose it below, or describe a world of your own.',
+    shelf: 'One story is ready, and it has more than one ending. Begin it below, or describe a world of your own and I\u2019ll build it.',
+    word: 'n. a richly detailed imaginary world.',
   },
 };
 
@@ -89,7 +91,7 @@ test('opened by an invitation, the app shows the shelf: the invitation has done 
 test('the first screen says what the stories are before it shows them, and what kind each is', async () => {
   await open([]);
   // From the live test: a blurb, then stories, and nothing to say what they were or that one is chosen.
-  expect(screen.getByTestId('shelf').props.children).toContain('written by the AI as you go');
+  expect(screen.getByTestId('shelf').props.children).toContain('it has more than one ending');
   expect(screen.getByText('storm-night mystery')).toBeTruthy();
   expect(screen.getByText(/^You are the keeper’s apprentice\./)).toBeTruthy();
 });
@@ -97,6 +99,21 @@ test('the first screen says what the stories are before it shows them, and what 
 test('a game that does not yet send the line still has a heading over its stories', async () => {
   await open([], { ...home, words: { welcome: 'Paracosm.', adults: 'For adults.' } });
   expect(screen.getByTestId('shelf').props.children).toContain('Choose a story');
+  // And an older game sends no story lines and no word under the name: neither is made up.
+  expect(screen.queryByTestId('epigraph')).toBeNull();
+  expect(screen.queryByTestId('the-word')).toBeNull();
+});
+
+test('the shelf opens on two lines of a story, then the Game Master, with the word under the name', async () => {
+  await open([]);
+  // A line each: where the first ends, the second begins.
+  expect(screen.getByTestId('epigraph').props.children).toBe(
+    'Someone has cut the clapper out of the great bell.\nThe festival is in three days.',
+  );
+  expect(screen.getByTestId('epigraph').props.accessibilityLabel).toBe(home.words.opening);
+  expect(screen.getByTestId('welcome').props.children).toBe('There you are. I kept a light on.');
+  expect(screen.getByTestId('the-word').props.children).toBe('n. a richly detailed imaginary world.');
+  expect(screen.getByText('✨ Or tell me about a world of your own')).toBeTruthy();
 });
 
 test('opened by a card someone passed on, the app goes straight to what the card opens', async () => {

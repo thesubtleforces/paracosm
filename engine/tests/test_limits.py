@@ -96,7 +96,7 @@ def test_when_the_doors_are_open_but_full_a_stranger_gets_a_place_in_line(
     for user, name in ((ALICE, "Alice"), (BOB, "Bob"), (CARA, "Cara")):
         bench.tg.add_user(user, name)
     bench.say(ALICE, ALICE, "/start")
-    assert "ready to play" in bench.last(ALICE).text  # today's one place
+    assert "One story is ready" in bench.last(ALICE).text  # today's one place
     bench.say(BOB, BOB, "/start")
     assert "You are number 1 in line" in bench.last(BOB).text
     bench.say(CARA, CARA, "/start")
@@ -106,10 +106,10 @@ def test_when_the_doors_are_open_but_full_a_stranger_gets_a_place_in_line(
     open_doors.clock.advance(86_400 + 1)  # type: ignore[attr-defined]
     assert open_doors.admissions.admit_waiting() != []
     assert bench.frontend.notify_seated() == 1
-    assert bench.last(BOB).text == "Your seat at the table is ready. Send /start to begin."
+    assert bench.last(BOB).text == "Your seat is ready. Send /start and we begin."
     assert "number 2 in line" in bench.last(CARA).text  # Cara has heard nothing new yet
     bench.say(BOB, BOB, "/start")
-    assert "ready to play" in bench.last(BOB).text
+    assert "One story is ready" in bench.last(BOB).text
     assert bench.frontend.notify_seated() == 0  # told once
 
 
@@ -121,7 +121,7 @@ def test_people_who_were_playing_before_the_doors_opened_never_wait(open_doors: 
     bench.say(BOB, BOB, "/start")  # was on the pilot's list
     bench.say(CARA, CARA, "/start")  # had already begun a story once
     for user in (BOB, CARA):
-        assert "ready to play" in bench.last(user).text
+        assert "One story is ready" in bench.last(user).text
     assert open_doors.admissions.waiting() == 0
 
 
@@ -139,7 +139,7 @@ def test_a_paused_free_play_budget_holds_new_stories_and_spares_those_under_way(
     assert bench.state(ALICE).turn == 1  # her story carries on
     bench.say(BOB, BOB, "/start")
     bench.tap(BOB, BOB, 0)
-    assert "new stories are resting. Please try again tomorrow" in bench.last(BOB).text
+    assert "new stories are resting. Come back tomorrow" in bench.last(BOB).text
     assert bench.state_or_none(BOB) is None
     bench.say(BOB, BOB, "/build a lighthouse at the edge of a desert of glass")
     assert "new stories are resting" in bench.last(BOB).text

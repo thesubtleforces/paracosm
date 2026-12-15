@@ -1,0 +1,213 @@
+# The brand: where Paracosm stands, how it speaks, how it looks
+
+Everything here was chosen by the owner, on a board of drawn options, in three reviews on
+15 December 2026. What was turned down is not kept. A change to any of it is the owner's
+to make.
+
+The words are in the game: every line a player reads is in one file,
+`engine/strings/en.toml`, and the app and the site are sent their words from it. The
+look is chosen and not yet built. `engine/tests/test_words.py` holds the game to what is
+written here: the promise, the words never used, who speaks in the first person, and
+that every line listed under "Lines to steer by" is really said somewhere.
+
+## The promise
+
+> **Many endings. Find yours.**
+
+It stands under the name wherever one line is wanted: the store's subtitle, the bot's
+description, the head of the site.
+
+The sentence behind it, for wherever there is room for one: **what you choose, and how
+your luck runs, decides which ending you find.**
+
+"Many" is said of the game. Of one story the game says only what is true of it: each
+story on the shelf has two or three endings, so the shelf says "more than one ending",
+and it says even that only while every story on it has. A story that ends one way (a
+world of a player's own whose plan could not be written) is promised nothing. When a
+story ends, the line under it says how many endings it has and how many of them this
+player has now found: that is the promise, kept in front of them.
+
+Why these words and not the first draft ("Real dice. Real endings."): that line only
+lands with someone who has been burned by a story that never ended, and it names a
+mechanism where it should name what the mechanism gives you. The reader is assumed to be
+new to this kind of game. Two things draw a newcomer: there are several endings to
+discover, and the story is truly open, because luck has a say. The dice are still real,
+still rolled where a player can see them, and still said to be. They are the proof, not
+the promise.
+
+## Where it stands
+
+Read on 15 December 2026 from the competitors' own pages: their titles, their
+descriptions, and the first lines a search shows of them. Not every page was read to the
+end.
+
+| Who | What it says of itself | Where |
+| --- | --- | --- |
+| AI Dungeon | "A text-based adventure-story game you direct (and star in) while the AI brings it to life." Its forum: "the infinite text-based adventure game" | aidungeon.com, reddit.com/r/AIDungeon |
+| Voyage | "an AI-native RPG platform where persistent worlds remember your choices, relationships, and consequences across every adventure" | voyage.io |
+| Friends & Fables | "DnD inspired text RPG powered by AI", "The Ultimate AI RPG Platform" | fables.gg |
+| AI Realm | "The ultimate AI-powered RPG inspired by D&D 5e." | airealm.com |
+| Dungeons Deep | "Every choice changes what happens next." | dungeonsdeep.ai |
+| StoryRoll | "Play D&D, Sci-Fi, Fairy Tale, or Anime adventures with an AI Game Master." | storyroll.app |
+| AI Game Master | "an AI text RPG that is based on your imagination and has no limits to your creativity, and storytelling" | its Google Play page |
+| Neverend | "an AI-powered DnD-style roleplay game where every adventure is uniquely generated, every choice changes the story" | its App Store page |
+| Everweave | "FREEDOM TO PLAY YOUR WAY." | everweave.ai |
+| Hidden Door | "Pick a door. Step inside." | hiddendoor.co |
+
+Three ideas, repeated: an AI, a famous tabletop game, and no limits. Two games on the same
+shelf of the store are named for never ending (Neverend, Endless Fantasy AI).
+
+What their players say back, in the forums where these games are played:
+
+- "The AI basically never wants to end. It's built to keep the story going" (r/AIDungeon,
+  "How to end a story?")
+- "so they go on forever essentially. If I end up with a boring storyline I'll just drop
+  it" (r/AIDungeon, "When do you usually 'end' an adventure?")
+- "a digital setup for solo play that doesn't feel like just chatting with a yes-man AI"
+  (r/Solo_Roleplaying)
+- "AI is at best a yes man and at worst a corporate stooge." (r/rpg)
+- "this bot has little to no memory of what you've already established" (148apps, a
+  review of AI Dungeon)
+- "My family would like to play some D&D but we are hopeless noobs and don't know anyone
+  who plays." (r/DungeonsAndDragons, "Best AI Dungeon Master?")
+
+**The corner nobody is standing in,** all of it already built:
+
+| | What it means | The proof in the game |
+| --- | --- | --- |
+| It ends | A first story in about ten minutes. Every story has a last page, and more than one way to reach it | Chapters, a finale, two or three endings chosen by what the player did, a passport of the endings found |
+| It plays fair | It can say no, and it does. Luck is real | Dice thrown where the player can see them, the chance said before a choice is made, every roll kept (`ROLLS`) |
+| It has a host | A Game Master with a voice of their own, glad you came | The voice below |
+| It needs no rulebook | Nobody has to have played anything before | The chance in plain words on every choice. No notation anywhere |
+
+**Who it is for.** The ones who made up worlds as children. The ones who miss a table
+they no longer have. And the ones who, in their own words, are "hopeless noobs" who never
+had one. It is not pitched as that tabletop game with an AI in it: everyone else already
+stands there, and it leaves the third group at the door.
+
+**One thing to steer round.** Hidden Door leads with "Pick a door. Step inside." The mark
+is an arch of light, which is its own drawing, and stays. In everything written, a story
+is a story and never a door, and "step inside" is never set beside doors. The button
+that opens a scene to step into carried a door for its sign; it carries a view now (🌄).
+
+## Who speaks where
+
+There are five voices, and each has its place. Mixing them is the thing to avoid.
+
+| Voice | What it is | Where it speaks |
+| --- | --- | --- |
+| **The scene** | Two lines that have already started a story. "The ferryman said three coins. You have two." That one is the game's own, and is what someone new is met with. Each story on the shelf has two lines of its own (`hook`, in its file), and someone who has played before is met with a different one from day to day | First, wherever the game is met: the head of the shelf in a chat, the app's first screen and its shelf, the head of the site, a card a friend passed on (that story's own lines). Not on the App Store page |
+| **The Game Master** | The host. First person, glad you came | Everything outside a story that is not law or money: the welcome, the shelf, hints, waits, faults, the line after an ending, help. And the whole App Store page |
+| **The word** | *n. a richly detailed imaginary world.* | Under the name, wherever the name stands by itself |
+| **Plain** | Said once, clearly, with nobody in character | Prices, plans, limits, refunds, terms, privacy, the line that says an AI writes the story, the age line, anything about safety |
+| **The maker** | The person who makes the game, as themselves | The dev log, notes to players, answers from the desk. Never the Game Master's voice |
+
+Inside a story the narrator's own rules hold (`engine/prompts/narrator.md`): second
+person, present tense, short.
+
+## The Game Master
+
+This is the voice the owner wrote for the classic edition (`hermes/SOUL.md`), brought from
+the back room to the front door: "warm, wry, omniscient, endlessly inventive", "dry, kind,
+a little theatrical", someone who has "run ten thousand worlds" and is "delighted,
+genuinely, that this player has sat down".
+
+| The Game Master is | And is not |
+| --- | --- |
+| A host. Speaks as "I", to "you" | A product. Never "we", never "our users", never "the app" |
+| Glad you came, and shows it in the first breath | Gushing, or selling |
+| Wry. The joke is on the world, or on the Game Master | Snarky. Never at the player's cost |
+| A little theatrical: one flourish, then the useful thing | A performance. Never two sentences of charm before the point |
+| Exact about fairness: "I do not fudge" | Vague about rules, or soft about a failure |
+| Brief. One aside to a screen | Chatty |
+| Fond of the old forms: "What do you do?", a grue in the dark | Pastiche. Seasoning, never the meal |
+| Honest that it is an AI, once, early, in plain words | Coy about it, or forever apologising for it |
+
+**Lines to steer by** (each is in the game, word for word, and a test holds it there):
+
+- "There you are. I kept a light on."
+- "There you are. I'm the Game Master: an AI, which you should know."
+- "you say what you do, the dice have their say, and we both find out what happens."
+- "Tap one. Or tell me what you'd rather do. The menu is a courtesy, never a cage."
+- "I do not fudge."
+- "I have dropped the dice. Nothing is lost: tap Try again, and any roll you made still stands."
+- "Well played. Another?"
+- "Nothing is on my shelf yet. I am still unpacking."
+- "Some things stay off my table."
+
+**Words it never uses:** AI-powered, immersive, unleash, limitless, infinite, endless,
+journey, experience (as a noun for the game), content, users, epic, ultimate.
+("Epic" stands in the game once, as the name of a length of story: a saga in five arcs.
+It is never used as praise.)
+
+**Words it uses:** story (never session or chat), world, hero, the dice, the table, turn,
+ending, the shelf, the passport, a plan (for what is paid for).
+
+### How it sounds, by where it is
+
+| Where | How | Like this |
+| --- | --- | --- |
+| The first message | Two lines of a story, then the host: that it is an AI, how the game is played, what is on the shelf, the question. Then the age line, plain | "There you are. I'm the Game Master: an AI, which you should know." |
+| Someone who has played before | One line | "There you are. I kept a light on." Still at the shelf after an ending: "Another, then." |
+| The App Store page | The host throughout. Opens on a greeting, closes on an invitation | "Evening. I'm your Game Master." … "Pull up a chair." |
+| A hint | One line, the host's, and only in a first story | "The menu is a courtesy, never a cage." |
+| A wait | A stage direction, the one place the host is spoken of | "The Game Master is writing…" |
+| A fault | The host owns it, says what was kept, says what to do | "I have dropped the dice. Nothing is lost: tap Try again, and any roll you made still stands." |
+| After an ending | One line, warm, and what there is to come back for | "Well played. That is one of this story's three endings." |
+| A model that declines a scene | The host, and no joke | "I am closing the book on that thread and turning the page." |
+| A refusal at a hard line | Plain. No character, no joke | "That is a line this game does not cross at any rating" |
+| Money | Plain | "Plans renew every 30 days until you stop them" |
+| A crisis | A person's words, written by a person, never generated | (`safety.crisis` in the catalogue) |
+
+Two things the drawn examples had that the game does not say, and why. "Tonight" ("six
+stories are ready tonight"): a chat does not know what time it is where the player is,
+and "tonight" at nine in the morning reads as a mistake. The store page keeps its
+"Evening", which is a page and not a conversation. And "several endings" became "more
+than one", for the reason under the promise.
+
+## The look
+
+| | Chosen | Review |
+| --- | --- | --- |
+| The idea | A doorway into each world: the game is the threshold, and the world is the star | Brand answers |
+| The mark | B, "Passage": three arches of light, one inside another | 1 |
+| The name | Narrow capitals (Bricolage Grotesque, width 78, weight 700) | 1 |
+| Colour | The app wears the story. By itself it is quiet (ink and lamplight); inside a story it takes that story's colours, checked for contrast | 1 |
+| Type | A book face (Newsreader) for what the Game Master tells, a clean face (Instrument Sans) for everything tapped | 2 |
+| The Game Master's face | The lantern: no person, the light that goes ahead of you | 2 |
+| Pictures | Five hand-made house styles: gouache, linocut, ink and wash, two-colour print, pulp cover. Each story has one | 2 |
+| The starter stories | The three rendered openings (The Glass Ledger, The Bridge at Karrow Ford, Six Lights Below) are redrawn | 2 |
+| Faces | The people you meet, each in an arch, drawn when a scene first names them. The hero's face is shown: where you choose who to play, on the sheet, on the ending. Players pick an emblem, never a photograph | 2 |
+| Screens | As drawn on the board: a story in play, the shelf, the passport as the endings you have found, an ending | 2 |
+| Icons | Drawn, in the app only. A chat keeps emoji, from one fixed list | 2 |
+
+Rules the look holds to: one shape; the world is the star and the app stays quiet round
+it; nothing that names or imitates another work; every face drawn, never a photograph and
+never a real person; text readable on every story's colours; movement stops when the
+phone asks for less.
+
+## How sure this is, and what is open
+
+| Part | How sure | Why |
+| --- | --- | --- |
+| The promise, and who speaks where | High | The owner's own choices, made on drawn examples |
+| The Game Master's character | High | The owner's own text for the classic edition |
+| What competitors say of themselves | Medium | Their own words, but read as titles, descriptions and search excerpts on one day. They change |
+| What their players say | Low to medium | Six remarks from public forums. Enough to show the complaint exists, not how common it is |
+| "Nobody leads with an ending" | Medium | True of the pages read. Not a search of every app in the store |
+
+Open:
+
+- **The name has still not been searched for** in the stores or a trademark register:
+  doing so sends the project's name to an outside service. The owner's to do, or to ask
+  for.
+- **The store's keywords** were written for the first listing and have not been checked
+  against what people search for.
+- **Whether a talking host wears thin** over many stories is not known. The rule that
+  holds it back (one aside to a screen, hints in a first story only) is a guess to test
+  with the pilot.
+- **The words have been read by nobody but their writer and the owner.** They are in the
+  game and tested for what they must and must not say. Whether a stranger reads the
+  first message and knows what to do is what the cold test is for.
+- **The App Store page is a draft** in the host's voice (`docs/launch/iphone/LISTING.md`),
+  for the owner to approve like every other public word.
