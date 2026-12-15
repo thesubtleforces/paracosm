@@ -168,13 +168,15 @@ listed there.
 | The typeface files | `src/lib/fonts.ts`, loaded once in `src/app/_layout.tsx`. On the web each name is followed by faces every device has, so a slow or missing file falls back to something of the same kind | The built pages carry the faces' licence (`public/fonts-licence.txt`) |
 | The mark and the name | `src/components/mark.tsx`. The name's letters are outlines (`wordmark-path.ts`), generated once from the face | |
 | The Game Master's lantern | `src/components/lantern.tsx`, beside what it says outside a scene (`Said`) and beside an aside | |
-| Icons | `src/components/icon.tsx` draws `icon-paths.ts`: the app's places, the goal, the hero, the clock, the roll, and twenty kinds of thing a hero does | A name the app has no drawing for draws nothing, and is never an error |
+| Icons | `src/components/icon.tsx` draws `icon-paths.ts`: the app's places, the goal, the hero, the clock, the roll, and the twenty kinds of thing a hero does, with a plain mark, a decision and a refusal | A name the app has no drawing for draws nothing, and is never an error. An engine test (`test_kinds.py`) holds the drawings to the game's list |
 | What the Game Master tells | `Told` in `src/components/ui.tsx`: the book face, on the page itself and not in a card | |
 | A card of the game's | `cardBlocks` in `src/components/reply-view.tsx`: a short line that a chat leads with an emoji is set as a heading, and the emoji is left to the chat | `tests/story.test.tsx` |
 | The app's own pictures | `scripts/icons.mjs` draws the icon, the splash and the page's icon from the mark | |
 
-The app writes no emoji of its own. One still reaches the screen: a choice in a story
-shows the emoji its narrator picked, until the game sends each choice's kind.
+The app writes no emoji of its own and shows none of a chat's. A choice in a story is
+drawn as the kind of thing it is, which the game sends with it (`kind`, in
+[API.md](API.md)); one of the game's own buttons is drawn by what it does, or stands as
+words alone.
 
 ## A move
 
@@ -207,7 +209,7 @@ From `app/`, after `npm install`:
 | --- | --- |
 | `npm test` | 137 component tests: the client (a move by id, asking again, refusals), the first screen and every way of getting in, the front page, beginning a story from the shelf and what is shown when the game says no or asks something first, the story screen's goal header, the table screen for a private chat and for a group, the terms and notices, the Plans screen with the store stood in, deleting an account and reporting a scene, Sign in with Apple and the age signal, notifications, and pictures, clips, voice and the dice |
 | `npm run typecheck` | The TypeScript compiles |
-| `npm run e2e` | Builds the pages, starts the engine on stand-in models (no keys, nothing spent) serving them from its own address as a server does, and drives them in a real browser at phone size: 116 checks |
+| `npm run e2e` | Builds the pages, starts the engine on stand-in models (no keys, nothing spent) serving them from its own address as a server does, and drives them in a real browser at phone size: 118 checks |
 | `npm run site:check` | The pages committed in `site/` are what the app builds now. The build names each module by its path, so the same source gives the same files on every run and every machine |
 | `bash ios.sh --check` | The types, the component tests, and what the iPhone build will declare to Apple (15 lines), on any machine and with no account |
 

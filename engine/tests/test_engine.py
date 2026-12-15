@@ -43,7 +43,7 @@ def test_one_tap_from_the_card_to_scene_one_with_the_goal_in_view(bench: Bench) 
     card = bench.last(ALICE)
     assert "I'm the Game Master: an AI" in card.text and "18 or older" in card.text
     assert [b["text"] for b in card.buttons()] == [
-        "🗼 The Drowned Light", "✨ Build your own world", "🎲 Surprise me",
+        "🗼 The Drowned Light", "🖋 Build your own world", "🎲 Surprise me",
     ]  # fmt: skip
 
     calls_before = len(bench.engine.models.models["fake"].calls)  # type: ignore[attr-defined]
@@ -59,7 +59,7 @@ def test_one_tap_from_the_card_to_scene_one_with_the_goal_in_view(bench: Bench) 
     # A first story teaches by playing.
     assert "Tap one. Or tell me what you'd rather do." in scene.text
     labels = [b["text"] for b in scene.buttons()]
-    assert labels[0].startswith("1  🪜") and labels[-1] == "🎭 Play someone else"
+    assert labels[0].startswith("1  🧗") and labels[-1] == "🎭 Play someone else"
     assert len(labels) == 4
     # Scene 1 is pre-written: no model was called to show it.
     assert len(bench.engine.models.models["fake"].calls) == calls_before  # type: ignore[attr-defined]
@@ -789,9 +789,9 @@ def test_a_choice_says_its_chance_and_a_scene_says_what_is_at_risk(services: Ser
     begin_story(bench)
     opening = bench.scenes(ALICE)[-1]
     assert [found["text"] for found in opening.buttons()][:3] == [
-        "1  🪜 Climb to the lamp room · 70%",  # Agility +1 against an ordinary 11
+        "1  🧗 Climb to the lamp room · 70%",  # Agility +1 against an ordinary 11
         "2  🔎 Search the keeper's quarters · 75%",  # Wits +2
-        "3  🏮 Pick up the keeper's lantern",  # not rolled for: it simply works
+        "3  🎒 Pick up the keeper's lantern",  # not rolled for: it simply works
     ]
     # Under where the story stands, as one block, and never on a button.
     assert "<i>Chapter 1 of 3 · 0 of 2 lamp faults found · " in opening.text
@@ -810,10 +810,10 @@ def test_a_choice_says_its_chance_and_a_scene_says_what_is_at_risk(services: Ser
     # a hard test of Might is an even chance sound, and one in four hurt.
     assert "wounded" in state.seats[0].conditions
     assert [found["text"] for found in climbed.buttons()] == [
-        "1  🧭 Follow the strongest lead · 75%",
-        "2  💥 Force the issue, whatever it costs · 25%",
-        "3  👀 Wait and watch a moment",
-        "4  ⚖️ Settle the matter of spared brine · 65%",
+        "1  👣 Follow the strongest lead · 75%",
+        "2  ⚔️ Force the issue, whatever it costs · 25%",
+        "3  💤 Wait and watch a moment",
+        "4  🤝 Settle the matter of spared brine · 65%",
     ]
     assert "At risk: 2 harm · 4 trouble" in climbed.text
 

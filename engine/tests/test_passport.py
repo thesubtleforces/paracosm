@@ -262,7 +262,7 @@ def test_a_story_a_player_built_is_carded_without_opening_it_to_anyone(bench: Be
     bench.say(BOB, BOB, f"/start {code}")
     shelf = bench.last(BOB)
     assert "A friend finished a story they built themselves here." in shelf.text
-    assert title not in shelf.text and "✨ Build your own world" in [
+    assert title not in shelf.text and "🖋 Build your own world" in [
         b["text"] for b in shelf.buttons()
     ]
 

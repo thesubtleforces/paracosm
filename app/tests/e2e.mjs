@@ -183,6 +183,15 @@ try {
   check((await page.getByTestId('choice-1').last().getAttribute('aria-label')) === 'Climb to the lamp room · 70% · risks harm',
     'and a screen reader is told it in one sentence');
 
+  // Each choice is drawn as the kind of thing it is. A chat shows that as an emoji; the app
+  // shows none, here or anywhere on the screen.
+  const drawnAs = async (key, kind) =>
+    (await page.getByTestId(`choice-${key}`).last().getByTestId(`icon-${kind}`).count()) === 1;
+  check((await drawnAs(1, 'climb')) && (await drawnAs(2, 'search')) && (await drawnAs(3, 'use')),
+    'each choice carries the drawing for its kind');
+  check(!/\p{Extended_Pictographic}/u.test(await page.locator('body').innerText()),
+    'and the story screen shows no emoji at all');
+
   // A tap, then a typed action, then taps to the ending. The goal stays in view throughout.
   await page.getByTestId('choice-2').last().click();
   const bar = page.getByTestId('roll-bar').first();

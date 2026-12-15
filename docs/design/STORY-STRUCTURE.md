@@ -386,6 +386,58 @@ What this trades away: a scene mended on the second try has lost a sentence, and
 then that will be one the scene needed. And a narrator could still show the workings in
 words nobody listed: in 667 turns on real models it never did.
 
+### What kind of thing a choice is (15 Dec)
+
+Each choice used to carry an emoji its narrator picked, any emoji at all. No two scenes
+agreed on what a picture meant, the app could show nothing but a chat's emoji, and a
+choice that fitted nothing wore the sparkle every AI product wears.
+
+Now a choice says what kind of thing the hero would be doing, from one list of twenty
+(`engine/src/paracosm/game/kinds.py`). A chat shows a kind as an emoji, always the same
+one. The app draws it.
+
+| Finding out | With people | Moving | In danger | With things |
+| --- | --- | --- | --- | --- |
+| look 👀 | talk 💬 | go 👣 | fight ⚔️ | use 🎒 |
+| search 🔎 | persuade 🤝 | climb 🧗 | guard 🛡 | make 🔨 |
+| read 📖 | trick 🃏 | run 🏃 | heal 🩹 | open 🔓 |
+| think 🧠 | trade 💰 | sneak 🤫 | | rest 💤 |
+| | | steer 🧭 | | |
+
+What holds:
+
+- **The narrator names a kind and never a picture.** Its answer has no room for an emoji.
+  "other" (▫️) is an answer, for when nothing on the list is close.
+- **A kind off the list costs nothing.** It is put right to "other" before the answer is
+  held to its schema, and the scene stands. A picture beside a button is never what a
+  turn is spent on.
+- **Two kinds are the game's alone:** a decision a finale puts (⚖️) and the refusal the
+  game adds beside them (✋). At a finale everything that is simply done is marked as a
+  decision, whoever worded it. On real models "Give Brine a second chance" was called a
+  persuasion and "Hand Brine over to the wreckers" talk, or trade: marked by what each was
+  called, the mark told the choice the story tracks from the one beside it.
+- **A way toward the goal that the game adds** takes its kind from its own first verb.
+- **The six starter stories name a kind for each opening choice,** and no two choices of
+  an opening share one. A world file written before there were kinds is read by its
+  verbs.
+- **A story begun before this keeps the emoji it was saved with** in a chat. The app is
+  told no kind for those choices and draws nothing beside them.
+- **How a choice is marked is no part of a story's fingerprint,** so this change does not
+  make any plan look out of date. (A plan's note now keeps the fingerprint under a new
+  name, `brief2`: one stamped the old way is not judged by one made the new way.)
+- **No two emoji may be mistaken for each other at the size of a button.** "Use" was a
+  raised hand until it stood beside the refusal's raised hand; "think" was a thought
+  balloon beside the speech balloon of "talk".
+
+The list is written in four places: the engine, the narrator's instructions, the opening
+writer's, and the app's drawings. `engine/tests/test_kinds.py` holds them to each other.
+
+On real models, the eleven fixed scenes of the bake-off asked of the three narrators in
+use (DeepSeek Flash, Haiku, Kimi), six cents: 87 choices, every one a kind from the list,
+none "other". Read one by one, the kinds fit their labels, with two a person would have
+chosen differently ("Tie Brine up with the chain" as a trick, "Bar the stair against the
+wreckers" as making). Not measured: whether players read the pictures as meant.
+
 ### Sagas (12 Dec)
 
 One Epic arc change and one set of factions were asked of the real models on 12 Dec.

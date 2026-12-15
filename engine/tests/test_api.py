@@ -415,6 +415,10 @@ def test_a_story_is_played_through_the_api_from_the_shelf_to_its_ending(rig: Rig
     assert [(c["chance"], c["risk"]) for c in scene["choices"][:3]] == [
         (70, "harm"), (75, "time"), (None, ""),
     ]  # fmt: skip
+    # And what kind of thing it is, for the app to draw: the emoji beside it is a chat's.
+    assert [(c["kind"], c["emoji"]) for c in scene["choices"][:3]] == [
+        ("climb", "🧗"), ("search", "🔎"), ("use", "🎒"),
+    ]  # fmt: skip
     assert scene["roll"] is None  # nothing has been rolled yet
 
     second = app.tap(scene, index=1)

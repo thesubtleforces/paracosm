@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from paracosm.game.kinds import KINDS, emoji_of, guess
 from paracosm.game.models import (
     DIFFICULTIES,
     RATINGS,
@@ -40,6 +41,9 @@ PLAN_META_FILE = "plan-meta.json"
 # is one scene with the decision in it, and five first chapters gained a third step.
 PLAN_VERSION = 2
 MAX_HOOK = 160  # a hook is two short lines: longer, and it is a pitch
+BRIEF_STAMP = "brief2"  # where a plan's note keeps the fingerprint of the brief it was written for
+# A world a player described, and the button that asks for one: a pen, in a chat.
+OWN_EMOJI = "🖋"
 
 
 class WorldError(ValueError):
@@ -92,10 +96,18 @@ def _choice(raw: dict[str, Any], key: str) -> PendingChoice:
     risk = raw.get("risk", "none") if stat else "none"
     if risk not in RISKS:
         raise WorldError(f"unknown risk in opening choice: {risk}")
+    label = shorten(str(raw["label"]), 60)
+    # What kind of thing it is, from the fixed list. A file written before there were kinds
+    # names none: the label's own verb says, where it can.
+    kind = str(raw.get("kind") or "")
+    if kind and kind not in KINDS:
+        raise WorldError(f"unknown kind in opening choice {key}: {kind}")
+    kind = kind or guess(label)
     return PendingChoice(
         key=key,
-        label=shorten(str(raw["label"]), 60),
-        emoji=str(raw.get("emoji", "")),
+        label=label,
+        emoji=emoji_of(kind),
+        kind=kind,
         stat=stat,
         difficulty=difficulty,
         risk=risk,
@@ -184,10 +196,15 @@ def brief_digest(world: World) -> str:
 
     The hook is left out: it is said on the shelf and nowhere in the story, so no plan
     depends on it, and a plan written before a story had one is still that story's plan.
+    So is how a choice is marked, its kind and the emoji a chat shows for it: a plan
+    depends on what a choice does, never on the picture beside it.
     """
     brief = to_json(world)
     assert isinstance(brief, dict)
     brief.pop("hook", None)
+    for choice in (brief.get("opening") or {}).get("choices") or []:
+        choice.pop("emoji", None)
+        choice.pop("kind", None)
     text = json.dumps(brief, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
@@ -222,7 +239,9 @@ def write_plan(
         "model": model,
         "scripted": scripted,
         "planned_at": planned_at,
-        "brief": brief_digest(world),
+        # Named anew when what the fingerprint covers changed (a choice's mark left it): a
+        # plan stamped the old way is not judged against a fingerprint made the new way.
+        BRIEF_STAMP: brief_digest(world),
         "version": PLAN_VERSION,
     }
     (folder / PLAN_META_FILE).write_text(json.dumps(meta, indent=2), encoding="utf-8")

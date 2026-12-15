@@ -37,7 +37,7 @@ The sand-skiff hums under you, its sail the only shade for a hundred miles, and 
 
 [[opening.choices]]
 label = "Thread the standing glass, the short way"
-emoji = "⛵"
+kind = "steer"
 stat = "agility"
 difficulty = "hard"
 risk = "harm"
@@ -45,7 +45,7 @@ objective = "waystations"
 
 [[opening.choices]]
 label = "Read the wind and take the long curve"
-emoji = "🧭"
+kind = "think"
 stat = "wits"
 difficulty = "routine"
 risk = "time"
@@ -53,7 +53,7 @@ objective = "waystations"
 
 [[opening.choices]]
 label = "Check the cold-cask's seals"
-emoji = "🧊"
+kind = "look"
 
 [[cast]]
 name = "Asha Vane"

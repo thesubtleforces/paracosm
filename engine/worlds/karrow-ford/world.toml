@@ -37,7 +37,7 @@ Across the Karrow the campfires of the Red Company are being lit, one by one, mo
 
 [[opening.choices]]
 label = "Shore up the cracked portcullis"
-emoji = "🔨"
+kind = "make"
 stat = "might"
 difficulty = "routine"
 risk = "time"
@@ -45,7 +45,7 @@ objective = "defences"
 
 [[opening.choices]]
 label = "Rally the twelve with a plan"
-emoji = "📣"
+kind = "persuade"
 stat = "presence"
 difficulty = "routine"
 risk = "trouble"
@@ -53,7 +53,7 @@ objective = "defences"
 
 [[opening.choices]]
 label = "Climb up and count their fires"
-emoji = "🔭"
+kind = "climb"
 
 [[cast]]
 name = "Brenna Holt"

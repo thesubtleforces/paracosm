@@ -60,7 +60,13 @@ When you are told a scene is the final one, the story ends in it, whatever the l
   - Risk: none, harm, heavy_harm, time, trouble.
 - Set "attack" to true only when a threat is present and the choice is to fight it.
 - Use "sets_flag" only with a flag you were given, and only on the choice that would settle it, in a scene that has put that very decision in front of the hero with whoever it concerns present. Never to fill a place among the choices. The finale puts each open flag to the player, with a way to refuse it: you are told when a scene is the finale, and which flags it puts.
-- Each choice gets one fitting emoji.
+- Say what kind of thing each choice is, in "kind": the one word below that fits what the hero would be doing. The player sees it as a small picture beside the choice.
+  - Finding out: look (watch, examine), search (hunt for, track down), read (study, decipher), think (work it out, recall).
+  - With people: talk (ask, tell, call out), persuade (bargain, plead, win over), trick (lie, bluff, distract, disguise), trade (buy, sell, pay, bribe).
+  - Moving: go (walk there, follow, leave), climb (jump, swim, squeeze through), run (chase, flee), sneak (hide, creep, steal), steer (ride, drive, sail, pilot).
+  - In danger: fight (attack, strike), guard (defend, shield, stand firm), heal (tend, comfort, calm).
+  - With things: use (pick up, wield, work a thing), make (build, mend, rig), open (unlock, force, break in), rest (wait, hold still).
+  - "other" only when none of these is close.
 
 # Output
 

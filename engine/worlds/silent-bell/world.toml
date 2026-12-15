@@ -37,7 +37,7 @@ Snowmelt drips from the eaves of Varnholt's bell tower, and above you the great 
 
 [[opening.choices]]
 label = "Examine the filed hook"
-emoji = "🔍"
+kind = "look"
 stat = "wits"
 difficulty = "routine"
 risk = "time"
@@ -45,7 +45,7 @@ objective = "bell_clues"
 
 [[opening.choices]]
 label = "Ask the lantern-hangers what they saw"
-emoji = "🗣"
+kind = "talk"
 stat = "presence"
 difficulty = "routine"
 risk = "trouble"
@@ -53,7 +53,7 @@ objective = "bell_clues"
 
 [[opening.choices]]
 label = "Read the ringer's logbook"
-emoji = "📖"
+kind = "read"
 
 [[cast]]
 name = "Ilse Brandt"

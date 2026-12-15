@@ -15,7 +15,6 @@ from typing import Any, TypeVar, get_args, get_origin, get_type_hints
 STATE_VERSION = 1
 
 STATS: tuple[str, ...] = ("might", "agility", "wits", "presence", "spirit")
-STAT_EMOJI = {"might": "💪", "agility": "🤸", "wits": "🧠", "presence": "🗣", "spirit": "🕯"}
 
 # The fixed difficulty scale. A model picks a step by name; only code turns it into a
 # number, so difficulty does not drift when the model behind the narrator changes.
@@ -154,7 +153,8 @@ class PendingChoice:
 
     key: str
     label: str
-    emoji: str = ""
+    emoji: str = ""  # what a chat shows: the kind's own (game/kinds.py)
+    kind: str = ""  # what kind of thing it is; "" in a story begun before there were kinds
     stat: str | None = None  # None means no roll: the outcome is certain
     difficulty: str | None = None
     risk: str = "none"

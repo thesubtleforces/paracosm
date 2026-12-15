@@ -56,6 +56,7 @@ def scene_choices(state: CampaignState, strings: Catalogue) -> tuple[Choice, ...
             key=choice.key,
             label=choice.label,
             emoji=choice.emoji,
+            kind=choice.kind,
             chance=None if hero is None else choice_chance(state, hero, choice),
             risk=strings.t(f"risk.{choice.risk}") if shown and _at_risk(choice) else "",
         )

@@ -180,7 +180,7 @@ than one", for the reason under the promise.
 | The starter stories | The three rendered openings (The Glass Ledger, The Bridge at Karrow Ford, Six Lights Below) are redrawn | 2 |
 | Faces | The people you meet, each in an arch, drawn when a scene first names them. The hero's face is shown: where you choose who to play, on the sheet, on the ending. Players pick an emblem, never a photograph | 2 |
 | Screens | As drawn on the board: a story in play, the shelf, the passport as the endings you have found, an ending | 2 |
-| Icons | Drawn, in the app only. A chat keeps emoji, from one fixed list | 2 |
+| Icons | Drawn, in the app only. A chat keeps emoji, from one fixed list: one for each kind of thing a hero does, never one a narrator made up, and never the sparkle | 2 |
 
 Rules the look holds to: one shape; the world is the star and the app stays quiet round
 it; nothing that names or imitates another work; every face drawn, never a photograph and
@@ -195,10 +195,10 @@ phone asks for less.
 | The quiet look | **In the app and the site**: ink (`#12141B`), lamplight (`#F6DFA8`) for what can be tapped and for the move that is yours |
 | Type | **In the app and the site**: scenes and everything the Game Master says in the book face, everything tapped in the clean face. Both faces ship with the app (`app/THIRD-PARTY-NOTICES.md`) |
 | The lantern | **In the app and the site**: beside the Game Master's welcome and its asides |
-| Drawn icons | **In the app and the site** for its places, the goal, the hero, the clock, the roll and the game's own buttons. A choice in a story still shows the emoji its narrator picked, until a choice carries its kind |
+| Drawn icons | **In the app and the site** for its places, the goal, the hero, the clock, the roll, the game's own buttons and every choice in a story. The app shows no emoji |
 | A card's heading | **In the app and the site**: where a chat leads a line with an emoji, the app sets a heading and leaves the emoji to the chat |
 | A story's own colours | Not built |
-| A choice's kind, from a fixed list | Not built |
+| A choice's kind, from a fixed list | **In the game** (15 Dec): twenty kinds, named by the narrator. The app draws each; a chat shows one fixed emoji for each (`docs/design/STORY-STRUCTURE.md`) |
 | The passport, the ending and choosing a hero, as drawn | Not built |
 | Faces: the people you meet, the hero, emblems | Not built |
 | The five house styles, and the three openings redrawn | Not built |

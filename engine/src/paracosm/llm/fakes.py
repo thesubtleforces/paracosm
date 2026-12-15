@@ -128,19 +128,19 @@ def fake_narrator(request: LLMRequest) -> dict[str, Any]:
         narration = f"{lead} In {title}, the scene turns. " + body
         goal = objectives[0] if objectives else "none"
         choices = [
-            {"label": "Follow the strongest lead", "emoji": "🧭", "stat": "wits",
+            {"label": "Follow the strongest lead", "kind": "go", "stat": "wits",
              "difficulty": "routine", "risk": "none", "objective": goal, "sets_flag": "none",
              "attack": False},
-            {"label": "Force the issue, whatever it costs", "emoji": "💥", "stat": "might",
+            {"label": "Force the issue, whatever it costs", "kind": "fight", "stat": "might",
              "difficulty": "hard", "risk": "harm", "objective": goal, "sets_flag": "none",
              "attack": bool(ctx.get("threat"))},
-            {"label": "Wait and watch a moment", "emoji": "👀", "stat": "none",
+            {"label": "Wait and watch a moment", "kind": "rest", "stat": "none",
              "difficulty": "none", "risk": "none", "objective": "none", "sets_flag": "none",
              "attack": False},
         ]  # fmt: skip
         if flags:
             choices.append(
-                {"label": f"Settle the matter of {flags[0].replace('_', ' ')}", "emoji": "⚖️",
+                {"label": f"Settle the matter of {flags[0].replace('_', ' ')}", "kind": "persuade",
                  "stat": "presence", "difficulty": "routine", "risk": "trouble",
                  "objective": "none", "sets_flag": flags[0], "attack": False}
             )  # fmt: skip
@@ -229,11 +229,11 @@ def fake_opening(request: LLMRequest) -> dict[str, Any]:
             ),
             "picture": "A lone traveller with a lantern at the edge of a quiet place at dusk.",
             "choices": [
-                {"label": "Look for what is out of place", "emoji": "🔎", "stat": "wits",
+                {"label": "Look for what is out of place", "kind": "search", "stat": "wits",
                  "difficulty": "routine", "risk": "none", "objective": "first_signs"},
-                {"label": "Go through the open door", "emoji": "🚪", "stat": "agility",
+                {"label": "Go through the open door", "kind": "go", "stat": "agility",
                  "difficulty": "routine", "risk": "trouble", "objective": "first_signs"},
-                {"label": "Call out a greeting", "emoji": "👋", "stat": "none",
+                {"label": "Call out a greeting", "kind": "talk", "stat": "none",
                  "difficulty": "none", "risk": "none", "objective": "none"},
             ],
         },

@@ -194,7 +194,7 @@ def test_only_the_host_begins_and_scene_one_opens_the_first_round(bench: Bench) 
     assert "Chapter 1 of 3 · 0 of 2 lamp faults found" in first.text
     assert "Round 1. Everyone picks a move" in first.text
     labels = [b["text"] for b in first.buttons()]
-    assert labels[0].startswith("1  🪜 Climb to the lamp room") and len(labels) == 5
+    assert labels[0].startswith("1  🧗 Climb to the lamp room") and len(labels) == 5
     assert labels[-2:] == ["✍️ Say it your way", "✖️ Soften"]
     assert len(fake(bench).calls) == calls  # Scene 1 is pre-written: no model wrote it
     state = bench.state(GROUP)
@@ -236,7 +236,7 @@ def test_a_round_resolves_once_when_everyone_has_moved(services: Services) -> No
     # each player is told their own, in the line only they see. What is at risk is the
     # same for everyone, and stands above the buttons.
     words = [found["text"] for found in scene(bench).buttons()]
-    assert "1  🪜 Climb to the lamp room" in words and not any("%" in word for word in words)
+    assert "1  🧗 Climb to the lamp room" in words and not any("%" in word for word in words)
     assert "At risk: 1 harm · 2 time" in scene(bench).text
     word = press(bench, ALICE, "Climb to the lamp room")
     assert word == (

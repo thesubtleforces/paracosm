@@ -6,6 +6,7 @@ has no secrets worth keeping. The launch worlds keep their plans in the data fol
 
 from __future__ import annotations
 
+from paracosm.game.kinds import emoji_of
 from paracosm.game.models import Character, PendingChoice
 from paracosm.game.spine import ClockSpec, Ending, FlagSpec, Spine, SpineChapter, SpineObjective
 from paracosm.game.worlds import Opening, World, WorldLibrary
@@ -48,7 +49,8 @@ def demo_world(world_id: str = DEMO_ID, title: str = "The Drowned Light") -> Wor
                 PendingChoice(
                     key="1",
                     label="Climb to the lamp room",
-                    emoji="🪜",
+                    emoji=emoji_of("climb"),
+                    kind="climb",
                     stat="agility",
                     difficulty="routine",
                     risk="harm",
@@ -57,13 +59,20 @@ def demo_world(world_id: str = DEMO_ID, title: str = "The Drowned Light") -> Wor
                 PendingChoice(
                     key="2",
                     label="Search the keeper's quarters",
-                    emoji="🔎",
+                    emoji=emoji_of("search"),
+                    kind="search",
                     stat="wits",
                     difficulty="routine",
                     risk="time",
                     objective="lamp_faults",
                 ),
-                PendingChoice(key="3", label="Pick up the keeper's lantern", emoji="🏮", stat=None),
+                PendingChoice(
+                    key="3",
+                    label="Pick up the keeper's lantern",
+                    emoji=emoji_of("use"),
+                    kind="use",
+                    stat=None,
+                ),
             ],  # fmt: skip
         ),
         cast=[

@@ -37,7 +37,7 @@ The solicitor never came. Instead, as the last candle in the hall gutters, every
 
 [[opening.choices]]
 label = "Study the clocks"
-emoji = "🕰"
+kind = "look"
 stat = "wits"
 difficulty = "routine"
 risk = "time"
@@ -45,7 +45,7 @@ objective = "house_secrets"
 
 [[opening.choices]]
 label = "Follow the music box upstairs"
-emoji = "🎶"
+kind = "go"
 stat = "spirit"
 difficulty = "routine"
 risk = "harm"
@@ -53,7 +53,7 @@ objective = "house_secrets"
 
 [[opening.choices]]
 label = "Take the candle from the hall table"
-emoji = "🕯"
+kind = "use"
 
 [[cast]]
 name = "Nell Harrow"

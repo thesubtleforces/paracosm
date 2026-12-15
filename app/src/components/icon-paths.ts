@@ -3,7 +3,10 @@
  * A part marked solid is filled; every other part is a line.
  *
  * The first group is the app's own (its places, the goal, the clock, the roll). The second
- * is what a choice is: one for each kind of thing a hero does.
+ * is what a choice is: one for each kind of thing a hero does, a plain mark for anything
+ * else, and two that only the game gives: a decision the finale puts, and the way to
+ * refuse. The kinds are the game's list (engine/src/paracosm/game/kinds.py), and one of
+ * its tests holds this file to it.
  */
 export type IconPart =
   | { t: 'path'; d: string; solid?: boolean }
@@ -49,6 +52,8 @@ export const ICONS = {
   "trade": [{"t":"circle","cx":8.5,"cy":8.5,"r":4.5},{"t":"path","d":"M12.200 11.200a4.500 4.500 0 1 1-1 1"},{"t":"circle","cx":15.5,"cy":15.5,"r":4.5}],
   "steer": [{"t":"path","d":"M12 3v14"},{"t":"path","d":"M12 4.500C16.500 6 18.500 10 18.500 15H12"},{"t":"path","d":"M12 7c-3 1.500-5 4.500-5.500 8H12"},{"t":"path","d":"M3.500 18.500c1.500 1.500 3 1.500 4.500 0 1.500 1.500 3 1.500 4.500 0 1.500 1.500 3 1.500 4.500 0 1.200 1.200 2.400 1.400 3.500.600"}],
   "other": [{"t":"path","d":"M12 4l8 8-8 8-8-8z"}],
+  "decide": [{"t":"path","d":"M12 20.500v-6.500"},{"t":"path","d":"M12 14C12 10 9 9 6 5.500"},{"t":"path","d":"M12 14c0-4 3-5 6-8.500"},{"t":"path","d":"M5.500 9.200V5.500h3.700"},{"t":"path","d":"M14.800 5.500h3.700v3.700"}],
+  "refuse": [{"t":"path","d":"M7 20.500V10.250a4.750 4.750 0 0 1 9.500 0V17"},{"t":"path","d":"M13 13.750 16.500 17.250 20 13.750"}],
 } as const satisfies Record<string, readonly IconPart[]>;
 
 export type IconName = keyof typeof ICONS;

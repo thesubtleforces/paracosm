@@ -155,7 +155,7 @@ def test_plans_are_written_to_the_data_folder_and_make_the_worlds_playable(
         assert spine.chapters[0].title == world.first_chapter_title
         assert spine.chapters[0].objectives[0].lead == world.first_objectives[0]["lead"]
         meta = read_plan_meta(spines_dir, world.id)
-        assert meta["scripted"] is True and meta["brief"] == brief_digest(world)
+        assert meta["scripted"] is True and meta["brief2"] == brief_digest(world)
 
     live = WorldLibrary()  # a live game refuses stand-in plans
     live.load(WORLDS_DIR, spines_dir, allow_scripted=False)

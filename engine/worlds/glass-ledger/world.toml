@@ -37,7 +37,7 @@ Rain beads on the glass of the Aurelian, eleven storeys of auction house floatin
 
 [[opening.choices]]
 label = "Slip aboard the service barge"
-emoji = "🚤"
+kind = "sneak"
 stat = "agility"
 difficulty = "routine"
 risk = "trouble"
@@ -45,7 +45,7 @@ objective = "ways_in"
 
 [[opening.choices]]
 label = "Talk your way onto the guest list"
-emoji = "🎭"
+kind = "trick"
 stat = "presence"
 difficulty = "routine"
 risk = "trouble"
@@ -53,7 +53,7 @@ objective = "ways_in"
 
 [[opening.choices]]
 label = "Buy the stall-keeper's gossip"
-emoji = "🍜"
+kind = "trade"
 
 [[cast]]
 name = "Juno Vale"

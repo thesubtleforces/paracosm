@@ -14,6 +14,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from paracosm.game.kinds import DECIDE, OFFERED, OTHER, REFUSE, emoji_of, guess, kind_of, settle
 from paracosm.game.mechanics import (
     Resolution,
     chance,
@@ -27,7 +28,6 @@ from paracosm.game.models import (
     MAX_INVENTORY,
     MAX_ITEM_NAME,
     RISKS,
-    STAT_EMOJI,
     STATS,
     THREAT_TIERS,
     CampaignState,
@@ -43,7 +43,6 @@ from paracosm.game.text import (
     clean_prose,
     count_words,
     leak_in,
-    one_emoji,
     open_ending,
     plumbing_in,
     shorten,
@@ -82,11 +81,11 @@ PARTY_ENDING_WORDS_MAX = 260
 PARTY_TURN_WORDS_MAX = 240
 PARTY_FINALE_WORDS_MAX = 300
 REFUSE_LABEL = "Refuse, and take what comes"  # offered if a finale gives no way to say no
+LEAD_LABEL = "Follow the trail"  # a way toward the goal, where the plan words none
 MAX_PEOPLE = 14  # how many people a story remembers meeting
 MAX_CHOICES = 4
 MIN_CHOICES = 2
 MAX_LABEL = 60
-DEFAULT_EMOJI = "✨"
 
 
 class SceneInvalid(ValueError):
@@ -135,7 +134,7 @@ def narrator_schema(
         "additionalProperties": False,
         "required": [
             "label",
-            "emoji",
+            "kind",
             "stat",
             "difficulty",
             "risk",
@@ -145,7 +144,7 @@ def narrator_schema(
         ],  # fmt: skip
         "properties": {
             "label": {"type": "string", "maxLength": 400},
-            "emoji": {"type": "string", "maxLength": 16},
+            "kind": {"type": "string", "enum": list(OFFERED)},
             "stat": {"type": "string", "enum": [*STATS, "none"]},
             "difficulty": {"type": "string", "enum": [*DIFFICULTIES, "none"]},
             "risk": {"type": "string", "enum": list(RISKS)},
@@ -927,10 +926,15 @@ def _clean_choice(raw: Mapping[str, Any], key: str, objectives: set[str], flags:
             risk = "harm"
     objective = raw.get("objective") if raw.get("objective") in objectives else None
     sets_flag = raw.get("sets_flag") if raw.get("sets_flag") in flags else None
-    emoji = one_emoji(str(raw.get("emoji", "")), STAT_EMOJI.get(stat or "", DEFAULT_EMOJI))
+    # What kind of thing it is: the narrator's own word, from the list. A blow at a threat
+    # that it left unnamed is still a blow.
+    kind = kind_of(raw.get("kind"))
+    if attack and kind == OTHER:
+        kind = "fight"
     return PendingChoice(
-        key=key, label=label, emoji=emoji, stat=stat, difficulty=difficulty, risk=risk,
-        objective=objective, sets_flag=sets_flag, attack=attack,
+        key=key, label=label, emoji=emoji_of(kind), kind=kind, stat=stat,
+        difficulty=difficulty, risk=risk, objective=objective, sets_flag=sets_flag,
+        attack=attack,
     )  # fmt: skip
 
 
@@ -976,7 +980,6 @@ def finale_choices(
             PendingChoice(
                 key="",
                 label=shorten(spine.flag_lead(flag), MAX_LABEL),
-                emoji="⚖️",
                 stat=None,
                 difficulty=None,
                 risk="none",
@@ -987,13 +990,26 @@ def finale_choices(
     if not free:
         choices.append(
             PendingChoice(
-                key="", label=REFUSE_LABEL, emoji="✋", stat=None, difficulty=None, risk="none"
-            )
+                key="",
+                label=REFUSE_LABEL,
+                emoji=emoji_of(REFUSE),
+                kind=REFUSE,
+                stat=None,
+                difficulty=None,
+                risk="none",
+            )  # fmt: skip
         )
         repairs.append("refusal_added")
     for choice in choices:
         if choice.sets_flag:
+            # A decision is not a test.
             choice.stat, choice.difficulty, choice.risk, choice.attack = None, None, "none", False
+        if choice.stat is None and choice.kind != REFUSE:
+            # Everything here that is simply done is a decision, and all are marked alike,
+            # whoever worded them. Marked by what the narrator called each, the mark told
+            # the choice the story tracks from the one beside it (seen on real models:
+            # "Give Brine a second chance" as a decision, "Hand Brine over" as talk).
+            choice.kind, choice.emoji = DECIDE, emoji_of(DECIDE)
     return choices
 
 
@@ -1044,11 +1060,14 @@ def validate_scene(
     objectives = [o.id for o in state.open_objectives()]
     flags = open_flags(state)
     actors = None if party is None else [c.name for c, _ in party]
+    # A choice's kind is a picture beside a button: a word off the list is put right, and
+    # is never what a scene is sent back for.
+    unkind = settle(data.get("choices")) if isinstance(data, dict) else 0
     try:
         validate(data, narrator_schema(objectives, flags, actors=actors, finale=mode == "finale"))
     except SchemaError as exc:
         raise SceneInvalid("schema", str(exc)) from exc
-    repairs: list[str] = []
+    repairs: list[str] = ["kind_unknown"] if unkind else []
     if party is None:
         if data["outcome_echo"] != res.echo:
             raise SceneInvalid("echo", f"told {res.echo}, wrote {data['outcome_echo']}")
@@ -1149,10 +1168,10 @@ def validate_scene(
             # none, one is added from the story plan.
             target = objectives[0]
             plan = spine.objective(target) if spine else None
-            label = shorten(plan.lead, MAX_LABEL) if plan and plan.lead else ""
+            label = (shorten(plan.lead, MAX_LABEL) if plan and plan.lead else "") or LEAD_LABEL
             lead = PendingChoice(
-                key="", label=label or "Follow the trail", emoji="🧭", stat="wits",
-                difficulty="routine", risk="none", objective=target,
+                key="", label=label, emoji=emoji_of(guess(label)), kind=guess(label),
+                stat="wits", difficulty="routine", risk="none", objective=target,
             )  # fmt: skip
             if len(choices) >= MAX_CHOICES:
                 choices[-1] = lead

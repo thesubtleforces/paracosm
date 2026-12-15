@@ -112,7 +112,8 @@ function CardWords({ text }: { text: string }) {
 /**
  * The drawn icon a choice carries: its kind, where the game says what kind of thing the
  * hero would be doing, or what one of the game's own buttons does. None where neither is
- * known: the words stand by themselves.
+ * known: the words stand by themselves. The emoji the game sends with a choice is a
+ * chat's, and is never shown here.
  */
 export function choiceIcon(choice: Choice): IconName | null {
   if (choice.kind && isIcon(choice.kind)) return choice.kind;
@@ -137,11 +138,7 @@ function ChoiceRow({ choice, disabled, onPress }: RowProps) {
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [styles.choice, (pressed || disabled) && styles.pressed]}>
-      {icon ? (
-        <Icon name={icon} size={20} colour={Colors.muted} />
-      ) : choice.emoji ? (
-        <Text style={styles.emoji}>{choice.emoji}</Text>
-      ) : null}
+      {icon ? <Icon name={icon} size={20} colour={Colors.muted} /> : null}
       <Text style={styles.choiceLabel}>{choice.label}</Text>
       {odds ? (
         <View style={styles.odds}>
@@ -271,7 +268,6 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
   },
   pressed: { opacity: 0.6 },
-  emoji: { fontSize: 17, lineHeight: 22, width: 22, textAlign: 'center' },
   choiceLabel: { flex: 1, color: Colors.text, fontFamily: Fonts.sansMedium, fontSize: 15.5, lineHeight: 21 },
   odds: { alignItems: 'flex-end', gap: 1 },
   chance: { color: Colors.accent, fontFamily: Fonts.sansBold, fontSize: 15, lineHeight: 20 },

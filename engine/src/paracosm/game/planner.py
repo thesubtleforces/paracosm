@@ -18,8 +18,9 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
+from paracosm.game.kinds import OFFERED, emoji_of, guess, settle
 from paracosm.game.models import DIFFICULTIES, RISKS, STATS, Character, PendingChoice
-from paracosm.game.narrator import WORDS_MAX, _clean_choice
+from paracosm.game.narrator import LEAD_LABEL, WORDS_MAX, _clean_choice
 from paracosm.game.spine import (
     SHAPES,
     ClockSpec,
@@ -33,7 +34,7 @@ from paracosm.game.spine import (
     check_spine,
 )
 from paracosm.game.text import clean_prose, count_words, plumbing_in, shorten, truncate_words
-from paracosm.game.worlds import Opening, World
+from paracosm.game.worlds import OWN_EMOJI, Opening, World
 from paracosm.llm.base import LLMRequest, SystemBlock
 from paracosm.paths import PROMPTS_DIR
 from paracosm.schema import SchemaError, validate
@@ -171,10 +172,11 @@ def _opening_schema(text: dict[str, Any], hero: dict[str, Any]) -> dict[str, Any
                         "type": "array",
                         "items": {
                             "type": "object", "additionalProperties": False,
-                            "required": ["label", "emoji", "stat", "difficulty", "risk",
+                            "required": ["label", "kind", "stat", "difficulty", "risk",
                                          "objective"],
                             "properties": {
-                                "label": text, "emoji": text,
+                                "label": text,
+                                "kind": {"type": "string", "enum": list(OFFERED)},
                                 "stat": {"type": "string", "enum": [*STATS, "none"]},
                                 "difficulty": {"type": "string", "enum": [*DIFFICULTIES, "none"]},
                                 "risk": {"type": "string", "enum": list(RISKS)},
@@ -266,6 +268,8 @@ def world_from_opening(
 ) -> tuple[World, str]:
     """Turn an opening packet into a playable world. Returns the world and any property
     the story is inspired by."""
+    if isinstance(data, dict) and isinstance(data.get("scene"), dict):
+        settle(data["scene"].get("choices"))  # a kind off the list is never worth a second try
     try:
         validate(data, opening_schema(companions))
     except SchemaError as exc:
@@ -305,8 +309,9 @@ def world_from_opening(
         seen.add(choice.label.lower())
         choices.append(choice)
     if not any(c.objective for c in choices):
+        lead = lead or LEAD_LABEL
         lead_choice = PendingChoice(
-            key="", label=lead or "Follow the trail", emoji="🧭", stat="wits",
+            key="", label=lead, emoji=emoji_of(guess(lead)), kind=guess(lead), stat="wits",
             difficulty="routine", risk="none", objective=objective_id,
         )  # fmt: skip
         if len(choices) >= 4:
@@ -333,7 +338,7 @@ def world_from_opening(
     world = World(
         id=world_id,
         title=title,
-        emoji="✨",
+        emoji=OWN_EMOJI,
         pitch=shorten(clean_prose(data["pitch"]), 160),
         goal=goal,
         stakes=shorten(clean_prose(data["stakes"]), 160),

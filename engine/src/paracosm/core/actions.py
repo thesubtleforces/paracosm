@@ -63,7 +63,8 @@ class Choice:
 
     key: str
     label: str
-    emoji: str = ""
+    emoji: str = ""  # what a chat shows beside it
+    kind: str = ""  # what kind of thing the hero would be doing: what the app draws
     url: str = ""  # a choice that opens a link (a checkout) and sends nothing back
     chance: int | None = None  # the chance in a hundred that it works; None: no roll
     risk: str = ""  # what it costs if the roll goes against it, in the player's words
@@ -114,6 +115,7 @@ class Reply:
                     key=str(c["key"]),
                     label=str(c["label"]),
                     emoji=str(c.get("emoji", "")),
+                    kind=str(c.get("kind", "")),
                     url=str(c.get("url", "")),
                     chance=None if c.get("chance") is None else int(c["chance"]),
                     risk=str(c.get("risk", "")),

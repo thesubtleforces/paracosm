@@ -93,7 +93,7 @@ def scene(**changes: Any) -> dict[str, Any]:
         "choices": [
             {
                 "label": "Examine the lens housing",
-                "emoji": "🔧",
+                "kind": "look",
                 "stat": "wits",
                 "difficulty": "routine",
                 "risk": "none",
@@ -103,7 +103,7 @@ def scene(**changes: Any) -> dict[str, Any]:
             },
             {
                 "label": "Hide and wait for the climber",
-                "emoji": "🫥",
+                "kind": "sneak",
                 "stat": "agility",
                 "difficulty": "hard",
                 "risk": "trouble",
@@ -460,18 +460,20 @@ def test_choices_are_bounded_whatever_the_model_claims() -> None:
     res = rolled(state, hero, 15)
     wild = scene()
     wild["choices"] = [
-        {"label": "Strike the keeper down", "emoji": "⚔️", "stat": "might", "difficulty": "easy",
+        {"label": "Strike the keeper down", "kind": "fight", "stat": "might", "difficulty": "easy",
          "risk": "none", "objective": "lamp_faults", "sets_flag": "none", "attack": True},
-        {"label": "Do the impossible", "emoji": "🌟", "stat": "spirit", "difficulty": "legendary",
-         "risk": "none", "objective": "none", "sets_flag": "spared_brine", "attack": False},
-        {"label": "Strike the keeper down", "emoji": "x", "stat": "none", "difficulty": "hard",
+        {"label": "Do the impossible", "kind": "other", "stat": "spirit",
+         "difficulty": "legendary", "risk": "none", "objective": "none",
+         "sets_flag": "spared_brine", "attack": False},
+        {"label": "Strike the keeper down", "kind": "fight", "stat": "none", "difficulty": "hard",
          "risk": "harm", "objective": "none", "sets_flag": "none", "attack": False},
-        {"label": "Walk out " + "very " * 30 + "slowly", "emoji": "<b>", "stat": "none",
-         "difficulty": "none", "risk": "none", "objective": "none", "sets_flag": "none",
-         "attack": False},
-        {"label": "A fifth thing", "emoji": "5️⃣", "stat": "wits", "difficulty": "routine",
+        # A word that is not on the list, with an emoji of the narrator's own beside it.
+        {"label": "Walk out " + "very " * 30 + "slowly", "kind": "<b>saunter</b>", "emoji": "🌟",
+         "stat": "none", "difficulty": "none", "risk": "none", "objective": "none",
+         "sets_flag": "none", "attack": False},
+        {"label": "A fifth thing", "kind": "think", "stat": "wits", "difficulty": "routine",
          "risk": "none", "objective": "none", "sets_flag": "none", "attack": False},
-        {"label": "A sixth thing", "emoji": "6️⃣", "stat": "wits", "difficulty": "routine",
+        {"label": "A sixth thing", "kind": "think", "stat": "wits", "difficulty": "routine",
          "risk": "none", "objective": "none", "sets_flag": "none", "attack": False},
     ]  # fmt: skip
     draft = checked(wild, state, hero, res)
@@ -481,7 +483,11 @@ def test_choices_are_bounded_whatever_the_model_claims() -> None:
     assert impossible.difficulty == "heroic"  # a menu never offers "legendary"
     assert impossible.sets_flag == "spared_brine"
     assert walk.stat is None and walk.risk == "none" and len(walk.label) <= 60
-    assert walk.emoji == "✨"  # markup is not an emoji
+    # A kind off the list is put right and costs nothing: the plain mark, and no emoji of
+    # the narrator's own ever reaches a button.
+    assert (walk.kind, walk.emoji) == ("other", "▫️") and "kind_unknown" in draft.repairs
+    assert (strike.kind, strike.emoji) == ("fight", "⚔️")
+    assert (fifth.kind, fifth.emoji) == ("think", "🧠")
     assert fifth.label == "A fifth thing"
 
 
@@ -1906,6 +1912,6 @@ def test_a_scripted_story_plays_to_its_ending_in_a_terminal(
     assert "[Chapter 1 of 3 · 0 of 2 lamp faults found · 3 hours until" in out
     assert "🎲 Wits · 75% chance · rolled " in out and "…or tell me what you'd rather do." in out
     # A choice says its chance in a terminal too, and what the choices risk stands above them.
-    assert "  1  🪜 Climb to the lamp room · 70%" in out and "At risk: 1 harm · 2 time" in out
+    assert "  1  🧗 Climb to the lamp room · 70%" in out and "At risk: 1 harm · 2 time" in out
     assert "== The Light Returns ==" in out and "Tell another story" in out
     assert out.count("==") == 2  # one ending, shown once

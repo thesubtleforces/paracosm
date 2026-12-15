@@ -37,7 +37,7 @@ At eight hundred metres the sea is black, and your rescue sub's lamps reach just
 
 [[opening.choices]]
 label = "Dock at the half-buried collar"
-emoji = "🛟"
+kind = "steer"
 stat = "agility"
 difficulty = "routine"
 risk = "harm"
@@ -45,7 +45,7 @@ objective = "crew_reached"
 
 [[opening.choices]]
 label = "Answer the knocking in hull-code"
-emoji = "📡"
+kind = "talk"
 stat = "wits"
 difficulty = "routine"
 risk = "time"
@@ -53,7 +53,7 @@ objective = "crew_reached"
 
 [[opening.choices]]
 label = "Sweep the lamps along the crushed arm"
-emoji = "🔦"
+kind = "search"
 
 [[cast]]
 name = "Halima Okoro"

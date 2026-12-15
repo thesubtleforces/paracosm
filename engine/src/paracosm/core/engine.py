@@ -126,7 +126,7 @@ from paracosm.game.verbs import (
     sheet_reply,
     xyzzy_reply,
 )
-from paracosm.game.worlds import World, WorldLibrary
+from paracosm.game.worlds import OWN_EMOJI, World, WorldLibrary
 from paracosm.ids import TURN, new_id
 from paracosm.llm.base import LLMError
 from paracosm.llm.costs import BudgetExceeded
@@ -703,7 +703,7 @@ class Engine:
             lines.extend(["", world_card(self.svc.strings, world)])
         lines.extend(["", self._t("lobby.adults")])
         choices = [Choice(key=f"start:{w.id}", label=w.title, emoji=w.emoji) for w in worlds]
-        choices.append(Choice(key="build", label=self._t("build.button"), emoji="✨"))
+        choices.append(Choice(key="build", label=self._t("build.button"), emoji=OWN_EMOJI))
         choices.append(Choice(key="surprise", label=self._t("build.surprise"), emoji="🎲"))
         return TurnOutcome(
             Reply(

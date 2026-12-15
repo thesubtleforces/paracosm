@@ -97,15 +97,19 @@ test('a choice carries a drawn icon for its kind, and one of the game\u2019s own
   const again = { key: 'new', label: 'Tell another story', emoji: '📖', url: '', data: 'c1:0:new', chance: null, risk: '' };
   expect(choiceIcon(kinded)).toBe('climb');
   expect(choiceIcon(unknown)).toBeNull(); // a kind the app has no drawing for is not an error
-  expect(choiceIcon(climb)).toBeNull(); // an older game says no kind
+  expect(choiceIcon(climb)).toBeNull(); // a story begun before choices had kinds says none
+  expect(choiceIcon({ ...climb, kind: 'decide' })).toBe('decide'); // what a finale puts
+  expect(choiceIcon({ ...climb, kind: 'refuse' })).toBe('refuse');
+  expect(choiceIcon({ ...climb, kind: 'other' })).toBe('other'); // the plain mark
   expect(choiceIcon(again)).toBe('shelf');
   expect(choiceIcon({ ...again, key: 'sv:w:c_1' })).toBe('story'); // a scene to step into: the arch
   await render(<ReplyView reply={reply({ text: 'Rain.', choices: [kinded, climb, again] })} onChoose={() => undefined} />);
   expect(screen.getByTestId('icon-climb')).toBeTruthy();
   expect(screen.getByTestId('icon-shelf')).toBeTruthy();
-  // Until the game says what kind of thing a choice is, its own emoji stands in.
-  expect(screen.getByText('🪜')).toBeTruthy();
+  // A chat's emoji is a chat's. Where the game names no kind, the words stand alone.
+  expect(screen.queryByText('🪜')).toBeNull();
   expect(screen.queryByText('📖')).toBeNull();
+  expect(screen.getAllByText('Climb to the lamp room')).toHaveLength(2); // with a kind, and without
 });
 
 test('a card of the game\u2019s is set with headings where a chat leads a short line with an emoji', async () => {

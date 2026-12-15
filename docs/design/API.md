@@ -127,8 +127,9 @@ A command is anything the game answers in Telegram: `passport`, `saves`, `board`
            "goal": "", "hero": "", "hint": "", "say": "…or tell me what you'd rather do.",
            "title": "", "epigraph": "", "stats": "", "pin": "", "aside": false, "toast": "",
            "media": "", "url": "",
-           "choices": [{"key": "1", "label": "Climb to the lamp room", "emoji": "🪜", "url": "",
-                        "data": "c1:7:1", "chance": 70, "risk": "harm"}]}}
+           "choices": [{"key": "1", "label": "Climb to the lamp room", "emoji": "🧗",
+                        "kind": "climb", "url": "", "data": "c1:7:1", "chance": 70,
+                        "risk": "harm"}]}}
 ```
 
 `epigraph` is set on a card that is the head of the shelf: two lines that have already
@@ -149,6 +150,13 @@ endings it has and how many of them this player has found.
 - **A choice says what a player should know before tapping it:** `chance` is the chance
   in a hundred that it works for this hero (null: it is not rolled for), and `risk` what
   it costs if the roll goes against it, in the player's words (empty: nothing).
+- **A choice says what kind of thing it is.** `kind` is one word from a fixed list, for
+  the app to draw: `look`, `search`, `read`, `think`, `talk`, `persuade`, `trick`, `trade`,
+  `go`, `climb`, `run`, `sneak`, `steer`, `fight`, `guard`, `heal`, `use`, `make`, `open`,
+  `rest`; `other` for anything else; and two that only the game gives, `decide` (a
+  decision a finale puts) and `refuse`. It is empty on the game's own buttons, which the
+  app knows by their `key`, and on a choice of a story begun before choices had kinds.
+  `emoji` is what a chat shows beside the same choice. The app shows no emoji.
 
 - **`status`** is `done`, `pending` (answered with 202: ask again for the same id),
   `stale` (the choice belonged to a scene that has passed) or `refused` (the doors are

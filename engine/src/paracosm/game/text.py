@@ -275,11 +275,3 @@ def open_ending(narration: str) -> bool:
     """Whether a final scene stops on a question or a decision instead of an ending."""
     tail = narration.strip()[-220:]
     return tail.rstrip("\"'”’)* ").endswith("?") or bool(_OPEN_ENDING.search(tail))
-
-
-def one_emoji(text: str, default: str) -> str:
-    """Keep at most one short emoji; fall back to a default."""
-    text = str(text).strip()
-    if not text or len(text) > 8 or any(ch.isalnum() or ch in "<>&" for ch in text):
-        return default
-    return text

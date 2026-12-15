@@ -861,8 +861,8 @@ def shape(reply: Reply) -> dict[str, Any]:
         owned = choice.key.isdigit() or choice.key in TOOL_KEYS
         data = "" if choice.url else make_callback(RULES_VERSION, seq if owned else 0, choice.key)
         choices.append({"key": choice.key, "label": choice.label, "emoji": choice.emoji,
-                        "url": choice.url, "data": data, "chance": choice.chance,
-                        "risk": choice.risk})  # fmt: skip
+                        "kind": choice.kind, "url": choice.url, "data": data,
+                        "chance": choice.chance, "risk": choice.risk})  # fmt: skip
     return {
         "kind": reply.kind,
         "text": reply.text,
