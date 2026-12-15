@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 import { liveFrom, standing } from '@/app/story';
 import { ReplyView, cardBlocks, choiceIcon, choiceOdds, unmarked } from '@/components/reply-view';
@@ -143,6 +144,94 @@ test('a card of the game\u2019s is set with headings where a chat leads a short 
   // A hero's sheet is columns: it is left exactly as the game set it.
   await render(<ReplyView reply={reply({ kind: 'sheet', text: '🎭 Mira Voss\nHP 10/10' })} />);
   expect(screen.getByText('🎭 Mira Voss\nHP 10/10')).toBeTruthy();
+});
+
+test('an ending stands under its story’s picture, counts the endings found, and lays its buttons as drawn', async () => {
+  const chosen: string[] = [];
+  const button = (key: string, label: string) => ({ key, label, emoji: '', url: '', data: `c1:0:${key}` });
+  const choices = [
+    button('new', 'Tell another story'),
+    button('rate:3', 'Loved it'),
+    button('rate:2', 'It was fine'),
+    button('rate:1', 'Not for me'),
+    button('sv:i:c_1', 'The chronicle'),
+    button('sv:w:c_1', 'Step inside'),
+    button('feedback', 'Tell the maker one thing'),
+    button('continue', 'Continue this story'),
+  ];
+  await render(
+    <ReplyView
+      reply={reply({
+        kind: 'ending', title: 'The bell rings at dawn', text: 'The clapper swings home.',
+        stats: '17 turns · 10 of 14 rolls went your way', endings: { found: 1, of: 3, words: '1 of 3 endings' }, choices,
+        hint: 'Well played. That is one of this story’s three endings.',
+      })}
+      art="/v1/art/silent-bell/opening.jpg"
+      absolute={(url) => `http://game${url}`}
+      onChoose={(choice) => chosen.push(choice.key)}
+    />,
+  );
+  // The story's own picture, from the game's address, in the one shape.
+  expect(screen.getByTestId('ending-arch-picture').props.source).toEqual({ uri: 'http://game/v1/art/silent-bell/opening.jpg' });
+  // A wide arch and a low one, the width of the story's own column: not the passport's near-square.
+  const frame = StyleSheet.flatten(screen.getByTestId('ending-arch').props.style) as { width: number; height: number };
+  expect(frame.width).toBeGreaterThan(280);
+  expect(frame.height).toBe(Math.round(frame.width * 0.58));
+  expect(screen.getByRole('header', { name: 'The bell rings at dawn' })).toBeTruthy();
+  // One small arch for each ending the story has: the one found is lit. They are a
+  // picture of the count, which the words beside them say: a screen reader passes them over.
+  expect(screen.queryAllByTestId('pip-found')).toHaveLength(0);
+  expect(screen.getAllByTestId('pip-found', { includeHiddenElements: true })).toHaveLength(1);
+  expect(screen.getAllByTestId('pip-left', { includeHiddenElements: true })).toHaveLength(2);
+  expect(screen.getByText('1 of 3 endings · 17 turns · 10 of 14 rolls went your way')).toBeTruthy();
+  // The count is said once. The line a chat needs, which says it in words, is not drawn under it.
+  expect(screen.queryByText(/Well played/)).toBeNull();
+  // Going on is the one lamplight button, whatever order the game sent them in.
+  expect(screen.getByTestId('choice-continue')).toHaveStyle({ backgroundColor: '#F6DFA8' });
+  expect(screen.getByTestId('choice-sv:w:c_1')).not.toHaveStyle({ backgroundColor: '#F6DFA8' });
+  // How it went for the player is one row of three, as it is in a chat.
+  const ratings = within(screen.getByTestId('ending-ratings'));
+  expect(ratings.getAllByRole('button').map((each) => each.props.accessibilityLabel)).toEqual(['Loved it', 'It was fine', 'Not for me']);
+  // Anything else the game offers keeps a row of its own.
+  expect(screen.getByTestId('choice-feedback')).toBeTruthy();
+  // Every one of them is still there to take, and takes what it took.
+  const every = ['continue', 'sv:w:c_1', 'sv:i:c_1', 'feedback', 'rate:3', 'rate:2', 'rate:1', 'new'];
+  for (const key of every) {
+    await fireEvent.press(screen.getByTestId(`choice-${key}`));
+  }
+  expect(chosen).toEqual(every);
+  // Stepping inside wears the arch, the chronicle the book.
+  expect(screen.getByTestId('icon-story')).toBeTruthy();
+  expect(screen.getByTestId('icon-read')).toBeTruthy();
+});
+
+test('an ending with nothing to count shows its numbers alone, and one with no picture or colours no arch', async () => {
+  await render(
+    <ReplyView
+      reply={reply({
+        kind: 'ending', title: 'THE END', text: 'It ends.', stats: '9 turns · 4 of 6 rolls went your way',
+        hint: 'Well played. Another?',
+      })}
+    />,
+  );
+  expect(screen.getByText('9 turns · 4 of 6 rolls went your way')).toBeTruthy();
+  expect(screen.queryByTestId('endings-count')).toBeNull();
+  expect(screen.queryByTestId('ending-arch')).toBeNull();
+  // With no count drawn, the Game Master's word under the ending is its own line, as ever.
+  expect(screen.getByText('Well played. Another?')).toBeTruthy();
+  // A scene is never given an arch, whatever picture its story has.
+  await render(<ReplyView reply={reply({ text: 'Rain.' })} art="/v1/art/silent-bell/opening.jpg" />);
+  expect(screen.queryByTestId('ending-arch')).toBeNull();
+});
+
+test('an ending of a story with colours and no picture stands under an arch of those colours', async () => {
+  const bell = {
+    ground: '#0F1B2B', surface: '#182842', line: '#2A3F60', text: '#EAF0F6', muted: '#9FB0C4',
+    accent: '#F2C879', on_accent: '#1A1508', light: false,
+  };
+  await render(<ReplyView reply={reply({ kind: 'ending', title: 'THE END', text: 'It ends.' })} look={bell} />);
+  expect(screen.getByTestId('ending-arch')).toHaveStyle({ backgroundColor: '#0F1B2B' });
+  expect(screen.queryByTestId('ending-arch-picture')).toBeNull();
 });
 
 const rolled = (over: Partial<Roll>): Roll => ({

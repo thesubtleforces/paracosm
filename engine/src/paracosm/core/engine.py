@@ -1591,8 +1591,16 @@ class Engine:
                     store.meta_set("awaiting", NEXT_ARC)
                     reply = _with(reply, hint=self._t("saga.say_goal"))
             if not reply.hint and state.form != "daily":
-                # The host's word on it, and how many of this story's endings are found.
+                # The host's word on it, and how many of this story's endings are found:
+                # in words for a chat, and as numbers for a screen that draws them.
                 reply = _with(reply, hint=self.ending_aside(action.player_id, state, spine))
+                counted = self.endings_found(action.player_id, state, spine)
+                if counted is not None:
+                    found, total = counted
+                    reply = _with(reply, extra={**reply.extra, "endings": {
+                        "found": found, "of": total,
+                        "words": self._t("ending.count", found=found, total=total),
+                    }})  # fmt: skip
             keep: tuple[Choice, ...] = ()
             if (
                 self.illustrator is not None
@@ -1823,19 +1831,36 @@ class Engine:
             Reply(kind="notice", text=self._t("system.try_again"), choices=(button,))
         )
 
-    def ending_aside(self, player_id: str, state: CampaignState, spine: Spine | None) -> str:
-        """The line under an ending. For a story from the shelf it says how many of its
-        endings this player has now found: the others are what there is to come back for."""
+    def endings_found(
+        self, player_id: str, state: CampaignState, spine: Spine | None
+    ) -> tuple[int, int] | None:
+        """How many of a story's endings this player has found, this one counted, and how
+        many it has. None for a story that is not on the shelf, or has one ending: there
+        is nothing to count toward.
+
+        Only the endings this story's own plan has are counted. A plan is written again
+        now and then, and an ending found under an earlier one stays in the passport: it
+        was found. It is not one of the endings there are to find in the story as it is
+        told today, so it is not counted toward them."""
         total = len(spine.endings) if spine is not None else 0
         starter = self.worlds.get(state.world_id) is not None
-        if not starter or total < 2 or not state.ending_id:
-            return self._t("ending.aside")
+        if spine is None or not starter or total < 2 or not state.ending_id:
+            return None
+        has = {ending.id for ending in spine.endings}
         before = {
             stamp.ending_id
             for stamp in self.svc.passport.stamps(player_id, limit=500)
             if stamp.world_id == state.world_id
         }
-        found = len(before | {state.ending_id})
+        return min(total, len((before & has) | {state.ending_id})), total
+
+    def ending_aside(self, player_id: str, state: CampaignState, spine: Spine | None) -> str:
+        """The line under an ending. For a story from the shelf it says how many of its
+        endings this player has now found: the others are what there is to come back for."""
+        counted = self.endings_found(player_id, state, spine)
+        if counted is None:
+            return self._t("ending.aside")
+        found, total = counted
         if found >= total:
             return self._t("ending.found_all", total=_count(total))
         if found == 1:

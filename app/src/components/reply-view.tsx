@@ -3,15 +3,16 @@
  * them; a card or a notice is its words; a picture is a picture. Choices are buttons.
  */
 
-import { Linking, Pressable, Text, View } from 'react-native';
+import { Linking, Pressable, Text, useWindowDimensions, View } from 'react-native';
 
+import { Arch } from '@/components/arch';
 import { Icon, type IconName, isIcon } from '@/components/icon';
 import { Lantern } from '@/components/lantern';
 import { Clip, Picture, Voice } from '@/components/media';
 import { RollBar } from '@/components/roll-bar';
-import { Body, Card, Epigraph, Muted, Told } from '@/components/ui';
-import { Fonts, Spacing } from '@/constants/theme';
-import type { Choice, Reply } from '@/lib/api';
+import { Body, Button, Card, Epigraph, Muted, Told } from '@/components/ui';
+import { Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
+import type { Choice, Look, Reply } from '@/lib/api';
 import { makeStyles, useColours } from '@/lib/look';
 
 type Props = {
@@ -23,6 +24,9 @@ type Props = {
   /** Given when this reply's choices can still be taken. */
   onChoose?: (choice: Choice) => void;
   busy?: boolean;
+  /** The story's own picture and colours, which an ending stands under. */
+  art?: string;
+  look?: Look | null;
 };
 
 export function isStory(reply: Reply): boolean {
@@ -154,9 +158,99 @@ function ChoiceRow({ choice, disabled, onPress }: RowProps) {
   );
 }
 
-export function ReplyView({ reply, absolute = (url) => url, token = '', onChoose, busy }: Props) {
+/** How an ending's wide arch stands for its width: a low one, the width of the page. */
+const ENDING_RISE = 0.58;
+
+/** A row of small arches, one for each ending the story has: the ones found are lit. */
+function Pips({ found, of }: { found: number; of: number }) {
+  const styles = useStyles();
+  return (
+    <View style={styles.pips} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {Array.from({ length: Math.min(of, 8) }, (_, index) => (
+        <View key={index} testID={index < found ? 'pip-found' : 'pip-left'} style={[styles.pip, index < found && styles.pipFound]} />
+      ))}
+    </View>
+  );
+}
+
+const STEPS_INSIDE = /^(sv:w:|wk:go:)/;
+const CHRONICLE = /^sv:i:/;
+const RATING = /^rate:/;
+
+/**
+ * What stands under an ending, as it was drawn: going on with the story is the one
+ * lamplight button, stepping inside and the chronicle sit side by side, and telling
+ * another story is a quiet line under them. How it went for the player is one row of
+ * small buttons, as it is in a chat. Anything else the game offers keeps its row.
+ */
+function EndingChoices({ choices, busy, onChoose }: { choices: Choice[]; busy?: boolean; onChoose: (choice: Choice) => void }) {
   const styles = useStyles();
   const colours = useColours();
+  const take = (choice: Choice) => (choice.url ? void Linking.openURL(choice.url) : onChoose(choice));
+  const on = choices.find((choice) => choice.key === 'continue' || choice.key === 'arc');
+  const pair = choices.filter((choice) => STEPS_INSIDE.test(choice.key) || CHRONICLE.test(choice.key));
+  const rating = choices.filter((choice) => RATING.test(choice.key));
+  const another = choices.find((choice) => choice.key === 'new');
+  const rest = choices.filter(
+    (choice) => choice !== on && choice !== another && !pair.includes(choice) && !rating.includes(choice),
+  );
+  return (
+    <View style={styles.choices}>
+      {on ? <Button kind="accent" label={on.label} disabled={busy} onPress={() => take(on)} testID={`choice-${on.key}`} /> : null}
+      {pair.length ? (
+        <View style={styles.pair}>
+          {pair.map((choice) => (
+            <Pressable
+              key={choice.key}
+              accessibilityRole="button"
+              accessibilityLabel={choice.label}
+              testID={`choice-${choice.key}`}
+              disabled={busy}
+              onPress={() => take(choice)}
+              style={({ pressed }) => [styles.choice, styles.half, (pressed || busy) && styles.pressed]}>
+              <Icon name={CHRONICLE.test(choice.key) ? 'read' : 'story'} size={20} colour={colours.muted} />
+              <Text style={styles.choiceLabel}>{choice.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+      {rest.map((choice) => (
+        <ChoiceRow key={choice.key + choice.label} choice={choice} disabled={busy} onPress={() => take(choice)} />
+      ))}
+      {rating.length ? (
+        <View style={styles.pair} testID="ending-ratings">
+          {rating.map((choice) => (
+            <Pressable
+              key={choice.key}
+              accessibilityRole="button"
+              accessibilityLabel={choice.label}
+              testID={`choice-${choice.key}`}
+              disabled={busy}
+              onPress={() => take(choice)}
+              style={({ pressed }) => [styles.choice, styles.small, (pressed || busy) && styles.pressed]}>
+              <Text style={styles.smallLabel}>{choice.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+      {another ? (
+        <Pressable
+          accessibilityRole="button"
+          testID={`choice-${another.key}`}
+          disabled={busy}
+          onPress={() => take(another)}
+          style={({ pressed }) => [styles.another, (pressed || busy) && styles.pressed]}>
+          <Text style={styles.anotherWords}>{another.label}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+export function ReplyView({ reply, absolute = (url) => url, token = '', onChoose, busy, art = '', look }: Props) {
+  const styles = useStyles();
+  const colours = useColours();
+  const { width } = useWindowDimensions();
   if (reply.kind === 'none') return null;
   if (reply.kind === 'media') {
     const uri = absolute(reply.url);
@@ -174,6 +268,8 @@ export function ReplyView({ reply, absolute = (url) => url, token = '', onChoose
     );
   }
   const story = isStory(reply);
+  const ending = reply.kind === 'ending';
+  const column = Math.min(width, MaxContentWidth) - Spacing.three * 2; // the story's own column
   const inner = (
     <>
       {reply.roll ? (
@@ -183,7 +279,11 @@ export function ReplyView({ reply, absolute = (url) => url, token = '', onChoose
       ) : reply.dice ? (
         <Muted style={styles.dice}>{unmarked(reply.dice)}</Muted>
       ) : null}
-      {reply.kind === 'ending' && reply.title ? (
+      {ending && (art || look) ? (
+        // An ending stands under its story's own picture, in the one shape.
+        <Arch width={column} rise={ENDING_RISE} uri={art ? absolute(art) : ''} look={look} testID="ending-arch" />
+      ) : null}
+      {ending && reply.title ? (
         <Text style={styles.heading} accessibilityRole="header">
           {reply.title}
         </Text>
@@ -209,16 +309,27 @@ export function ReplyView({ reply, absolute = (url) => url, token = '', onChoose
           <Text style={styles.goal}>{unmarked(reply.goal)}</Text>
         </View>
       ) : null}
-      {reply.kind === 'ending' && reply.stats ? <Muted>{reply.stats}</Muted> : null}
+      {ending && reply.endings ? (
+        <View style={styles.count} testID="endings-count">
+          <Pips found={reply.endings.found} of={reply.endings.of} />
+          <Muted style={styles.countWords}>{[reply.endings.words, reply.stats].filter(Boolean).join(' · ')}</Muted>
+        </View>
+      ) : ending && reply.stats ? (
+        <Muted>{reply.stats}</Muted>
+      ) : null}
       {reply.round ? <Muted>{reply.round.split('\n').map(unmarked).join('\n')}</Muted> : null}
-      {reply.hint ? (
+      {reply.hint && !(ending && reply.endings) ? (
         // An aside is the Game Master speaking beside the story: its lantern, and its voice.
+        // Under an ending whose count is drawn it would only say that count again, in the
+        // words a chat needs, so the row of arches stands in its place.
         <View style={styles.aside}>
           <Lantern size={26} tile={null} />
           <Text style={styles.asideWords}>{reply.hint}</Text>
         </View>
       ) : null}
-      {onChoose && reply.choices.length > 0 ? (
+      {onChoose && reply.choices.length > 0 && ending ? (
+        <EndingChoices choices={reply.choices} busy={busy} onChoose={onChoose} />
+      ) : onChoose && reply.choices.length > 0 ? (
         <View style={styles.choices}>
           {reply.choices.map((choice) => (
             <ChoiceRow
@@ -274,6 +385,39 @@ const useStyles = makeStyles((colours) => ({
     backgroundColor: colours.surface,
   },
   pressed: { opacity: 0.6 },
+  count: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two + 2 },
+  countWords: { flex: 1 },
+  pips: { flexDirection: 'row', gap: 4 },
+  // A small arch: an ending. Outlined until it is found.
+  pip: {
+    width: 14,
+    height: 17,
+    borderTopLeftRadius: 7,
+    borderTopRightRadius: 7,
+    borderWidth: 1.2,
+    borderColor: colours.line,
+  },
+  pipFound: { backgroundColor: colours.accent, borderColor: colours.accent },
+  pair: { flexDirection: 'row', gap: Spacing.two },
+  half: { flex: 1 },
+  // One of three in a row: how the story went for the player.
+  small: { flex: 1, minHeight: 44, justifyContent: 'center', paddingHorizontal: Spacing.two },
+  smallLabel: {
+    color: colours.text,
+    fontFamily: Fonts.sans,
+    fontSize: 14,
+    lineHeight: 19,
+    textAlign: 'center',
+    flexShrink: 1,
+  },
+  another: { alignSelf: 'center', paddingVertical: Spacing.two + 2, paddingHorizontal: Spacing.three },
+  anotherWords: {
+    color: colours.text,
+    fontFamily: Fonts.sans,
+    fontSize: 15,
+    lineHeight: 20,
+    textDecorationLine: 'underline',
+  },
   choiceLabel: { flex: 1, color: colours.text, fontFamily: Fonts.sansMedium, fontSize: 15.5, lineHeight: 21 },
   odds: { alignItems: 'flex-end', gap: 1 },
   chance: { color: colours.accent, fontFamily: Fonts.sansBold, fontSize: 15, lineHeight: 20 },

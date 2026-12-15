@@ -241,6 +241,12 @@ try {
   check(ended, 'the story reaches a real ending, with a way on');
   check(/\d+ turns · \d+ of \d+ rolls went your way/.test(await page.locator('body').innerText()),
     'the ending says how the dice went, in plain words');
+  check(await page.getByTestId('ending-arch').count() === 1, 'the ending stands under the one shape, the arch');
+  const counted = page.getByTestId('endings-count');
+  check(/^1 of \d+ endings · /.test((await counted.innerText()).trim()), 'and says how many of the story’s endings are found now');
+  const pipsFound = await counted.getByTestId('pip-found').count();
+  const pipsLeft = await counted.getByTestId('pip-left').count();
+  check(pipsFound === 1 && pipsLeft >= 1, 'with a small arch for each ending: the one found is lit, the rest wait');
   await page.getByText('A card to pass on').waitFor({ timeout: 15000 });
   check(true, 'the card to pass on arrives after the ending, unasked');
   await shot(page, '5-ending');

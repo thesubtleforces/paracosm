@@ -20,19 +20,22 @@ type Props = {
   empty?: boolean;
   /** Said to a screen reader in place of the picture. Left out, it is decoration. */
   label?: string;
+  /** How tall it stands for its width. Left out: nearly square, as in the passport. */
+  rise?: number;
   testID?: string;
 };
 
 /** How tall an arch stands for its width: a little less than square, as on the board. */
 export const ARCH_RISE = 0.94;
 
-export function Arch({ width, uri, look, empty = false, label, testID }: Props) {
-  const height = Math.round(width * ARCH_RISE);
-  const half = width / 2;
+export function Arch({ width, uri, look, empty = false, label, rise = ARCH_RISE, testID }: Props) {
+  const height = Math.round(width * rise);
+  // A wide arch is a low one: its shoulders can be no rounder than it is tall.
+  const half = Math.min(width / 2, height);
   if (empty) {
     // A dashed border does not follow a rounded corner on every platform, so the outline
     // is drawn.
-    const d = `M1,${height - 1} V${half} A${half - 1},${half - 1} 0 0 1 ${width - 1},${half} V${height - 1} Z`;
+    const d = `M1,${height - 1} V${half} A${width / 2 - 1},${half - 1} 0 0 1 ${width - 1},${half} V${height - 1} Z`;
     return (
       <Svg width={width} height={height} testID={testID} accessible={Boolean(label)} accessibilityLabel={label}>
         <Path d={d} fill="none" stroke={Colors.line} strokeWidth={1.5} strokeDasharray="5 5" />
@@ -49,7 +52,13 @@ export function Arch({ width, uri, look, empty = false, label, testID }: Props) 
       accessibilityLabel={label}
       testID={testID}>
       {uri ? (
-        <Image source={{ uri }} style={styles.fill} resizeMode="cover" accessibilityLabel="" />
+        <Image
+          source={{ uri }}
+          style={styles.fill}
+          resizeMode="cover"
+          accessibilityLabel=""
+          testID={testID ? `${testID}-picture` : undefined}
+        />
       ) : (
         // No picture: the story's own light, as the mark draws it.
         <Svg width={width} height={height} viewBox="0 0 100 94">

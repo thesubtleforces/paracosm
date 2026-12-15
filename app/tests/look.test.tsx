@@ -222,6 +222,37 @@ test('an older game says nothing of colours, and the app stays quiet', async () 
   expect(worn()).toBe(`${Colors.background} ${Colors.accent} dark`);
 });
 
+test('an ending on the story screen stands under the picture the game says the story has', async () => {
+  const ended: Reply = {
+    ...scene('The clapper swings home.'), kind: 'ending', title: 'The bell rings at dawn',
+    stats: '17 turns · 10 of 14 rolls went your way', endings: { found: 1, of: 3, words: '1 of 3 endings' },
+  };
+  const told = {
+    status: 200,
+    body: {
+      last_seq: 1, turns: [{ id: '', seq: 1, status: 'done', reply: ended }], look: BELL,
+      art: '/v1/art/silent-bell/opening.jpg',
+    },
+  };
+  await open(<StoryScreen />, { 'GET /v1/home': [HOME, HOME], 'GET /v1/feed?after=0': [told] });
+  await screen.findByText('The clapper swings home.');
+  // The picture's address is the game's own, made whole; the arch is the story's own ground.
+  await waitFor(() =>
+    expect(screen.getByTestId('ending-arch-picture').props.source).toEqual({ uri: 'http://game/v1/art/silent-bell/opening.jpg' }),
+  );
+  expect(screen.getByTestId('ending-arch')).toHaveStyle({ backgroundColor: '#0F1B2B' });
+  expect(screen.getByText('1 of 3 endings · 17 turns · 10 of 14 rolls went your way')).toBeTruthy();
+});
+
+test('an older game says nothing of a picture, and an ending stands without an arch', async () => {
+  const ended: Reply = { ...scene('It ends.'), kind: 'ending', title: 'THE END', stats: '9 turns' };
+  const told = { status: 200, body: { last_seq: 1, turns: [{ id: '', seq: 1, status: 'done', reply: ended }] } };
+  await open(<StoryScreen />, { 'GET /v1/home': [HOME, HOME], 'GET /v1/feed?after=0': [told] });
+  await screen.findByText('It ends.');
+  expect(screen.queryByTestId('ending-arch')).toBeNull();
+  expect(screen.getByText('9 turns')).toBeTruthy();
+});
+
 const table = (look?: Look | null): TableView => ({
   story: {
     title: 'The Road to Saffron Gate', goal: 'Reach the gate', status: 'Chapter 1 of 3', turn: 3, form: 'short',

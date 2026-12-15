@@ -126,8 +126,8 @@ A command is anything the game answers in Telegram: `passport`, `saves`, `board`
                     "needed": 10, "works_from": 7, "works": true, "verdict": "it works"},
            "status": "Chapter 1 of 3 · 1 of 2 lamp faults found · 3 hours until the ship reaches the reef",
            "goal": "", "hero": "", "hint": "", "say": "…or tell me what you'd rather do.",
-           "title": "", "epigraph": "", "stats": "", "pin": "", "aside": false, "toast": "",
-           "media": "", "url": "",
+           "title": "", "epigraph": "", "stats": "", "endings": null, "pin": "",
+           "aside": false, "toast": "", "media": "", "url": "",
            "choices": [{"key": "1", "label": "Climb to the lamp room", "emoji": "🧗",
                         "kind": "climb", "url": "", "data": "c1:7:1", "chance": 70,
                         "risk": "harm"}]}}
@@ -138,10 +138,22 @@ begun a story, to be shown before the card's own words and set apart from them. 
 ending, `hint` is the Game Master's line on it: for a story from the shelf, how many
 endings it has and how many of them this player has found.
 
+The same count is sent with that ending as numbers, for a screen that draws it:
+`"endings": {"found": 1, "of": 3, "words": "1 of 3 endings"}`. The app draws one small
+arch for each ending the story has and lights the ones found, with `words` and `stats`
+beside them, and leaves `hint` out there, because `hint` would say the count a second
+time. `endings` is null on every other reply, and under the ending of a story that is
+not on the shelf or has one ending: there `hint` is the Game Master's plain line and is
+shown. Only the endings the story's own plan has are counted. A plan is written again
+now and then, and an ending found under an earlier plan stays in the passport without
+being counted toward the ones there are to find today.
+
 **A story's own colours** are sent as `look`: with the story on the shelf (`open` in
 `GET /v1/home`), with its table (`story` in `GET /v1/table`), and with every answer to
 `GET /v1/feed`, which the story screen asks for after each move, so that the screen
-changes its colours as another story begins.
+changes its colours as another story begins. The feed sends the story's picture with
+them (`art`, a path under `/v1/art/`, or an empty string for a story with none): an
+ending stands under it.
 
 ```json
 "look": {"ground": "#0F1B2B", "surface": "#182842", "line": "#2A3F60", "text": "#EAF0F6",

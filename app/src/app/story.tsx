@@ -58,6 +58,8 @@ export default function StoryScreen() {
   // then whatever is being worn stays on.
   const [look, setLook] = useState<Look | null | undefined>(undefined);
   useWear(look);
+  // The story's own picture, where it has one: an ending stands under it.
+  const [art, setArt] = useState('');
   const seen = useRef(0);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
 
@@ -67,6 +69,7 @@ export default function StoryScreen() {
     // Said with every answer, so the screen changes its colours as another story begins.
     // An older game says nothing of them: the quiet look.
     setLook(more.look ?? null);
+    setArt(more.art ?? '');
     if (more.turns.length) {
       setTurns((old) => {
         const have = new Set(old.map((turn) => turn.seq));
@@ -166,6 +169,8 @@ export default function StoryScreen() {
                 reply={turn.reply}
                 absolute={(url) => api.absolute(url)}
                 token={api.token}
+                art={art}
+                look={look}
                 busy={busy}
                 onChoose={
                   index >= live && !inTelegram

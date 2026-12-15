@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 import tomllib
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -253,6 +254,52 @@ def test_an_ending_says_how_many_of_the_storys_endings_are_now_found(services: S
         )  # fmt: skip
         line = bench.engine.ending_aside(player.id, state, demo_spine())
         assert line == f"Well played. That makes two of its {words} endings."
+
+
+def test_the_count_under_an_ending_is_of_the_endings_the_story_has_today(
+    services: Services,
+) -> None:
+    """The same count as numbers, which the app draws as a row of small arches."""
+    bench = make_bench(services, allow=[ALICE], dice=FixedDice([15] * 200))
+    bench.tg.add_user(ALICE, "Alice")
+    play_to_the_end(bench)
+    player = services.identities.find_player("telegram", ALICE)
+    assert player is not None
+    state, spine = bench.state(ALICE), demo_spine()
+    total = len(spine.endings)
+    counted = bench.engine.endings_found
+    assert counted(player.id, state, spine) == (1, total)
+
+    def stamp(ending_id: str) -> None:
+        services.passport.stamp(
+            player.id, world_id=state.world_id, title=state.title, ending_id=ending_id,
+            endings_total=total,
+        )  # fmt: skip
+
+    # An ending found under an earlier plan of this story stays in the passport. It is not
+    # one of the endings there are to find today, and is not counted toward them.
+    stamp("an_ending_of_last_year")
+    assert counted(player.id, state, spine) == (1, total)
+    # Another story's ending is nothing to this one.
+    services.passport.stamp(
+        player.id, world_id="another-story", title="Another", endings_total=3,
+        ending_id=next(e.id for e in spine.endings if e.id != state.ending_id),
+    )  # fmt: skip
+    assert counted(player.id, state, spine) == (1, total)
+    # Every one of them found, some of them twice: all, and never more than there are.
+    for ending in spine.endings:
+        stamp(ending.id)
+        stamp(ending.id)
+    assert counted(player.id, state, spine) == (total, total)
+    odd = replace(state, ending_id="an_ending_this_plan_does_not_name")
+    assert counted(player.id, odd, spine) == (total, total)
+    # A story with one ending has nothing to count toward. Nor has one that is not on the
+    # shelf, nor one whose plan cannot be read.
+    one = demo_spine()
+    one.endings = one.endings[-1:]
+    assert counted(player.id, state, one) is None
+    assert counted(player.id, replace(state, world_id="a-story-of-their-own"), spine) is None
+    assert counted(player.id, state, None) is None
 
 
 def test_a_story_with_the_one_ending_claims_none_to_find(services: Services) -> None:

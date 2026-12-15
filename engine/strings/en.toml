@@ -220,6 +220,8 @@ aside = "Well played. Another?"
 found_first = "Well played. That is one of this story's {total} endings."
 found_more = "Well played. That makes {found} of its {total} endings."
 found_all = "Well played. You have now found all {total} of its endings."
+# The same count, beside a row of small arches in the app.
+count = "{found} of {total} endings"
 again = "Tell another story"
 continue = "Continue this story"
 continue_locked = "Continuing a story is not open yet."

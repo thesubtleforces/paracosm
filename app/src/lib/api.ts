@@ -69,6 +69,8 @@ export type Reply = {
   goal: string;
   hero: string;
   stats: string;
+  /** Under an ending of a story with more than one: how many are found now. */
+  endings?: { found: number; of: number; words: string } | null;
   round: string;
   aside: boolean;
   toast: string;
@@ -344,10 +346,11 @@ export class Api {
 
   /**
    * What the game has said since the last turn the app has. ``look`` is the colours of the
-   * story at the table now: absent from an older game, null for the quiet look.
+   * story at the table now: absent from an older game, null for the quiet look. ``art`` is
+   * that story's picture, where it has one.
    */
-  async feed(after: number): Promise<{ turns: Turn[]; last_seq: number; look?: Look | null }> {
-    type Feed = { turns: Turn[]; last_seq: number; look?: Look | null };
+  async feed(after: number): Promise<{ turns: Turn[]; last_seq: number; look?: Look | null; art?: string }> {
+    type Feed = { turns: Turn[]; last_seq: number; look?: Look | null; art?: string };
     return (await this.call<Feed>('GET', `/v1/feed?after=${after}`)).body;
   }
 

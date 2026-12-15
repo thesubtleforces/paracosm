@@ -438,7 +438,7 @@ class AppFrontend:
         player = self._player(session)
         table = self._table(session, player, create=False)
         if table is None or not TableStore.exists(self.svc.config.home, table.id):
-            return {"turns": [], "last_seq": 0, "look": None}
+            return {"turns": [], "last_seq": 0, "look": None, "art": ""}
         with TableStore(self.svc.config.home, table.id, self.svc.clock) as store:
             turns = store.turns_after(max(0, after), max(1, min(100, limit)))
             campaign = store.campaign()
@@ -463,8 +463,10 @@ class AppFrontend:
         # being written already holds its place in the order, and an app told of that
         # place would ask only for what comes after it: the scene itself would never be
         # shown, and every button under the scene before it would be a moment too old.
+        # With the colours, the story's picture where it has one: an ending stands under it.
         return {"turns": shown, "last_seq": turns[-1].seq if turns else max(0, after),
-                "look": look_of(state)}  # fmt: skip
+                "look": look_of(state),
+                "art": self._dress(state.world_id)["art"] if state is not None else ""}  # fmt: skip
 
     # -- pictures, clips and voice, as items in the feed ----------------------------------------
 
@@ -963,6 +965,9 @@ def shape(reply: Reply) -> dict[str, Any]:
         "goal": str(extra.get("goal_line") or ""),
         "hero": str(extra.get("hero_line") or ""),
         "stats": str(extra.get("stats") or ""),
+        # Under an ending of a story with more than one: how many are found now, as
+        # numbers and as words. None anywhere else.
+        "endings": dict(extra["endings"]) if isinstance(extra.get("endings"), dict) else None,
         "round": str(extra.get("round_line") or ""),
         "aside": bool(extra.get("aside")),
         "toast": str(extra.get("toast") or ""),

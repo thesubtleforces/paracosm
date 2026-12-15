@@ -450,6 +450,13 @@ def test_a_story_is_played_through_the_api_from_the_shelf_to_its_ending(rig: Rig
 
     ending = play_out(rig, app, typed)
     assert ending["title"] and ending["stats"] and rig.state(app).ended
+    # How many of the story's endings are found now, as numbers for the app to draw and
+    # in the game's own words. A scene has no such count.
+    assert ending["endings"] == {"found": 1, "of": 2, "words": "1 of 2 endings"}
+    assert scene["endings"] is None and typed["endings"] is None
+    # The line beside it says the same count in words, for a chat, which has no arches to
+    # draw. The app relies on that: where it draws the count it leaves this line out.
+    assert ending["hint"] == "Well played. That is one of this story's two endings."
     labels = [c["label"] for c in ending["choices"]]
     assert "Tell another story" in labels
     rig.settle()
@@ -487,7 +494,9 @@ def test_the_app_is_told_a_storys_colours_and_told_again_when_another_story_begi
         # asks for after every move.
         assert app.call("GET", "/v1/home")[1]["open"]["look"] == worn
         assert app.call("GET", "/v1/table")[1]["story"]["look"] == worn
-        assert app.call("GET", "/v1/feed?after=0")[1]["look"] == worn
+        fed = app.call("GET", "/v1/feed?after=0")[1]
+        # With the colours, the story's own picture: an ending stands under it.
+        assert fed["look"] == worn and fed["art"] == f"/v1/art/{DEMO_ID}/opening.jpg"
         assert "look" not in scene  # not said again with every scene
 
         ending = play_out(rig, app, scene)
@@ -495,8 +504,9 @@ def test_the_app_is_told_a_storys_colours_and_told_again_when_another_story_begi
         again = app.tap(ending, "Tell another story")["reply"]
         app.tap(again, "The Second Light")
         assert rig.state(app).title == "The Second Light"
-        # A story with no colours of its own: the quiet look again.
-        assert app.call("GET", "/v1/feed?after=0")[1]["look"] is None
+        # A story with no colours of its own, and no picture: the quiet look again.
+        fed = app.call("GET", "/v1/feed?after=0")[1]
+        assert fed["look"] is None and fed["art"] == ""
         assert app.call("GET", "/v1/home")[1]["open"]["look"] is None
     finally:
         rig.api.stop()
@@ -624,6 +634,7 @@ def test_looking_while_a_move_is_being_written_never_loses_the_scene(
         status, body = app.call("GET", f"/v1/feed?after={has}")
         assert status == 200 and body == {
                 "turns": [], "last_seq": has, "look": {**DEMO_LOOK, "light": False},
+                "art": f"/v1/art/{DEMO_ID}/opening.jpg",
             }  # fmt: skip
         may_finish.set()
         for _ in range(40):  # unhurried: the API limits how fast one install may ask
