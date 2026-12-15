@@ -27,6 +27,12 @@ ios_url = ""                            # the App Store address, once there is o
 
 It listens on `127.0.0.1`. The one way in from outside is a tunnel that ends there, so the
 box has no open port; `paracosm doctor` fails if the API is set to listen anywhere else.
+
+The port is the game's alone. If another program on the machine already holds it,
+`paracosm site` takes the next free one and points the tunnel there, and says so. A game
+started on a port it cannot open stays up on Telegram and tells its maker in the chat;
+`paracosm doctor` says the same. (Found on the maker's own machine, where another service
+held 8787: the game could not start, and the port was moved by hand.)
 Behind the tunnel every connection comes from this machine, and the address the tunnel
 names (`CF-Connecting-IP`) is believed only then.
 

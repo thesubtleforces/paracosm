@@ -270,6 +270,20 @@ paracosm set sell.walk true         # the single scene, 250 Stars
 paracosm set sell.architect true    # the plan that includes two a month
 ```
 
+**Before any of that, in the pilot.** Scenes can be offered while the doors are closed
+and nothing is on sale: `paracosm walks on`, then
+
+```sh
+paracosm walks pilot 2              # everyone you have let in: two scenes a month each
+```
+
+A scene is then offered on the card a story of their own ends on. Each one costs you
+about 80 cents (73 at the video vendor, the rest to write the place and draw its still),
+so ten pilot players who each use both come to about $16 a month. `paracosm walks pilot 0`
+takes it back, and it ends by itself when the doors open. A scene opens on a still, so the
+picture service must have its key too (`paracosm media on`). `paracosm walks` says who is
+offered one, or what is still missing.
+
 A scene's own rules are in [`docs/design/WALK.md`](../design/WALK.md). Three things to
 know as its maker:
 
@@ -410,6 +424,11 @@ The game still listens on this machine only, and the server still has no open po
 tunnel dials out. Run the same command again at any time, with the same address or a new
 one. `paracosm logs tunnel` shows what the tunnel has been doing.
 
+The game listens on port 8787 unless another program on the machine already has it. Then
+the command takes the next free one, points the tunnel there and says which. If a program
+takes the game's port later, the game stays up on Telegram and tells you in the chat, and
+running the same command again moves it.
+
 Then, in Telegram, with @BotFather, for your bot (only you can do these):
 
 1. Set its Mini App (the "main Mini App") to the site's address. That puts the map and
@@ -496,10 +515,17 @@ treasury. The budget closes at the public launch.
 
 ## What has not been tried on the real thing
 
-Everything here was built and tested against stand-ins for Telegram and for a server's
-service manager. Your first run of the installer is the first proof on the real
-Telegram, and `paracosm report` prints a summary that is safe to paste back to whoever
-is building the game: no keys, no ids, none of anyone's words.
+Everything here was built and tested against stand-ins for Telegram, for a server's
+service manager and for Cloudflare. On the maker's own machine it has since run for real
+(12 to 15 December 2026): the game on the real Telegram as a service, an update in place,
+the site at an address of its own through one tunnel, and the video vendor's key taken by
+`paracosm walks on`. That run found two things, both fixed: a port another program held,
+which stopped the game from starting, and scenes that were open with nobody they could be
+offered to in a pilot. `paracosm report` prints a summary that is safe to paste back to
+whoever is building the game: no keys, no ids, none of anyone's words.
+
+Still tried against stand-ins only: a Raspberry Pi, real Stars, and everything about a
+real phone.
 
 A scene to step into has been started, watched, ended and booked at the real video
 vendor, and its moving picture has never been seen: the network this was built on

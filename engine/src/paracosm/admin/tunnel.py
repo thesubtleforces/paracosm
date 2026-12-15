@@ -9,9 +9,10 @@ tunnel, point the address at it, run it as a service.
 Cloudflare's sign-in is the one thing it asks of the person: they open an address in a
 browser and choose their domain. Everything else is found out or done here.
 
-**None of this has been run against Cloudflare itself.** It is tested against a stand-in
-that behaves as Cloudflare's guide says its program does. If it stops on a real machine,
-it says what it was doing and what to paste back.
+It is tested against a stand-in that behaves as Cloudflare's guide says its program does,
+and was first run against Cloudflare itself on the maker's own machine in December 2026,
+where it put the site at its address. If it stops on a machine, it says what it was doing
+and what to paste back.
 """
 
 from __future__ import annotations

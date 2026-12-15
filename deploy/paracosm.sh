@@ -35,6 +35,7 @@ paracosm purchases on  plans bought in the iPhone app: asks for the provider's t
 paracosm purchases     where that stands, and whether the provider's notices arrive
 paracosm walks on      scenes to step into: asks for the video vendor's key, once
 paracosm walks try     one link to tap on your phone, to see a scene yourself
+paracosm walks pilot 2 offer everyone you have let in two scenes a month (0 for none)
 paracosm walks         how scenes stand, beside the vendor's own count
 paracosm paytest on    every price 1 Star, for you alone; then /paytest in Telegram
 paracosm paytest off   the real prices back
@@ -176,6 +177,11 @@ case "${1:-}" in
     # The key is read when the game starts, so setting it restarts it. Closing scenes,
     # trying one, or asking how they stand does not.
     shift
+    if [ "${1:-}" = pilot ] && [ -n "${2:-}" ]; then
+      # How many scenes a month the pilot's plan gives is a setting like any other: it is
+      # checked, the game restarts with it, and a number it will not take is put back.
+      exec "$0" set access.pilot_walks "$2"
+    fi
     "$0" _walks "$@" || exit $?
     if [ "${1:-}" = on ]; then
       echo

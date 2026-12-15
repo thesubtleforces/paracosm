@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import errno
 import http.client
 import os
+import socket
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -16,6 +18,7 @@ from paracosm.api.site import CHECK_EACH_TIME, FOREVER, Site, SiteError
 from paracosm.app import Services, build_services
 from paracosm.clock import FakeClock
 from paracosm.config import load_config
+from paracosm.net import port_free, port_state
 
 SCRIPT = "/_expo/static/js/web/entry-0123abcd.js"
 
@@ -71,6 +74,59 @@ def served(svc: Services, tmp_path: Path) -> Iterator[Browser]:
     api = ApiServer(AppFrontend(svc, make_bench(svc).engine), site=site).start()
     yield Browser(api.port)
     api.stop()
+
+
+def test_the_game_knows_who_holds_a_port_of_its_machine(served: Browser, svc: Services) -> None:
+    """The game has one port for its site and its app. One that another program holds
+    cannot be shared, and the game has to be able to tell that program from itself."""
+    assert port_state(served.port) == "game"  # it answers as the game does
+
+    other = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    other.bind(("127.0.0.1", 0))
+    other.listen()
+    port = int(other.getsockname()[1])
+    try:
+        assert not port_free(port) and port_state(port) == "other"
+        # The game asked to listen there says why it cannot, and is not left half-made.
+        with pytest.raises(OSError) as held:
+            ApiServer(AppFrontend(svc, make_bench(svc).engine), port=port)
+        assert held.value.errno == errno.EADDRINUSE
+    finally:
+        other.close()
+    assert port_free(port) and port_state(port) == "free"
+
+
+def test_a_taken_port_is_said_in_words_the_maker_can_act_on(
+    tmp_path: Path, home: Path, clock: FakeClock
+) -> None:
+    from paracosm.admin import doctor as doctoring
+    from paracosm.admin.cli import api_shut
+
+    def game(settings: str) -> Services:
+        path = tmp_path / "ported.toml"
+        path.write_text('[access]\nmode = "open"\n' + settings)
+        return build_services(load_config(path, home=home), clock)
+
+    busy = OSError(errno.EADDRINUSE, "Address already in use")
+    with_site = game('[api]\nport = 8787\nsite = "https://play.example.com"\n')
+    try:
+        words = api_shut(with_site, busy)
+        assert "port 8787 on this machine could not be opened (Address already in use)" in words
+        assert "Play in Telegram is not affected." in words
+        assert "`paracosm site play.example.com` moves the game to a free port" in words
+        checks = doctoring.Doctor(with_site, None, env={}, ports=lambda port: "other").run()
+        (told,) = [c for c in checks if c.name == "app" and "held by another program" in c.detail]
+        assert told.status == doctoring.WARN and "paracosm site play.example.com" in told.detail
+        for holder in ("free", "game"):
+            checks = doctoring.Doctor(with_site, None, env={}, ports=lambda port, h=holder: h).run()
+            assert not [c for c in checks if "held by another program" in c.detail]
+    finally:
+        with_site.close()
+    alone = game("[api]\nport = 8790\n")
+    try:
+        assert "`paracosm set api.port <a free port>` moves it." in api_shut(alone, busy)
+    finally:
+        alone.close()
 
 
 def test_a_folder_is_read_once_and_only_what_a_site_is_made_of_is_kept(tmp_path: Path) -> None:

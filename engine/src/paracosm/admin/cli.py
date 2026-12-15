@@ -15,9 +15,10 @@ import re
 import signal
 import sys
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from paracosm import __version__
 from paracosm.admin import backup as backups
@@ -543,7 +544,16 @@ def cmd_run(args: argparse.Namespace, svc: Services) -> int:
             f"The game was down long enough that every plan has been given {owed[0]} more "
             f"day(s): {owed[1]} plans.",
         )
-    api = start_api(svc, engine)
+    try:
+        api = start_api(svc, engine)
+    except OSError as held:
+        # A port another program holds must not take Telegram down with it: the game
+        # starts without its site, and says so where the maker will see it.
+        api = None
+        words = api_shut(svc, held)
+        print(words, file=sys.stderr, flush=True)
+        if svc.config.owner_telegram_id is not None:
+            deliverer.notice(int(svc.config.owner_telegram_id), words)
     resumed = engine.recover()
     runner = job_runner(engine)
     for kind, handler in frontend.job_handlers().items():
@@ -634,6 +644,23 @@ def start_api(svc: Services, engine: Engine) -> ApiServer | None:
     pages = f", with the app's {len(api.site)} pages and files" if api.site is not None else ""
     print(f"the app's API is listening on {section.get('host') or '127.0.0.1'}:{api.port}{pages}")
     return api
+
+
+def api_shut(svc: Services, why: OSError) -> str:
+    """What the maker is told when the app's way in could not be opened."""
+    section = svc.config.section("api")
+    port = int(section.get("port") or 0)
+    site = str(section.get("site") or "").replace("https://", "").rstrip("/")
+    fix = (
+        f"`paracosm site {site}` moves the game to a free port and points the tunnel at it."
+        if site
+        else "`paracosm set api.port <a free port>` moves it."
+    )
+    return (
+        f"The game's site and app are not reachable: port {port} on this machine could not "
+        f"be opened ({why.strerror or type(why).__name__}). Most often another program is "
+        f"using it. Play in Telegram is not affected. {fix}"
+    )
 
 
 def credit_for_downtime(svc: Services) -> tuple[int, int] | None:
@@ -1662,12 +1689,36 @@ def _keep_left(svc: Services, check: KeyCheck) -> None:
         check.left.clear()
 
 
+def _say_who_is_offered(svc: Services, env: Mapping[str, str], offered: Any) -> None:
+    """Who is offered a scene when a story ends, or what it would take, in a few lines."""
+    who, missing = offered(svc, env)
+    if who and not missing:
+        print("Offered when a story of their own ends, to:")
+        for line in who:
+            print(f"  {line}")
+        return
+    if who:
+        print("Nobody is offered one yet. It would be offered to:")
+        for line in who:
+            print(f"  {line}")
+        print("but first:")
+    else:
+        print("Nobody is offered one yet.")
+    for line in missing:
+        print(f"  {line}")
+    if not who and svc.config.access_mode == "allowlist":
+        print("While the doors are closed, give everyone you have let in so many a month:")
+        print("  paracosm walks pilot 2")
+    elif not who:
+        print("A plan must include them, or one must be on sale (`paracosm set sell.walk true`).")
+
+
 def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
     """Scenes to step into: give the game the video vendor's key, open or close them, see
     how they stand beside the vendor's own count, and open one yourself."""
     from paracosm.admin.setup import Console, SetupStopped, read_env, write_env
     from paracosm.media.config import load_media
-    from paracosm.media.walk import standing, try_link
+    from paracosm.media.walk import offered, standing, try_link
 
     config = load_media().walk
     site = str(svc.config.section("api").get("site") or "").rstrip("/")
@@ -1742,8 +1793,44 @@ def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
         svc.switches.set(WALKS_SWITCH, True, reason="paracosm walks on", by="cli")
         print()
         print("Scenes are open. It takes effect when the game restarts.")
-        print("Nobody is offered one yet: a plan must include them, or one must be on sale")
-        print("(`paracosm set sell.walk true`). To see one yourself: paracosm walks try")
+        _say_who_is_offered(svc, {**os.environ, VIDEO_KEY_ENV: key}, offered)
+        print("To see one yourself: paracosm walks try")
+        return 0
+    if args.action == "pilot":
+        each = svc.config.pilot_walks
+        if args.count is not None:
+            # The number is a setting like any other: the short command changes it with
+            # `paracosm set`, which checks it, restarts the game and can put it back.
+            from paracosm.admin import settings
+
+            where = os.environ.get("PARACOSM_CONFIG", "")
+            if not where:
+                print(f"Set it in your settings file: [access] pilot_walks = {args.count}",
+                      file=sys.stderr)  # fmt: skip
+                return 2
+            try:
+                print(settings.apply(Path(where), "access.pilot_walks", str(args.count)))
+            except settings.Refused as refused:
+                print(f"not changed: {refused}", file=sys.stderr)
+                return 1
+            except OSError as exc:
+                print(f"The settings file could not be changed ({type(exc).__name__}). Use: "
+                      f"paracosm set access.pilot_walks {args.count}", file=sys.stderr)  # fmt: skip
+                return 1
+            print("It takes effect when the game restarts.")
+            return 0
+        if svc.config.access_mode != "allowlist":
+            print("The doors are open, so there is no pilot's plan: scenes come with a plan")
+            print("that includes them, or are sold one at a time (`paracosm set sell.walk true`).")
+            return 0
+        if each:
+            print(f"Everyone you have let in may step into {each} scene"
+                  f"{'' if each == 1 else 's'} a month while the doors are closed.")  # fmt: skip
+        else:
+            print("The pilot's plan includes no scenes yet.")
+        about = standing(svc.db, svc.clock, config)["price"] * (config.seconds + 15)
+        print(f"To change it: paracosm walks pilot <how many a month>   (0 for none). A scene "
+              f"costs you about ${about:.2f} at the vendor, and a few cents to build.")  # fmt: skip
         return 0
     if args.action == "try":
         if not key or not site or not svc.switches.get(WALKS_SWITCH):
@@ -1767,6 +1854,7 @@ def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
     else:
         state = "open" if svc.switches.get(WALKS_SWITCH) else "closed"
     print(f"Scenes: {state}.")
+    _say_who_is_offered(svc, os.environ, offered)
     print(f"Held at the vendor now: {found['held']} of {found['places']} places. Built and "
           f"waiting to be opened: {found['ready']}.")  # fmt: skip
     print(f"In the last day: {found['runs_today']} started, {found['seconds_today']} seconds, "
@@ -2318,8 +2406,12 @@ def build_parser() -> argparse.ArgumentParser:
     walks_cmd = sub.add_parser(
         "walks", help="scenes to step into: set up, open, close, how they stand, try one"
     )
-    walks_cmd.add_argument("action", nargs="?", choices=["status", "on", "off", "try"],
+    walks_cmd.add_argument("action", nargs="?", choices=["status", "on", "off", "try", "pilot"],
                            default="status")  # fmt: skip
+    walks_cmd.add_argument(
+        "count", nargs="?", type=int, default=None,
+        help="with pilot: scenes a month for each player let in while the doors are closed",
+    )  # fmt: skip
     walks_cmd.add_argument(
         "--again", action="store_true", help="ask for the key again, in place of the one held"
     )

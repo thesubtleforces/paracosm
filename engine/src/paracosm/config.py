@@ -39,6 +39,9 @@ SEED_LINES: tuple[str, ...] = (
 )
 
 ACCESS_MODES = ("allowlist", "open")
+# The most scenes to step into a month that the pilot's plan may give each player. A scene
+# costs the maker about 80 cents, so the number is the maker's to set, and it has a ceiling.
+MAX_PILOT_WALKS = 30
 
 
 @dataclass(frozen=True)
@@ -46,6 +49,8 @@ class Config:
     env: str = "dev"
     home: Path = Path("data")
     access_mode: str = "allowlist"
+    # While the doors are closed: scenes to step into, a month, for each player let in.
+    pilot_walks: int = 0
     owner_telegram_id: int | None = None
     maintenance: bool = False
     offers_enabled: bool = False
@@ -112,6 +117,17 @@ def build_config(raw: Mapping[str, Any], *, home: Path | None = None) -> Config:
     owner = access.get("owner_telegram_id")
     owner_id = int(owner) if owner not in (None, 0, "") else None
 
+    pilot_walks = access.get("pilot_walks", 0)
+    if (
+        isinstance(pilot_walks, bool)
+        or not isinstance(pilot_walks, int)
+        or not 0 <= pilot_walks <= MAX_PILOT_WALKS
+    ):
+        raise ConfigError(
+            f"access.pilot_walks must be a whole number from 0 to {MAX_PILOT_WALKS}: how many "
+            "scenes a month each pilot player may step into"
+        )
+
     budgets = dict(DEFAULT_BUDGETS)
     for name, amount in (raw.get("budgets") or {}).items():
         if not isinstance(amount, int | float) or amount < 0:
@@ -128,6 +144,7 @@ def build_config(raw: Mapping[str, Any], *, home: Path | None = None) -> Config:
         env=str(raw.get("env", "dev")),
         home=Path(cfg_home),
         access_mode=access_mode,
+        pilot_walks=pilot_walks,
         owner_telegram_id=owner_id,
         maintenance=_as_bool(switches.get("maintenance", False), "switches.maintenance"),
         offers_enabled=_as_bool(switches.get("offers_enabled", False), "switches.offers_enabled"),

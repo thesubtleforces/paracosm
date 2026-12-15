@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import threading
+import tomllib
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -13,7 +14,7 @@ import pytest
 
 from paracosm.app import Services, build_services
 from paracosm.clock import FakeClock
-from paracosm.config import load_config
+from paracosm.config import ConfigError, build_config, load_config
 from paracosm.llm.base import LLMRequest
 from paracosm.media.reactor import Reactor
 from paracosm.media.reactor_standin import KEY
@@ -795,6 +796,85 @@ def test_a_scene_the_vendors_checker_stops_is_given_back(stage: Stage) -> None:
     assert stage.walk(FAILED).ended_reason == "MODERATED" and stage.left(ALICE, "walks") == 2
     assert stage.said().startswith("The scene was stopped by the video service's own checker")
     assert stage.booked() == [(0.056, 8.0, 1)]  # the game still paid for those seconds
+
+
+# -- in a pilot, with nothing on sale -------------------------------------------------------------
+
+
+@pytest.fixture
+def pilot(tmp_path: Path, home: Path, clock: FakeClock) -> Iterator[Stage]:
+    """A pilot as the maker runs one: the doors closed, payments off, nobody on a plan that
+    includes scenes, and two scenes a month put in the pilot's plan."""
+    path = tmp_path / "pilot.toml"
+    path.write_text(f'[access]\nmode = "allowlist"\nowner_telegram_id = {ALICE}\npilot_walks = 2\n')
+    services = build_services(load_config(path, home=home), clock)
+    services.identities.allow("telegram", BOB)
+    yield Stage(services, tmp_path)
+    services.close()
+
+
+def test_in_a_pilot_everyone_let_in_is_offered_a_scene_with_payments_off(pilot: Stage) -> None:
+    """Scenes belong to the top plan, which a pilot does not sell, and one bought on its
+    own needs payments, which a pilot has off. On the maker's own machine scenes were open
+    and nobody could be offered one, the maker included."""
+    svc = pilot.svc
+    assert not svc.sales.open_for_business() and not svc.catalogue.on_sale_now("walk")
+    for user in (ALICE, BOB):  # the maker, and someone they let in
+        assert pilot.left(user, "walks") == 2 and pilot.left(user, "premium_turns") > 0
+
+    page, _ = pilot.playing(BOB)  # the button was there, and nothing was asked for
+    assert pilot.walk(LIVE).means == "plan"
+    assert pilot.left(BOB, "walks") == 1 and pilot.left(ALICE, "walks") == 2
+    pilot.pass_time(120, page=page)
+    pilot.walk(DONE)
+    pilot.bench.say(BOB, BOB, "/plans")
+    assert "Scenes to step into left: 1." in pilot.said(BOB)
+
+    pilot.playing(BOB)
+    assert pilot.left(BOB, "walks") == 0
+    pilot.pass_time(120)
+    pilot.finish(BOB)  # a third story this month: nothing to offer, and nothing to sell
+    assert pilot.step_inside(BOB) == "no button"
+    pilot.clock.advance(31 * 86_400)  # a new month of the pilot
+    assert pilot.left(BOB, "walks") == 2
+
+
+def test_the_pilots_scenes_are_the_makers_number_and_end_when_the_doors_open(
+    tmp_path: Path, home: Path, clock: FakeClock
+) -> None:
+    people = iter(range(5000, 5100))  # someone new each time: grants stay with a player
+
+    def standing_of(settings: str, grant: str = "", plan: str = "worldbuilder") -> int:
+        path = tmp_path / "some.toml"
+        path.write_text(settings)
+        services = build_services(load_config(path, home=home), clock)
+        try:
+            player = services.identities.player_for("telegram", next(people))
+            if grant:
+                services.grants.give(player.id, f"plan:{plan}", grant)
+            return services.entitlements.standing(player).allowance("walks")
+        finally:
+            services.close()
+
+    closed = '[access]\nmode = "allowlist"\n'
+    assert standing_of(closed) == 0  # none unless the maker says so
+    assert standing_of(closed + "pilot_walks = 3\n") == 3
+    # While the doors are closed nobody let in has less than the pilot's plan gives: not
+    # someone given that plan to keep, and not someone given or sold another.
+    assert standing_of(closed + "pilot_walks = 3\n", grant="pilot") == 3
+    assert standing_of(closed + "pilot_walks = 3\n", grant="gift") == 3
+    assert standing_of(closed + "pilot_walks = 3\n", grant="gift", plan="resident") == 3
+    # A plan with scenes of its own keeps the larger number.
+    assert standing_of(closed + "pilot_walks = 1\n", grant="gift", plan="architect") == 2
+    assert standing_of(closed + 'pilot_plan = "architect"\npilot_walks = 1\n') == 2
+    # With the doors open there is no pilot's plan, whatever the number still says.
+    opened = '[access]\nmode = "open"\npilot_walks = 3\n'
+    assert standing_of(opened) == 0 and standing_of(opened, grant="pilot") == 0
+
+    for wrong in ("-1", "31", "true", '"2"', "1.5"):
+        with pytest.raises(ConfigError, match="access.pilot_walks must be a whole number"):
+            build_config({"access": {"pilot_walks": tomllib.loads(f"v = {wrong}")["v"]}})
+    assert build_config({"access": {"pilot_walks": 30}}).pilot_walks == 30
 
 
 # -- where it is not offered ---------------------------------------------------------------------

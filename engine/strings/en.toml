@@ -315,6 +315,7 @@ visitor = "You are playing as a Visitor: complete short stories, {stories} new o
 yours = "Your plan: {name}."
 used = "This period: {used} of {turns} turns used, {builds} worlds left to build. It starts afresh on {date}."
 used_premium = "Premium Game Master turns left: {left}."
+used_walks = "Scenes to step into left: {left}. One is offered when a story of your own ends."
 turns_spent = "This period's turns are used, so until {date} you play as a Visitor."
 renews = "It renews on {date} for {stars} Stars, unless you stop it."
 runs_to = "It runs to {date} and will not renew."

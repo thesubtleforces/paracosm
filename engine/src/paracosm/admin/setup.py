@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from paracosm.clock import Clock, SystemClock
-from paracosm.net import HttpError, HttpTimeout, HttpUnreachable, request_json
+from paracosm.net import HttpError, HttpTimeout, HttpUnreachable, port_state, request_json
 from paracosm.telegram.client import (
     Bot,
     BotAPI,
@@ -69,6 +69,7 @@ APP_PARTS = ("engine", "deploy", "docs", "site", "start.sh")
 # none, and then none is kept, so that an old one is never left to speak for new code.
 VERSION_FILE = "VERSION"
 SITE_WAIT_SECONDS = 120.0
+PORT_TRIES = 40  # how many ports past the usual one are tried when it is taken
 NOT_COPIED = (
     "data", "tests", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "*.pyc",
 )  # fmt: skip
@@ -173,6 +174,10 @@ class System:
         with urllib.request.urlopen(url, timeout=30) as response:  # noqa: S310
             data: bytes = response.read(4 * 1024 * 1024)
             return data
+
+    def port_state(self, port: int) -> str:
+        """Who holds a port of this machine: "free", "game" or "other"."""
+        return port_state(port)
 
     def has_systemd(self) -> bool:
         return Path("/run/systemd/system").is_dir()
@@ -441,12 +446,18 @@ class Setup:
                 )
             self.first_time = False
             with open(lay.config, "rb") as fh:
-                port = int((tomllib.load(fh).get("api") or {}).get("port") or DEFAULT_PORT)
+                wanted = int((tomllib.load(fh).get("api") or {}).get("port") or DEFAULT_PORT)
+            port = self._port_for_the_game(wanted)
             self.say(
                 f"Putting the game's site at https://{host}\n"
                 "The game keeps listening on this machine only. One Cloudflare tunnel\n"
                 "carries that address to it, so the server still has no open port."
             )
+            if port != wanted:
+                self.say(
+                    f"Port {wanted} on this machine is in use by another program, so the game "
+                    f"will listen on {port}.\nThe tunnel is pointed at that one."
+                )
             tunnel = Tunnel(
                 run=lambda command: self.system.run(command), show=self.system.show,
                 say=self.say, ask=self.console.ask, fetch=self.system.fetch,
@@ -495,6 +506,23 @@ class Setup:
         except KeyboardInterrupt:
             self.say("\nStopped.")
             return 130
+
+    def _port_for_the_game(self, wanted: int) -> int:
+        """The port the game will listen on: the one its settings name, unless another
+        program holds it. Then the next one nobody holds.
+
+        On the maker's own machine another service held the usual port. The game could
+        not start at all, and the port had to be moved by hand in two files."""
+        if self.system.port_state(wanted) != "other":
+            return wanted  # free, or it is the game itself listening there already
+        for port in range(wanted + 1, wanted + 1 + PORT_TRIES):
+            if self.system.port_state(port) == "free":
+                return port
+        raise SetupStopped(
+            f"Port {wanted} on this machine is in use by another program, and so are the "
+            f"{PORT_TRIES} after it. Choose a free one and run this again:\n"
+            "  paracosm set api.port <a number between 1024 and 65535>"
+        )
 
     def _site_answers(self, host: str) -> bool:
         """Whether the game answers at its new address, from here, within two minutes."""

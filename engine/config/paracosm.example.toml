@@ -10,6 +10,7 @@ workers = 32             # players who can be mid-turn at once; each holds one m
 mode = "allowlist"       # allowlist | open. Ships closed.
 owner_telegram_id = 0    # your own Telegram user id; the owner is always admitted
 pilot_plan = "worldbuilder"  # while the doors are closed, everyone let in plays on this plan
+pilot_walks = 0          # scenes to step into, a month, for each of them. 0: none (`paracosm walks pilot 2`)
 
 [limits]
 actions_per_minute = 20     # per player; more than this in a minute is dropped, not queued

@@ -5,7 +5,9 @@ Errors never carry request headers, so a key cannot end up in a log line.
 
 from __future__ import annotations
 
+import http.client
 import json
+import socket
 import urllib.error
 import urllib.request
 from collections.abc import Mapping
@@ -155,3 +157,44 @@ def request_raw(
     if len(body) > max_bytes:
         raise HttpError(413, "larger than is read here")
     return status, response_headers, body
+
+
+# -- this machine's own ports ----------------------------------------------------------------
+
+
+def port_free(port: int, host: str = "127.0.0.1") -> bool:
+    """Whether a program could begin listening on this port of this machine now."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            probe.bind((host, port))
+        except OSError:
+            return False
+    return True
+
+
+def local_health(port: int, timeout: float = 2.0) -> Any:
+    """What answers ``/v1/health`` on a port of this machine, or None. It is asked
+    straight, never through a proxy the environment names."""
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
+    try:
+        conn.request("GET", "/v1/health", headers={"Accept": "application/json"})
+        response = conn.getresponse()
+        if response.status != 200:
+            return None
+        return json.loads(response.read(65_536).decode("utf-8", "replace"))
+    except (OSError, ValueError, http.client.HTTPException):
+        return None
+    finally:
+        conn.close()
+
+
+def port_state(port: int) -> str:
+    """Who holds a port of this machine: "free" (nobody), "game" (this game answers on
+    it) or "other" (some other program). The game listens on one port for its site and
+    its app, and a port another program holds cannot be shared."""
+    if port_free(port):
+        return "free"
+    health = local_health(port)
+    is_game = isinstance(health, dict) and health.get("ok") is True and "version" in health
+    return "game" if is_game else "other"

@@ -29,6 +29,7 @@ import hashlib
 import json
 import secrets
 import threading
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -46,8 +47,10 @@ from paracosm.ids import is_id, new_id
 from paracosm.llm.base import LLMError
 from paracosm.llm.costs import BudgetExceeded
 from paracosm.media.config import WalkConfig
+from paracosm.media.fal import KEY_ENV as FAL_KEY_ENV
 from paracosm.media.fal import MediaError
 from paracosm.media.keepsake import ONEOFFS_ON_INSPIRED
+from paracosm.media.reactor import KEY_ENV as REACTOR_KEY_ENV
 from paracosm.media.reactor import (
     Reactor,
     Session,
@@ -72,6 +75,7 @@ from paracosm.store.identities import TableRef
 from paracosm.store.tables import CampaignRow, TableStore
 
 if TYPE_CHECKING:
+    from paracosm.app import Services
     from paracosm.core.engine import Engine
 
 WALK_JOB = "walk"  # builds a scene
@@ -1259,7 +1263,50 @@ def standing(db: MainDB, clock: Clock, config: WalkConfig) -> dict[str, Any]:
     }
 
 
+def offered(svc: Services, env: Mapping[str, str]) -> tuple[list[str], list[str]]:
+    """Who is offered a scene when a story of theirs ends, and what still stands in the way
+    of anyone being offered one. Both in plain words, for the maker.
+
+    The button is shown only where it leads somewhere (``Walks.within_reach``), so "scenes
+    are open" and "someone is offered one" are different things: the first is the switch,
+    the key and the site's address; the second also needs a still to open on, and a player
+    whose plan has scenes or to whom one can be sold.
+    """
+    config, catalogue = svc.config, svc.catalogue
+    who: list[str] = []
+    pilot = svc.entitlements.pilot_plan()
+    if pilot is not None:
+        each = max(pilot.allowance(ALLOWANCE), svc.entitlements.pilot_extras().get(ALLOWANCE, 0))
+        if each > 0:
+            who.append(f"everyone you have let in while the doors are closed: {each} a month each")
+    selling = bool(svc.sales.open_for_business())
+    for plan in catalogue.on_sale() if selling else []:
+        if plan.allowance(ALLOWANCE) > 0:
+            who.append(f"players on {plan.name}: {plan.allowance(ALLOWANCE)} a month each")
+    product = catalogue.products.get(CREDIT)
+    if selling and product is not None and product.enabled:
+        who.append(f"anyone else, for {product.stars} Stars a scene")
+
+    missing: list[str] = []
+    if not svc.switches.get(SWITCH):
+        missing.append("scenes are closed: `paracosm walks on` opens them")
+    if not env.get(REACTOR_KEY_ENV):
+        missing.append("the game has no key for the video vendor: `paracosm walks on` asks for it")
+    if not str(config.section("api").get("site") or "").strip():
+        missing.append(
+            "the site has no address, and a scene opens in a page of it: `paracosm site <address>`"
+        )
+    if not env.get(FAL_KEY_ENV):
+        missing.append(
+            "a scene opens on a still the picture service draws, and the game has no key for "
+            "it: `paracosm media on` asks for one"
+        )
+    elif svc.switches.get("media_paused"):
+        missing.append("pictures are paused, and a scene opens on one: `paracosm media on`")
+    return who, missing
+
+
 __all__ = [
     "ALLOWANCE", "CREDIT", "SWITCH", "WALK", "WALK_JOB", "Walk", "WalkRefused", "Walks",
-    "places_held", "price_booked", "standing", "try_link",
+    "offered", "places_held", "price_booked", "standing", "try_link",
 ]  # fmt: skip

@@ -80,6 +80,7 @@ class Standing:
         period_start: float,
         period_end: float | None,
         limits: Mapping[str, int] | None = None,
+        extras: Mapping[str, int] | None = None,
     ) -> None:
         self._allowances = allowances
         self.player_id = player_id
@@ -89,13 +90,15 @@ class Standing:
         self.period_start = period_start
         self.period_end = period_end  # when the allowances are counted afresh
         self._limits = dict(limits) if limits is not None else None
+        # What this standing has on top of its plan: the pilot's plan may carry scenes.
+        self._extras = dict(extras) if extras is not None else {}
 
     def allowance(self, what: str) -> int:
         if self.held is None:
             return 0
         if self._limits is not None:
             return self._limits.get(what, 0)  # a pass allows what it lists, and no more
-        return self.held.allowance(what)
+        return max(self.held.allowance(what), self._extras.get(what, 0))
 
     def used(self, what: str) -> int:
         if self.player_id is None:
@@ -149,6 +152,18 @@ class Entitlements:
         name = self.config.section("access").get("pilot_plan", "worldbuilder")
         return self.catalogue.plan(str(name)) if name else None
 
+    def pilot_extras(self) -> dict[str, int]:
+        """What the pilot's plan gives on top of the plan it is named after: scenes to step
+        into, so many a month, when the maker has set a number (``access.pilot_walks``).
+
+        Scenes belong to the top plan, which is not on sale during a pilot, and one bought
+        on its own needs payments, which are off. Without this nobody in a pilot could be
+        offered a scene at all, the maker included.
+        """
+        if self.config.access_mode != "allowlist" or self.config.pilot_walks <= 0:
+            return {}
+        return {"walks": self.config.pilot_walks}
+
     def _period(self, start: float, now: float) -> tuple[float, float]:
         """The 30 days that ``now`` falls in, counted from ``start``."""
         blocks = max(0, math.floor((now - start) / PERIOD_SECONDS))
@@ -192,11 +207,15 @@ class Entitlements:
                 end = float(grant.meta.get("period_end") or start + PERIOD_SECONDS)
             else:
                 start, end = self._period(grant.starts_at, now)
+            # While the doors are closed, nobody let in has less than the pilot's plan
+            # gives: a plan given or bought must never make the game smaller.
+            extras = self.pilot_extras() if limits is None else None
             return Standing(self.allowances, player.id, plan, grant, grant.source, start, end,
-                            limits)  # fmt: skip
+                            limits, extras)  # fmt: skip
         if pilot is not None:
             start, end = self._period(player.created_at, now)
-            return Standing(self.allowances, player.id, pilot, None, "pilot", start, end)
+            return Standing(self.allowances, player.id, pilot, None, "pilot", start, end,
+                            extras=self.pilot_extras())  # fmt: skip
         return Standing(self.allowances, player.id, None, None, "", now - WEEK_SECONDS, None)
 
     # -- the questions the game asks ---------------------------------------------------------------

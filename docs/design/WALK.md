@@ -19,6 +19,9 @@ It ships switched off: `paracosm walks on` opens it.
 1. On the card a story ends on, and on its card in `/saves`, a **Step inside** button.
    It is there for a player whose plan includes scenes (Architect: two every 30 days),
    who holds one bought on its own, or to whom one can be sold. Private stories only.
+   In a pilot none of those is true of anyone: the top plan is not sold, and payments are
+   off. So the pilot's plan can carry scenes of its own, as many a month as the maker says
+   (`paracosm walks pilot 2`), for everyone let in while the doors are closed.
 2. "The last place of *the story* is being built for you to step into: about a minute."
 3. "Your scene is ready", with a button. Tapping it answers with a link that is good for
    two minutes and one opening.
@@ -115,7 +118,13 @@ connection fails a browser shows a black frame two pixels square and calls it pl
 | Open one yourself, on your phone, with no story behind it | `paracosm walks try` |
 | See how they stand, beside the vendor's own count | `paracosm walks` |
 | Close them | `paracosm walks off` |
+| Offer everyone you have let in so many a month, while the doors are closed | `paracosm walks pilot 2` (0 for none) |
 | Put the single scene on sale | `paracosm set sell.walk true` |
+
+`paracosm walks` and `paracosm doctor` say who is offered a scene when a story ends, or
+what still stands in the way of anyone being offered one. Open is not the same as
+offered: a scene also needs a still to open on, so the picture service's key
+(`paracosm media on`), and a player with scenes on their plan or one that can be sold.
 
 The page needs the game's site to have an address of its own first
 (`paracosm site play.example.com`).

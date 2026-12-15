@@ -149,6 +149,8 @@ class Shop:
         )  # fmt: skip
         if standing.allowance("premium_turns"):
             used += " " + self._t("plans.used_premium", left=standing.left("premium_turns"))
+        if standing.allowance("walks"):
+            used += " " + self._t("plans.used_walks", left=standing.left("walks"))
         lines.append(used)
         if standing.plan is None:
             lines.append(self._t("plans.turns_spent", date=date))

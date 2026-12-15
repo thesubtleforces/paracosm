@@ -140,6 +140,10 @@ class FakeSystem(System):
         self.active = False  # whether the service is running
         self.comes_up = True  # whether a started service stays up
         self.answers: dict[str, tuple[int, str]] = {}
+        self.ports: dict[int, str] = {}  # who holds a port: "game" or "other"; unlisted: free
+
+    def port_state(self, port: int) -> str:
+        return self.ports.get(port, "free")
 
     def run(self, command: Sequence[str]) -> tuple[int, str]:
         cmd = list(command)
@@ -933,6 +937,18 @@ def test_the_short_command_restarts_the_game_when_a_switch_needs_it() -> None:
     assert 'export PARACOSM_KEYS_FILE="$KEYS"' in words  # where a new key is saved
 
 
+def test_the_short_command_sets_the_pilots_scenes_as_a_setting() -> None:
+    """`paracosm walks pilot 2` is `paracosm set access.pilot_walks 2`: checked by the
+    game's own checker, restarted with, and put back if the game will not start with it."""
+    words = (REPO / "deploy" / "paracosm.sh").read_text()
+    begin = words.index("  walks)")
+    walks = words[begin : words.index("exit 0", begin)]
+    assert 'if [ "${1:-}" = pilot ] && [ -n "${2:-}" ]; then' in walks
+    assert 'exec "$0" set access.pilot_walks "$2"' in walks
+    assert walks.index("access.pilot_walks") < walks.index('"$0" _walks "$@"')
+    assert "paracosm walks pilot 2 " in words  # and the command's own help says so
+
+
 def test_the_short_command_hands_purchases_to_the_game_and_restarts_only_for_new_keys(
     tmp_path: Path,
 ) -> None:
@@ -1289,6 +1305,38 @@ def test_one_command_puts_the_site_at_an_address_of_the_makers_own(with_site: Ma
     assert f"The site is up: https://{ADDRESS}" in said
     assert f'Set its Mini App (the "main Mini App") to  https://{ADDRESS}' in said
     assert f"Set its privacy policy to  https://{ADDRESS}/privacy" in said
+
+
+def test_a_port_another_program_holds_is_left_to_it_and_the_game_takes_the_next_free_one(
+    with_site: Machine,
+) -> None:
+    """On the maker's own machine another service held 8787. The game could not start, and
+    the port had to be moved by hand in the game's settings and the tunnel's."""
+    machine, system = with_site, with_site.system
+    system.ports = {8787: "other", 8788: "other"}
+
+    assert machine.setup().site(ADDRESS) == 0
+
+    settings_file, _, _ = tunnel_files(machine)
+    assert settings_file.read_text().splitlines()[-1] == "url: http://127.0.0.1:8789"
+    assert load_config(machine.layout.config).section("api")["port"] == 8789
+    said = machine.console.text
+    assert "Port 8787 on this machine is in use by another program, so the game" in said
+    assert "will listen on 8789." in said and f"The site is up: https://{ADDRESS}" in said
+
+    # Run again, with the game now listening there: it is its own port, and nothing moves.
+    system.ports[8789] = "game"
+    assert machine.setup().site(ADDRESS) == 0
+    assert load_config(machine.layout.config).section("api")["port"] == 8789
+    assert "in use by another program" not in machine.console.text
+
+    # Every port near it taken: it says so, names the one command, and changes nothing.
+    system.ports = dict.fromkeys(range(8789, 8789 + 41), "other")
+    before = settings_file.read_text()
+    assert machine.setup().site(ADDRESS) == 1
+    assert "paracosm set api.port <a number between 1024 and 65535>" in machine.console.text
+    assert settings_file.read_text() == before
+    assert load_config(machine.layout.config).section("api")["port"] == 8789
 
 
 def test_running_it_again_keeps_the_tunnel_and_asks_for_no_second_sign_in(

@@ -30,6 +30,7 @@ from paracosm.billing.appstore import SIGNING_ENV as STORE_SIGNING
 from paracosm.billing.appstore import SWITCH as STORE_SWITCH
 from paracosm.config import SEED_LINES
 from paracosm.game.worlds import WorldLibrary, plan_stale
+from paracosm.net import port_state
 from paracosm.notify.push import SWITCH as PUSH_SWITCH
 from paracosm.notify.push import last_trouble
 from paracosm.store.db import MIGRATIONS
@@ -146,12 +147,14 @@ class Doctor:
         env: Mapping[str, str] | None = None,
         bot_call: Callable[[str, dict[str, Any] | None], Any] | None = None,
         routes: Mapping[str, Any] | None = None,
+        ports: Callable[[int], str] = port_state,
     ) -> None:
         self.svc = svc
         self.library = library
         self.env = os.environ if env is None else env
         self.bot_call = bot_call  # None: the bot's own settings are not looked at
         self.routes = routes  # the loaded models.toml, when the caller has it
+        self.ports = ports  # who holds a port of this machine: free, game or other
         self.checks: list[Check] = []
 
     def add(self, status: str, name: str, detail: str) -> None:
@@ -309,7 +312,7 @@ class Doctor:
         vendor's count has kept step with the game's."""
         from paracosm.media.config import load_media
         from paracosm.media.reactor import KEY_ENV as VIDEO_KEY
-        from paracosm.media.walk import SWITCH, standing
+        from paracosm.media.walk import SWITCH, offered, standing
 
         on, key = self.svc.switches.get(SWITCH), bool(self.env.get(VIDEO_KEY))
         site = str(self.svc.config.section("api").get("site") or "")
@@ -334,6 +337,21 @@ class Doctor:
         state = "open" if on else "closed (the key is here: `paracosm walks on` opens them)"
         self.add(PASS, "scenes", f"{state}: {found['places']} at once at most, booked at "
                  f"${found['price']:.4f} a second")  # fmt: skip
+        if not on:
+            return
+        # Open is not the same as offered: the button is shown only where it leads somewhere.
+        who, missing = offered(self.svc, self.env)
+        if missing:
+            self.add(WARN, "scenes offered", "to nobody yet: " + "; ".join(missing))
+        elif not who:
+            hint = (
+                "`paracosm walks pilot 2` gives everyone you have let in two a month"
+                if self.svc.config.access_mode == "allowlist"
+                else "a plan on sale must include them, or `paracosm set sell.walk true`"
+            )
+            self.add(WARN, "scenes offered", f"to nobody yet: no plan in use includes them. {hint}")
+        else:
+            self.add(PASS, "scenes offered", "to " + "; ".join(who))
 
     def app_purchases(self) -> None:
         """Plans bought in the iPhone app: whether the game can ask about them, and
@@ -422,6 +440,19 @@ class Doctor:
             pages = site_for(dict(section))
         except SiteError as wrong:
             self.add(FAIL, "app", str(wrong))
+            return
+        if self.ports(port) == "other":
+            site = str(section.get("site") or "").replace("https://", "").rstrip("/")
+            fix = (
+                f"`paracosm site {site}` moves the game to a free port and points the tunnel at it"
+                if site
+                else "`paracosm set api.port <a free port>` moves it"
+            )
+            self.add(
+                WARN, "app",
+                f"port {port} on this machine is held by another program, so the game's "
+                f"site and app cannot open (play in Telegram is not affected). {fix}",
+            )  # fmt: skip
             return
         if not section.get("site"):
             self.add(WARN, "app", f"the API is on port {port}, but [api] site is not set: links "
