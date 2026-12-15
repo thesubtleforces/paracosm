@@ -1806,6 +1806,21 @@ def _walks_extra(text: str) -> int | str:
     return text if text == "photo" else int(text)
 
 
+def cmd_look(args: argparse.Namespace, svc: Services) -> int:
+    """Give the bot its face in Telegram: its picture, and the two texts a newcomer reads.
+    The maker is shown all three and asked once. Nothing else about the bot is touched."""
+    from paracosm.admin.look import set_look
+    from paracosm.admin.setup import Console
+
+    token = svc.config.bot_token
+    if not token:
+        print("The bot's token is not set, so there is no bot to dress. `paracosm setup` "
+              "asks for it.", file=sys.stderr)  # fmt: skip
+        return 2
+    client = BotAPI(token, svc.config.telegram_api_base)
+    return set_look(client.call, svc.strings, Console(), yes=bool(args.yes))
+
+
 def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
     """Scenes to step into: give the game the video vendor's key, open or close them, see
     how they stand beside the vendor's own count, and open one yourself."""
@@ -2606,6 +2621,12 @@ def build_parser() -> argparse.ArgumentParser:
     media_cmd = sub.add_parser("media", help="pictures, clips and voice: on, off, what was made")
     media_cmd.add_argument("action", nargs="?", choices=["status", "on", "off"], default="status")
     media_cmd.set_defaults(func=cmd_media)
+
+    look_cmd = sub.add_parser(
+        "look", help="give the bot its picture, and the words a newcomer reads before Start"
+    )
+    look_cmd.add_argument("--yes", action="store_true", help="set them without being asked")
+    look_cmd.set_defaults(func=cmd_look)
 
     walks_cmd = sub.add_parser(
         "walks", help="scenes to step into: set up, open, close, how they stand, try one"

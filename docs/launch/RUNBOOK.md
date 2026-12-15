@@ -121,14 +121,26 @@ paracosm daily on
 A chapter you do not like: `paracosm daily retire <number>`, then `paracosm daily week`
 again writes that one afresh, in its own place. Nothing reaches a player unapproved.
 
-Before the opening, set the bot up in @BotFather. These cannot be set from here, and
-`paracosm doctor --live` reads the two that matter:
+Before the opening, set the bot up. Two things are set in @BotFather and cannot be set
+from here; `paracosm doctor --live` reads both:
 
 - **Group privacy: on.** Then remove the bot from each group and add it again.
 - **Topics in private chats: off.** They add a 15% fee to every Stars purchase.
-- A description, a picture, and the privacy policy link (the site's `/privacy` page once
-  there is a site; until then leave it empty: `/privacy` in the chat sends the notice).
-  The words, to paste. "Edit Description" is what a stranger sees before pressing Start:
+
+Its face is set from here, by one command:
+
+```sh
+paracosm look
+```
+
+It shows you the bot's picture (the mark, which the game carries as a file), what a
+stranger reads before pressing Start, and the line on the bot's profile, beside what the
+bot says today. Then it asks once, and sets all three only if you say yes. Run it again
+whenever the words change. The privacy policy link is still set in @BotFather (the
+site's `/privacy` page once there is a site; until then leave it empty: `/privacy` in the
+chat sends the notice).
+
+- The words it sets. What a stranger sees before pressing Start:
 
   ```text
   The ferryman said three coins. You have two.
@@ -136,14 +148,16 @@ Before the opening, set the bot up in @BotFather. These cannot be set from here,
   I'm the Game Master: an AI, which you should know. I tell the story and you are its hero: you say what you do, the dice have their say, and we both find out what happens. Every story on my shelf has more than one ending. For adults. Press Start.
   ```
 
-  "Edit About" is the line on the bot's profile:
+  The line on the bot's profile:
 
   ```text
   Many endings. Find yours. A story game told by an AI Game Master. For adults.
   ```
 
   Both are the game's own words (`about.bot_description` and `about.bot_short` in
-  `engine/strings/en.toml`), and a first public word like any other: yours to approve.
+  `engine/strings/en.toml`), and a first public word like any other: yours to approve,
+  which is what saying yes to the command is. A Telegram that will not take the picture
+  still gets the words, and the command says how to set the picture by hand.
 
 ### 4. First payments
 

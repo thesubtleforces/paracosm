@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const here = path.dirname(fileURLToPath(import.meta.url));
 const out = path.join(here, '..', 'assets', 'images');
+const engineAssets = path.join(here, '..', '..', 'engine', 'assets'); // what the game itself carries
 
 const INK = '#171A23'; // the ground the mark stands on
 const GROUND = '#12141B'; // the app's own ground, behind the first second of the app
@@ -49,6 +50,9 @@ const pictures = [
   { name: 'android-icon-foreground.png', size: 1024, clear: true, art: svg(arches({ scale: 0.86 })) },
   { name: 'android-icon-background.png', size: 1024, clear: false, art: svg(ground(INK)) },
   { name: 'android-icon-monochrome.png', size: 1024, clear: true, art: svg(arches({ light: '#FFFFFF', scale: 0.86 })) },
+  // The bot's own picture in Telegram, which `paracosm look` sets. Telegram cuts it to a
+  // circle and takes a JPEG: the arches sit a little smaller, clear of the circle's edge.
+  { name: 'bot.jpg', size: 640, clear: false, art: svg(ground(INK) + arches({ scale: 0.94 })), dir: engineAssets },
 ];
 void GROUND;
 
@@ -63,8 +67,12 @@ try {
     await page.setContent(
       `<style>html,body{margin:0;background:transparent}svg{display:block;width:100vw;height:100vh}</style>${picture.art}`,
     );
-    const bytes = await page.screenshot({ omitBackground: picture.clear, type: 'png' });
-    writeFileSync(path.join(out, picture.name), bytes);
+    const jpeg = picture.name.endsWith('.jpg');
+    const bytes = await page.screenshot(
+      jpeg ? { type: 'jpeg', quality: 92 } : { omitBackground: picture.clear, type: 'png' },
+    );
+    mkdirSync(picture.dir ?? out, { recursive: true });
+    writeFileSync(path.join(picture.dir ?? out, picture.name), bytes);
     await page.close();
     console.log(`${picture.name}  ${picture.size}x${picture.size}`);
   }

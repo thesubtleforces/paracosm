@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import json
 import re
 import threading
 from collections import deque
@@ -149,6 +150,10 @@ class FakeTelegram:
         self._next_callback_id = 1
         self._faults: dict[str, deque[str]] = {}
         self.commands: dict[str, list[dict[str, Any]]] = {}  # the command menus, by scope
+        # What the bot says of itself: its picture, and its two texts.
+        self.profile_photo = b""
+        self.description = ""
+        self.short_description = ""
         self.files: set[str] = set()  # the file ids this Telegram has given out
         # Files handed over as bytes, by the message that carried them: (name, bytes).
         self.documents: dict[int, tuple[str, bytes]] = {}
@@ -652,6 +657,46 @@ class FakeTelegram:
         scope = str((args.get("scope") or {}).get("type", "default"))
         self.commands[scope] = list(args.get("commands") or [])
         return True
+
+    # -- what a bot says of itself: its picture and its two texts ------------------------------
+
+    def _m_setMyProfilePhoto(self, args: dict[str, Any]) -> bool:
+        photo = args.get("photo")
+        if isinstance(photo, str):
+            photo = json.loads(photo)
+        if not isinstance(photo, dict) or photo.get("type") != "static":
+            raise TelegramError("setMyProfilePhoto", 400, "Bad Request: photo must be static")
+        named = str(photo.get("photo") or "")
+        sent = args.get(named.removeprefix("attach://")) if named.startswith("attach://") else None
+        # A profile picture is always a new file, never one sent before, and a JPEG.
+        if not isinstance(sent, Upload) or not sent.data.startswith(b"\xff\xd8\xff"):
+            raise TelegramError(
+                "setMyProfilePhoto", 400, "Bad Request: wrong file identifier/HTTP URL specified"
+            )
+        self.profile_photo = sent.data
+        return True
+
+    def _m_setMyDescription(self, args: dict[str, Any]) -> bool:
+        words = str(args.get("description") or "")
+        if len(words) > 512:
+            raise TelegramError("setMyDescription", 400, "Bad Request: description is too long")
+        self.description = words
+        return True
+
+    def _m_setMyShortDescription(self, args: dict[str, Any]) -> bool:
+        words = str(args.get("short_description") or "")
+        if len(words) > 120:
+            raise TelegramError(
+                "setMyShortDescription", 400, "Bad Request: short description is too long"
+            )
+        self.short_description = words
+        return True
+
+    def _m_getMyDescription(self, args: dict[str, Any]) -> dict[str, Any]:
+        return {"description": self.description}
+
+    def _m_getMyShortDescription(self, args: dict[str, Any]) -> dict[str, Any]:
+        return {"short_description": self.short_description}
 
     def _m_getMyCommands(self, args: dict[str, Any]) -> list[dict[str, Any]]:
         scope = str((args.get("scope") or {}).get("type", "default"))

@@ -204,7 +204,7 @@ phone asks for less.
 | The ending and choosing a hero, as drawn | Not built |
 | Faces: the people you meet, the hero, emblems | Not built |
 | The five house styles, and the three openings redrawn | Not built |
-| The bot's picture, and its description and About line set by one command | Not built |
+| The bot's picture, and its description and About line set by one command | **Built** (15 Dec): `paracosm look` shows the maker the picture (the mark) and both texts beside what the bot says today, asks once, and sets all three. Tested against a stand-in for Telegram, and never run against the real one from here |
 | The store's screenshots and icon in the new look | The icon is. The screenshots are still the old look |
 
 None of it has been seen on a phone: the pages were looked at in a browser at phone
