@@ -48,6 +48,15 @@ def count_words(text: str) -> int:
     return len(text.split())
 
 
+_NUMBERS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+            "eleven", "twelve")  # fmt: skip
+
+
+def number_word(n: int) -> str:
+    """A small number as it is written in the middle of a sentence: "three", not "3"."""
+    return _NUMBERS[n] if 0 <= n < len(_NUMBERS) else str(n)
+
+
 def clean_prose(text: str) -> str:
     """Normalise a model's prose: no markup, no quote markers, tidy spacing."""
     lines = []

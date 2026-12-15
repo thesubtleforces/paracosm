@@ -17,6 +17,7 @@ from paracosm.core.actions import Action, Choice, Reply
 from paracosm.core.outcome import TurnOutcome
 from paracosm.game.models import CampaignState
 from paracosm.game.spine import Ending, Spine
+from paracosm.game.text import number_word
 from paracosm.safety.classifier import classify
 from paracosm.store.identities import Player
 from paracosm.store.tables import TableStore
@@ -243,8 +244,9 @@ class Commons:
             many = endings > 1
             line = self._t("share.story" if many else "share.story_one",
                            title=title, turns=turns, endings=endings)  # fmt: skip
+            # In a sentence a friend will read, the count is a word: "one of the three".
             words = self._t("share.words" if many else "share.words_one",
-                            title=title, turns=turns, endings=endings)  # fmt: skip
+                            title=title, turns=turns, endings=number_word(endings))  # fmt: skip
             how = self._t("share.how")
         else:
             line = (self._t("share.own", title=title, turns=turns) if title

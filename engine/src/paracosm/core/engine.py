@@ -110,6 +110,7 @@ from paracosm.game.saga import INFINITE, SAGAS, first_frame, goes_on, is_last, n
 from paracosm.game.saga import begin as begin_saga
 from paracosm.game.saga import frame as saga_frame
 from paracosm.game.spine import Spine
+from paracosm.game.text import number_word
 from paracosm.game.verbs import (
     CODE_VERBS,
     fourth_wall_reply,
@@ -1960,7 +1961,7 @@ COUNT_WORDS = ("No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eig
 
 def _count(n: int) -> str:
     """A small number as a word in the middle of a sentence."""
-    return COUNT_WORDS[n].lower() if 0 <= n < len(COUNT_WORDS) else str(n)
+    return number_word(n)
 
 
 def shelf_line(strings: Any, count: int, where: str = "lobby", branching: bool = True) -> str:

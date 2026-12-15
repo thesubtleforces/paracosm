@@ -104,8 +104,9 @@ def test_an_ending_stamps_the_passport_and_leaves_a_card_to_pass_on(bench: Bench
     sent = parse_qs(urlparse(button["url"]).query)
     assert button["url"].startswith("https://t.me/share/url?")
     assert sent["url"] == [f"https://t.me/{BOT}?start={code}"]
-    assert sent["text"][0].startswith("I found one of the ")
-    assert "endings of “The Drowned Light” in " in sent["text"][0]
+    # In a sentence a friend reads, the count is a word. The card's own line keeps the figure.
+    assert sent["text"][0].startswith("I found one of the two endings of “The Drowned Light” in ")
+    assert "one of its 2 endings found" in made.text
     assert sent["text"][0].endswith("Which will you find?")
     (event,) = bench.services.events.recent("share.card_made")
     assert event["props"] == {"world": DEMO_ID} and event["player_id"] == pid(bench, ALICE)
