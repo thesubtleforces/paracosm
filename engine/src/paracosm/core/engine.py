@@ -1436,7 +1436,7 @@ class Engine:
         if draft.item_used and draft.item_used in character.inventory:
             character.inventory.remove(draft.item_used)
         update_recap(state, draft.journal)
-        remember_people(state, draft)
+        remember_people(state, draft, spine)
         if direction.pushed:
             hand_over_lead(draft.choices)  # the world pushed: its lead simply works
         store.meta_set(HELD_ROLL, None)

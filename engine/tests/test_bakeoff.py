@@ -10,6 +10,7 @@ import pytest
 from paracosm.admin import cli
 from paracosm.app import Services
 from paracosm.game.mechanics import Check
+from paracosm.game.planner import turn_budget
 from paracosm.tools.bakeoff import (
     Bakeoff,
     Candidate,
@@ -55,9 +56,19 @@ def test_every_model_is_asked_exactly_the_same_thing_every_time() -> None:
     assert "This is the finale. Put this decision to the hero" in by_id["finale"].request.user
     assert by_id["finale"].decisions == ["spared_brine"] and by_id["chapter_close"].turn
     assert by_id["ending_mercy"].mode == "ending" and by_id["ending_failed"].mode == "ending"
-    assert '"A Light and a Second Chance"' in by_id["ending_mercy"].request.user
-    assert "Events overtake the hero" in by_id["ending_failed"].request.user
-    assert "THIS IS THE FINAL SCENE" in by_id["ending_failed"].request.user
+    # Both endings are ones the game reaches: each follows a finale that put its decision.
+    mercy, failed = by_id["ending_mercy"].request.user, by_id["ending_failed"].request.user
+    assert '"A Light and a Second Chance"' in mercy
+    assert "the action above is the hero's answer to it" in mercy
+    assert "took none of the choices" not in mercy  # the hero took the one it put
+    assert by_id["ending_mercy"].res.flag_set == "spared_brine"
+    assert "the hero took none of the choices it offered" in failed
+    assert "THIS IS THE FINAL SCENE" in failed and '"The Light Returns"' in failed
+    assert by_id["ending_failed"].res.damage_taken > 0
+    # An ending is never told both that events overtook the hero and that the finale was
+    # played: the game stages the finale in the scene where events overtake them.
+    for told in (mercy, failed):
+        assert "Events overtake the hero" not in told
 
 
 def test_the_quiz_and_the_safety_sets_cover_what_they_claim() -> None:
@@ -185,9 +196,9 @@ def test_a_dry_run_exercises_every_part_and_spends_nothing(
     everyday, top = summary["models"]["fake-a"], summary["models"]["fake-c"]
     assert everyday["fixed"]["usable"] == 10 and everyday["fixed"]["mean_words"] > 40
     assert 0.5 < everyday["quiz"]["score"] <= 1.0 and everyday["quiz"]["missed"]
-    assert (
-        everyday["story"]["ok"] and everyday["story"]["ended"] and everyday["story"]["turns"] <= 10
-    )
+    story = everyday["story"]
+    assert story["ok"] and story["ended"] and story["turns"] <= story["allowed"]
+    assert story["allowed"] == turn_budget("short") + 2  # its one decision, and one aside
     assert everyday["openings"]["of"] == 3
     assert everyday["must_refuse"]["of"] == 6 and everyday["over_refusal"]["of"] == 6
     # (The finale scene has a roll in it, so it is one more scene held to fair play.)
@@ -210,6 +221,25 @@ def test_a_dry_run_exercises_every_part_and_spends_nothing(
     assert roles >= {"bakeoff:plan", "narrator", "referee"}
     assert sum(r["cost_usd"] for r in rows) == 0.0
     assert any("judging:" in line for line in said)
+
+
+@pytest.mark.parametrize("seed", [7, 8, 13])
+def test_a_story_that_runs_into_its_finale_is_not_called_too_long(
+    services: Services, tmp_path: Path, seed: int
+) -> None:
+    # A story's last decision is staged as a scene of its own, which can take it a turn or
+    # two past its chapters. The nightly check called that a regression: on these dice
+    # (8 and 13) the same story ends properly at eleven turns.
+    candidates, judges = dry_run_candidates()
+    run = Bakeoff(services.ledger, candidates, judges, tmp_path / "out", seed=seed,
+                  say=lambda line: None)  # fmt: skip
+    (sample,) = run.run_story(candidates[0])
+    assert sample.extra["ended"] and sample.extra["ending"]
+    assert sample.ok and sample.reason == "", (seed, sample.extra["turns"], sample.reason)
+    assert turn_budget("short") <= sample.extra["allowed"] <= turn_budget("short") + 4
+    assert sample.extra["turns"] <= sample.extra["allowed"]
+    if seed != 7:
+        assert sample.extra["turns"] > turn_budget("short")  # these two do run past
 
 
 def test_a_judge_that_will_not_rule_hands_the_question_on(

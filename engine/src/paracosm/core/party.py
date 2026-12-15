@@ -1234,7 +1234,17 @@ class Party:
             seat.held = 0 if seat.seat in moved else seat.held + 1
 
         took_time = any(res.check.kind != "question" for _, res in acted)
-        beat = Resolution(check=Check(seat="", kind="action" if took_time else "question"))
+        # A round is the table's answer when anyone tapped. When everyone who moved typed,
+        # it is typed words, and at a finale those get the decision put once more.
+        done = [res.check for _, res in acted if res.check.kind != "question"]
+        typed = bool(done) and all(check.source == "referee" for check in done)
+        beat = Resolution(
+            check=Check(
+                seat="",
+                kind="action" if took_time else "question",
+                source="referee" if typed else "choice",
+            )
+        )
         # What the round settled of the story's tracked choices: a finale goes on to its
         # next decision only when someone at the table answered this one.
         beat.flag_set = next((res.flag_set for _, res in acted if res.flag_set), None)
@@ -1273,7 +1283,7 @@ class Party:
             if draft.item_used and draft.item_used in owner.inventory:
                 owner.inventory.remove(draft.item_used)
         update_recap(state, draft.journal)
-        remember_people(state, draft)
+        remember_people(state, draft, spine)
         if direction.pushed:
             hand_over_lead(draft.choices)  # the world pushed: its lead simply works
         store.meta_set(HELD_ROLL, None)

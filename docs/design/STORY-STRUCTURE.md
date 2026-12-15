@@ -41,21 +41,37 @@ Each rule here came from playing all six starter stories through on real models 
   story's last decision is staged before anything ends: who is there, what each wants,
   what hangs on it. The narrator writes it in two named parts, the result of the last
   action and then the moment itself. The tracked choices are offered there and only there
-  for certain, each as a decision and not a test, beside a way to refuse.
+  for certain, each as a decision and not a test, beside a way to refuse. There are never
+  more than four buttons, and what the story needs comes first: every decision, then a way
+  to refuse, and only then anything else the narrator offered (`narrator.finale_choices`).
 - **Each decision is the player's.** A story's two tracked choices are often two separate
   decisions. When the player takes one and the other could still change the ending
   (`pacing.live_flags`), the finale goes on for a scene that puts it. A choice that can no
   longer change anything is not asked.
 - **What is not an answer does not end the story.** A question at the finale is answered,
   and the decision stands. Words typed there that settle nothing get the decision put once
-  more. A tap, the way of refusing included, is an answer.
+  more. A tap, the way of refusing included, is an answer. At a table the same holds for a
+  round in which everyone who moved typed.
 - **So a story runs a few turns past its chapters:** a scene for each decision, and at
-  most one more. A test plays hundreds of random players and holds every story to that.
-- **People stay who they were.** The narrator lists who a scene introduces; the story
-  keeps up to fourteen (`CampaignState.people`) and tells the narrator at every turn who
-  has been met and how they were described. The plan lists the two to five people who
-  matter. Someone the player has not met is not named on a button: the button says who
-  they are ("Offer the company's captain a share"), and a finale is told whom to name.
+  most one more (`pacing.finale_room`). A test plays hundreds of random players and holds
+  every story to that, and the nightly check and the bake-off allow the same.
+- **The ending is told what the finale was.** Whether it put a choice, and whether the
+  hero took it, turned it down, or did something else there. An ending is never told the
+  hero refused a choice that was not offered.
+- **People stay who they were.** The narrator lists who a scene introduces, and someone
+  is met when the scene the player reads names them: a name that is only listed has been
+  shown to nobody. The story keeps up to fourteen (`CampaignState.people`) and tells the
+  narrator at every turn who has been met and how they were described. When there is one
+  too many, the earliest met goes, but never one of the plan's own people. The plan lists
+  the two to five people who matter, and what each wants is in the narrator's standing
+  notes for the whole story.
+- **Nobody is named on a button before they are met.** The button says who they are
+  ("Offer the company's captain a share"), and a finale is told whom to name. A word
+  spelled like a name is not always the name, so a button is read warily
+  (`narrator.namings`): its first word is its verb ("Mark the door"), and a name beside
+  another capitalised word is somewhere else ("Karrow Ford", "Fort Karrow"). Where it is
+  not sure, the button is left as written: a name that slips through is a small fault, and
+  a button rewritten around a word that was no name is a broken one.
 - **Nothing shown gives the plan away.** A chapter's label and lead are on screen the
   moment it opens, so the plan writer is told to word them as the hero would on setting
   out, never as what they will turn out to prove.
@@ -197,6 +213,36 @@ What it did not settle:
   They cost under half a cent each.
 - A full-length story came out at 14 to 19 turns, not 24: the limits are the most a
   chapter may take, and a player who follows the leads closes chapters sooner.
+
+### A second reader's ten findings (15 Dec)
+
+The change above was read cold by a second reviewer, who ran what it found. All ten held.
+Each is fixed, and each fix has a test that fails without it.
+
+| Found | Now |
+| --- | --- |
+| At a table, typed words that answered nothing ended the story at its finale | A round in which everyone typed is typed words: the decision is put once more |
+| The nightly check and the bake-off failed any story that ran past its chapters' turns, which a finale does by design | Both allow what the finale may add, from the one place that says how much |
+| An ending was told "the hero took none of the choices offered" when the finale had offered none | The game notes whether the finale put a choice. Two fixed test scenes that could not happen in play were rebuilt as ones that can |
+| With a Mark Dunn in the plan, "Mark the door with chalk" became "The smith's son the door with chalk"; "Ride for Karrow Ford" became "Ride for the ferryman's widow Ford"; a scene that mentioned only the ford let the widow's name onto a button; a name first said inside single quote marks did not count | A label's first word is its verb. A name beside another capitalised word is another name. A name inside speech is a name |
+| A cut scene could gain a quote mark nobody had left open: after `his 'old girl'`, `'im`, `'tween`, `6" of rope` | Marks are paired as they are read. A mark is added only where it is certain someone was speaking |
+| A backslash in a person's role stopped the turn with an error no retry could clear | The role is put in as the plan wrote it |
+| A narrator that marked one decision on three buttons pushed the other decision off them | Every decision, then a way to refuse, then anything else |
+| Someone counted as met when the narrator listed them without naming them in the scene; the fifteenth person met pushed out the first, even one of the plan's own | Met when the scene names them. The plan's people are never forgotten |
+| What each person wants was asked of every plan, stored and never read | It is in the narrator's standing notes |
+| A test said room was made "without losing the goal", and passed only because of where the goal choice stood | It says what it shows |
+
+What the fixes trade away, on purpose:
+
+- **A stranger's name can still reach a button** where the words do not show whose it is:
+  a label written with a capital on every word, or one that says "Ask Widow Karrow". It
+  is left as written.
+- **In a scene's prose, "past Mount Varga" still counts as naming Varga.** There a
+  capitalised word before a name is as often what the person is called ("Keeper Brine"),
+  and that is how a scene introduces them. Only a button is read the stricter way.
+- **A cut line of speech that opens on a small letter is left open** (`she went on, 'the
+  lamp died.`). A single mark before a small letter is far more often a dropped letter.
+- **A role is shown as the plan wrote it,** a stray backslash included. Nothing breaks.
 
 ### Sagas (12 Dec)
 

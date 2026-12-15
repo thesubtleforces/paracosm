@@ -65,9 +65,57 @@ def truncate_words(text: str, limit: int) -> tuple[str, bool]:
 
 
 # Words that begin with an apostrophe, so that one is not taken for the start of speech.
-_ELISIONS = frozenset({"tis", "twas", "twere", "em", "til", "cause", "bout", "round", "n", "neath"})
-_OPENS_SPEECH = re.compile(r"(?:^|(?<=[\s(\[—–]))['‘](?=([A-Za-z]+))")
-_CLOSES_SPEECH = re.compile(r"(?<=[.,!?…—–])['’](?=[\s)\]]|$)")
+_ELISIONS = frozenset(
+    {
+        "tis", "twas", "twere", "twill", "twould", "tween", "twixt", "em", "im", "er", "e",
+        "ere", "ave", "ad", "ow", "allo", "ello", "appen", "til", "cause", "cos", "bout",
+        "round", "n", "neath", "fraid", "scuse", "nuff",
+    }
+)  # fmt: skip
+_BEFORE_SPEECH = "([—–-"  # what may stand before the mark that opens a line of speech
+_AFTER_SPEECH = ".,;:!?…)]—–-\"”'’"  # and after the mark that closes one
+_FIRST_WORD = re.compile(r"[^\W\d_]+")
+
+
+def _open_speech(text: str, opening: str, closing: str) -> str:
+    """The mark that opened a line of speech ``text`` leaves open, or nothing.
+
+    The marks are paired as they are read, because one mark has several jobs. A mark opens
+    speech where it starts a word, and closes it where it ends one; so a mark that could
+    only be closing something, met when nothing is open, is something else (the
+    apostrophe of "the wreckers' boots", the inch mark of 6" of rope).
+    """
+    is_open = ""
+    for at, mark in enumerate(text):
+        if mark not in opening and mark not in closing:
+            continue
+        before, after = text[at - 1 : at], text[at + 1 : at + 2]
+        starts = (not before or before.isspace() or before in _BEFORE_SPEECH) and (
+            bool(after) and not after.isspace()
+        )
+        ends = (
+            bool(before)
+            and not before.isspace()
+            and (not after or after.isspace() or after in _AFTER_SPEECH)
+        )
+        if is_open:
+            if ends and mark in closing:
+                is_open = ""
+        elif starts and mark in opening and _says_something(text, at + 1, mark):
+            is_open = mark
+    return is_open
+
+
+def _says_something(text: str, at: int, mark: str) -> bool:
+    """Whether what follows an opening mark is speech. After a double mark it always is.
+    A single mark also begins a dropped letter ('im, 'tween) and sets off a word or two
+    (his 'old girl'), so only what opens on a capital is taken for speech: a line left
+    open is a small lapse, and a mark added where no one was speaking is a fault."""
+    if mark == '"':
+        return True
+    found = _FIRST_WORD.match(text, at)
+    word = found.group(0) if found else ""
+    return word[:1].isupper() and word.lower() not in _ELISIONS
 
 
 def close_quote(text: str) -> str:
@@ -75,15 +123,15 @@ def close_quote(text: str) -> str:
 
     Prose cut at the end of a sentence can stop inside what someone is saying. Read on a
     screen, the missing mark looks like a fault in the game, and the line reads as whole
-    once it is closed.
+    once it is closed. Nothing is added where it is not certain that someone was speaking.
     """
     if text.count("“") > text.count("”"):
         return text + "”"
-    if text.count('"') % 2:
+    if _open_speech(text, '"', '"'):
         return text + '"'
-    opened = [m for m in _OPENS_SPEECH.finditer(text) if m.group(1).lower() not in _ELISIONS]
-    if len(opened) > len(_CLOSES_SPEECH.findall(text)):
-        return text + ("’" if opened[-1].group(0) == "‘" else "'")
+    single = _open_speech(text, "'‘", "'’")
+    if single:
+        return text + ("’" if single == "‘" else "'")
     return text
 
 

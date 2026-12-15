@@ -4,6 +4,7 @@ output reaches a player. Includes a fuzz of hostile and malformed answers."""
 from __future__ import annotations
 
 import random
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +21,7 @@ from paracosm.game.narrator import (
     TURN_WORDS_MAX,
     WORDS_MAX,
     SceneInvalid,
+    by_role,
     campaign_block,
     met,
     named_in,
@@ -28,7 +30,15 @@ from paracosm.game.narrator import (
     same_person,
     validate_scene,
 )
-from paracosm.game.pacing import advance, finale_open, hand_over_lead, live_flags, status_line
+from paracosm.game.pacing import (
+    MAX_FINALE_BEATS,
+    advance,
+    finale_open,
+    finale_room,
+    hand_over_lead,
+    live_flags,
+    status_line,
+)
 from paracosm.game.referee import (
     RefereeInvalid,
     check_from_ruling,
@@ -280,15 +290,20 @@ def test_in_the_finale_every_open_tracked_choice_is_on_offer_and_not_before() ->
     assert (offer.label, offer.sets_flag) == ("Give Brine a second chance", "spared_brine")
     assert offer.stat is None  # taking it is a decision, not a test
 
+    # Four choices already: the decision takes the place of the last of them, and the
+    # others keep theirs. (A finale has no objective left open, so none is at stake here.)
     full = finale_scene()
     full["choices"] = [
-        {**full["choices"][0], "label": f"Try approach number {n}",
-         "objective": "lamp_lit" if n == 0 else "none"}
+        {**full["choices"][0], "label": f"Try approach number {n}", "objective": "none"}
         for n in range(4)
     ]  # fmt: skip
     crowded = checked(full, state, hero, res, mode="finale")
-    assert len(crowded.choices) == 4 and crowded.choices[-1].sets_flag == "spared_brine"
-    assert crowded.choices[0].objective == "lamp_lit"  # room was made without losing the goal
+    assert [c.label for c in crowded.choices] == [
+        "Try approach number 0", "Try approach number 1", "Try approach number 2",
+        "Give Brine a second chance",
+    ]  # fmt: skip
+    assert crowded.choices[-1].sets_flag == "spared_brine"
+    assert "spare_choice_dropped" in crowded.repairs
 
     marked = finale_scene()
     marked["choices"][1]["sets_flag"] = "spared_brine"
@@ -722,6 +737,10 @@ def test_the_people_a_story_meets_are_remembered_as_they_were_first_said_to_be()
     state, hero = fresh()
     res = rolled(state, hero, 15)
     told = scene()
+    told["narration"] += (
+        " Mayor Holm is on the stair with Pell the bell-boy at her heel, and Tamsin has an "
+        "arrow on the string. One Too Many is with them."
+    )
     told["people"] = [
         {"name": "Mayor Holm", "who": "the town's mayor, a tired woman in a fur collar"},
         {"name": hero.name, "who": "the hero is not someone they have met"},
@@ -752,11 +771,66 @@ def test_the_people_a_story_meets_are_remembered_as_they_were_first_said_to_be()
     assert "- Mayor Holm: the town's mayor, a tired woman in a fur collar" in request.user
     # It survives being saved and loaded, and a story never holds more than it can use.
     assert load_state(dump_state(state)).people == state.people
-    crowd = scene()
+    plan = Spine.from_json(SPINE.to_json())
+    plan.people = [SpinePerson("Tamsin Vey", "the archer on the wall")]
     for n in range(40):
+        crowd = scene()
+        crowd["narration"] += f" Stranger{n} goes by."
         crowd["people"] = [{"name": f"Stranger{n}", "who": "one of many"}]
-        remember_people(state, checked(crowd, state, hero, res))
+        remember_people(state, checked(crowd, state, hero, res), plan)
     assert len(state.people) == 14 and "Mayor Holm" not in state.people
+    # The earliest met make room, but never one of the plan's own people: she would be
+    # taken for a stranger again, and every button would lose her name.
+    assert list(state.people)[0] == "Tamsin" and "Pell" not in state.people
+    assert list(state.people)[1:] == [f"Stranger{n}" for n in range(27, 40)]
+
+
+def test_someone_is_met_when_the_scene_names_them_and_not_when_they_are_only_listed() -> None:
+    """Found in review: a narrator described a woman, never wrote her name, and listed her
+    under the plan's name. She counted as met, and the next scene's button named her to a
+    player who had never been shown that name."""
+    state, hero = fresh()
+    res = rolled(state, hero, 15)
+    spine = Spine.from_json(SPINE.to_json())
+    spine.people = [SpinePerson("Dessa Marlow", "the vault-keeper")]
+
+    def check(data: dict[str, Any]) -> Any:
+        return validate_scene(data, state=state, spine=spine, character=hero, res=res)
+
+    seen = scene()
+    seen["narration"] += " A woman in house grey catches your sleeve and says nothing."
+    seen["people"] = [{"name": "Dessa Marlow", "who": "a woman in house grey"}]
+    draft = check(seen)
+    assert draft.people == [] and "Dessa" not in draft.narration
+    remember_people(state, draft, spine)
+    assert not met("Dessa Marlow", state.people)
+    later = scene()
+    later["choices"][1]["label"] = "Find Dessa in the crowd"
+    assert check(later).choices[1].label == "Find the vault-keeper in the crowd"
+    request = narrator_request(state, spine, hero, res, [], budget="pilot", timeout_s=10, meta={})
+    assert "PEOPLE IN THE HIDDEN NOTES, NOT YET MET" in request.user
+    assert "PEOPLE MET SO FAR" not in request.user
+
+    # Named in what the player reads, she is met, under whatever part of the name was said.
+    named = scene()
+    named["narration"] += " A woman in house grey catches your sleeve. Dessa, she says."
+    named["people"] = [{"name": "Dessa Marlow", "who": "a woman in house grey"}]
+    draft = check(named)
+    assert draft.people == [("Dessa Marlow", "a woman in house grey")]
+    remember_people(state, draft, spine)
+    assert check(later).choices[1].label == "Find Dessa in the crowd"
+    # However she is called there: a scene often brings someone on by what they are.
+    called = scene()
+    called["narration"] += " At the rail stands Warden Pike, grey and shaking."
+    called["people"] = [{"name": "Pike", "who": "the harbour's warden, grey and shaking"}]
+    assert check(called).people == [("Pike", "the harbour's warden, grey and shaking")]
+    # A name that the cut for length took off the page was not shown either.
+    state.people.clear()
+    long = scene(narration=" ".join(["The storm leans on the glass and the tower hums."] * 40))
+    long["narration"] += " Dessa, she says."
+    long["people"] = [{"name": "Dessa Marlow", "who": "a woman in house grey"}]
+    cut = check(long)
+    assert "truncated" in cut.repairs and cut.people == []
 
 
 def test_nobody_from_the_hidden_plan_is_named_in_a_choice_before_the_player_has_met_them() -> None:
@@ -832,6 +906,113 @@ def test_a_name_is_one_persons_however_much_of_it_is_said() -> None:
     assert not named_in("Captain Isolde Varga", "a woman in a dented red captain's cloak")
 
 
+def test_a_word_spelled_like_a_name_is_not_always_the_name() -> None:
+    """Found in review: with a Mark Dunn in the plan, "Mark the door with chalk" became
+    "The smith's son the door with chalk", and "Ride for Karrow Ford" became "Ride for the
+    ferryman's widow Ford". A name that slips through is a small fault. A button rewritten
+    around a word that was no name is a broken one."""
+    state, hero = fresh()
+    res = rolled(state, hero, 15)
+    spine = Spine.from_json(SPINE.to_json())
+    spine.people = [
+        SpinePerson("Mark Dunn", "the smith's son"),
+        SpinePerson("Inspector Cross", "the harbour inspector"),
+        SpinePerson("Hester Karrow", "the ferryman's widow"),
+        SpinePerson("Isolde Varga", "the wreckers' captain"),
+    ]
+
+    def offered(label: str, said: str = "") -> tuple[str, list[str]]:
+        data = scene()
+        data["narration"] += said
+        data["choices"][1]["label"] = label
+        draft = validate_scene(data, state=state, spine=spine, character=hero, res=res)
+        return draft.choices[1].label, draft.repairs
+
+    # A label opens on its verb, and a name beside another capitalised word is somewhere
+    # else: a ford, a fort, a street.
+    for label in (
+        "Mark the door with chalk",
+        "Cross the yard quietly",
+        "Ride for Karrow Ford",
+        "Ride out to Fort Karrow",
+        "Wait in Varga Street",
+    ):
+        assert offered(label) == (label, []), label
+    # The person, wherever the words show it is them, and the whole of the name goes.
+    for label, plain in (
+        ("Ask Karrow about the toll", "Ask the ferryman's widow about the toll"),
+        ("Mark the spot for Mark Dunn", "Mark the spot for the smith's son"),
+        ("Cross Karrow's palm with silver", "Cross the ferryman's widow's palm with silver"),
+        ("Tell Captain Varga the truth", "Tell the wreckers' captain the truth"),
+        ("Follow old Varga to the cove", "Follow the wreckers' captain to the cove"),
+        ("Search the house of Varga", "Search the house of the wreckers' captain"),
+        ("Show Inspector Cross the ledger", "Show the harbour inspector the ledger"),
+    ):
+        assert offered(label) == (plain, ["stranger_by_role"]), label
+    assert named_in("Mark Dunn", "Mark's forge is cold", label=True)
+    assert named_in("Mark Dunn", "Mark Dunn: find him", label=True)
+    assert not named_in("Mark Dunn", "Mark the door", label=True)
+    assert named_in("Mark Dunn", "Mark the door")  # in prose, a sentence may open on a name
+
+    # A place that shares the name does not introduce the person...
+    ford = " The road runs down to Karrow Ford, and Varga Street is dark from end to end."
+    assert offered("Ask Karrow about the toll", ford)[1] == ["stranger_by_role"]
+    assert offered("Offer Varga a share", ford)[0] == "Offer the wreckers' captain a share"
+    assert not named_in("Isolde Varga", "Find Mira Varga", label=True)
+    # ...and neither does a name inside another: the Neil of "O'Neil".
+    assert not named_in("Neil Gant", "Shay O'Neil is on the wall.")
+    # In prose a word before the name is as often what the person is called.
+    assert offered("Ask Karrow about the toll", " At the rail stands Widow Karrow, waiting.") == (
+        "Ask Karrow about the toll", [],
+    )  # fmt: skip
+    # A name is a name inside speech too, however the speech is marked.
+    for said in (
+        " 'Varga,' the keeper calls her, and she turns.",
+        ' "Varga," the keeper calls her, and she turns.',
+        " ‘Varga,’ the keeper calls her, and she turns.",
+        " At the foot of the stair, Captain Varga waits.",
+        " Old Varga waits below.",
+    ):
+        assert offered("Offer Varga a share", said) == ("Offer Varga a share", []), said
+
+
+def test_a_role_is_put_into_a_choice_as_the_plan_wrote_it() -> None:
+    """Found in review: the role was handed to a pattern as its replacement. A plan whose
+    role held a backslash stopped the turn with an error no retry could clear, and one
+    holding "\\g<0>" put the name it was there to replace back on the button."""
+    state, hero = fresh()
+    res = rolled(state, hero, 15)
+    spine = Spine.from_json(SPINE.to_json())
+    slash = chr(92)
+    for role in (
+        "the keeper" + slash,
+        "the keeper" + slash + "g<0>",
+        "the keeper" + slash + "1",
+        "the keeper" + slash + "u2019s clerk",
+        "clerk of C:" + slash + "docks",
+    ):
+        spine.people = [SpinePerson("Dessa Marlow", role)]
+        data = scene()
+        data["choices"][1]["label"] = "Find Dessa in the crowd"
+        draft = validate_scene(data, state=state, spine=spine, character=hero, res=res)
+        assert draft.choices[1].label == f"Find {role} in the crowd", role
+        assert "Dessa" not in draft.choices[1].label and draft.repairs == ["stranger_by_role"]
+    # Whatever a plan and a narrator write, the swap is plain text and never an error.
+    rng = random.Random(5)
+    letters = [*"abcXYZ éÆ0189_-'’‘“”\".,!?()[]{}*+^$|/\t\n…—", slash, "Dr", "the", "Captain", "'s"]
+    swaps = 0
+    for _ in range(3000):
+        role, before, after = (
+            "".join(rng.choice(letters) for _ in range(rng.randint(0, 12))) for _ in range(3)
+        )
+        swapped = by_role(f"Ask {before} Dessa {after}", SpinePerson("Dessa Marlow", role))
+        if swapped:  # empty where the plan gives no role, or the words do not name her
+            swaps += 1
+            assert role.strip() in swapped, (role, before, after)
+            assert "Dessa" not in swapped.replace(role.strip(), ""), (role, before, after)
+    assert swaps > 2000
+
+
 def test_the_finale_names_whoever_its_choices_name() -> None:
     """Played for real, a finale's first button read "Offer Varga a share of grain" under a
     scene that had only described her: the player had never been given her name."""
@@ -877,6 +1058,19 @@ def test_the_finale_names_whoever_its_choices_name() -> None:
                              decisions=staged.decisions, budget="pilot", timeout_s=10,
                              meta={})  # fmt: skip
     assert "Not yet met by name" not in again.user
+    # A decision's own words open on a verb, like any choice: "Mark" is not Mark Dunn, and
+    # a finale is not told to bring on someone it has no part for.
+    spine.flags[1].lead = "Mark the wreckers' door for the harbour"
+    spine.people.append(SpinePerson("Mark Dunn", "the smith's son"))
+    marked = narrator_request(state, spine, hero, res, staged.directives, mode="finale",
+                              decisions=staged.decisions, budget="pilot", timeout_s=10,
+                              meta={})  # fmt: skip
+    assert "Not yet met by name" not in marked.user
+    spine.flags[1].lead = "Give Mark Dunn's name to the harbour"
+    asked = narrator_request(state, spine, hero, res, staged.directives, mode="finale",
+                             decisions=staged.decisions, budget="pilot", timeout_s=10,
+                             meta={})  # fmt: skip
+    assert "Not yet met by name: Mark Dunn (the smith's son)." in asked.user
 
 
 def test_every_story_ends_and_the_ending_follows_the_tracked_choices() -> None:
@@ -1091,6 +1285,66 @@ def test_words_typed_at_the_finale_that_answer_nothing_get_the_decision_put_once
     assert last.mode == "ending" and last.ending is not None and last.ending.id == "mercy"
 
 
+def test_an_ending_is_told_what_its_finale_put_and_what_the_hero_did_with_it() -> None:
+    """The ending was told "the hero took none of the choices it offered" after a finale
+    that had offered none: every story on the plain plan, and any whose decision was
+    settled before the finale. It stood beside "spared_brine: yes" and the merciful end."""
+    # A finale that puts no tracked choice: the hero's next move is simply what they did.
+    plain = demo_spine()
+    plain.flags = []
+    state, hero, staged = at_the_finale(plain)
+    assert staged.mode == "finale" and staged.decisions == [] and not state.notes["finale_put"]
+    ended = advance(state, plain, rolled(state, hero, 15))
+    (told,) = [line for line in ended.directives if line.startswith("The finale has been played")]
+    assert told == (
+        "The finale has been played, and the action above is what the hero did there. Do not "
+        "stage it again: show what that answer does."
+    )
+    # The same when the story's one decision was settled before the finale came.
+    state = new_campaign_state(demo_world(), SPINE, player_id="pl_test")
+    hero = state.seats[0]
+    state.flags["spared_brine"] = True
+    state.chapter = len(state.chapters) - 1
+    for objective in state.chapters[-1].objectives:
+        objective.done = objective.total - 1
+    step = state.chapters[-1].objectives[0].id
+    staged = advance(state, SPINE, rolled(state, hero, 15, objective=step))
+    assert staged.mode == "finale" and staged.decisions == []
+    ended = advance(state, SPINE, rolled(state, hero, 15))
+    assert ended.ending is not None and ended.ending.id == "mercy"
+    assert not any("took none of the choices" in line for line in ended.directives)
+    assert any("is what the hero did there" in line for line in ended.directives)
+    # Where a choice was put: taken, it is the hero's answer; turned down, that is said.
+    state, hero, _ = at_the_finale(SPINE)
+    assert state.notes["finale_put"] == 1
+    took = advance(state, SPINE, decide(state, hero, "spared_brine"))
+    assert any("and the action above is the hero's answer to it" in d for d in took.directives)
+    state, hero, _ = at_the_finale(SPINE)
+    refused = advance(state, SPINE, decide(state, hero, None))
+    assert any("the hero took none of the choices it offered" in d for d in refused.directives)
+
+
+def test_a_story_runs_past_its_chapters_by_its_finale_and_no_further() -> None:
+    """One helper says how many turns a finale may add. Whatever holds a story to its
+    length uses it: the nightly check called a story that ended properly too long."""
+    spine = two_decisions()
+    state, hero, _ = at_the_finale(spine)
+    planned = sum(chapter.turn_limit for chapter in state.chapters)
+    room = finale_room(state)
+    assert room == 3  # a scene for each of its two decisions, and one aside
+    before = state.turn
+    assert advance(state, spine, rolled(state, hero, 3, source="referee")).mode == "finale"
+    assert advance(state, spine, decide(state, hero, "spared_brine")).mode == "finale"
+    assert advance(state, spine, decide(state, hero, "kept_the_names")).mode == "ending"
+    assert state.turn - before == room  # the longest a finale can run
+    assert planned >= 1
+    assert finale_room(new_campaign_state(demo_world(), SPINE, player_id="pl_test")) == 2
+    many = demo_spine()
+    many.flags = [replace(many.flags[0], key=f"flag_{n}") for n in range(6)]
+    crowded = new_campaign_state(demo_world(), many, player_id="pl_test")
+    assert finale_room(crowded) == MAX_FINALE_BEATS + 1
+
+
 def test_a_finale_offers_the_decisions_it_puts_and_always_a_way_to_refuse() -> None:
     spine = two_decisions()
     state, hero, staged = at_the_finale(spine)
@@ -1125,6 +1379,38 @@ def test_a_finale_offers_the_decisions_it_puts_and_always_a_way_to_refuse() -> N
     added = check(told, ["kept_the_names"])
     assert added.choices[-1].label == "Keep the wreckers' names quiet"
     assert added.choices[-1].sets_flag == "kept_the_names" and "flag_choice_added" in added.repairs
+
+    # Found in review: a narrator that marked one decision on three choices pushed the
+    # other off the buttons, and with it the ending only that decision could reach.
+    def offered(*marks: str | None) -> list[tuple[str, str | None]]:
+        data = finale_scene()
+        data["outcome_echo"] = "none"
+        labels = ("Let the keeper go", "Send him home", "Give him the watch", "Stand and wait")
+        data["choices"] = [
+            {**told["choices"][0], "label": label, "sets_flag": mark or "none"}
+            for label, mark in zip(labels, marks, strict=False)
+        ]
+        return [(c.label, c.sets_flag) for c in check(data, staged.decisions).choices]
+
+    spare, names = "spared_brine", "kept_the_names"
+    assert offered(spare, spare, spare) == [
+        ("Let the keeper go", spare), ("Send him home", spare),
+        ("Keep the wreckers' names quiet", names), (REFUSE_LABEL, None),
+    ]  # fmt: skip
+    assert offered(spare, spare, spare, names) == [
+        ("Let the keeper go", spare), ("Send him home", spare),
+        ("Stand and wait", names), (REFUSE_LABEL, None),
+    ]  # fmt: skip
+    assert offered(spare, spare, spare, None) == [
+        ("Let the keeper go", spare), ("Send him home", spare),
+        ("Stand and wait", None), ("Keep the wreckers' names quiet", names),
+    ]  # fmt: skip
+    # Whatever a narrator marks, every decision is there, and so is a way to take none.
+    rng = random.Random(11)
+    for _ in range(300):
+        marks = [rng.choice([spare, names, None]) for _ in range(rng.randint(2, 4))]
+        got = [mark for _, mark in offered(*marks)]
+        assert spare in got and names in got and None in got and len(got) <= 4, marks
 
     request = narrator_request(state, spine, hero, res, staged.directives, mode="finale",
                                decisions=["kept_the_names"], budget="pilot", timeout_s=10,
@@ -1208,6 +1494,45 @@ def test_a_cut_scene_closes_the_speech_it_was_cut_in() -> None:
         "The rain keeps on.",
     ):
         assert close_quote(whole) == whole
+
+
+def test_a_mark_is_added_only_where_someone_was_speaking() -> None:
+    """Found in review: a cut scene gained a quote mark nobody had left open, after a word
+    set off in marks (his 'old girl'), a dropped letter ('im, 'tween) or an inch mark."""
+    for whole in (
+        "The keeper calls the lamp his 'old girl' and laughs. The storm leans on the glass.",
+        'He holds out the crank. "Give \'im the crank," the wrecker says. The beam swings out.',
+        "She names the ship: the 'Marguerite'. Then the light dies.",
+        "The wreckers' boots are loud. 'Come down,' he says. The door closes.",
+        "It was 'tween tides when he came. The door closes.",
+        'He measured 6" of rope and cut it. The door closes.',
+        "‘Come in,’ she said. ‘Sit.’ The door closes.",
+        "The so-called ‘keeper’ smiled. The door closes.",
+        "“Wait. I know you,” she said. The door closes.",
+        "Rock 'n' roll. The door closes.",
+        'The year "1921" is cut into the lintel.',
+        '"Cut 6" of rope," he says, and you do.',
+        "'Goin' down,' he says, and the wreckers' boots follow.",
+        "He rubs 'is 'ands together and waits. The door closes.",
+        "'Tis a cold night and no mistake.",
+        "'Ere, what is this? The door closes.",
+    ):
+        assert close_quote(whole) == whole, whole
+    # Speech that a cut did leave open is still closed, with the mark that opened it.
+    for cut, mark in (
+        ("“Wait. I know you", "”"),
+        ("'Wait. I know you", "'"),
+        ("He turns. ‘Wait. I know you", "’"),
+        ('He measured 6" of rope. "Now hold this', '"'),
+        ("The 'Marguerite' is gone. 'Then we row", "'"),
+    ):
+        assert close_quote(cut) == cut + mark, cut
+    long = (
+        "The keeper calls the lamp his 'old girl' and laughs at the rain. "
+        + "The storm leans on the glass and the tower hums. " * 20
+    )
+    kept, was_cut = truncate_words(long, 40)
+    assert was_cut and kept.endswith("the tower hums.")
 
 
 def test_the_outcome_is_told_in_words_not_worth_lifting_into_the_story() -> None:

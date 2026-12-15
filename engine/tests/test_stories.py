@@ -15,7 +15,8 @@ from paracosm.clock import FakeClock
 from paracosm.core.stories import HOLD_TURNS, Brief
 from paracosm.game.demo import DEMO_ID, demo_spine, demo_world
 from paracosm.game.models import CampaignState, load_state
-from paracosm.game.narrator import people_lines
+from paracosm.game.narrator import campaign_block, people_lines
+from paracosm.game.pacing import finale_room
 from paracosm.game.planner import (
     PlanInvalid,
     chapter_limits,
@@ -27,7 +28,7 @@ from paracosm.game.planner import (
     turn_budget,
     world_from_opening,
 )
-from paracosm.game.spine import Spine, check_spine
+from paracosm.game.spine import Spine, SpinePerson, check_spine
 from paracosm.game.worlds import new_campaign_state
 from paracosm.llm.base import FakeLLM, LLMError, LLMRequest, LLMResult
 from paracosm.llm.costs import Usage
@@ -216,6 +217,16 @@ def test_a_plan_lists_the_people_who_matter_bounded_and_without_the_heroes() -> 
     )
     assert "- Tamsin: the vault-keeper, keys at her belt" in told
 
+    # Found in review: what each person wants was asked of every plan, stored, and never
+    # read. It is in the narrator's standing notes, met or not, and the same at every turn.
+    notes = campaign_block(state, spine).text
+    assert "What the people of the story want:" in notes
+    assert "- Tamsin Reyes, the vault-keeper: Her family's debt gone." in notes
+    assert notes.index("HIDDEN NOTES") < notes.index("What the people of the story want:")
+    assert campaign_block(state, spine).text == notes
+    spine.people = [SpinePerson("Quill"), SpinePerson("Ollo", "a talkative barge hand")]
+    assert "What the people of the story want" not in campaign_block(state, spine).text
+
 
 def test_a_counted_objective_still_reads_as_a_count_when_a_short_story_squeezes_it() -> None:
     from paracosm.game.pacing import objective_text
@@ -368,7 +379,7 @@ def test_a_slow_plan_holds_chapter_one_and_a_missing_plan_is_replaced(bench: Ben
     bench.pump(jobs=False)
     final = play_to_the_end(bench, jobs=False)  # the planner never runs
     assert final.ended and final.ending_id == "end"
-    assert final.turn <= turn_budget("short") + HOLD_TURNS + 1
+    assert final.turn <= turn_budget("short") + HOLD_TURNS + 1 + finale_room(final)
     assert len(final.chapters) == 3 and "planning" not in final.notes
     held = [
         e
@@ -394,7 +405,7 @@ def test_a_plan_that_arrives_mid_chapter_is_merged_without_losing_progress(bench
     assert len(after.chapters) == 3 and after.chapters[0].objectives[0].done == progress
     assert after.chapters[0].turns_used == 1 and after.pending_seq == before.pending_seq
     final = play_to_the_end(bench, jobs=True)
-    assert final.ended and final.turn <= turn_budget("short")
+    assert final.ended and final.turn <= turn_budget("short") + finale_room(final)
     assert final.ending_id in ("mercy", "justice")
 
 
@@ -665,12 +676,13 @@ def test_random_players_always_reach_an_ending_inside_the_turn_budget(
             journal = store.journal_count(campaign.id)
         # More turns than the chapters hold, by the finale and no more: a scene for each
         # decision the story tracks, and one for typed words that answered none of them.
-        decisions = max(1, len(state.flags))
-        slack = decisions + 1 + (HOLD_TURNS + 1 if kind == "built" else 0)
+        slack = finale_room(state) + (HOLD_TURNS + 1 if kind == "built" else 0)
         assert state.ended and state.ending_id, (form, kind, seed)
         assert state.turn <= budget + slack, f"{form}/{kind}/{seed}: {state.turn} turns"
         staged = state.notes.get("finale", 0)
-        assert 1 <= staged <= decisions, f"{form}/{kind}/{seed}: {staged} finale scenes"
+        assert 1 <= staged <= finale_room(state) - 1, (
+            f"{form}/{kind}/{seed}: {staged} finale scenes"
+        )
         assert journal >= state.turn  # one journal entry for every turn played
         scenes = [r for r in session.deliverer.replies if r.kind == "scene"]
         assert all(r.status_line.startswith("Chapter ") for r in scenes)

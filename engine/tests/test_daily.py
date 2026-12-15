@@ -9,13 +9,16 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
-from helpers import Bench, make_bench
+from helpers import Bench, FixedDice, make_bench
 from paracosm.admin import stats
 from paracosm.admin.cli import main
 from paracosm.app import Services, build_services
 from paracosm.clock import FakeClock
 from paracosm.config import Config, load_config
 from paracosm.game.demo import DEMO_ID, demo_spine, demo_world
+from paracosm.game.models import load_state
+from paracosm.game.pacing import finale_room
+from paracosm.game.planner import turn_budget
 from paracosm.game.spine import Spine
 from paracosm.game.worlds import World
 from paracosm.tools import dailytool
@@ -85,6 +88,14 @@ def play_today(bench: Bench, user: int, mercy: bool = False) -> None:
     raise AssertionError("today's chapter did not end inside its turns")
 
 
+def daily_turns(bench: Bench, user: int = ALICE) -> int:
+    """The most turns the day's chapter may take: its chapter's own, and its finale's."""
+    with bench.store(user) as store:
+        campaign = store.campaign()
+        assert campaign is not None
+        return turn_budget("daily") + finale_room(load_state(campaign.state))
+
+
 def tally(bench: Bench, user: int) -> str:
     return next(
         t for t in reversed(bench.tg.texts(user)) if t.startswith("🗓") and "You reached" in t
@@ -122,12 +133,31 @@ def test_the_daily_has_not_begun_until_it_is_switched_on_and_a_chapter_is_approv
 # -- one go each ---------------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("rolls", [[2] * 100, [19] * 100, None])
+def test_the_days_chapter_ends_inside_its_turns_whatever_the_dice(
+    svc: Services, rolls: list[int] | None
+) -> None:
+    # A chapter is five turns, and its last decision is a scene of its own beyond them. On
+    # dice that fail every roll it takes six, which the game allows and a test once did not.
+    dice = FixedDice(rolls) if rolls else FixedDice(seed=11)
+    bench = make_bench(svc, confirmed=[ALICE], plans=True, dice=dice)
+    bench.tg.add_user(ALICE, "Alice")
+    svc.switches.set("daily", True)
+    approve(svc, "The First Night")
+    play_today(bench, ALICE)
+    ended = svc.events.recent("story.ended")[0]["props"]
+    assert ended["form"] == "daily" and ended["ending"]
+    assert turn_budget("daily") == 5 and ended["turns"] <= daily_turns(bench)
+    if rolls and rolls[0] == 2:
+        assert ended["turns"] == 6  # past its chapter by the finale, and no further
+
+
 def test_a_player_gets_one_go_at_the_days_chapter_and_then_sees_how_it_ended(bench: Bench) -> None:
     svc = bench.services
     approve(svc, "The First Night")
     play_today(bench, ALICE)
     state = bench.services.events.recent("story.ended")[0]["props"]
-    assert state["form"] == "daily" and state["turns"] <= 5  # about five minutes
+    assert state["form"] == "daily" and state["turns"] <= daily_turns(bench)  # about five minutes
     ending = bench.scenes(ALICE)[-1]
     labels = [b["text"] for b in ending.buttons()]
     assert "📖 Tell another story" in labels and not any("Continue" in text for text in labels)

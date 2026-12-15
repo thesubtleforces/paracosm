@@ -12,7 +12,7 @@ from helpers import Bench, FixedDice, make_bench
 from paracosm.app import Services
 from paracosm.clock import FakeClock
 from paracosm.game.demo import demo_spine, demo_world
-from paracosm.game.models import Character
+from paracosm.game.models import CampaignState, Character
 from paracosm.game.worlds import WorldLibrary
 from paracosm.llm.base import FakeLLM, LLMError, LLMRequest, LLMResult
 from paracosm.llm.costs import Usage
@@ -1024,3 +1024,53 @@ def test_a_move_that_comes_back_after_the_round_closed_changes_nothing(
     assert revived.tg.chats[GROUP].messages[first.message_id].text == told
     assert len(revived.scenes(GROUP)) == 2
     assert "the lighthouse stands over you" in revived.scenes(GROUP)[0].text
+
+
+# -- the finale, at a table -----------------------------------------------------------------------
+
+
+def to_the_finale(bench: Bench) -> CampaignState:
+    """Two players tap the first lead each round until the story's last decision is staged."""
+    begin(bench, BOB)
+    for _ in range(40):
+        state = bench.state(GROUP)
+        if state.ended or state.notes.get("finale"):
+            return state
+        shown = scene(bench)
+        for user in (ALICE, BOB):
+            bench.tg.user_taps(GROUP, user, shown.message_id, shown.buttons()[0]["callback_data"])
+            bench.pump()
+    return bench.state(GROUP)
+
+
+def test_words_typed_at_a_tables_finale_get_the_decision_put_once_more(bench: Bench) -> None:
+    """Alone, typed words that answer nothing at the finale get the decision put once more.
+    At a table they ended the story at once, with the ending nobody had chosen: a round
+    was always counted as tapped, whatever its players had done."""
+    state = to_the_finale(bench)
+    assert state.notes.get("finale") == 1 and not state.ended
+    assert any(choice.sets_flag == "spared_brine" for choice in state.pending)
+    reply(bench, ALICE, "I search the room carefully for anything that does not belong")
+    reply(bench, BOB, "I examine the stair closely")
+    state = bench.state(GROUP)
+    assert not state.ended and state.ending_id is None
+    assert state.notes.get("finale") == 1 and state.notes.get("finale_held") == 1
+    told = narrator_calls(bench)[-1]
+    assert told.meta["context"]["mode"] == "finale"
+    assert "The action above was not an answer to it" in told.user
+    assert "It cannot be put off a second time." in told.user
+    # Once: the next round is the table's answer, whatever it is.
+    reply(bench, ALICE, "I look out of the window at the sea")
+    reply(bench, BOB, "I count the steps again")
+    assert bench.state_or_none(GROUP) is None  # the story has ended
+    assert narrator_calls(bench)[-1].meta["context"]["mode"] == "ending"
+
+
+def test_a_tap_at_a_tables_finale_is_still_the_tables_answer(bench: Bench) -> None:
+    # One tap in the round is enough: a round is typed words only when everyone typed.
+    to_the_finale(bench)
+    reply(bench, ALICE, "I search the room carefully for anything that does not belong")
+    press(bench, BOB, "Settle the matter of spared brine")
+    assert bench.state_or_none(GROUP) is None
+    ended = bench.services.events.recent("story.ended")[0]["props"]
+    assert ended["ending"] == "mercy"

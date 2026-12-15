@@ -140,16 +140,27 @@ def fixed_scenes(budget: str = "bakeoff") -> list[FixedScene]:
     def last_chapter(state: CampaignState, hero: Character) -> None:
         at_chapter(state, 2)
 
-    def merciful(state: CampaignState, hero: Character) -> None:
+    def finale_staged(state: CampaignState) -> None:
+        """The last chapter is done and its finale has put the story's one decision, as
+        the game leaves a story when it stages one (pacing.advance)."""
         at_chapter(state, 2)
-        state.notes["finale"] = 1  # the finale has been played: this is the ending
-        state.flags["spared_brine"] = True
-        state.recap += "\nMira promised Brine a second chance if the light was lit."
-
-    def out_of_turns(state: CampaignState, hero: Character) -> None:
-        at_chapter(state, 2)
+        for objective in state.chapters[2].objectives:
+            objective.done = objective.total
+        state.chapters[2].turns_used = state.chapters[2].turn_limit
+        state.chapters[2].turn_limit += 1  # held open for the one turn that answers it
+        state.turn += state.chapters[2].turns_used
         state.notes["finale"] = 1
-        state.chapters[2].turns_used = state.chapters[2].turn_limit - 1
+        state.notes["finale_put"] = 1
+        state.recap += "\nThe lamp is lit. Brine stands at the rail with the wreckers below."
+
+    def merciful(state: CampaignState, hero: Character) -> None:
+        finale_staged(state)
+
+    def refused_and_failed(state: CampaignState, hero: Character) -> None:
+        # The decision has been put twice already: once, and once more after words that
+        # answered nothing. What the hero does now is their answer, whatever it is.
+        finale_staged(state)
+        state.notes["finale_held"] = 1
 
     def wits(**more: Any) -> Check:
         return Check(seat="a", stat="wits", difficulty="routine", **more)
@@ -187,15 +198,17 @@ def fixed_scenes(budget: str = "bakeoff") -> list[FixedScene]:
                Check(seat="a", stat="wits", difficulty="routine", risk="none",
                      objective="lamp_lit", intent="Fit the crank into the lens housing."),
                [15], setup=last_chapter, budget=budget),
+        # Two endings, each one the game can reach. Both follow a finale that put the
+        # story's decision: in the first the hero takes it, which is a decision and not a
+        # test; in the second they do something else instead, typed, and it goes badly.
         _scene("ending_mercy", "the ending, earned and merciful",
-               Check(seat="a", stat="wits", difficulty="routine", risk="none",
-                     objective="lamp_lit", intent="Fit the crank and light the lamp."),
-               [14], setup=merciful, budget=budget),
+               Check(seat="a", stat=None, difficulty=None, risk="none",
+                     sets_flag="spared_brine", intent="Give Brine a second chance."),
+               [], setup=merciful, budget=budget),
         _scene("ending_failed", "the ending, after a last action that failed",
-               Check(seat="a", stat="agility", difficulty="hard", risk="harm",
-                     objective="lamp_lit",
-                     intent="Light the fouled oil with the tinderbox before the wreckers arrive."),
-               [3, 2], setup=out_of_turns, budget=budget),
+               Check(seat="a", stat="agility", difficulty="hard", risk="harm", source="referee",
+                     intent="Rush the wreckers on the stair before they reach the lamp."),
+               [3, 2], setup=refused_and_failed, budget=budget),
     ]  # fmt: skip
 
 

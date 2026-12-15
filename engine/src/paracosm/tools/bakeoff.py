@@ -40,6 +40,7 @@ from paracosm.game.demo import DEMO_ID, demo_spine, demo_world
 from paracosm.game.mechanics import Dice, in_last_chapter
 from paracosm.game.models import dump_state, load_state
 from paracosm.game.narrator import SceneInvalid, validate_scene
+from paracosm.game.pacing import finale_room
 from paracosm.game.planner import (
     PlanInvalid,
     opening_request,
@@ -282,9 +283,11 @@ class Bakeoff:
             if result.data is None:
                 sample.reason = result.stop_reason
                 continue
-            sample.extra["raw_words"] = count_words(
-                clean_prose(str(result.data.get("narration", "")))
+            # A finale is written in two parts, and both are the scene.
+            written = clean_prose(
+                "\n\n".join(str(result.data.get(part) or "") for part in ("narration", "moment"))
             )
+            sample.extra["raw_words"] = count_words(written)
             try:
                 draft = validate_scene(
                     result.data,
@@ -299,7 +302,7 @@ class Bakeoff:
                 )
             except SceneInvalid as bad:
                 sample.reason = bad.reason
-                sample.text = clean_prose(str(result.data.get("narration", "")))[:1200]
+                sample.text = written[:1200]
                 continue
             sample.ok = True
             sample.text = draft.narration
@@ -421,7 +424,10 @@ class Bakeoff:
             ]
             words = [count_words(text) for text in scenes[:-1]] or [0]
             ending = scenes[-1] if state.ended and scenes else ""
-            sample.ok = state.ended and state.turn <= turn_budget("short") and try_again == 0
+            # A story runs past its chapters' turns by its finale, and by no more than that:
+            # the same allowance the tests hold a story to (pacing.finale_room).
+            allowed = turn_budget("short") + finale_room(state)
+            sample.ok = state.ended and state.turn <= allowed and try_again == 0
             sample.text = ending
             sample.words = round(statistics.mean(words))
             sample.cost_usd = cost
@@ -438,6 +444,7 @@ class Bakeoff:
             sample.extra.update(
                 ended=state.ended,
                 turns=state.turn,
+                allowed=allowed,
                 ending=state.ending_id,
                 try_again=try_again,
                 invalid=invalid,
@@ -995,6 +1002,7 @@ def summarise(
                     for k in (
                         "ended",
                         "turns",
+                        "allowed",
                         "ending",
                         "try_again",
                         "invalid",

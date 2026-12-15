@@ -248,6 +248,14 @@ def campaign_block(state: CampaignState, spine: Spine | None) -> SystemBlock:
             lines.append(
                 "Tracked choices: " + "; ".join(f"{f.key} = {f.meaning}" for f in spine.flags)
             )
+        wanting = [p for p in spine.people if p.wants]
+        if wanting:
+            # Why each of them does what they do. A plan was asked for it and it went
+            # unread: played for real, people stood in scenes with nothing to be after.
+            lines.append("What the people of the story want:")
+            lines.extend(
+                f"- {p.name}" + (f", {p.role}" if p.role else "") + f": {p.wants}" for p in wanting
+            )
     return SystemBlock("\n".join(lines), cache=True)
 
 
@@ -346,6 +354,7 @@ _TITLES = frozenset(
         "chief", "judge", "mayor", "saint", "the", "of", "de", "van", "von", "la", "le",
     }
 )  # fmt: skip
+_PARTICLES = frozenset({"the", "of", "de", "van", "von", "la", "le"})  # no one's title
 _NAME_WORD = re.compile(r"[^\W_][^\W_'’-]*(?:[-'’][^\W_]+)*")
 
 
@@ -372,13 +381,78 @@ def met(name: str, people: Mapping[str, str]) -> bool:
     return any(same_person(name, known) for known in people if known)
 
 
-def named_in(name: str, text: str) -> bool:
-    """Whether a text names this person: one of their own names, written as a name."""
-    return any(
-        re.search(rf"(?<![\w'’]){re.escape(word)}(?!\w)", text) is not None
-        for word in name_words(name)
-        if len(word) >= 3
-    )
+_WORD_AFTER = re.compile(r"[^\S\n]+([^\W\d_][\w'’-]*)")
+_WORD_BEFORE = re.compile(r"([^\W\d_][\w'’-]*)\.?[^\S\n]+\Z")
+_POSSESSIVE = re.compile(r"['’]s(?!\w)")
+
+
+def _proper(word: str) -> bool:
+    """Whether a word is written as a name is: a capital, then a small letter."""
+    return word[:1].isupper() and word[1:2].islower()
+
+
+def _bare(word: str) -> str:
+    return word.removesuffix("'s").removesuffix("’s")
+
+
+def _begins_a_sentence(text: str, at: int) -> bool:
+    """Whether the word at ``at`` is the first of its sentence, or of a line of speech."""
+    before = text[:at].rstrip()
+    return not before or not (before[-1].isalnum() or before[-1] == ",")
+
+
+def namings(name: str, text: str, *, label: bool = False) -> list[tuple[int, int]]:
+    """Where a text names this person: each place one of their own names stands for them.
+
+    A word spelled like a name is not always the name. These readings are told apart:
+
+    - A name inside another word is not a name: the Neil of "O'Neil".
+    - A name's word followed by another capitalised word that is not theirs belongs to
+      some other name, most often a place: "Karrow Ford" is not the ferryman's widow.
+
+    A choice's ``label`` is read more warily still, because what is found in one is
+    rewritten. A name that slips through is a small fault; a button rewritten around a
+    word that was no name is a broken one. So in a label:
+
+    - The first word is the verb: with a Mark Dunn in the plan, "Mark the door with
+      chalk" names nobody. It is the person only where what follows shows it: "Mark's
+      forge", "Mark Dunn".
+    - A capitalised word before the name that is neither a title nor theirs makes it
+      another name too ("Fort Karrow"). Prose is not read that way: there it is as often
+      what someone is called, "Keeper Brine", and that is how a scene introduces them.
+    """
+    own = [word for word in name_words(name) if len(word) >= 3]
+    theirs = {_bare(word) for word in _NAME_WORD.findall(name)}
+    first = len(text) - len(text.lstrip(" \t\n\"'“‘(["))
+    found: list[tuple[int, int]] = []
+    for word in own:
+        for match in re.finditer(rf"(?<!\w)(?<!\w['’]){re.escape(word)}(?!\w)", text):
+            start, end = match.span()
+            after = _WORD_AFTER.match(text, end)
+            following = _bare(after.group(1)) if after else ""
+            if _proper(following) and following not in theirs:
+                continue
+            before = _WORD_BEFORE.search(text, max(0, start - 60), start) if label else None
+            ahead = before.group(1) if before else ""
+            if (
+                before is not None
+                and _proper(ahead)
+                and ahead not in theirs
+                and ahead.lower() not in _TITLES
+                and not _begins_a_sentence(text, before.start())
+            ):
+                continue
+            verb = label and start == first
+            if verb and following not in theirs and not _POSSESSIVE.match(text, end):
+                continue
+            found.append((start, end))
+    return sorted(found)
+
+
+def named_in(name: str, text: str, *, label: bool = False) -> bool:
+    """Whether a text names this person: one of their own names, standing for them.
+    ``label`` says the text is a choice's label, whose first word is a verb."""
+    return bool(namings(name, text, label=label))
 
 
 def put_now(state: CampaignState, decisions: Sequence[str] | None) -> list[str]:
@@ -854,7 +928,12 @@ def finale_choices(
     offer, in the narrator's words or else the plan's, and taking it is a decision, not a
     test. A tracked choice that is not this scene's to put is offered as an ordinary
     choice. One choice that takes none of them is always there, so that "no" is something
-    the player does and not something the ending assumes. The narrator's own order is kept.
+    the player does and not something the ending assumes.
+
+    There are never more than four, and what the story needs comes first: every decision,
+    then a way to refuse, and only then anything else the narrator offered. Where room has
+    to be made, a second wording of a decision already on offer goes before a spare choice
+    does, and the last before the first. The narrator's own order is kept for what stays.
     """
     put = list(put)[: MAX_CHOICES - 1]
     choices = list(given)
@@ -862,33 +941,44 @@ def finale_choices(
         if choice.sets_flag and choice.sets_flag not in put:
             choice.sets_flag = None
             repairs.append("flag_not_put")
-    for flag in put:
-        if any(c.sets_flag == flag for c in choices):
-            continue
-        offer = PendingChoice(
-            key="", label=shorten(spine.flag_lead(flag), MAX_LABEL), emoji="⚖️",
-            stat=None, difficulty=None, risk="none", sets_flag=flag,
-        )  # fmt: skip
-        free = [index for index, c in enumerate(choices) if not c.sets_flag]
-        if len(choices) < MAX_CHOICES:
-            choices.append(offer)
-        elif len(free) > 1:
-            choices[free[-1]] = offer  # the last spare choice makes room; one stays
-        else:
-            continue
+    if not put:
+        return choices
+    first: dict[str, int] = {}
+    for index, choice in enumerate(choices):
+        if choice.sets_flag:
+            first.setdefault(choice.sets_flag, index)
+    missing = [flag for flag in put if flag not in first]
+    free = [index for index, choice in enumerate(choices) if not choice.sets_flag]
+    again = [i for i, c in enumerate(choices) if c.sets_flag and first[c.sets_flag] != i]
+    over = len(choices) + len(missing) + (0 if free else 1) - MAX_CHOICES
+    spare = again[::-1] + free[:0:-1]  # one way of taking none of them always stays
+    gone = set(spare[: max(0, over)])
+    if gone:
+        choices = [choice for index, choice in enumerate(choices) if index not in gone]
+        repairs.append("spare_choice_dropped")
+    for flag in missing:
+        choices.append(
+            PendingChoice(
+                key="",
+                label=shorten(spine.flag_lead(flag), MAX_LABEL),
+                emoji="⚖️",
+                stat=None,
+                difficulty=None,
+                risk="none",
+                sets_flag=flag,
+            )  # fmt: skip
+        )
         repairs.append("flag_choice_added")
+    if not free:
+        choices.append(
+            PendingChoice(
+                key="", label=REFUSE_LABEL, emoji="✋", stat=None, difficulty=None, risk="none"
+            )
+        )
+        repairs.append("refusal_added")
     for choice in choices:
         if choice.sets_flag:
             choice.stat, choice.difficulty, choice.risk, choice.attack = None, None, "none", False
-    if put and all(c.sets_flag for c in choices):
-        refusal = PendingChoice(
-            key="", label=REFUSE_LABEL, emoji="✋", stat=None, difficulty=None, risk="none"
-        )
-        if len(choices) < MAX_CHOICES:
-            choices.append(refusal)
-        else:
-            choices[-1] = refusal
-        repairs.append("refusal_added")
     return choices
 
 
@@ -1064,13 +1154,17 @@ def validate_scene(
         choices=choices, threat=threat, item_gained=item_gained, item_used=item_used,
         picture=picture, repairs=repairs,
         item_seat=owner.seat if party is not None and owner is not None else None,
-        people=_people(data.get("people"), state),
+        people=_people(data.get("people"), state, narration),
     )  # fmt: skip
 
 
-def _people(raw: Any, state: CampaignState) -> list[tuple[str, str]]:
-    """The people a scene says were newly met, bounded: a name and who they are. The
-    heroes are not among them, and neither is anyone already met."""
+def _people(raw: Any, state: CampaignState, narration: str) -> list[tuple[str, str]]:
+    """The people a scene has newly introduced, bounded: a name and who they are.
+
+    Someone is met when the scene the player reads names them. A name the narrator only
+    lists has never been shown to anyone, and counting it as met would let the next
+    button use it. The heroes are not among them, and neither is anyone already met.
+    """
     heroes = {seat.name: "" for seat in state.seats}
     out: list[tuple[str, str]] = []
     for entry in raw if isinstance(raw, list) else []:
@@ -1080,7 +1174,7 @@ def _people(raw: Any, state: CampaignState) -> list[tuple[str, str]]:
         who = shorten(clean_prose(str(entry.get("who", ""))), 110)
         if not name or met(name, heroes) or met(name, state.people) or met(name, dict(out)):
             continue
-        if plumbing_in(name) or plumbing_in(who):
+        if plumbing_in(name) or plumbing_in(who) or not named_in(name, narration):
             continue
         out.append((name, who))
         if len(out) >= 3:
@@ -1088,14 +1182,23 @@ def _people(raw: Any, state: CampaignState) -> list[tuple[str, str]]:
     return out
 
 
-def remember_people(state: CampaignState, draft: SceneDraft) -> None:
+def remember_people(state: CampaignState, draft: SceneDraft, spine: Spine | None = None) -> None:
     """Add the people a scene introduced to those the story has met. Who someone was
-    said to be the first time is who they stay."""
+    said to be the first time is who they stay.
+
+    A story keeps as many as it can use. When there is one too many, the earliest met goes,
+    but never one of the plan's own people: they are who the story is about, and one who
+    was forgotten would be taken for a stranger again and lose their name on every button.
+    """
     for name, who in draft.people:
         if not met(name, state.people):
             state.people[name] = who
-    while len(state.people) > MAX_PEOPLE:
-        del state.people[next(iter(state.people))]
+    planned = [person.name for person in spine.people] if spine is not None else []
+    spare = [
+        known for known in state.people if not any(same_person(known, name) for name in planned)
+    ]
+    while len(state.people) > MAX_PEOPLE and spare:
+        del state.people[spare.pop(0)]
 
 
 def stranger_in(
@@ -1106,22 +1209,35 @@ def stranger_in(
     for person in spine.people if spine is not None else []:
         if met(person.name, state.people):
             continue
-        if named_in(person.name, label) and not named_in(person.name, narration):
+        if named_in(person.name, label, label=True) and not named_in(person.name, narration):
             return person
     return None
 
 
 def by_role(label: str, person: SpinePerson) -> str:
     """A choice with someone's name replaced by who they are: "Offer Varga a share" becomes
-    "Offer the company's captain a share". Empty when the plan gives them no role."""
+    "Offer the company's captain a share". Empty when the plan gives them no role, and
+    when the choice does not name them.
+
+    The whole of the name goes, with any title it is said with ("Captain Isolde Varga",
+    "old Varga"). The role is put in as the plan wrote it, whatever characters it holds.
+    """
     role = person.role.strip()
-    own = [re.escape(w) for w in name_words(person.name) if len(w) >= 3]
-    if not role or not own:
+    places = namings(person.name, label, label=True)
+    if not role or not places:
         return ""
-    every = sorted((re.escape(w) for w in _NAME_WORD.findall(person.name)), key=len, reverse=True)
-    part, mine = "|".join(every), "|".join(own)
-    whole = re.compile(rf"(?<![\w'’])(?:(?:{part})\.?\s+)*(?:{mine})(?:\s+(?:{part}))*(?!\w)")
-    out = whole.sub(role, label, count=1)
+    theirs = {_bare(word) for word in _NAME_WORD.findall(person.name)}
+    start, end = places[0]
+    while (before := _WORD_BEFORE.search(label, max(0, start - 60), start)) is not None:
+        ahead = before.group(1)
+        if ahead not in theirs and ahead.lower() not in _TITLES - _PARTICLES:
+            break
+        start = before.start()
+    while (after := _WORD_AFTER.match(label, end)) is not None:
+        if _bare(after.group(1)) not in theirs:
+            break
+        end = after.start(1) + len(_bare(after.group(1)))
+    out = label[:start] + role + label[end:]
     return out[:1].upper() + out[1:]
 
 
@@ -1162,10 +1278,17 @@ def finale_strangers(
     """The people a finale or its choices name whom the player has not met by name."""
     if spine is None:
         return []
-    said = " ".join(
-        [spine.finale, *(spine.flag_lead(k) for k in put), *(spine.flag_meaning(k) for k in put)]
-    )
-    return [p for p in spine.people if not met(p.name, state.people) and named_in(p.name, said)]
+    said = [spine.finale, *(spine.flag_meaning(key) for key in put)]
+    leads = [spine.flag_lead(key) for key in put]  # each is a choice's label, verb first
+    return [
+        person
+        for person in spine.people
+        if not met(person.name, state.people)
+        and (
+            any(named_in(person.name, text) for text in said)
+            or any(named_in(person.name, lead, label=True) for lead in leads)
+        )
+    ]
 
 
 def dice_line(res: Resolution, shown: bool, who: str = "") -> str:

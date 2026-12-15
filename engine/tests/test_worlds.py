@@ -14,6 +14,7 @@ from helpers import FixedDice, make_engine, make_router
 from paracosm.admin import cli
 from paracosm.admin import doctor as doctoring
 from paracosm.app import Services
+from paracosm.game.pacing import finale_room
 from paracosm.game.planner import STANDARD_ARRAY, plan_request, turn_budget
 from paracosm.game.spine import SHAPES, Spine
 from paracosm.game.text import count_words
@@ -326,7 +327,8 @@ def test_every_starter_world_plays_to_an_ending_as_any_of_its_heroes(
             session.send("2" if step % 3 == 1 else "1")
         state = session.state()
         assert state is not None and state.ended, f"{world_id}/{form}/{hero.name}: no ending"
-        assert state.seats[0].name == hero.name and state.turn <= turn_budget(form)
+        assert state.seats[0].name == hero.name
+        assert state.turn <= turn_budget(form) + finale_room(state)
         ending = session.deliverer.replies[-1]
         assert ending.kind == "ending" and ending.extra.get("title")
 

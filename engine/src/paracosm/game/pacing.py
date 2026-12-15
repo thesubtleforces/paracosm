@@ -150,6 +150,7 @@ def advance(
         # decision, so the decision still stands and nothing ends.
         out.mode = "finale"
         out.decisions = live_flags(state, spine)
+        state.notes["finale_put"] = len(out.decisions)
         out.directives.append(
             "The finale stands. Answer inside the moment, then put the same decision "
             "again, with the same people still waiting on it: "
@@ -228,6 +229,7 @@ def advance(
                 state.notes["finale"] = beats + 1
             out.mode = "finale"
             out.decisions = live_flags(state, spine)
+            state.notes["finale_put"] = len(out.decisions)
             chapter.turn_limit = chapter.turns_used + 1
             state.turns_since_progress = 0
             if out_of_time:
@@ -260,19 +262,22 @@ def advance(
                 out.directives.append("Time has run out. The story ends here, with what was done.")
             if state.notes.get("finale"):
                 if res.flag_set:
-                    answer = "the action above is the hero's answer to it"
+                    answer = "and the action above is the hero's answer to it"
+                elif not state.notes.get("finale_put"):
+                    # It put no tracked choice: there was nothing to take or turn down.
+                    answer = "and the action above is what the hero did there"
                 elif int(state.notes["finale"]) > 1:
                     answer = (
-                        "the hero turned down the last choice it put: the action above is "
-                        "their answer"
+                        "and the hero turned down the last choice it put: the action above "
+                        "is their answer"
                     )
                 else:
                     answer = (
-                        "the hero took none of the choices it offered: the action above is "
-                        "their answer"
+                        "and the hero took none of the choices it offered: the action above "
+                        "is their answer"
                     )
                 out.directives.append(
-                    f"The finale has been played, and {answer}. Do not stage it again: show "
+                    f"The finale has been played, {answer}. Do not stage it again: show "
                     "what that answer does."
                 )
             elif spine and spine.finale:
@@ -334,6 +339,13 @@ def live_flags(state: CampaignState, spine: Spine | None) -> list[str]:
                 live.append(key)
                 break
     return live
+
+
+def finale_room(state: CampaignState) -> int:
+    """How many turns past its chapters a story may run, and no more: a finale scene for
+    each decision it tracks (one at least), and one for typed words that answered none.
+    Whatever holds a story to its length (a test, the nightly check) allows it this."""
+    return min(MAX_FINALE_BEATS, max(1, len(state.flags))) + 1
 
 
 def finale_open(state: CampaignState) -> bool:
