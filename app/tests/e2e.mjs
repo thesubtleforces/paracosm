@@ -206,6 +206,22 @@ try {
   const goal = page.getByTestId('goal');
   check((await goal.innerText()).includes('Relight the lamp'), 'the goal is at the top of the story screen');
   check((await goal.innerText()).includes('Chapter 1 of 3'), 'and so is where the story stands');
+  // Whether something is where a reader's eye begins: under the goal, in the upper part of
+  // the screen. The page moves to it over a moment, so it is looked for until it is there.
+  const atTheTop = async (locator) => {
+    for (let tries = 0; tries < 40; tries += 1) {
+      const [box, head] = [await locator.boundingBox(), await goal.boundingBox()];
+      if (box && head && box.y >= head.y + head.height - 1 && box.y < 844 / 2) return true;
+      await page.waitForTimeout(100);
+    }
+    return false;
+  };
+  // A story opens under the one shape, with its name under it: the way in. The
+  // demonstration story has no picture of its own, so its arch holds its own light.
+  const wayIn = page.getByTestId('opening-arch');
+  check((await wayIn.count()) === 1, 'the story opens under the one shape, the arch');
+  check(await page.getByText('The Drowned Light', { exact: true }).isVisible(), 'with its name under it');
+  check(await atTheTop(wayIn), 'and it is entered there: the arch is the first thing under the goal');
   await shot(page, '3-scene-one');
   check(await wears(STORM), 'the story screen takes the story’s own colours');
   check(
@@ -244,6 +260,7 @@ try {
   check(landed === 1, 'the bar marks the one face the die landed on');
   check(!(await page.locator('body').innerText()).includes('d20('), 'no tabletop notation is shown');
   check(await goal.isVisible(), 'the goal is still in view after a turn');
+  check(await atTheTop(bar), 'the scene that answers a move is read from its top: its roll first');
 
   // That scene introduced someone. It says so under its words, with their face: the one
   // this machine drew when the story's plan was written, fetched from the game.
@@ -260,8 +277,28 @@ try {
   check((await metRows.first().getAttribute('aria-label')) === 'You have met Aldous Brine, the keeper of the light',
     'and a screen reader is told who they are');
 
+  // The reader is at the top of a scene longer than the screen, and types. While the game
+  // is writing, the page goes to its foot, where that is said. The answer is held back
+  // here for a moment so that there is a while to look in.
+  await page.route(
+    '**/v1/turns',
+    async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await route.continue();
+    },
+    { times: 1 }, // this one move, and no other: the hold lets go of itself
+  );
   await page.getByTestId('say').fill('search the stair for the keeper’s lantern');
   await page.getByTestId('send').click();
+  const writing = page.getByText('The Game Master is writing');
+  await writing.waitFor();
+  let writingSeen = false;
+  for (let tries = 0; tries < 12 && !writingSeen; tries += 1) {
+    const box = await writing.boundingBox().catch(() => null);
+    writingSeen = Boolean(box) && box.y > 95 && box.y + box.height < 720;
+    if (!writingSeen) await page.waitForTimeout(100);
+  }
+  check(writingSeen, 'while the game is writing, the page goes to its foot, where that is said');
   await page.waitForFunction(() => document.querySelectorAll('[data-testid="roll-bar"]').length > 1);
   // The next scene introduces the other, whose face nobody has drawn: the arch holds the
   // story's own light in its place.
@@ -287,6 +324,9 @@ try {
   check(/\d+ turns · \d+ of \d+ rolls went your way/.test(await page.locator('body').innerText()),
     'the ending says how the dice went, in plain words');
   check(await page.getByTestId('ending-arch').count() === 1, 'the ending stands under the one shape, the arch');
+  // An ending is longer than a screen. It is entered where it begins, and not at the
+  // buttons and the card under it, where the page used to go.
+  check(await atTheTop(page.getByTestId('ending-arch')), 'and is entered at its top, with the arch in view');
   const counted = page.getByTestId('endings-count');
   check(/^1 of \d+ endings · /.test((await counted.innerText()).trim()), 'and says how many of the story’s endings are found now');
   const pipsFound = await counted.getByTestId('pip-found').count();
@@ -294,6 +334,8 @@ try {
   check(pipsFound === 1 && pipsLeft >= 1, 'with a small arch for each ending: the one found is lit, the rest wait');
   await page.getByText('A card to pass on').waitFor({ timeout: 15000 });
   check(true, 'the card to pass on arrives after the ending, unasked');
+  await page.waitForTimeout(600); // long enough for a page that was going to move to have moved
+  check(await atTheTop(page.getByTestId('ending-arch')), 'and takes nobody away from the ending they are reading');
   await shot(page, '5-ending');
 
   await page.getByTestId('tab-table').click();
@@ -315,6 +357,13 @@ try {
   check(leftBox && rightBox && Math.abs(leftBox.y - rightBox.y) < 2 && rightBox.x > leftBox.x + leftBox.width,
     'two abreast on a phone');
   await shot(page, '6-table');
+
+  // Back from the table, the story is where its newest scene begins, as it is whenever the
+  // screen is opened: here that is the ending, with the card and the rest below it.
+  await page.getByTestId('tab-story').click();
+  await page.getByTestId('ending-arch').waitFor();
+  await page.waitForTimeout(600);
+  check(await atTheTop(page.getByTestId('ending-arch')), 'coming back to a story, the reader is put where its newest scene begins');
 
   await page.getByTestId('tab-passport').click();
   await page.getByText('Endings found').waitFor();

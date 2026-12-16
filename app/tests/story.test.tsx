@@ -1,7 +1,9 @@
 import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
-import { liveFrom, standing } from '@/app/story';
+import {
+  firstSaid, isOpening, liveFrom, newestScene, openingOf, owedItsPicture, prompting, standing,
+} from '@/app/story';
 import { ReplyView, cardBlocks, choiceIcon, choiceOdds, unmarked } from '@/components/reply-view';
 import { zones } from '@/components/roll-bar';
 import type { Reply, Roll, Turn } from '@/lib/api';
@@ -51,6 +53,20 @@ test('choices can be taken from the last turn that is not an aside, and from wha
   expect(liveFrom(turns)).toBe(1); // the ending's buttons still work under the card and the picture
   expect(liveFrom([turn(1, { choices: [climb] })])).toBe(0);
   expect(liveFrom([])).toBe(0);
+});
+
+test('the box to type in keeps the hint of the scene being answered when a picture arrives after it', () => {
+  const scene = turn(1, { text: 'Rain.', say: '...or tell me what you\u2019d rather do.', choices: [climb] });
+  const picture = turn(2, { kind: 'media', media: 'photo', url: '/v1/art/x/opening.jpg' });
+  expect(prompting([scene])).toBe('...or tell me what you\u2019d rather do.');
+  expect(prompting([scene, picture])).toBe('...or tell me what you\u2019d rather do.');
+  // What the game asks for outright comes before a scene's own hint.
+  expect(prompting([scene, turn(3, { kind: 'notice', text: 'What should the maker know?', placeholder: 'One thing' })])).toBe('One thing');
+  // Where a turn has both, what is asked for outright is what the box says.
+  expect(prompting([turn(5, { text: 'Rain.', say: 'a hint', placeholder: 'asked outright' })])).toBe('asked outright');
+  // Nothing to say: the screen has words of its own for that.
+  expect(prompting([turn(4, { kind: 'ending' })])).toBe('');
+  expect(prompting([])).toBe('');
 });
 
 test('a scene shows its dice, its words and its choices, and a tap is passed on', async () => {
@@ -219,17 +235,148 @@ test('an ending with nothing to count shows its numbers alone, and one with no p
   expect(screen.queryByTestId('ending-arch')).toBeNull();
   // With no count drawn, the Game Master's word under the ending is its own line, as ever.
   expect(screen.getByText('Well played. Another?')).toBeTruthy();
-  // A scene is never given an arch, whatever picture its story has.
+  // A scene in the middle of a story is never given an arch, whatever picture its story has.
   await render(<ReplyView reply={reply({ text: 'Rain.' })} art="/v1/art/silent-bell/opening.jpg" />);
   expect(screen.queryByTestId('ending-arch')).toBeNull();
+  expect(screen.queryByTestId('opening-arch')).toBeNull();
+});
+
+const lamp = {
+  ground: '#0F1B2B', surface: '#182842', line: '#2A3F60', text: '#EAF0F6', muted: '#9FB0C4',
+  accent: '#F2C879', on_accent: '#1A1508', light: false,
+};
+
+test('a story opens under its own picture and its name, as it ends under them', async () => {
+  // The board drew a scene under its picture. As first built, a story from the shelf opened
+  // on a page of words: its picture came a moment later, as a card below the choices.
+  const opening = reply({
+    text: 'Snowmelt drips from the eaves.', title: 'The Silent Bell', goal: '🎯 Goal: ring the bell',
+    hero: '🎭 You are Ilse Brandt.', choices: [climb],
+  });
+  const view = await render(
+    <ReplyView
+      reply={opening}
+      opening=""
+      art="/v1/art/silent-bell/opening.jpg"
+      absolute={(url) => `http://game${url}`}
+      onChoose={() => undefined}
+    />,
+  );
+  expect(screen.getByTestId('opening-arch-picture').props.source).toEqual({ uri: 'http://game/v1/art/silent-bell/opening.jpg' });
+  // The same wide, low arch an ending stands under: the way in and the way out are one shape.
+  const frame = StyleSheet.flatten(screen.getByTestId('opening-arch').props.style) as { width: number; height: number };
+  expect(frame.width).toBeGreaterThan(280);
+  expect(frame.height).toBe(Math.round(frame.width * 0.58));
+  expect(screen.getByRole('header', { name: 'The Silent Bell' })).toBeTruthy();
+  expect(screen.queryByTestId('ending-arch')).toBeNull();
+  // It is still the scene it was: its words, who is played, the goal and the choices.
+  expect(screen.getByText('Snowmelt drips from the eaves.')).toBeTruthy();
+  expect(screen.getByText('You are Ilse Brandt.')).toBeTruthy();
+  expect(screen.getByTestId('choice-1')).toBeTruthy();
+
+  // The picture the game sent with the opening is the one it stands under: a story someone
+  // described has no picture on the shelf, and is drawn one as it begins.
+  await view.rerender(
+    <ReplyView reply={opening} opening="/v1/media/title.jpg" art="" absolute={(url) => `http://game${url}`} />,
+  );
+  expect(screen.getByTestId('opening-arch-picture').props.source).toEqual({ uri: 'http://game/v1/media/title.jpg' });
+
+  // One the game keeps for this player alone is asked for as that player.
+  await view.rerender(
+    <ReplyView reply={opening} opening="/v1/kept/c_1/title.jpg" token="secret" absolute={(url) => `http://game${url}`} />,
+  );
+  expect(screen.getByTestId('opening-arch-picture').props.source).toEqual({
+    uri: 'http://game/v1/kept/c_1/title.jpg', headers: { Authorization: 'Bearer secret' },
+  });
+
+  // Until one has come, the arch holds the story's own light, and nothing moves when it does.
+  await view.rerender(<ReplyView reply={opening} opening="" look={lamp} />);
+  expect(screen.getByTestId('opening-arch')).toHaveStyle({ backgroundColor: '#0F1B2B' });
+  expect(screen.queryByTestId('opening-arch-picture')).toBeNull();
+
+  // With neither a picture nor colours there is nothing to stand under: the name, then the words.
+  await view.rerender(<ReplyView reply={opening} opening="" />);
+  expect(screen.queryByTestId('opening-arch')).toBeNull();
+  expect(screen.getByRole('header', { name: 'The Silent Bell' })).toBeTruthy();
+
+  // An opening the screen was not told is the story's own (an older story further up the
+  // page) is drawn as any scene is.
+  await view.rerender(<ReplyView reply={opening} art="/v1/art/silent-bell/opening.jpg" look={lamp} />);
+  expect(screen.queryByTestId('opening-arch')).toBeNull();
+  expect(screen.queryByRole('header', { name: 'The Silent Bell' })).toBeNull();
+});
+
+test('the picture a story opens on is found once, over its opening, and is no other scene’s', () => {
+  const turns = [
+    turn(1, { kind: 'card', text: 'the shelf' }),
+    turn(2, { text: 'Rain.', goal: '🎯 Goal: relight the lamp', title: 'The Drowned Light' }),
+    turn(3, { kind: 'media', media: 'voice', url: '/v1/media/opening.ogg' }),
+    turn(4, { kind: 'card', aside: true, text: 'How to play' }),
+    turn(5, { kind: 'media', media: 'photo', url: '/v1/art/drowned-light/opening.jpg' }),
+    turn(6, { text: 'The stair.' }),
+    turn(7, { kind: 'media', media: 'photo', url: '/v1/media/stair.jpg' }),
+  ];
+  // The first picture after the opening, whatever else was said between: it is drawn over
+  // the opening, and the screen leaves its own place in the story empty.
+  expect(openingOf(turns)).toEqual({ scene: 1, picture: 4, url: '/v1/art/drowned-light/opening.jpg' });
+  // Until it has come the opening has none of its own.
+  expect(openingOf(turns.slice(0, 4))).toEqual({ scene: 1, picture: -1, url: '' });
+  // A picture that comes once the story has moved on is that scene's, and stays where it is.
+  expect(openingOf([turns[1], turns[5], turns[6]])).toEqual({ scene: 0, picture: -1, url: '' });
+  // The story at the table now is the newest that opens among the turns the screen holds.
+  const another = [...turns, turn(8, { kind: 'ending' }), turn(9, { text: 'Snow.', goal: '🎯 Goal: ring the bell' })];
+  expect(openingOf(another)).toEqual({ scene: 8, picture: -1, url: '' });
+  // A story joined part-way, its opening further back than the screen holds, has none here.
+  expect(openingOf([turns[5], turns[6]])).toBeNull();
+  expect(openingOf([])).toBeNull();
+  // A scene opens a story when it says the goal. A card that quotes one does not.
+  expect(isOpening(reply({ goal: '🎯 Goal: relight the lamp' }))).toBe(true);
+  expect(isOpening(reply({ text: 'Rain.' }))).toBe(false);
+  expect(isOpening(reply({ kind: 'card', goal: '🎯 Goal: relight the lamp' }))).toBe(false);
+  expect(isOpening(undefined)).toBe(false);
+});
+
+test('the screen looks again as it opens only for a story just begun that is still owed its picture', () => {
+  const opening = turn(1, { text: 'The ice sings underfoot.', goal: '🎯 Goal: find the lamp-seller' });
+  const drawn = turn(2, { kind: 'media', media: 'photo', url: '/v1/kept/c_9/title.jpg' });
+  // A story someone described has no picture on the shelf: one is drawn as it begins.
+  expect(owedItsPicture([opening], '')).toBe(true);
+  expect(owedItsPicture([turn(0, { kind: 'card', text: 'the shelf' }), opening], '')).toBe(true);
+  // Once it has come there is nothing to look for.
+  expect(owedItsPicture([opening, drawn], '')).toBe(false);
+  // A story from the shelf has its picture from the first moment.
+  expect(owedItsPicture([opening], '/v1/art/silent-bell/opening.jpg')).toBe(false);
+  // A story that has moved on is past its opening: what comes now comes after a move.
+  expect(owedItsPicture([opening, turn(3, { text: 'The stalls are shuttered.' })], '')).toBe(false);
+  // And a screen that holds no opening has none to wait for.
+  expect(owedItsPicture([turn(5, { text: 'Mid-story.' })], '')).toBe(false);
+  expect(owedItsPicture([], '')).toBe(false);
+});
+
+test('after a move the reader is shown what the game answered from its top, and on opening the newest scene', () => {
+  // The page used to go to its foot whenever anything was added: an ending was entered at
+  // the card under it, and a scene longer than the screen at its buttons.
+  const ended = [
+    turn(20, { kind: 'ending', title: 'The bell rings at dawn' }),
+    turn(21, { kind: 'card', aside: true, text: '🎴 A card to pass on' }),
+    turn(22, { kind: 'media', media: 'photo', url: '/v1/kept/ending.jpg' }),
+  ];
+  expect(firstSaid(ended)).toBe(20); // the ending, and not the card that came with it
+  expect(firstSaid([turn(5, { kind: 'media', media: 'photo', url: '/p.jpg' }), turn(6, { text: 'Next.' })])).toBe(6);
+  expect(firstSaid([turn(7, { kind: 'sheet', text: 'HP 9 of 9' })])).toBe(7); // something the player asked to see
+  // A picture by itself moves nobody: whoever is reading is left where they are.
+  expect(firstSaid([turn(8, { kind: 'media', media: 'photo', url: '/p.jpg' })])).toBeUndefined();
+  expect(firstSaid([turn(9, { kind: 'none' })])).toBeUndefined();
+  expect(firstSaid([])).toBeUndefined();
+  // Opening the screen, the reader begins at the newest scene, with whatever came after it below.
+  expect(newestScene(ended)).toBe(20);
+  expect(newestScene([turn(1, {}), turn(2, { kind: 'card' }), turn(3, {}), turn(4, { kind: 'media', media: 'photo' })])).toBe(3);
+  expect(newestScene([turn(1, { kind: 'card' })])).toBeUndefined();
+  expect(newestScene([])).toBeUndefined();
 });
 
 test('an ending of a story with colours and no picture stands under an arch of those colours', async () => {
-  const bell = {
-    ground: '#0F1B2B', surface: '#182842', line: '#2A3F60', text: '#EAF0F6', muted: '#9FB0C4',
-    accent: '#F2C879', on_accent: '#1A1508', light: false,
-  };
-  await render(<ReplyView reply={reply({ kind: 'ending', title: 'THE END', text: 'It ends.' })} look={bell} />);
+  await render(<ReplyView reply={reply({ kind: 'ending', title: 'THE END', text: 'It ends.' })} look={lamp} />);
   expect(screen.getByTestId('ending-arch')).toHaveStyle({ backgroundColor: '#0F1B2B' });
   expect(screen.queryByTestId('ending-arch-picture')).toBeNull();
 });
@@ -260,6 +407,9 @@ test('a roll is drawn as one number against one threshold', async () => {
   expect(screen.getByTestId('roll-landed-clean')).toBeTruthy();
   expect(screen.getByLabelText('Rolled 16, needed 9')).toBeTruthy(); // one sentence, not twenty cells
   expect(screen.queryByText('🎲 Wits · 75% chance · rolled 16')).toBeNull(); // not said twice
+  // What was rolled for keeps its line, and a long verdict is what gives way to it.
+  expect(screen.getByText('Wits · 75% chance').parent).toHaveStyle({ flexShrink: 0 });
+  expect(screen.getByText('it works, cleanly')).toHaveStyle({ flexShrink: 1, textAlign: 'right' });
 
   await view.rerender(
     <ReplyView reply={reply({ text: 'x', roll: rolled({ rolled: 7, rolled_text: '7', verdict: 'close: it works, at a cost' }) })} />,

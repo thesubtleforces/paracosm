@@ -245,6 +245,119 @@ test('an ending on the story screen stands under the picture the game says the s
   expect(screen.getByText('1 of 3 endings · 17 turns · 10 of 14 rolls went your way')).toBeTruthy();
 });
 
+test('on the story screen a story opens under its picture, which is drawn once and not again below it', async () => {
+  const picture = (url: string): Reply => ({ ...scene(''), kind: 'media', media: 'photo', url });
+  const opening: Reply = {
+    ...scene('Snowmelt drips from the eaves.'), title: 'The Silent Bell', goal: '🎯 Goal: ring the bell',
+    say: '...or tell me what you’d rather do.',
+  };
+  const told = {
+    status: 200,
+    body: {
+      last_seq: 4,
+      turns: [
+        { id: '', seq: 1, status: 'done', reply: opening },
+        // In a chat the story's picture follows its opening as a message of its own.
+        { id: '', seq: 2, status: 'done', reply: picture('/v1/art/silent-bell/opening.jpg') },
+        { id: '', seq: 3, status: 'done', reply: { ...scene('The stair goes up.'), say: 'Say it your way' } },
+        { id: '', seq: 4, status: 'done', reply: picture('/v1/media/stair.jpg') },
+      ],
+      look: BELL, art: '/v1/art/silent-bell/opening.jpg',
+    },
+  };
+  await open(<StoryScreen />, { 'GET /v1/home': [HOME, HOME], 'GET /v1/feed?after=0': [told] });
+  await screen.findByText('Snowmelt drips from the eaves.');
+  await waitFor(() =>
+    expect(screen.getByTestId('opening-arch-picture').props.source).toEqual({ uri: 'http://game/v1/art/silent-bell/opening.jpg' }),
+  );
+  expect(screen.getByRole('header', { name: 'The Silent Bell' })).toBeTruthy();
+  // The opening's picture is over the opening and nowhere else. The next scene's picture
+  // is that scene's, and stays where it came.
+  const cards = screen.getAllByTestId('picture');
+  expect(cards.map((card) => card.props.source)).toEqual([{ uri: 'http://game/v1/media/stair.jpg' }]);
+  // The scene that is not the opening has no arch of its own.
+  expect(screen.getAllByTestId('opening-arch')).toHaveLength(1);
+  // The box to type in says what the scene being answered said, though a picture is the
+  // newest thing on the page.
+  expect(screen.getByTestId('say').props.placeholder).toBe('Say it your way');
+});
+
+test('a story someone described opens under the picture drawn for it, once that has come', async () => {
+  // It has no picture on the shelf, so the feed names none: the one it opens under is the
+  // one the game sent after its opening, which the game keeps for this player alone.
+  const opening: Reply = { ...scene('The ice sings underfoot.'), title: 'The Frozen Market', goal: '🎯 Goal: find the lamp-seller' };
+  const drawn: Reply = { ...scene(''), kind: 'media', media: 'photo', url: '/v1/kept/c_9/title.jpg' };
+  const told = {
+    status: 200,
+    body: {
+      last_seq: 2,
+      turns: [{ id: '', seq: 1, status: 'done', reply: opening }, { id: '', seq: 2, status: 'done', reply: drawn }],
+      look: BELL, art: '',
+    },
+  };
+  await open(<StoryScreen />, { 'GET /v1/home': [HOME, HOME], 'GET /v1/feed?after=0': [told] });
+  await screen.findByText('The ice sings underfoot.');
+  await waitFor(() =>
+    expect(screen.getByTestId('opening-arch-picture').props.source).toEqual({
+      uri: 'http://game/v1/kept/c_9/title.jpg', headers: { Authorization: 'Bearer tok-kept' },
+    }),
+  );
+  expect(screen.queryByTestId('picture')).toBeNull(); // over the opening, and not again below it
+});
+
+test('a story just begun and still owed its picture is looked at again with no move made, and the picture goes over its opening', async () => {
+  const opening: Reply = { ...scene('The ice sings underfoot.'), title: 'The Frozen Market', goal: '🎯 Goal: find the lamp-seller' };
+  const drawn: Reply = { ...scene(''), kind: 'media', media: 'photo', url: '/v1/kept/c_9/title.jpg' };
+  const first = { status: 200, body: { last_seq: 1, turns: [{ id: '', seq: 1, status: 'done', reply: opening }], look: BELL, art: '' } };
+  const later = { status: 200, body: { last_seq: 2, turns: [{ id: '', seq: 2, status: 'done', reply: drawn }], look: BELL, art: '' } };
+  const { calls } = await open(<StoryScreen />, {
+    'GET /v1/home': [HOME, HOME], 'GET /v1/feed?after=0': [first], 'GET /v1/feed?after=1': [later],
+  });
+  await screen.findByText('The ice sings underfoot.');
+  // Until the picture has come, the arch is there and holds the story's own light.
+  expect(screen.getByTestId('opening-arch')).toHaveStyle({ backgroundColor: '#0F1B2B' });
+  expect(screen.queryByTestId('opening-arch-picture')).toBeNull();
+  await waitFor(
+    () =>
+      expect(screen.getByTestId('opening-arch-picture').props.source).toEqual({
+        uri: 'http://game/v1/kept/c_9/title.jpg', headers: { Authorization: 'Bearer tok-kept' },
+      }),
+    { timeout: 4000 },
+  );
+  const asked = calls.filter((call) => call.url.includes('/v1/feed')).map((call) => call.url);
+  expect(asked).toEqual(['http://game/v1/feed?after=0', 'http://game/v1/feed?after=1']);
+});
+
+test('a screen that opens on a story owed nothing asks for it once, and does not look again', async () => {
+  const { calls } = await open(<StoryScreen />, {
+    'GET /v1/home': [HOME, HOME], 'GET /v1/feed?after=0': [feed(BELL)],
+    'GET /v1/feed?after=1': [{ status: 200, body: { last_seq: 1, turns: [] } }],
+  });
+  await screen.findByText('Snowmelt drips from the eaves.');
+  await new Promise((resolve) => setTimeout(resolve, 1900)); // longer than the first look after a move
+  expect(calls.filter((call) => call.url.includes('/v1/feed')).map((call) => call.url)).toEqual(['http://game/v1/feed?after=0']);
+});
+
+test('an ending further up the page, from the story before this one, does not stand under this story’s picture', async () => {
+  const ended: Reply = { ...scene('The lamp burns.'), kind: 'ending', title: 'The Light Returns' };
+  const opening: Reply = { ...scene('Snowmelt drips from the eaves.'), title: 'The Silent Bell', goal: '🎯 Goal: ring the bell' };
+  const told = {
+    status: 200,
+    body: {
+      last_seq: 2,
+      turns: [{ id: '', seq: 1, status: 'done', reply: ended }, { id: '', seq: 2, status: 'done', reply: opening }],
+      look: BELL, art: '/v1/art/silent-bell/opening.jpg',
+    },
+  };
+  await open(<StoryScreen />, { 'GET /v1/home': [HOME, HOME], 'GET /v1/feed?after=0': [told] });
+  await screen.findByText('Snowmelt drips from the eaves.');
+  await waitFor(() =>
+    expect(screen.getByTestId('opening-arch-picture').props.source).toEqual({ uri: 'http://game/v1/art/silent-bell/opening.jpg' }),
+  );
+  // The picture is the story's that is at the table now, and the older ending is not that story's.
+  expect(screen.queryByTestId('ending-arch-picture')).toBeNull();
+});
+
 test('the story screen shows the face the game sends for someone a scene has introduced', async () => {
   const face = '/v1/face/silent-bell/0123456789abcdef0123456789abcdef.jpg';
   const introduced: Reply = { ...scene('An old man looks you over.'), met: [{ name: 'Old Edric', who: 'the bell-ringer' }] };

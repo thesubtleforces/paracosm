@@ -66,7 +66,10 @@ export function RollBar({ roll }: { roll: Roll }) {
 const useStyles = makeStyles((colours) => ({
   strip: { gap: Spacing.two },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.two },
-  what: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two - 2, flexShrink: 1 },
+  // What was rolled for stays on one line. A long verdict ("a natural 20: it works, and
+  // better than hoped") is what takes a second one: both used to give way, and the two
+  // words of "75% chance" were set one over the other.
+  what: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two - 2, flexShrink: 0 },
   small: { fontSize: 13, flexShrink: 1 },
   verdict: { color: colours.accent, fontFamily: Fonts.sansBold, fontSize: 13, flexShrink: 1, textAlign: 'right' },
   failed: { color: colours.muted },

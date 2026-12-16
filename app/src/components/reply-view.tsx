@@ -25,9 +25,15 @@ type Props = {
   /** Given when this reply's choices can still be taken. */
   onChoose?: (choice: Choice) => void;
   busy?: boolean;
-  /** The story's own picture and colours, which an ending stands under. */
+  /** The story's own picture and colours, which it opens under and ends under. */
   art?: string;
   look?: Look | null;
+  /**
+   * Given for the scene the story opens on, and for no other: the picture the game sent
+   * after it, where one has come, and nothing where none has. The opening stands under
+   * that picture, or under the story's own.
+   */
+  opening?: string;
   /** The faces of those the story has met, by the name it knows each by. */
   faces?: Record<string, string>;
 };
@@ -161,8 +167,8 @@ function ChoiceRow({ choice, disabled, onPress }: RowProps) {
   );
 }
 
-/** How an ending's wide arch stands for its width: a low one, the width of the page. */
-const ENDING_RISE = 0.58;
+/** How the wide arch a story opens and ends under stands for its width: a low one, the width of the page. */
+const WIDE_RISE = 0.58;
 
 /** A row of small arches, one for each ending the story has: the ones found are lit. */
 function Pips({ found, of }: { found: number; of: number }) {
@@ -259,6 +265,7 @@ export function ReplyView({
   art = '',
   look,
   faces = {},
+  opening,
 }: Props) {
   const styles = useStyles();
   const colours = useColours();
@@ -281,6 +288,10 @@ export function ReplyView({
   }
   const story = isStory(reply);
   const ending = reply.kind === 'ending';
+  const opens = reply.kind === 'scene' && opening !== undefined;
+  // What it stands under: at an ending the story's own picture, at the opening the one
+  // the game sent with it, which for a story from the shelf is the same picture.
+  const over = ending ? art : opens ? opening || art : '';
   const column = Math.min(width, MaxContentWidth) - Spacing.three * 2; // the story's own column
   const inner = (
     <>
@@ -291,11 +302,20 @@ export function ReplyView({
       ) : reply.dice ? (
         <Muted style={styles.dice}>{unmarked(reply.dice)}</Muted>
       ) : null}
-      {ending && (art || look) ? (
-        // An ending stands under its story's own picture, in the one shape.
-        <Arch width={column} rise={ENDING_RISE} uri={art ? absolute(art) : ''} look={look} testID="ending-arch" />
+      {(ending || opens) && (over || look) ? (
+        // A story opens and ends under its own picture, in the one shape: the doorway in,
+        // and the same doorway out. With no picture the arch holds the story's own light.
+        <Arch
+          width={column}
+          rise={WIDE_RISE}
+          uri={over ? absolute(over) : ''}
+          look={look}
+          token={token}
+          testID={ending ? 'ending-arch' : 'opening-arch'}
+        />
       ) : null}
-      {ending && reply.title ? (
+      {(ending || opens) && reply.title ? (
+        // Under the arch, a name: the story's as it opens, the ending's as it closes.
         <Text style={styles.heading} accessibilityRole="header">
           {reply.title}
         </Text>

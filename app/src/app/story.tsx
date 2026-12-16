@@ -39,6 +39,75 @@ export function liveFrom(turns: Turn[]): number {
   return 0;
 }
 
+/**
+ * What the box to type in is to say: the hint of the turn the player is answering. A
+ * picture that arrives after a scene is the newest thing on the page and says nothing, so
+ * the box used to lose the scene's own words ("...or tell me what you'd rather do.") as
+ * soon as the picture came.
+ */
+export function prompting(turns: Turn[]): string {
+  const answering = turns[liveFrom(turns)]?.reply;
+  return answering?.placeholder || answering?.say || '';
+}
+
+/** The scene a story opens on is the one that says its goal: no other scene does. */
+export function isOpening(reply: Reply | undefined): boolean {
+  return reply?.kind === 'scene' && Boolean(reply.goal);
+}
+
+/**
+ * Where the story at this table opens, among the turns the screen holds, and the picture
+ * the game sent after that opening. In a chat the picture follows the scene as a message
+ * of its own. Here the opening stands under it, so it is drawn once, over the scene, and
+ * not a second time beneath it. A picture that comes after the story has moved on is the
+ * next scene's, not the opening's.
+ */
+export function openingOf(turns: Turn[]): { scene: number; picture: number; url: string } | null {
+  let scene = -1;
+  for (let index = turns.length - 1; index >= 0 && scene < 0; index -= 1) {
+    if (isOpening(turns[index].reply)) scene = index;
+  }
+  if (scene < 0) return null;
+  for (let index = scene + 1; index < turns.length; index += 1) {
+    const reply = turns[index].reply;
+    if (reply?.kind === 'scene' || reply?.kind === 'ending') break;
+    if (reply?.kind === 'media' && reply.media === 'photo') return { scene, picture: index, url: reply.url };
+  }
+  return { scene, picture: -1, url: '' };
+}
+
+/**
+ * Of the turns that answer a move, the one to show from its top: the first that is not a
+ * picture. After the last move of a story that is its ending, with the card to pass on
+ * under it, and not the card.
+ */
+export function firstSaid(turns: Turn[]): number | undefined {
+  return turns.find((turn) => turn.reply && turn.reply.kind !== 'media' && turn.reply.kind !== 'none')?.seq;
+}
+
+/** The newest scene or ending among these turns: where a reader opening the screen begins. */
+export function newestScene(turns: Turn[]): number | undefined {
+  for (let index = turns.length - 1; index >= 0; index -= 1) {
+    const kind = turns[index].reply?.kind;
+    if (kind === 'scene' || kind === 'ending') return turns[index].seq;
+  }
+  return undefined;
+}
+
+/**
+ * Whether a story has only just begun and is still owed the picture it opens under: its
+ * opening is the newest scene there is, no picture has followed it, and it has none of
+ * its own on the shelf. The game draws that picture after the opening's words, so a
+ * screen that opened in between has to look again for it.
+ */
+export function owedItsPicture(turns: Turn[], art: string): boolean {
+  const begun = openingOf(turns);
+  return begun !== null && begun.picture < 0 && !art && turns[begun.scene].seq === newestScene(turns);
+}
+
+/** How near the foot of the page still counts as being at it. */
+const AT_THE_FOOT = 24;
+
 export default function StoryScreen() {
   const styles = useStyles();
   const colours = useColours();
@@ -65,10 +134,45 @@ export default function StoryScreen() {
   const [faces, setFaces] = useState<Record<string, string>>({});
   const seen = useRef(0);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  // Where each turn begins on the page, by its place in the story's order.
+  const tops = useRef(new Map<number, number>());
+  // The turn the reader is to be shown from its top, once it is on the page: the game's
+  // answer to their move, or the newest scene as the screen opens.
+  const next = useRef<number | undefined>(undefined);
+  const opened = useRef(false);
+  // Whether the reader is at the foot of the page. There, what arrives is followed; anywhere
+  // else they are reading, and are left where they are.
+  const atFoot = useRef(true);
 
-  const refresh = useCallback(async () => {
+  /**
+   * A scene is read from its top. The page used to go to its foot whenever anything was
+   * added: a scene longer than the screen was entered at its buttons, an ending at the
+   * card under it, and a picture that arrived mid-sentence took the sentence away.
+   */
+  const settle = useCallback(() => {
+    const view = scroll.current;
+    if (!view) return;
+    if (next.current !== undefined) {
+      const y = tops.current.get(next.current);
+      if (y === undefined) return; // not on the page yet: it is shown when it is
+      next.current = undefined;
+      // Where that leaves the reader, the page says as it moves. Until it has, nothing
+      // that is added below takes them to the foot: they were put at the top of something.
+      atFoot.current = false;
+      view.scrollTo({ y, animated: opened.current });
+      opened.current = true;
+      return;
+    }
+    if (atFoot.current) view.scrollToEnd({ animated: opened.current });
+  }, []);
+
+  const refresh = useCallback(async (why: 'open' | 'move' | 'later' = 'later') => {
     const more = await api.feed(seen.current);
     seen.current = Math.max(seen.current, more.last_seq);
+    // Everything in the answer is new to the screen: it was asked for from the last turn
+    // the screen had.
+    if (why === 'move') next.current = firstSaid(more.turns) ?? next.current;
+    if (why === 'open') next.current = newestScene(more.turns);
     // Said with every answer, so the screen changes its colours as another story begins.
     // An older game says nothing of them: the quiet look.
     setLook(more.look ?? null);
@@ -80,6 +184,7 @@ export default function StoryScreen() {
         return [...old, ...more.turns.filter((turn) => !have.has(turn.seq))];
       });
     }
+    return more;
   }, [api]);
 
   // What the game says unasked comes after a move: a card after an ending, a picture, a
@@ -95,7 +200,10 @@ export default function StoryScreen() {
         if (!live) return;
         setFallback({ goal: home.open?.goal ?? '', status: home.open?.status ?? '' });
         seen.current = Math.max(0, home.last_seq - RECENT);
-        await refresh();
+        const found = await refresh('open');
+        // A story that has only just begun may still be owed its picture: the game draws
+        // it after the words. Then the screen looks again, as it does after a move.
+        if (live && owedItsPicture(found.turns, found.art ?? '')) following.start();
       } catch (error) {
         if (live) setProblem(error instanceof Error ? error.message : 'Something went wrong.');
       } finally {
@@ -105,7 +213,7 @@ export default function StoryScreen() {
     return () => {
       live = false;
     };
-  }, [api, refresh]);
+  }, [api, refresh, following]);
 
   useEffect(() => {
     // The app came back to the front, or a notification arrived: whatever the game said
@@ -126,7 +234,7 @@ export default function StoryScreen() {
           return;
         }
         setAside(turn.seq === undefined && turn.reply && turn.reply.kind !== 'none' ? turn.reply : null);
-        await refresh();
+        await refresh('move');
         following.start();
       } catch (error) {
         setProblem(error instanceof ApiError ? error.message : 'Something went wrong.');
@@ -138,9 +246,18 @@ export default function StoryScreen() {
     [api, following, refresh],
   );
 
+  useEffect(() => {
+    // The player has acted, or been told something that is not a turn of the story (the
+    // game is writing, a limit was reached, something went wrong). It is said under
+    // everything, so that is where they are taken.
+    if (!busy && !aside && !problem) return undefined;
+    const frame = requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: true }));
+    return () => cancelAnimationFrame(frame);
+  }, [busy, aside, problem]);
+
   const now = useMemo(() => standing(turns, fallback), [turns, fallback]);
+  const opens = useMemo(() => openingOf(turns), [turns]);
   const live = liveFrom(turns);
-  const last = turns[turns.length - 1]?.reply;
   // A scene stays reportable after it: when a card or a picture follows it, and at an ending.
   const hasScene = turns.some((turn) => turn.reply?.kind === 'scene' || turn.reply?.kind === 'ending');
   const hasEnding = turns.some((turn) => turn.reply?.kind === 'ending');
@@ -160,29 +277,43 @@ export default function StoryScreen() {
         ref={scroll}
         contentContainerStyle={styles.scroll}
         keyboardShouldPersistTaps="handled"
-        onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
+        scrollEventThrottle={32}
+        onScroll={({ nativeEvent: at }) => {
+          atFoot.current = at.contentOffset.y + at.layoutMeasurement.height >= at.contentSize.height - AT_THE_FOOT;
+        }}
+        onContentSizeChange={settle}>
         <View style={styles.column}>
           {!loaded ? <Busy label="Finding your place" /> : null}
           {loaded && turns.length === 0 ? (
             <Body>No story is open yet. Choose one on the Home tab, or describe a world of your own.</Body>
           ) : null}
           {turns.map((turn, index) =>
-            turn.reply ? (
-              <ReplyView
+            // The picture a story opens on is drawn over its opening, and not again here.
+            turn.reply && index !== opens?.picture ? (
+              <View
                 key={turn.seq ?? index}
-                reply={turn.reply}
-                absolute={(url) => api.absolute(url)}
-                token={api.token}
-                art={art}
-                look={look}
-                faces={faces}
-                busy={busy}
-                onChoose={
-                  index >= live && !inTelegram
-                    ? (choice: Choice) => void act({ kind: 'tap', data: choice.data })
-                    : undefined
-                }
-              />
+                onLayout={(event) => {
+                  if (turn.seq !== undefined) tops.current.set(turn.seq, event.nativeEvent.layout.y);
+                  settle();
+                }}>
+                <ReplyView
+                  reply={turn.reply}
+                  absolute={(url) => api.absolute(url)}
+                  token={api.token}
+                  // The picture is this story's. An ending further up the page, from the
+                  // story before it, does not stand under it.
+                  art={opens && index < opens.scene ? '' : art}
+                  look={look}
+                  faces={faces}
+                  opening={index === opens?.scene ? opens.url : undefined}
+                  busy={busy}
+                  onChoose={
+                    index >= live && !inTelegram
+                      ? (choice: Choice) => void act({ kind: 'tap', data: choice.data })
+                      : undefined
+                  }
+                />
+              </View>
             ) : null,
           )}
           {aside ? (
@@ -222,7 +353,7 @@ export default function StoryScreen() {
             <TextInput
               accessibilityLabel="Say what you do"
               testID="say"
-              placeholder={last?.placeholder || last?.say || 'Say what you do'}
+              placeholder={prompting(turns) || 'Say what you do'}
               placeholderTextColor={colours.muted}
               style={styles.input}
               value={words}

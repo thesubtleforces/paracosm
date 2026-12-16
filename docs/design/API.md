@@ -185,7 +185,9 @@ the order they were met, and nobody the story has not introduced is among them:
 ```
 
 `name` and `who` are the story's own words for them, as the scene that introduced them
-said. `where` is empty for a story begun before that was kept. `face` is empty where
+said. `who` is at most 80 characters and ends where one of its parts does: a longer one is
+cut at a comma and never inside a phrase. `where` is empty for a story begun before that
+was kept. `face` is empty where
 there is none to show: someone the narrator brought in on the way, a plan written before
 looks were asked for, a face not drawn yet, or a player who is not shown faces
 (`faces.people`, in `docs/design/MEDIA.md`). It is a path under `/v1/face/` for a face
@@ -199,8 +201,12 @@ screen can show one under that scene.
 `GET /v1/home`), with its table (`story` in `GET /v1/table`), and with every answer to
 `GET /v1/feed`, which the story screen asks for after each move, so that the screen
 changes its colours as another story begins. The feed sends the story's picture with
-them (`art`, a path under `/v1/art/`, or an empty string for a story with none): an
-ending stands under it.
+them (`art`, a path under `/v1/art/`, or an empty string for a story with none): the
+story opens under it and ends under it. The scene a story opens on is the one whose
+reply has a `goal`; that reply's `title` is the story's name, as an ending's `title` is
+the ending's. The picture the game sends after an opening is an item of its own in the
+feed, as it is a message of its own in a chat; the app draws it over the opening and not
+a second time below (`docs/design/APP.md`).
 
 ```json
 "look": {"ground": "#0F1B2B", "surface": "#182842", "line": "#2A3F60", "text": "#EAF0F6",
