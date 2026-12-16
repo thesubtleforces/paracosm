@@ -17,6 +17,7 @@ from paracosm.game.mechanics import Check, Resolution, apply, make_threat, resol
 from paracosm.game.models import CampaignState, Character, dump_state, load_state
 from paracosm.game.narrator import (
     FINALE_WORDS_MAX,
+    MAX_WHO,
     REFUSE_LABEL,
     TURN_WORDS_MAX,
     WORDS_MAX,
@@ -54,6 +55,7 @@ from paracosm.game.text import (
     count_words,
     leak_in,
     looks_like_refusal,
+    phrase,
     plumbing_in,
     shorten,
     truncate_words,
@@ -61,6 +63,7 @@ from paracosm.game.text import (
 from paracosm.game.worlds import WorldError, new_campaign_state, world_from_toml
 from paracosm.llm.base import LLMRequest
 from paracosm.llm.fakes import fake_narrator, fake_referee
+from paracosm.paths import PROMPTS_DIR
 
 SPINE = demo_spine()
 
@@ -990,6 +993,138 @@ def test_someone_is_met_when_the_scene_names_them_and_not_when_they_are_only_lis
     long["people"] = [{"name": "Dessa Marlow", "who": "a woman in house grey"}]
     cut = check(long)
     assert "truncated" in cut.repairs and cut.people == []
+
+
+# Who people are said to be, in the shape a narrator gave it once each of a plan's people had
+# a look: what they are, then everything that can be seen of them. (These three are made up.)
+SAID_TO_BE = {
+    "Warden Pike": (
+        "the harbour's warden, a grey man of fifty with a salt-stiff coat and a brass whistle, "
+        "tar on his hands and a cough that carries",
+        "the harbour's warden",
+    ),
+    "Mayor Holm": (
+        "the town's mayor, a tall woman of sixty with a fur collar, a silver chain of office "
+        "and a voice used to being obeyed",
+        "the town's mayor, a tall woman of sixty with a fur collar",
+    ),
+    "Old Garrow": (
+        "the ferry's pilot, a bent man of seventy with one eye, a patched oilskin, "
+        "rope-scarred hands, a pipe gone out and a slow way of speaking",
+        "the ferry's pilot, a bent man of seventy with one eye, a patched oilskin",
+    ),
+}
+
+
+def test_who_someone_is_said_to_be_is_kept_whole_and_never_cut_inside_one_of_its_parts() -> None:
+    """Played for real: the narrator said who someone was and then everything that could be
+    seen of them, the game cut it at its limit, and every one of a story's people stood on
+    the table's page ending in a mark where the rest had been: "ink-stained fingers and
+    cracked…"."""
+    state, hero = fresh()
+    res = rolled(state, hero, 15)
+    told = scene()
+    told["narration"] += " Warden Pike waits below with Mayor Holm. Old Garrow is there."
+    told["people"] = [{"name": name, "who": said} for name, (said, _) in SAID_TO_BE.items()]
+    draft = checked(told, state, hero, res)
+    assert draft.people == [(name, kept) for name, (_, kept) in SAID_TO_BE.items()]
+    for name, who in draft.people:
+        said = SAID_TO_BE[name][0]
+        assert len(who) <= MAX_WHO and "…" not in who
+        # What is kept is the beginning of what was said, up to the end of one of its parts.
+        assert said.startswith(who + ",")
+    remember_people(state, draft)
+    request = narrator_request(state, SPINE, hero, res, [], budget="pilot", timeout_s=10, meta={})
+    assert f"- Mayor Holm: {SAID_TO_BE['Mayor Holm'][1]}\n" in request.user
+
+    # Short enough, it is as it was said.
+    short = "the lamp-seller's boy, all elbows"
+    assert phrase(short, 80) == short
+    # A part can end on a dash or a semicolon as well as a comma.
+    ferryman = "the ferryman - one eye, an oilskin, and no word said until he is paid"
+    assert phrase(ferryman, 20) == "the ferryman"
+    assert phrase(ferryman, 30) == "the ferryman - one eye"
+    assert phrase("keeper of the light; a grey man who counts every stair as he climbs", 40) == (
+        "keeper of the light"
+    )
+    # With no part to end on it is cut as a label is, and says so.
+    run_on = "a grey man who counts every stair as he climbs and never once looks down"
+    assert phrase(run_on, 40) == shorten(run_on, 40) and phrase(run_on, 40).endswith("…")
+    # A word or two before the first comma do not stand for the whole of it.
+    assert phrase("Ah, a grey man who counts every stair as he climbs", 40).endswith("…")
+
+
+def test_the_storys_record_names_nobody_the_player_has_not_met() -> None:
+    """Played for real: a boy came up the stair without a name, and the line that scene left
+    under "So far", on the table's page, gave his name."""
+    state, hero = fresh()
+    res = rolled(state, hero, 15)
+    spine = Spine.from_json(SPINE.to_json())
+    spine.people = [SpinePerson("Corin Vale", "the lamp-seller's boy"), SpinePerson("Quill")]
+
+    def check(data: dict[str, Any]) -> Any:
+        return validate_scene(data, state=state, spine=spine, character=hero, res=res)
+
+    seen = scene(journal="Mira learned little until Corin Vale arrived with a dropped file.")
+    seen["narration"] += " A thin boy in a yellow oilskin comes up the stair."
+    draft = check(seen)
+    assert draft.journal == (
+        "Mira learned little until the lamp-seller's boy arrived with a dropped file."
+    )
+    assert draft.repairs == ["record_by_role"]
+    # At the head of the line, and where something is his.
+    assert check(scene(journal="Corin's file matched the hook.")).journal == (
+        "The lamp-seller's boy's file matched the hook."
+    )
+    # A line of the record is a sentence, and its first word is not taken for a verb.
+    spine.people.append(SpinePerson("Mark Dunn", "the smith's son"))
+    assert check(scene(journal="Mark was seen on the stair.")).journal == (
+        "The smith's son was seen on the stair."
+    )
+    # A line may name more than one of them.
+    assert check(scene(journal="Mira left Corin Vale and Mark Dunn below.")).journal == (
+        "Mira left the lamp-seller's boy and the smith's son below."
+    )
+
+    # A scene that says his name may record it.
+    named = scene(journal="Mira followed Corin to the shrine stone.")
+    named["narration"] += " Corin trots beside you, oilskin flapping."
+    said = check(named)
+    assert said.journal == "Mira followed Corin to the shrine stone." and said.repairs == []
+    # So may any scene once he has been met.
+    state.people["Corin Vale"] = "the lamp-seller's boy"
+    kept = check(scene(journal="Mira learned little until Corin Vale arrived."))
+    assert kept.journal == "Mira learned little until Corin Vale arrived." and kept.repairs == []
+    state.people.clear()
+    # Someone the plan gives nothing to be called stays as written: a line is never dropped.
+    assert check(scene(journal="Mira followed Quill upstairs.")).journal == (
+        "Mira followed Quill upstairs."
+    )
+    # With no plan there is nobody to be a stranger.
+    bare = validate_scene(seen, state=state, spine=None, character=hero, res=res)
+    assert "Corin Vale" in bare.journal
+
+
+def test_the_narrator_is_told_when_someone_counts_as_introduced() -> None:
+    """Played for real: a boy came on without a name in one scene and was called by it in
+    the next. The narrator had listed him the first time, when he could not be counted, and
+    not the second, because he was no longer new. He was counted as met thirteen scenes
+    later, and his face came with that. The rule is now said so that it holds on any scene:
+    in it, named, and not yet in the record."""
+    told = (PROMPTS_DIR / "narrator.md").read_text(encoding="utf-8")
+    assert (
+        "A scene introduces someone when they are in it and its narration says their name: "
+        'list them in "people" in that scene, even if they were seen before without a name, '
+        "or spoken of before they were seen."
+    ) in told
+    assert (
+        '"people": everyone who is in this scene, whose name its narration says, and who is '
+        "not yet under PEOPLE MET SO FAR."
+    ) in told
+    # Who they are is asked for short: it stands under a face that already shows the rest.
+    assert "a short phrase of a dozen words at most" in told
+    # And the line a scene leaves in the record is written for the player who reads it.
+    assert "it names nobody the narration has not named" in told
 
 
 def test_nobody_from_the_hidden_plan_is_named_in_a_choice_before_the_player_has_met_them() -> None:

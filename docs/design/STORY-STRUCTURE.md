@@ -544,6 +544,43 @@ Two things seen on the way:
   The order someone was met in is now kept beside where they were met, and it is the
   earliest who goes. Never one of the plan's own people, as before.
 
+### What two whole stories showed of their people (16 Dec)
+
+The Silent Bell was played to its ending twice through the app, on the real models, for
+the App Store's screenshots (86 cents). The first was read against its own record
+afterwards, scene by scene. Three faults, none of which a short story or a stand-in
+narrator had shown:
+
+- **Someone seen in one scene and named in the next was not counted as met.** A boy in
+  a red scarf came up the stair without a name; the next scene called him by it, in
+  passing, as someone already known. The narrator had been asked to list "anyone newly
+  met in this scene", and by the scene that named him he was no longer new. He was
+  counted as met thirteen scenes later, when the finale listed him again, and his face
+  came with that.
+  This is part of why some of the short stories above named nobody until their last
+  chapter. The narrator is now asked for a rule that holds on any scene: list everyone
+  who is in this scene, whose name its narration says, and who is not yet under PEOPLE
+  MET SO FAR. The game still counts nobody whom the scene does not name, and nobody who
+  is only spoken of: it cannot tell who is in a scene, and to guess would show the face
+  of someone a story has not yet brought on.
+- **The story's record named him first.** The line that scene left in the record, which
+  the player reads under "So far" on the table's page, gave his whole name, in the scene
+  that had shown only a boy. A line of the record is now held to the rule a choice is
+  held to: it names nobody from the hidden plan whom the player has not met and whom its
+  own scene does not name, and says who they are instead, in the plan's own words for
+  that ("until the lamp-seller's boy arrived", in the test that holds it). The narrator
+  is told the player reads it.
+- **Who each person was said to be was cut off in mid-phrase**, on all four
+  (`docs/design/MEDIA.md`).
+
+The second story was played after these changes. Each of its four people was counted in
+the scene that first named them while they stood in it: two in the fourth scene, one in
+the eleventh when he was found, one in the finale when he arrived. The one who was
+found had been spoken of by name in the seven scenes before that and was not counted,
+as he should not be. No line of its record named anyone early. One story is
+not a proof: an instruction is what was changed, and a narrator may still fail to follow
+it.
+
 ### Sagas (12 Dec)
 
 One Epic arc change and one set of factions were asked of the real models on 12 Dec.
@@ -565,5 +602,3 @@ One Epic arc change and one set of factions were asked of the real models on 12 
 - **Timing the full-length story with a person.** Twenty-four turns was set to come out at
   about thirty minutes. A scripted player finished in 14 to 19 turns; how long a person
   takes over them is still to be seen.
-- **The people of a story in the app.** The game keeps who the player has met. The app's
-  table view does not show them yet.

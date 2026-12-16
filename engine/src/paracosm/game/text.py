@@ -174,6 +174,31 @@ def shorten(text: str, limit: int) -> str:
     return cut.rstrip(" ,;:.") + "…"
 
 
+_PART_END = re.compile(r"[,;:](?= )| [-\u2013\u2014](?= )")
+PHRASE_LEAST = 12  # a part shorter than this says too little to stand for the whole
+
+
+def phrase(text: str, limit: int) -> str:
+    """Shorten a description to ``limit`` characters at the end of one of its parts.
+
+    Who someone is, as a story tells it, is a few parts set off by commas: what they are,
+    then what can be seen of them. Cut in the middle of a part it reads as broken, with a
+    mark where the rest was; without its last part it reads as whole. Where there is no
+    part to end on, it is cut as a label is.
+    """
+    text = _SPACE_RE.sub(" ", str(text).replace("\n", " ")).strip()
+    if len(text) <= limit:
+        return text
+    whole = [
+        found.start()
+        for found in _PART_END.finditer(text)
+        if PHRASE_LEAST <= found.start() <= limit
+    ]
+    if not whole:
+        return shorten(text, limit)
+    return text[: whole[-1]].rstrip(" ,;:.")
+
+
 def plumbing_in(text: str) -> str | None:
     match = _PLUMBING_RE.search(text)
     return match.group(0) if match else None

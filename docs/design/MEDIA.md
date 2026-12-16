@@ -167,6 +167,27 @@ What drawing the first 23 showed (16 Dec, 25 cents with the redrawing):
   here is fixed at its source (the two instructions above), and one face in twenty may
   still come back wrong. `paracosm worlds art --people --force` draws them all again.
 
+What two whole stories then showed (16 Dec, 86 cents; they are also the App Store's
+screenshots):
+
+- **Who someone is, under their face, was cut off in mid-phrase.** With a look in its
+  notes, the narrator said who each person was and then everything that could be seen of
+  them. The game cut that at its limit, and all four people of the first story stood on
+  the table's page ending "ink-stained fingers and cracked…". What is kept of it is now
+  at most 80 characters and ends where one of its parts does, at a comma, with no mark;
+  and the narrator is asked for a short phrase, a dozen words at most. In the second
+  story the four came back whole, between 67 and 78 characters.
+- **A face came thirteen scenes late.** A boy came up the stair without a name, and the
+  next scene called him by it. The narrator had been asked to list "anyone newly met",
+  and by then he was not new, so he was counted as met only when the finale listed him
+  again. It is now asked to list everyone who is in the scene, whose name its narration
+  says, and who is not yet in its record of those met: a rule that still holds one scene
+  later. In the second story each of the four was counted in the scene that first named
+  them while they stood in it, and someone only spoken of (named in the seven scenes
+  before the hero found him) was not.
+
+`docs/design/STORY-STRUCTURE.md` has both, with the third thing those stories showed.
+
 ## The house styles
 
 A picture asked of a model with no direction comes back with the glossy rendered look

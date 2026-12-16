@@ -45,6 +45,7 @@ from paracosm.game.text import (
     count_words,
     leak_in,
     open_ending,
+    phrase,
     plumbing_in,
     shorten,
     truncate_words,
@@ -84,6 +85,9 @@ PARTY_FINALE_WORDS_MAX = 300
 REFUSE_LABEL = "Refuse, and take what comes"  # offered if a finale gives no way to say no
 LEAD_LABEL = "Follow the trail"  # a way toward the goal, where the plan words none
 MAX_PEOPLE = 14  # how many people a story remembers meeting
+# How much is kept of who someone was said to be. The table's page sets it in four short
+# lines under a face: what is kept fits there, and it ends where one of its parts does.
+MAX_WHO = 80
 MAX_CHOICES = 4
 MIN_CHOICES = 2
 MAX_LABEL = 60
@@ -1222,6 +1226,10 @@ def validate_scene(
                 raise SceneInvalid("too_few_choices", str(len(choices)))
             repairs.append("one_choice_kept")
 
+    # What this scene leaves in the story's record is read by the player as well: on the
+    # table's page, and in the recap.
+    journal = unname_record(journal, narration, state, spine, repairs)
+
     # Items: at most one gained, and only on a success that was rolled for. At a table
     # the narrator says whose pack it is, and only that character's own roll can earn it.
     owner: Character | None = character
@@ -1270,7 +1278,7 @@ def _people(raw: Any, state: CampaignState, narration: str) -> list[tuple[str, s
         if not isinstance(entry, Mapping):
             continue
         name = shorten(clean_prose(str(entry.get("name", ""))), 40).rstrip("…")
-        who = shorten(clean_prose(str(entry.get("who", ""))), 110)
+        who = phrase(clean_prose(str(entry.get("who", ""))), MAX_WHO)
         if not name or met(name, heroes) or met(name, state.people) or met(name, dict(out)):
             continue
         if plumbing_in(name) or plumbing_in(who) or not named_in(name, narration):
@@ -1340,28 +1348,30 @@ def looks_of_met(people: Mapping[str, str], spine: Spine | None) -> dict[str, st
 
 
 def stranger_in(
-    label: str, narration: str, state: CampaignState, spine: Spine | None
+    label: str, narration: str, state: CampaignState, spine: Spine | None, *, prose: bool = False
 ) -> SpinePerson | None:
     """Someone from the hidden plan whom a choice names, whom the player has not met and
-    whom this scene does not name either."""
+    whom this scene does not name either. ``prose`` says the text is a sentence and not a
+    choice: its first word is not taken for a verb."""
     for person in spine.people if spine is not None else []:
         if met(person.name, state.people):
             continue
-        if named_in(person.name, label, label=True) and not named_in(person.name, narration):
+        said = named_in(person.name, label, label=not prose)
+        if said and not named_in(person.name, narration):
             return person
     return None
 
 
-def by_role(label: str, person: SpinePerson) -> str:
+def by_role(label: str, person: SpinePerson, *, prose: bool = False) -> str:
     """A choice with someone's name replaced by who they are: "Offer Varga a share" becomes
     "Offer the company's captain a share". Empty when the plan gives them no role, and
-    when the choice does not name them.
+    when the choice does not name them. ``prose``: the text is a sentence, not a choice.
 
     The whole of the name goes, with any title it is said with ("Captain Isolde Varga",
     "old Varga"). The role is put in as the plan wrote it, whatever characters it holds.
     """
     role = person.role.strip()
-    places = namings(person.name, label, label=True)
+    places = namings(person.name, label, label=not prose)
     if not role or not places:
         return ""
     theirs = {_bare(word) for word in _NAME_WORD.findall(person.name)}
@@ -1408,6 +1418,26 @@ def unname_strangers(
         elif may_drop and len(choices) > MIN_CHOICES and not choice.sets_flag:
             choices.remove(choice)
             repairs.append("stranger_named")
+
+
+def unname_record(
+    journal: str, narration: str, state: CampaignState, spine: Spine | None, repairs: list[str]
+) -> str:
+    """The line a scene leaves in the story's record, with nobody named whom the player
+    has not met. The record is read on the table's page, under "So far": played for real,
+    it said a boy's name there in a scene that had shown only a boy in a red scarf. Like a
+    choice, it says who the person is instead. Where the plan gives them nothing to be
+    called, the line is left as it was written."""
+    told = journal
+    for _ in range(3):  # a line can name more than one stranger
+        person = stranger_in(told, narration, state, spine, prose=True)
+        plain = by_role(told, person, prose=True) if person is not None else ""
+        if person is None or not plain or plain == told:
+            break
+        told = plain
+    if told != journal:
+        repairs.append("record_by_role")
+    return told
 
 
 def finale_strangers(

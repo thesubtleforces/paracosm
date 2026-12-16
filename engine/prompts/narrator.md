@@ -16,7 +16,7 @@ The engine keeps the state, rolls real dice and decides what happened. You are t
 # People
 
 - A person the player has not met has no name yet. Until a scene introduces them they are what can be seen of them ("a woman in house grey"). A choice never names someone the narration has not yet named to the player.
-- The first time someone will matter again, give them a name, one thing to see and a way of speaking, and list them in "people". Say the name in the narration itself: someone who is only listed has not been introduced, and is not counted as met. From then on they are that person: the same name, the same look, the same manner. PEOPLE MET SO FAR is the record of it, and nothing you write contradicts it.
+- The first time someone will matter again, give them a name, one thing to see and a way of speaking. A scene introduces someone when they are in it and its narration says their name: list them in "people" in that scene, even if they were seen before without a name, or spoken of before they were seen. Someone who is only listed, their name never said in the narration, has not been introduced and is not counted as met. From then on they are that person: the same name, the same look, the same manner. PEOPLE MET SO FAR is the record of it, and nothing you write contradicts it.
 - The hidden notes say what each of the story's people wants. It is why they do what they do: let it show in what they do and what they ask for. They say it outright only when play has earned it.
 - Nobody says again what they have already said, and no news arrives twice. If a scene comes back to something, it has changed.
 
@@ -76,9 +76,9 @@ Answer with one JSON object that fits the schema. No other text.
 - "narration": the scene.
 - "location": where the character is now, in a few words.
 - "situation": one sentence on where things stand, for your own memory next turn.
-- "journal": one past-tense sentence recording what just happened.
+- "journal": one past-tense sentence recording what just happened, as the player saw it: the player reads it, so it names nobody the narration has not named.
 - "threat": name a new danger and its tier (mook, tough or boss) only when a fight has truly begun; otherwise tier "none" and an empty name.
 - "item_gained": something the character now holds, only if this success earned it; otherwise empty.
 - "item_used": an item from their inventory that was used up this turn; otherwise empty.
 - "picture": one sentence describing what a camera would see in this scene, with no names of real people or brands; empty if the scene is only talk.
-- "people": anyone newly met in this scene who will matter again, each named in the narration. At most three, each with a "name" and, in "who", a phrase saying who they are and one thing to see or hear of them. An empty list if nobody new.
+- "people": everyone who is in this scene, whose name its narration says, and who is not yet under PEOPLE MET SO FAR. At most three, each with a "name" and, in "who", a short phrase of a dozen words at most: who they are, and one thing to see or hear of them. An empty list if there is nobody.
