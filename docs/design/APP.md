@@ -19,7 +19,7 @@ Five places are always one tap away, in a bar at the bottom.
 
 | Place | What is there |
 | --- | --- |
-| Shelf | The story in progress, with its goal. Today's Daily. The starter worlds, each with its picture. Tapping one asks "Who will you be?": its ready heroes, each with their face in an arch, the first chosen already, and one lamplight button that confirms the player is an adult and begins Scene 1. A story with one hero begins at the first tap. A box to describe a world of your own |
+| Shelf | The story in progress, with its goal. Today's Daily. The starter worlds, each with its picture. Tapping one asks "Who will you be?": its ready heroes, each with their face in an arch, the first chosen already, and one lamplight button that confirms the player is an adult and begins Scene 1. A story with one hero begins at the first tap. (In a chat a first story begins in one tap and later ones ask: `docs/design/STORY-STRUCTURE.md`.) A box to describe a world of your own |
 | Story | The goal and where the story stands, fixed at the top and never scrolled away. Scenes with their dice. Choices as buttons. A box to say what you do instead. Only the newest scene's choices can be taken. An ending stands under its story's picture, in one wide arch, with a small arch for each ending the story has and the ones found lit |
 | Table | The quest log (goal, stakes, chapter, objectives, the clock), the map (every place the story has been, and where it is now), each hero's sheet and bag, and the story so far |
 | Passport | Every ending found, each in the arch of its story; the ones not found yet as empty arches, which begin the story again; what each hero kept |
@@ -263,6 +263,9 @@ in the middle of a move the way the app does.
   an invitation is pasted into the app's first screen, or rides in the app's own link
   (`paracosm://?s=inv-...`).
 - Playing a group table in the app. Tables are played in Telegram; the app shows them.
+- "Describe someone of your own" on "Who will you be?", and an emblem for each player.
+  Both were drawn on the look's board and are kept for after launch
+  (`docs/launch/COMMUNITY.md`, "Kept for after launch").
 - Playing the Telegram chat's own story from inside the Mini App.
 - A front page with pictures. It says what the game is and where to play it, in words.
 - Translations. Every line the game says comes from one catalogue in the engine; the

@@ -572,6 +572,7 @@ def test_a_first_story_teaches_one_thing_at_a_time_and_a_second_does_not(
     assert final.ended
     bench.tap(ALICE, ALICE, 1)  # "Tell another story"
     bench.tap(ALICE, ALICE, 0)
+    assert bench.answer_who(ALICE, ALICE)  # a second story asks who they will be
     again = bench.scenes(ALICE)[-1].text
     assert "the lighthouse stands over you" in again and "Tap one. Or tell me" not in again
 

@@ -234,6 +234,7 @@ class Table:
     def begin(self, user: int = ALICE) -> None:
         self.bench.say(user, user, "/start")
         self.bench.tap(user, user, 0)
+        self.bench.answer_who(user, user)  # asked, from a second story on
 
     def media(self, chat: int = ALICE) -> list[str]:
         """What was sent to a chat as media, oldest first: "photo:<source>", ..."""

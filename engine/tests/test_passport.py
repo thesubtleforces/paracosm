@@ -58,6 +58,7 @@ def pid(bench: Bench, user: int) -> str:
 def start(bench: Bench, user: int = ALICE) -> None:
     bench.say(user, user, "/start")
     bench.tap_label(user, user, "The Drowned Light")
+    bench.answer_who(user, user)  # asked, from a second story on
 
 
 def play_out(bench: Bench, user: int = ALICE, choice: int = 0) -> None:
@@ -143,8 +144,11 @@ def test_a_friend_who_opens_the_card_lands_on_that_story(bench: Bench) -> None:
     assert used["props"] == {"kind": "card", "world": DEMO_ID, "own": False}
     assert used["player_id"] == bob.id
 
-    # Someone who has played before goes straight in.
+    # Someone who has played before is not asked their age again. Having finished a
+    # story, they are asked who they will be this time, and then they are in.
     bench.say(ALICE, ALICE, f"/start {code}")
+    assert bench.last(ALICE).text.startswith("🎭 Who will you be?\nThe Drowned Light")
+    assert bench.answer_who(ALICE, ALICE)
     assert bench.state(ALICE).turn == 0 and "Rain comes sideways" in bench.scenes(ALICE)[-1].text
     assert bench.services.events.recent("share.start_code_used")[0]["props"]["own"] is True
 
@@ -240,7 +244,11 @@ def test_the_passport_lists_endings_found_and_what_was_kept(svc: Services) -> No
     assert "There are endings here you have not found:" in page.text
     assert [b["text"] for b in page.buttons()] == ["🔁 The Drowned Light"]
     bench.tap(ALICE, ALICE, 0)
-    assert bench.state(ALICE).turn == 0  # and one tap plays it again
+    # Going back for another ending, they are asked who they will be this time...
+    assert bench.last(ALICE).text.startswith("🎭 Who will you be?")
+    bench.tap_label(ALICE, ALICE, "Tobias Kell")
+    again = bench.state(ALICE)
+    assert again.turn == 0 and again.seats[0].name == "Tobias Kell"  # ...and play it again
     bench.say(ALICE, ALICE, "/me")
     assert "/passport" in bench.last(ALICE).text
 

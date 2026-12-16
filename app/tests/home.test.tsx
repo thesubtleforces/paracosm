@@ -151,7 +151,8 @@ function playable(n: number, name: string, concept: string, best: string, face =
   return {
     name, concept, best, face,
     look: `how ${name} looks`,
-    data: n ? `c1:0:start:drowned-light:${n}` : 'c1:0:start:drowned-light',
+    // A hero's button always names them, the first as much as any other.
+    data: `c1:0:start:drowned-light:${n}`,
   };
 }
 
@@ -213,12 +214,14 @@ test('a story with several to play asks who first, and begins as the one chosen'
   expect(sent).toEqual([expect.objectContaining({ kind: 'tap', data: 'c1:0:start:drowned-light:1' })]);
 });
 
-test('beginning as the first of them sends what the shelf’s own button sends', async () => {
+test('beginning as the first of them sends that hero’s own button, not the shelf’s', async () => {
+  // The shelf's button names nobody, and in a chat the game may ask who is meant. Here
+  // the player has been asked and has answered: what is sent says so.
   const { calls } = await open([SCENE], asking([MIRA, TOBIAS]));
   await fireEvent.press(screen.getByTestId('world-drowned-light'));
   await fireEvent.press(screen.getByTestId('begin-as'));
   await waitFor(() => expect(router.navigate).toHaveBeenCalledWith('/story'));
-  expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({ kind: 'tap', data: 'c1:0:start:drowned-light' });
+  expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({ kind: 'tap', data: 'c1:0:start:drowned-light:0' });
 });
 
 test('going back from the choice is the shelf again, and nothing was begun', async () => {

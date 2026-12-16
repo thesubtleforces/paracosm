@@ -263,7 +263,7 @@ test('choosing who to play is the first thing done inside a story: the app wears
         id: 'silent-bell', title: 'The Silent Bell', pitch: 'Ring the bell.', emoji: '', art: '', look: BELL,
         data: 'c1:0:start:silent-bell',
         heroes: [
-          { name: 'Ilse Brandt', concept: 'the ringer’s apprentice', look: 'a slight young woman', best: 'Wits', face: '', data: 'c1:0:start:silent-bell' },
+          { name: 'Ilse Brandt', concept: 'the ringer’s apprentice', look: 'a slight young woman', best: 'Wits', face: '', data: 'c1:0:start:silent-bell:0' },
           { name: 'Per Aldane', concept: 'the constable', look: 'a broad, tidy man', best: 'Presence', face: '', data: 'c1:0:start:silent-bell:1' },
         ],
       },

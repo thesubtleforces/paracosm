@@ -491,6 +491,24 @@ What changed:
 Not done: a story still in progress under its old plan when the rewrite happens is
 counted, at its ending, against that old plan, and from then on against the new one.
 
+### Who is played (16 Dec)
+
+A story on the shelf has six ready heroes, and until now a player was always the first
+of them: nobody had asked. The app now asks "Who will you be?" before a story begins,
+with each hero's face. In a chat the owner chose this rule:
+
+- **A first story still begins in one tap,** as the first hero. Nothing stands between
+  a stranger and their first scene.
+- **From the second story on, a chat asks.** Once a player has finished one story, a
+  story's button is answered with a card that names its heroes and what each is best
+  at, and a button for each. Playing again as someone else is a reason to go back for
+  another ending. A story with one hero never asks.
+- **A table of several is unchanged:** each player takes a seat.
+
+A button that begins a story may name who is played (`start:<story>:<n>`). The story's
+own button names nobody, and "the first, chosen" is never taken for "nobody chosen":
+the app's button for the first hero says `:0`.
+
 ### Sagas (12 Dec)
 
 One Epic arc change and one set of factions were asked of the real models on 12 Dec.

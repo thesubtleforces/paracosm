@@ -121,6 +121,10 @@ ask = "Who will you be?"
 line = "{count} people it could happen to. The story is the same; what comes easily is not."
 best = "Best at {stat}"
 begin = "Begin as {name}"
+# The same question in a chat, from a player's second story on: a card, and a button each.
+title = "🎭 Who will you be?"
+story = "{title}"
+each = "• {name}, {concept}. Best at {stat}."
 
 [lobby]
 # The first thing on the shelf is two lines that have already begun a story: this one, the

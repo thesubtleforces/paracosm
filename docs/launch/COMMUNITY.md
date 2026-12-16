@@ -49,6 +49,17 @@ paracosm board add "Stories with no content limits"
 paracosm board decline <its id> --reason "This is a game for adults that anyone can show a friend. R-rated on request, never explicit, and a few lines that hold at every rating. That will not change."
 ```
 
+## Kept for after launch
+
+Things chosen and deliberately not built yet, so that they are not lost. Each is one
+command away from the board, where players can vote for it; the words are yours to change
+before you run it, because the board is public.
+
+| What | What it is | What it needs | To put it on the board |
+| --- | --- | --- | --- |
+| A hero of your own | On "Who will you be?", a line under the button: "Describe someone of your own". The player writes a sentence and plays that hero in a story from the shelf. Drawn on the look's board, left out on 16 Dec | One small model call to make a hero of the sentence (a name, skills, three things carried), with the checks a described world gets; the choice in a chat too. No face unless the player's plan draws one | `paracosm board add "Play a hero you describe yourself" --to considering` |
+| An emblem for each player | A sign and a colour each player picks, in place of a photograph: twelve signs, four colours. Drawn on the look's board, put off on 16 Dec until after launch | Nothing to pay for. A place to choose it in Settings, and showing it in three places: beside each seat when a group's table is opened as a page, on the passport, on the Founders' wall. It cannot be drawn in a chat | `paracosm board add "An emblem of your own at the table" --to considering` |
+
 ## Founders
 
 The pilot players and the first hundred to take a plan are numbered, keep their price for as

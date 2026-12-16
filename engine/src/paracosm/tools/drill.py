@@ -130,6 +130,7 @@ class DrillReport:
     fallbacks: int = 0
     try_agains: int = 0
     stories_ended: int = 0
+    chosen: int = 0  # times someone asked who they would be this time said who
     seconds: float = 0.0
     latency_p50: float = 0.0
     latency_p95: float = 0.0
@@ -157,7 +158,8 @@ class DrillReport:
         lines = [
             f"{self.chats} chats ({self.groups} of them group tables), {self.waves} waves, "
             f"{self.turns} turns, {self.scenes} scenes written ({self.counted} counted against "
-            f"a plan), {self.stories_ended} stories ended, in {self.seconds:.0f} seconds",
+            f"a plan), {self.stories_ended} stories ended and {self.chosen} more begun by "
+            f"someone asked who they would be, in {self.seconds:.0f} seconds",
             f"injected: {self.crashes} crashes mid-turn ({self.restarts} restarts), "
             f"{self.telegram_faults} Telegram faults, {self.model_faults} model outages "
             f"({self.fallbacks} fell back to the second model, {self.try_agains} asked the "
@@ -525,6 +527,12 @@ class Drill:
             chat.host = rng.choice(chat.players) if chat.group else chat.players[0]
             chat.seated = {chat.host}
             self._tap(chat, chat.host, with_buttons, rng.choice(worlds))
+            return
+        heroes = [b for b in buttons if b["text"].startswith("🎭")]
+        if heroes and not chat.group:
+            # Someone who has finished a story is asked who they will be this time.
+            self._tap(chat, chat.players[0], with_buttons, rng.choice(heroes))
+            self.report.chosen += 1
             return
         self.tg.user_says(chat.chat_id, chat.players[0], "/start")
 

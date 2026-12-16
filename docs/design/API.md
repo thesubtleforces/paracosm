@@ -155,14 +155,17 @@ while it asks who will be played:
 ```json
 "heroes": [{"name": "Ilse Brandt", "concept": "the bell-ringer's apprentice", "best": "Wits",
             "look": "a slight young woman in a wool coat too big for her, …",
-            "face": "/v1/art/silent-bell/hero-1.jpg", "data": "c1:0:start:silent-bell"},
+            "face": "/v1/art/silent-bell/hero-1.jpg", "data": "c1:0:start:silent-bell:0"},
            {"name": "Matthias Roth", "…": "…", "data": "c1:0:start:silent-bell:1"}]
 ```
 
-`data` is what choosing that hero sends as a tap: the story begins with them in it. The
-first hero's is the story's own `data`, which is all a chat's button ever sends, so a
-chat begins a story in one tap as its first hero. A number after the story that names
-nobody in its cast is read as the first. `best` is the one thing they do best, as it is
+`data` is what choosing that hero sends as a tap: the story begins with them in it. It
+always names them, the first as much as any other. The story's own `data` names nobody:
+sent from the app it begins the story as its first hero, which is what an app too old
+to ask sends. (In a chat the same button begins a first story in one tap, and from a
+player's second story on is answered with "Who will you be?" and a button for each
+hero. The game never asks an app's player: the app has asked already.) A number after
+the story that names nobody in its cast is read as the first. `best` is the one thing they do best, as it is
 written; `face` is empty for a hero whose face was never drawn; `look` is what a screen
 reader is given in place of the face. `words.hero` holds what the screen says, each with
 a blank for the app to fill: `{count}`, `{stat}`, `{name}`. A story with one ready hero,

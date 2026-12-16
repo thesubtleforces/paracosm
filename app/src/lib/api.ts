@@ -129,7 +129,8 @@ export type World = {
   genre?: string;
   emoji: string;
   art: string;
-  /** What the shelf's own button for it sends: the story begins as the first of its heroes. */
+  /** What the shelf's own button for it sends. It names nobody: the story begins as the
+   *  first of its heroes. Used for a story with one hero, and by an app too old to ask. */
   data: string;
   /** Who can be played in it. Absent from an older game: the story begins at one tap. */
   heroes?: Playable[];
@@ -147,7 +148,8 @@ export type Playable = {
   best: string;
   /** Where their face is, or an empty string for a hero whose face was never drawn. */
   face: string;
-  /** What choosing them sends: the story begins with them in it. */
+  /** What choosing them sends: the story begins with them in it. It always names them,
+   *  the first as much as any other. */
   data: string;
 };
 

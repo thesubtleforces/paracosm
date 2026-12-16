@@ -160,6 +160,16 @@ class Bench:
                     return str(found["url"])
         raise AssertionError("no link button in this chat")
 
+    def answer_who(self, chat_id: int, user_id: int, hero: int = 0) -> bool:
+        """Someone who has finished a story is asked who they will be before the next one
+        begins. If that is what was just asked, answer with the hero at that place.
+        Returns whether it was."""
+        asked = self.tg.last_bot_message(chat_id)
+        if asked is None or not asked.text.startswith("🎭 Who will you be?"):
+            return False
+        self.tap(chat_id, user_id, hero)
+        return True
+
     def tap_label(self, chat_id: int, user_id: int, label: str) -> None:
         """Tap the newest button whose words contain ``label``."""
         for message in reversed(self.tg.bot_messages(chat_id)):

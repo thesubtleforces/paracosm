@@ -67,6 +67,7 @@ def give(bench: Bench, user: int, plan: str, source: str = "comp", days: float =
 def start_story(bench: Bench, user: int = ALICE) -> None:
     bench.say(user, user, "/start")
     bench.tap_label(user, user, "The Drowned Light")
+    bench.answer_who(user, user)  # asked, from a second story on
 
 
 def play_out(bench: Bench, user: int = ALICE, limit: int = 60) -> int:
@@ -137,6 +138,22 @@ def test_a_visitor_plays_short_stories_and_so_many_new_ones_a_week(
     clock.advance(7 * DAY + 60)
     start_story(bench)
     assert bench.state(ALICE).turn == 0  # the week has turned
+
+
+def test_someone_who_may_not_begin_another_story_is_told_so_and_never_asked_who_to_play(
+    bench: Bench,
+) -> None:
+    """The question of who to play comes after everything that could say no: nobody
+    chooses a hero for a story that then does not begin."""
+    for _ in range(2):  # a Visitor begins two a week, and the second of them asked who
+        start_story(bench)
+        play_out(bench)
+    bench.say(ALICE, ALICE, "/start")
+    bench.tap_label(ALICE, ALICE, "The Drowned Light")
+    said = bench.last(ALICE)
+    assert "Visitors begin 2 a week" in said.text and "Who will you be?" not in said.text
+    assert not [b for b in said.buttons() if b["text"].startswith("🎭")]
+    assert bench.state_or_none(ALICE) is None
 
 
 def test_a_story_already_begun_is_never_stopped_by_the_weekly_limit(bench: Bench) -> None:

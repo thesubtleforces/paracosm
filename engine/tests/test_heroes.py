@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from helpers import FixedDice, make_bench
+from helpers import Bench, FixedDice, make_bench
 from paracosm.app import Services
 from paracosm.core.actions import make_callback, parse_callback, start_key, start_of
-from paracosm.game.demo import DEMO_ID
+from paracosm.game.demo import DEMO_ID, demo_spine, demo_world
 from paracosm.game.worlds import WorldLibrary
 from paracosm.media.prompts import FRAMED, NEVER, PORTRAIT, portrait_prompt
 from paracosm.media.styles import HOUSE, styled
@@ -19,10 +19,14 @@ ALICE = 111
 
 
 def test_a_start_button_names_its_story_and_may_name_who_is_played() -> None:
-    # A chat's button is what it always was: the story, and so its first hero.
-    assert start_key("silent-bell") == "start:silent-bell" == start_key("silent-bell", 0)
+    # A story's own button on the shelf names nobody: it is what it always was.
+    assert start_key("silent-bell") == "start:silent-bell"
+    assert start_of("start:silent-bell") == ("silent-bell", None)
+    # A hero's button always names them, the first as much as any other: so that "the
+    # first, chosen" is never taken for "nobody chosen yet".
+    assert start_key("silent-bell", 0) == "start:silent-bell:0"
     assert start_key("silent-bell", 3) == "start:silent-bell:3"
-    assert start_of("start:silent-bell") == ("silent-bell", 0)
+    assert start_of("start:silent-bell:0") == ("silent-bell", 0)
     assert start_of("start:silent-bell:3") == ("silent-bell", 3)
     for who in range(9):
         assert start_of(start_key("six-lights-below", who)) == ("six-lights-below", who)
@@ -32,10 +36,10 @@ def test_a_start_button_names_its_story_and_may_name_who_is_played() -> None:
 
 
 @pytest.mark.parametrize("junk", ["x", "", "-1", "1.5", "999", "2:3", " 2"])
-def test_anything_after_the_story_that_is_not_a_place_in_its_cast_is_the_first_hero(
+def test_anything_after_the_story_that_is_not_a_place_in_its_cast_names_nobody(
     junk: str,
 ) -> None:
-    assert start_of(f"start:karrow-ford:{junk}") == ("karrow-ford", 0)
+    assert start_of(f"start:karrow-ford:{junk}") == ("karrow-ford", None)
 
 
 def test_a_chat_still_begins_a_story_in_one_tap_as_its_first_hero(services: Services) -> None:
@@ -49,8 +53,70 @@ def test_a_chat_still_begins_a_story_in_one_tap_as_its_first_hero(services: Serv
     assert bench.state(ALICE).seats[0].name == "Mira Voss"
 
 
+def finish(bench: Bench, user: int = ALICE) -> None:
+    """Tap the first thing offered until the story in hand has ended."""
+    for _ in range(60):
+        if bench.state_or_none(user) is None:
+            return
+        bench.tap(user, user, 0)
+    raise AssertionError("the story never ended")
+
+
+def test_from_a_second_story_on_a_chat_asks_who_will_be_played(services: Services) -> None:
+    """A first story begins in one tap, so that nothing stands between a stranger and
+    their first scene. Once someone has finished one, the next asks who they will be:
+    playing again as someone else is a reason to go back for another ending."""
+    bench = make_bench(services, allow=[ALICE], dice=FixedDice([15] * 400))
+    bench.tg.add_user(ALICE, "Alice")
+    bench.say(ALICE, ALICE, "/start")
+    bench.tap_label(ALICE, ALICE, "The Drowned Light")
+    assert bench.state(ALICE).seats[0].name == "Mira Voss"  # a first story: one tap
+    finish(bench)
+    player = services.identities.find_player("telegram", ALICE)
+    assert player is not None and player.stories_finished == 1
+
+    bench.say(ALICE, ALICE, "/start")
+    bench.tap_label(ALICE, ALICE, "The Drowned Light")
+    asked = bench.last(ALICE)
+    assert asked.text.splitlines() == [
+        "🎭 Who will you be?",
+        "The Drowned Light",
+        "",
+        "Two people it could happen to. The story is the same; what comes easily is not.",
+        "",
+        "• Mira Voss, the keeper's apprentice. Best at Wits.",
+        "• Tobias Kell, a pilot off the harbour boats. Best at Might.",
+    ]
+    names = [(b["text"], parse_callback(b["callback_data"])) for b in asked.buttons()]
+    assert names == [
+        ("🎭 Mira Voss", (1, 0, f"start:{DEMO_ID}:0")),
+        ("🎭 Tobias Kell", (1, 0, f"start:{DEMO_ID}:1")),
+    ]
+    assert bench.state_or_none(ALICE) is None  # nothing has begun: it was a question
+
+    bench.tap_label(ALICE, ALICE, "Tobias Kell")
+    opened = bench.scenes(ALICE)[-1]
+    assert "You are Tobias Kell, a pilot off the harbour boats." in opened.text
+    assert bench.state(ALICE).seats[0].name == "Tobias Kell" and bench.state(ALICE).turn == 0
+
+
+def test_a_story_with_one_to_play_never_asks(services: Services) -> None:
+    world = demo_world()
+    world.cast = world.cast[:1]
+    library = WorldLibrary()
+    library.add(world, demo_spine())
+    bench = make_bench(services, allow=[ALICE], worlds=library, dice=FixedDice([15] * 400))
+    bench.tg.add_user(ALICE, "Alice")
+    for _ in range(2):  # a first story, and a second
+        bench.say(ALICE, ALICE, "/start")
+        bench.tap_label(ALICE, ALICE, "The Drowned Light")
+        assert bench.state(ALICE).seats[0].name == "Mira Voss" and bench.state(ALICE).turn == 0
+        finish(bench)
+
+
 def test_a_chats_button_that_names_a_hero_begins_as_them_too(services: Services) -> None:
-    """Nothing in a chat sends one. If one arrives all the same, it means what it says."""
+    """A stranger's first story names nobody. If a button that names someone arrives all
+    the same, it means what it says."""
     bench = make_bench(services, allow=[ALICE], dice=FixedDice([15] * 20))
     bench.tg.add_user(ALICE, "Alice")
     bench.say(ALICE, ALICE, "/start")

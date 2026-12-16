@@ -29,6 +29,18 @@ def test_a_sound_engine_passes_the_drill_with_faults_and_crashes() -> None:
     assert "PASSED" in report.render()
 
 
+def test_the_drills_players_end_a_story_and_begin_another_as_someone_they_chose() -> None:
+    """From a second story on a chat asks who will be played. A player who did not answer
+    would never begin again, and the drill would be quietly playing first stories only."""
+    report = run_drill(chats=3, turns=20, faults=False, speed=200, seed=1)
+    # Three private chats may never be shown a typed word back (that takes a recap after
+    # one, and is chance at this size): the drills with a table of several check that.
+    wrong = [said for said in report.violations if "own words were ever shown" not in said]
+    assert not wrong, report.render()
+    assert report.stories_ended >= 1 and report.chosen >= 1
+    assert f"{report.chosen} more begun by someone asked who they would be" in report.render()
+
+
 def test_a_reply_sent_to_the_wrong_chat_fails_the_drill() -> None:
     report = run_drill(chats=6, turns=5, speed=200, seed=3, breakage="delivery")
     assert not report.ok

@@ -497,7 +497,9 @@ def test_the_shelf_says_who_can_be_played_and_a_story_begins_as_the_one_chosen(r
     assert mira == {
         "name": "Mira Voss", "concept": "the keeper's apprentice", "best": "Wits",
         "look": demo_world().cast[0].look, "face": "",  # hers was never drawn
-        "data": f"c1:0:start:{DEMO_ID}",  # the first: what the shelf's own button sends
+        # A hero's button always names them, the first as much as any other: so that
+        # "the first, chosen" is never taken for "nobody chosen yet".
+        "data": f"c1:0:start:{DEMO_ID}:0",
     }  # fmt: skip
     assert (tobias["name"], tobias["best"]) == ("Tobias Kell", "Might")
     assert tobias["face"] == f"/v1/art/{DEMO_ID}/hero-2.jpg"
@@ -539,14 +541,26 @@ def test_the_shelf_says_who_can_be_played_and_a_story_begins_as_the_one_chosen(r
         "words": "3 hours until the ship reaches the reef",
     }  # fmt: skip
 
-    # The shelf's own button, and anyone the story does not have, is the first of them.
-    for data in (f"c1:0:start:{DEMO_ID}", f"c1:0:start:{DEMO_ID}:7", f"c1:0:start:{DEMO_ID}:x"):
+    # The first by name, the shelf's own button, and anyone the story does not have, are
+    # all the first of them.
+    for data in (mira["data"], f"c1:0:start:{DEMO_ID}", f"c1:0:start:{DEMO_ID}:7",
+                 f"c1:0:start:{DEMO_ID}:x"):  # fmt: skip
         other = rig.client()
         other.sign_in()
         opened = other.turn("tap", data=data)["reply"]
         assert opened["hero"] == "🎭 You are Mira Voss, the keeper's apprentice.", data
         (sheet,) = other.call("GET", "/v1/table")[1]["heroes"]
         assert sheet["face"] == ""  # no face was drawn for her
+
+    # The app asks who is played on a screen of its own, every time. So the game never
+    # asks an app's player, however many stories they have finished: the shelf's own
+    # button begins the story, as it does for an older app that knows no other.
+    ending = play_out(rig, app, scene)
+    assert ending["kind"] == "ending"
+    rig.settle()
+    assert app.call("GET", "/v1/home")[1]["player"]["stories_finished"] == 1
+    again = app.turn("tap", data=f"c1:0:start:{DEMO_ID}")["reply"]
+    assert again["kind"] == "scene" and again["hero"].startswith("🎭 You are Mira Voss")
 
 
 def test_the_app_is_told_a_storys_colours_and_told_again_when_another_story_begins(

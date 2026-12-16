@@ -33,6 +33,7 @@ from paracosm.core.actions import (
     Reply,
     amend,
     parse_callback,
+    start_key,
     start_of,
 )
 from paracosm.core.commons import ANSWER, MEDIA, SAY, SHARE, UNASKED_JOB, WALK, Commons
@@ -891,10 +892,11 @@ class Engine:
         action: Action,
         world_id: str | None,
         lead: str = "",
-        who: int = 0,
+        who: int | None = None,
     ) -> TurnOutcome:
-        """Begin a story from the shelf. ``who`` is which of its ready heroes is played:
-        the first, unless the button said another (the app asks; a chat does not)."""
+        """Begin a story from the shelf. ``who`` is which of its ready heroes was chosen.
+        With nobody chosen it begins as the first of them, in one tap; unless this is a
+        chat and its player has finished a story before, who is asked first."""
         open_story = self._open_story(store)
         # A story this very turn began before a restart is not "already in progress":
         # the turn is finishing what it started, and shows its opening scene.
@@ -915,11 +917,14 @@ class Engine:
             refused = self._refusal(action, "story")
             if refused is not None:
                 return refused
-        form = self.story_form(self.svc.identities.get_player(action.player_id))
+        player = self.svc.identities.get_player(action.player_id)
+        if who is None and mine is None and self.asks_who(action, world, player):
+            return self._who_card(world)
+        form = self.story_form(player)
         campaign_id, state = self.stories.create(
             store, turn, action, world, spine, form=form,
-            # Somebody the story does not have is nobody: the first of them is played.
-            character_index=who if 0 <= who < len(world.cast) else 0,
+            # Nobody chosen, and somebody the story does not have: the first of them.
+            character_index=who if who is not None and 0 <= who < len(world.cast) else 0,
         )  # fmt: skip
         store.meta_set("awaiting", None)
         reply = self._opening_reply(state, world, action)
@@ -941,6 +946,35 @@ class Engine:
                 *art,
             ],  # fmt: skip
         )
+
+    def asks_who(self, action: Action, world: World, player: Player | None) -> bool:
+        """Whether a story asks who will be played before it begins. In a chat a first
+        story begins in one tap, so that nothing stands between a stranger and their
+        first scene; once its player has finished a story, the next one asks. The app
+        asks on a screen of its own, every time, and so is never asked here."""
+        return (
+            action.platform != "app"
+            and len(world.cast) > 1
+            and player is not None
+            and player.stories_finished >= 1
+        )
+
+    def _who_card(self, world: World) -> TurnOutcome:
+        """Who will you be? The story's ready heroes, each a button that begins it."""
+        lines = [
+            self._t("hero.title"),
+            self._t("hero.story", title=world.title),
+            "",
+            self._t("hero.line", count=number_word(len(world.cast)).capitalize()),
+            "",
+        ]
+        choices = []
+        for n, hero in enumerate(world.cast):
+            best = max(STATS, key=lambda stat: hero.stats.get(stat, 0))  # noqa: B023
+            lines.append(self._t("hero.each", name=hero.name, concept=hero.concept,
+                                 stat=best.capitalize()))  # fmt: skip
+            choices.append(Choice(key=start_key(world.id, n), label=hero.name, emoji="🎭"))
+        return TurnOutcome(Reply(kind="card", text="\n".join(lines), choices=tuple(choices)))
 
     def _ask_for_idea(self, store: TableStore) -> TurnOutcome:
         if self._open_story(store) is not None:
