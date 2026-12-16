@@ -19,6 +19,8 @@ from paracosm.game.planner import STANDARD_ARRAY, plan_request, turn_budget
 from paracosm.game.spine import SHAPES, Spine
 from paracosm.game.text import count_words
 from paracosm.game.worlds import (
+    BRIEF_STAMP,
+    PLAN_META_FILE,
     PLAN_VERSION,
     World,
     WorldError,
@@ -155,7 +157,7 @@ def test_plans_are_written_to_the_data_folder_and_make_the_worlds_playable(
         assert spine.chapters[0].title == world.first_chapter_title
         assert spine.chapters[0].objectives[0].lead == world.first_objectives[0]["lead"]
         meta = read_plan_meta(spines_dir, world.id)
-        assert meta["scripted"] is True and meta["brief2"] == brief_digest(world)
+        assert meta["scripted"] is True and meta[BRIEF_STAMP] == brief_digest(world)
 
     live = WorldLibrary()  # a live game refuses stand-in plans
     live.load(WORLDS_DIR, spines_dir, allow_scripted=False)
@@ -230,6 +232,36 @@ def test_plans_written_for_an_older_version_of_the_game_are_written_again_when_a
     code, out = run_cli(services, capsys, "worlds", "build", "--stale", "--fake-llm")
     assert code == 0 and out.count("planned by fake") == 1
     assert "wither-hollow        planned by fake" in out
+
+
+def test_a_plan_stamped_before_the_fingerprint_changed_is_not_said_to_have_a_changed_brief(
+    services: Services, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """What a fingerprint covers has changed twice: how a choice is marked left it, and
+    then how a story is drawn. Each time every fingerprint changed with it. A plan stamped
+    the old way is kept under the old name and is not judged by the new one, so nobody is
+    told to pay for six plans again over something no plan depends on."""
+    library, spines_dir = planned(services)
+
+    def stamp(world_id: str, **note: str) -> None:
+        path = spines_dir / world_id / PLAN_META_FILE
+        meta = json.loads(path.read_text(encoding="utf-8"))
+        for name in ("brief", "brief2", BRIEF_STAMP):
+            meta.pop(name, None)
+        path.write_text(json.dumps({**meta, **note, "scripted": False}), encoding="utf-8")
+
+    glass = library.get("glass-ledger")
+    assert glass is not None
+    stamp("silent-bell", brief2="0123456789abcdef")  # as a game installed yesterday has it
+    stamp("wither-hollow", brief="0123456789abcdef")  # and one installed last week
+    stamp("glass-ledger", **{BRIEF_STAMP: brief_digest(glass)})  # stamped today, unchanged
+    stamp("karrow-ford", **{BRIEF_STAMP: "0123456789abcdef"})  # a brief that did change
+    code, out = run_cli(services, capsys, "worlds")
+    rows = {row.split()[0]: row for row in out.splitlines() if row.split()[:1]}
+    assert code == 0
+    for unchanged in ("silent-bell", "wither-hollow", "glass-ledger"):
+        assert "the brief has changed" not in rows[unchanged], unchanged
+    assert "(the brief has changed since: consider --force)" in rows["karrow-ford"]
 
 
 def _planner(answer: Any) -> dict[str, FakeLLM]:

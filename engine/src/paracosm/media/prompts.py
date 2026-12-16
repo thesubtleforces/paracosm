@@ -14,7 +14,9 @@ import re
 from collections.abc import Mapping
 from functools import partial
 
-NEVER = "No text, no lettering, no captions, no watermark, no logos."
+# A drawing or a print made by hand is as often signed in a corner, and a model asked for
+# one signs it too: so a signature is named with the rest.
+NEVER = "No text, no lettering, no captions, no signature, no watermark, no logos."
 GENTLE = "Nothing gory, nothing explicit."
 RATED_GENTLY = ("G", "PG", "PG-13")
 MAX_PROMPT = 1400

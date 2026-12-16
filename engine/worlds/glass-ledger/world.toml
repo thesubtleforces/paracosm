@@ -11,7 +11,12 @@ hook = "Every debt in the Lower Canals is written in one book of glass. At midni
 goal = "Steal the Glass Ledger from the Aurelian's vault before the midnight auction."
 stakes = "Every debt in the Lower Canals, your crew's included."
 tone = "rain-slick neon heist, wry and tense"
-style = "neon noir illustration, wet reflections, magenta and teal, long shadows"
+# How its pictures are drawn: one of the five house styles, and then the story's own
+# colours and light. The house style's own sentence leads every picture's prompt, and
+# these words follow it into every picture, a face included: so they name colours and
+# light, and nothing that could be drawn.
+house = "print"
+style = "magenta and teal inks on black paper, long shadows"
 
 # The story's own colours: the app wears them while it is played. Each is read
 # against the others before it is used, and a set whose words could not be read is

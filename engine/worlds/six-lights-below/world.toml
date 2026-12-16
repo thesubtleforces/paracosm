@@ -11,7 +11,12 @@ hook = "Six lights on the board mean six people alive in the wreck. One of them 
 goal = "Bring the six crew of Tethys Nine to the surface before the habitat's hull fails."
 stakes = "Six lives, eight hundred metres down."
 tone = "claustrophobic deep-sea rescue thriller, quiet courage under pressure"
-style = "cinematic deep-sea illustration, black water, cold teal lamp beams, small warm lights"
+# How its pictures are drawn: one of the five house styles, and then the story's own
+# colours and light. The house style's own sentence leads every picture's prompt, and
+# these words follow it into every picture, a face included: so they name colours and
+# light, and nothing that could be drawn.
+house = "pulp"
+style = "deep teal and lamp yellow, deep shadow"
 
 # The story's own colours: the app wears them while it is played. Each is read
 # against the others before it is used, and a set whose words could not be read is

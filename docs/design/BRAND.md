@@ -204,7 +204,8 @@ phone asks for less.
 | The ending, as drawn | **In the app and the site** (15 Dec): the story's picture in one wide arch (its own colours where it has no picture), the ending's name, a small arch for each ending the story has with the ones found lit, and beside them the count and how the dice went. Going on with the story is the one lamplight button, stepping inside and the chronicle sit side by side, how it went for the player is one row of three, and telling another story is a line under them. The Game Master's line that says the count in words stays in a chat, which has no arches to draw, and is left out here so that the count is said once |
 | Choosing a hero, as drawn | Not built |
 | Faces: the people you meet, the hero, emblems | Not built |
-| The five house styles, and the three openings redrawn | Not built |
+| The five house styles | **In the game** (15 Dec): gouache, linocut, ink and wash, two-colour print, pulp cover. Each is one sentence that leads every picture's prompt, word for word, with the story's own colours and light after it. Each starter story names one, and between them the six use all five; a described story's is chosen by its opening's writer (`docs/design/MEDIA.md`). Drawn once for real in each: a scene and a face for all six stories |
+| The three openings redrawn | **In the game** (15 Dec): The Glass Ledger, The Bridge at Karrow Ford and Six Lights Below open on the pictures chosen on the board, with their paper margins trimmed so that they fill an arch or a card to its edge |
 | The bot's picture, and its description and About line set by one command | **Built** (15 Dec): `paracosm look` shows the maker the picture (the mark) and both texts beside what the bot says today, asks once, and sets all three. Tested against a stand-in for Telegram, and never run against the real one from here |
 | The store's screenshots and icon in the new look | The icon is. The screenshots are still the old look |
 

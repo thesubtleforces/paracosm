@@ -10,6 +10,7 @@ from paracosm.game.kinds import emoji_of
 from paracosm.game.models import Character, PendingChoice
 from paracosm.game.spine import ClockSpec, Ending, FlagSpec, Spine, SpineChapter, SpineObjective
 from paracosm.game.worlds import Opening, World, WorldLibrary
+from paracosm.media.styles import styled
 
 DEMO_ID = "drowned-light"
 
@@ -42,7 +43,8 @@ def demo_world(world_id: str = DEMO_ID, title: str = "The Drowned Light") -> Wor
         stakes="Forty souls aboard the Marguerite.",
         tone="tense maritime mystery",
         rating="PG-13",
-        style="moody ink and watercolour, storm blues, lamplight gold",
+        house="ink",
+        style=styled("ink", "storm blues and lamplight gold"),
         look=dict(DEMO_LOOK),
         shape="mystery",
         first_chapter_title="The Dark Tower",

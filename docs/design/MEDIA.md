@@ -53,16 +53,60 @@ about a dozen stories.
 A stranger's first scene should have a picture, and showing it should cost nothing however
 many strangers there are. So each starter world's opening picture was made once
 (`paracosm worlds art`, key-art quality, $0.29 for the six) and ships with the world
-(`engine/worlds/<id>/opening.jpg`, 1.2 MB in all). The game hands the file to Telegram the
+(`engine/worlds/<id>/opening.jpg`, 1.7 MB in all). The game hands the file to Telegram the
 first time it is needed and uses Telegram's own file id ever after. A game with no key at
 all still opens every starter story with its picture.
 
+## The house styles
+
+A picture asked of a model with no direction comes back with the glossy rendered look
+that every such picture shares. So every story's pictures are drawn in one of five ways a
+person might have made them (`engine/src/paracosm/media/styles.py`):
+
+| Name | What the picture model is told, word for word |
+| --- | --- |
+| `gouache` | Gouache illustration on textured paper, flat opaque colour, visible brushwork, soft edges, a limited palette |
+| `linocut` | Linocut print, bold carved black lines, two flat ink colours on cream paper, visible gouge marks, slightly out of register |
+| `ink` | Pen and ink drawing with watercolour wash, fine cross-hatching, loose washes of two colours, deckled paper |
+| `print` | Two-colour risograph print, coarse halftone dots, flat overlapping shapes with no gradients, the two inks slightly out of register |
+| `pulp` | Painted pulp paperback cover illustration of the 1950s, dramatic light, saturated oils, slightly worn print texture |
+
+A story is given one, once. A story on the shelf names it in its file (`house`), beside
+its own colours and light (`style`): The Glass Ledger is a two-colour print in magenta
+and teal, Karrow Ford a linocut in torch orange and slate blue, Six Lights Below a pulp
+cover in deep teal and lamp yellow, Wither Hollow ink and wash, The Silent Bell and
+Saffron Gate gouache. For a story a player describes, the opening's writer chooses one of
+the five and says the story's colours and light beside it; a word that is not one of the
+five is read as gouache, and the opening is never sent back for it. A story begun before
+there were house styles keeps the style it began with.
+
+What was learned by drawing them (15 Dec; 17 cents of pictures, 13 cents of openings):
+
+- **A story's own words must say colours and light, and nothing that can be drawn.**
+  "Black water, cold lamp beams" put water and lamps into every picture of Six Lights
+  Below, the inside of a submarine and a face included. Four of the six files named such things. They were pared
+  to colours and light and those four stories drawn again: each kept its look.
+- **The opening's writers needed telling the same.** Asked of the three real writers,
+  nine openings in nine named a house style on the list and none named a medium beside
+  it, but their own words named fog, pines and instrument dials. Told to name nothing
+  that could be drawn, nine more came back as colours and a kind of light ("rust orange
+  and deep teal, sodium-yellow glow against blue-black dark"), with a light's source
+  still named in some ("lantern", "strip lights"). A frozen-lake market came back as
+  gouache from all three, a rusty submarine as pulp or print.
+- **A drawing gets signed.** An ink drawing came back signed in its corner, as drawings
+  are, so a signature is now named among what must never be drawn.
+
+Not tried: a step-inside scene in a linocut or a two-colour print. A scene's moving
+picture is asked for in the story's style too, and the two scenes run so far were gouache
+and a photograph.
+
 ## How a prompt is built
 
-The same way every time, in this order: the story's style, word for word; one sentence of
+The same way every time, in this order: the story's style, word for word, which is its
+house style and then its own colours and light; one sentence of
 what a camera would see (the narrator writes it with every scene); the fixed look of anyone
-in frame; and what must never be drawn (text, logos, and at PG-13 anything gory or
-explicit). **A name never reaches the picture model.** Where the scene names someone, their
+in frame; and what must never be drawn (text, a signature, logos, and at PG-13 anything
+gory or explicit). **A name never reaches the picture model.** Where the scene names someone, their
 look is put in the name's place: a name means nothing to a picture model, or worse, means
 somebody real. The prompt also passes the game's own hard-line check, and the vendor's
 safety checker runs on what is made.

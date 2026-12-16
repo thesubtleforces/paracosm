@@ -32,6 +32,7 @@ from paracosm.game.models import (
 from paracosm.game.spine import SHAPES, Spine, SpineError, check_spine
 from paracosm.game.text import shorten
 from paracosm.media.palette import checked
+from paracosm.media.styles import HOUSE, styled
 
 WORLD_ID_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789-"
 PLAN_FILE = "spine.json"
@@ -42,7 +43,7 @@ PLAN_META_FILE = "plan-meta.json"
 # is one scene with the decision in it, and five first chapters gained a third step.
 PLAN_VERSION = 2
 MAX_HOOK = 160  # a hook is two short lines: longer, and it is a pitch
-BRIEF_STAMP = "brief2"  # where a plan's note keeps the fingerprint of the brief it was written for
+BRIEF_STAMP = "brief3"  # where a plan's note keeps the fingerprint of the brief it was written for
 # A world a player described, and the button that asks for one: a pen, in a chat.
 OWN_EMOJI = "🖋"
 
@@ -70,6 +71,10 @@ class World:
     stakes: str = ""
     tone: str = ""
     rating: str = "PG-13"
+    # How its pictures are drawn: one of the five house styles (media/styles.py), and the
+    # whole sentence the picture model is given, which is that style and then the story's
+    # own colours and light.
+    house: str = ""
     style: str = ""
     shape: str = "mystery"
     emoji: str = "📖"
@@ -151,6 +156,10 @@ def world_from_toml(raw: dict[str, Any]) -> World:
         raise WorldError(f"world {world_id} has an unknown rating")
     if str(raw.get("shape", "mystery")) not in SHAPES:
         raise WorldError(f"world {world_id} has an unknown shape")
+    house = str(raw.get("house", ""))
+    if house and house not in HOUSE:
+        known = ", ".join(HOUSE)
+        raise WorldError(f"world {world_id}: {house!r} is not a house style (one of {known})")
     opening_raw = raw.get("opening") or {}
     if not str(opening_raw.get("narration", "")).strip():
         raise WorldError(f"world {world_id} needs an opening scene")
@@ -177,7 +186,10 @@ def world_from_toml(raw: dict[str, Any]) -> World:
         stakes=str(raw.get("stakes", "")),
         tone=str(raw.get("tone", "")),
         rating=rating,
-        style=str(raw.get("style", "")),
+        house=house,
+        # In the file, "style" is the story's own colours and light. With a house style
+        # it becomes the whole sentence; without one it stands as it was written.
+        style=styled(house, str(raw.get("style", ""))),
         shape=str(raw.get("shape", "mystery")),
         emoji=str(raw.get("emoji", "📖")),
         opening=Opening(
@@ -210,6 +222,8 @@ def brief_digest(world: World) -> str:
     assert isinstance(brief, dict)
     brief.pop("hook", None)
     brief.pop("look", None)  # nor does a plan depend on what colours a story wears
+    brief.pop("house", None)  # or on how its pictures are drawn
+    brief.pop("style", None)
     for choice in (brief.get("opening") or {}).get("choices") or []:
         choice.pop("emoji", None)
         choice.pop("kind", None)

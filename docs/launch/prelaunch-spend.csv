@@ -2154,3 +2154,7 @@ utc,line,kind,role,model,tokens_in,tokens_out,tokens_cached,tokens_reasoning,cos
 2026-12-15T21:50:52Z,prompt_tuning,manual,,,0,0,0,0,0.100000,0,"A choice says its kind: the eleven fixed scenes on the three narrators in use, new instructions and schema (33 scenes), and the fallback narrator again on the game as it was, to place a scene with no choices (15 Dec)"
 2026-12-15T21:54:35Z,prompt_tuning,manual,,,0,0,0,0,0.070000,0,"A chapter closing scene with no choices: the fixed scenes on the three narrators with the new instruction, the fallback three times over (15 Dec)"
 2026-12-15T22:17:37Z,prompt_tuning,manual,,,0,0,0,0,0.060000,0,"A story colours: three described stories asked of the three opening writers, to read the two colour words they choose (15 Dec)"
+2026-12-15T23:57:51Z,media_tests,manual,,,0,0,0,0,0.096000,0,"House styles: one scene and one face for each of the six starter stories, drawn through the game's own prompts (12 pictures, Klein)"
+2026-12-15T23:58:48Z,media_tests,manual,,,0,0,0,0,0.024000,0,House styles: three pictures drawn again after two faults were mended (Klein)
+2026-12-16T00:04:14Z,prompt_tuning,manual,,,0,0,0,0,0.125500,0,"House styles: 18 openings asked of three real writers (DeepSeek Flash, Haiku, Sonnet), in two rounds"
+2026-12-16T00:04:14Z,media_tests,manual,,,0,0,0,0,0.048000,0,House styles: six pictures drawn again after three stories' own style words were pared to colours and light (Klein)

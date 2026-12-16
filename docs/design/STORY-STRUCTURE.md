@@ -424,7 +424,9 @@ What holds:
   told no kind for those choices and draws nothing beside them.
 - **How a choice is marked is no part of a story's fingerprint,** so this change does not
   make any plan look out of date. (A plan's note now keeps the fingerprint under a new
-  name, `brief2`: one stamped the old way is not judged by one made the new way.)
+  name, `brief2`: one stamped the old way is not judged by one made the new way. The
+  same was done again, as `brief3`, when how a story's pictures are drawn left the
+  fingerprint with the house styles.)
 - **No two emoji may be mistaken for each other at the size of a button.** "Use" was a
   raised hand until it stood beside the refusal's raised hand; "think" was a thought
   balloon beside the speech balloon of "talk".

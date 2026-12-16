@@ -11,7 +11,12 @@ hook = "Someone has cut the clapper out of the great bell. The festival is in th
 goal = "Find the Thaw Bell's stolen clapper and ring the bell before the festival."
 stakes = "The festival that feeds Varnholt through winter, and the old promise that the bell keeps the snow asleep."
 tone = "cosy alpine folk mystery with a cold edge"
-style = "storybook gouache, alpine blues and lantern gold, soft snowlight"
+# How its pictures are drawn: one of the five house styles, and then the story's own
+# colours and light. The house style's own sentence leads every picture's prompt, and
+# these words follow it into every picture, a face included: so they name colours and
+# light, and nothing that could be drawn.
+house = "gouache"
+style = "alpine blues and lantern gold, soft snowlight"
 
 # The story's own colours: the app wears them while it is played. Each is read
 # against the others before it is used, and a set whose words could not be read is

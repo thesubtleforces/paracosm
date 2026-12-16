@@ -36,7 +36,7 @@ from paracosm.game.spine import (
 from paracosm.game.text import clean_prose, count_words, plumbing_in, shorten, truncate_words
 from paracosm.game.worlds import OWN_EMOJI, Opening, World
 from paracosm.llm.base import LLMRequest, SystemBlock
-from paracosm.media import palette
+from paracosm.media import palette, styles
 from paracosm.paths import PROMPTS_DIR
 from paracosm.schema import SchemaError, validate
 
@@ -140,11 +140,14 @@ def _opening_schema(text: dict[str, Any], hero: dict[str, Any]) -> dict[str, Any
     return {
         "type": "object",
         "additionalProperties": False,
-        "required": ["title", "pitch", "tone", "style", "colours", "inspired_by", "goal",
-                     "stakes", "clock", "hero", "chapter", "scene"],  # fmt: skip
+        "required": ["title", "pitch", "tone", "house", "style", "colours", "inspired_by",
+                     "goal", "stakes", "clock", "hero", "chapter", "scene"],  # fmt: skip
         "properties": {
             "title": text, "pitch": text, "tone": text, "style": text, "inspired_by": text,
             "goal": text, "stakes": text,
+            # How the story's pictures are drawn: one of the five house styles
+            # (media/styles.py). "style" beside it is the story's own colours and light.
+            "house": {"type": "string", "enum": list(styles.HOUSE)},
             # The story's own colours, as two words: where it happens and the one light in
             # it (media/palette.py builds the set and checks that it can be read).
             "colours": {
@@ -288,6 +291,8 @@ def world_from_opening(
         if isinstance(said, dict):
             look = palette.named(said.get("ground"), said.get("light"))
         data["colours"] = palette.settle(said)
+        # Nor is how it is drawn. A word that is not one of the five: the plain one.
+        data["house"] = styles.settle(data.get("house"))
     try:
         validate(data, opening_schema(companions))
     except SchemaError as exc:
@@ -362,7 +367,8 @@ def world_from_opening(
         stakes=shorten(clean_prose(data["stakes"]), 160),
         tone=shorten(clean_prose(data["tone"]), 80),
         rating=rating,
-        style=shorten(clean_prose(data["style"]), 160),
+        house=data["house"],
+        style=styles.styled(data["house"], shorten(clean_prose(data["style"]), 160)),
         first_chapter_title=shorten(clean_prose(data["chapter"]["title"]), 48) or "Chapter One",
         first_objectives=[{"id": objective_id, "label": label, "total": total, "lead": lead}],
         clock={

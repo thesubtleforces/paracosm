@@ -11,7 +11,12 @@ hook = "Every door in the house has locked itself. Every clock agrees that it is
 goal = "Get out of Wither Hollow before the clocks strike midnight."
 stakes = "The house keeps whoever is still inside."
 tone = "gothic chiller, candlelit and uneasy, more dread than gore"
-style = "gothic ink wash, candle amber against deep violet shadow, fine cross-hatching"
+# How its pictures are drawn: one of the five house styles, and then the story's own
+# colours and light. The house style's own sentence leads every picture's prompt, and
+# these words follow it into every picture, a face included: so they name colours and
+# light, and nothing that could be drawn.
+house = "ink"
+style = "candle amber against deep violet shadow"
 
 # The story's own colours: the app wears them while it is played. Each is read
 # against the others before it is used, and a set whose words could not be read is
