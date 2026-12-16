@@ -1,0 +1,110 @@
+# Which model plays which role, and in what order to fall back when one is down.
+#
+# Claude models are called directly through Anthropic's SDK when this process has an
+# Anthropic credential (ANTHROPIC_API_KEY), and through OpenRouter under the id in
+# "openrouter" when it has not. `paracosm models` shows which route each one is using.
+# Set claude_route to "direct" or "openrouter" to stop it choosing.
+#
+# How each model's hidden reasoning is turned down was recorded on 12 Dec 2026
+# (tests/fixtures/openrouter) and, for Claude, follows Anthropic's model notes:
+#   thinking = "disabled"       the model accepts thinking off (effort high or below)
+#   thinking = "between_tools"  this model's off switch; "disabled" is rejected
+#   thinking = "adaptive"       the model always thinks: effort is the only control,
+#                               and extra_tokens leaves room so thinking does not eat the scene
+# For other vendors, reasoning = "none" turns it off; models that cannot run at "low".
+#
+# One model is served by many hosts, and they do not all do as they are told. A host that
+# reasons when told not to is noticed and kept away from for six hours, by itself, and
+# `paracosm doctor` says so. One that is known to do it can be named for good:
+#   avoid_hosts = ["Name"]      never send this model's calls there
+#
+# Prices are USD per million tokens, for the direct route. Through OpenRouter the cost
+# of each call comes back with the answer.
+
+[defaults]
+no_retention = true      # only hosts that neither keep nor train on what players write
+claude_route = "auto"    # auto | direct | openrouter
+
+[models.haiku]
+adapter = "anthropic"
+model = "claude-haiku-5-5"
+openrouter = "anthropic/claude-haiku-5.5"
+thinking = "disabled"
+effort = "low"
+price = { input = 0.10, output = 0.50, cached_input = 0.01, cache_write = 0.125 }
+
+[models.sonnet]
+adapter = "anthropic"
+model = "claude-sonnet-5-5"
+openrouter = "anthropic/claude-sonnet-5.5"
+thinking = "between_tools"
+effort = "low"
+extra_tokens = 400
+price = { input = 2.00, output = 10.00, cached_input = 0.10, cache_write = 2.50 }
+
+[models.opus]
+adapter = "anthropic"
+model = "claude-opus-5-5"
+openrouter = "anthropic/claude-opus-5.5"
+thinking = "adaptive"
+effort = "low"
+extra_tokens = 800
+price = { input = 4.00, output = 20.00, cached_input = 0.20, cache_write = 5.00 }
+
+[models.fable]
+adapter = "anthropic"
+model = "claude-fable-5-2"
+openrouter = "anthropic/claude-fable-5.2"
+thinking = "adaptive"
+effort = "low"
+extra_tokens = 800
+price = { input = 8.00, output = 40.00, cached_input = 0.20, cache_write = 10.00 }
+
+[models.deepseek-flash]
+adapter = "openrouter"
+model = "deepseek/deepseek-v4.1-flash-1017"
+reasoning = "none"
+
+[models.kimi]
+adapter = "openrouter"
+model = "moonshotai/kimi-k3.1-pro"
+reasoning = "none"
+# Seen on 13 Dec 2026: this host reasons whatever it is told (about 800 hidden tokens a
+# scene), and the scene came back cut off. Nineteen other hosts did not.
+avoid_hosts = ["Wafer"]
+
+[models.gpt-sol]
+adapter = "openrouter"
+model = "openai/gpt-6.2-sol"
+reasoning = "low"
+extra_tokens = 400
+
+[models.gpt-astra]
+adapter = "openrouter"
+model = "openai/gpt-6.3-astra"
+reasoning = "low"
+extra_tokens = 800
+
+# The chains below are the bake-off's measured choices (12 Dec 2026, docs/design/BAKEOFF.md):
+#
+# - Everyday (referee, narrator, openings): DeepSeek Flash wrote scenes judged as good as
+#   Haiku's at half the cost and twice the speed, and answered every referee question
+#   correctly. Haiku is the fallback, from a different vendor.
+# - Premium narrator: Kimi, with GPT-6.2 Sol behind it. Premium prose beat everyday prose
+#   in 60% of blind comparisons.
+# - Top writer (endings, and the plans of starter worlds): Fable, with GPT-6.3 Astra behind it.
+#
+# The premium planner chain was not measured and is unchanged.
+
+[roles.referee]
+default = ["deepseek-flash", "haiku"]
+
+[roles.narrator]
+default = ["deepseek-flash", "haiku"]
+premium = ["kimi", "gpt-sol"]
+top = ["fable", "gpt-astra"]
+
+[roles.planner]
+default = ["deepseek-flash", "haiku"]
+premium = ["sonnet", "kimi"]
+top = ["fable", "gpt-astra"]

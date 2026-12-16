@@ -1,0 +1,336 @@
+# Pictures, clips and voice
+
+How the game shows and speaks, what each piece costs, and what was found when it was tried
+for real on 12 Dec 2026. The code is `engine/src/paracosm/media/`; the prices are in
+`engine/config/media.toml`.
+
+## The rule
+
+**Media is a chaser.** The scene and its choices are on screen first. Whatever is made for
+that scene arrives a moment later as a message of its own, and a scene the story has
+already left gets nothing. No way of going wrong can slow a turn or fail one: every
+failure ends with the game as it was, in words.
+
+## What is made, by what, for how much
+
+Everything is made by fal.ai, through its queue, with one key (`FAL_KEY`). Each endpoint
+was called for real once and its exchange kept as a test fixture
+(`engine/tests/fixtures/fal`).
+
+| Piece | Made by | Cost | Seen on 12 Dec |
+| --- | --- | --- | --- |
+| Turn art | FLUX 3 Klein, 896×672 | $0.008 | 1 to 2 seconds |
+| The same hero in a new scene | Klein Edit, from the hero's portrait | $0.009 | 2 to 4 seconds |
+| A hero's portrait (never shown) | FLUX 3 Klein, 768×768 | $0.008, once a day per story | 2 seconds |
+| The face of someone a hero meets | FLUX 3 Klein, 768×768 | $0.008, once | 2 seconds (16 Dec) |
+| Key art | FLUX 3 | $0.048 | 5 to 10 seconds. It chooses its own size |
+| An ending clip, 5 seconds with sound | H3 Max Turbo, from the ending's picture | $0.20 | 7 seconds |
+| A scene read aloud | xAI TTS, an MP3 | $0.015 per 1,000 characters, about a cent a scene | 2 seconds |
+
+The vendor is told to delete each file after a day. Most pictures go from the vendor's
+address straight to the player and are let go with it. The game keeps a few for itself:
+the pictures a story opens and ends on and a chronicle's, for the app; a hero's portrait;
+and the faces of the people a hero meets (below).
+
+## Who gets what
+
+| | Visitor | Resident | Worldbuilder | Architect |
+| --- | --- | --- | --- | --- |
+| A starter world's own opening picture | Yes | Yes | Yes | Yes |
+| A title picture for a world they describe | Yes | Yes | Yes | Yes |
+| The faces of the people met in a starter story, where the machine has drawn them | Yes | Yes | Yes | Yes |
+| The faces of the people met in a story they describe | | | Out of the 120 | Out of the 140 |
+| Turn art | | 120 a month | 120, hero kept recognisable | 140, hero kept recognisable |
+| Key art at openings and endings | | | | 10 |
+| An ending clip | | | 3 | 10 |
+| Scenes read aloud, when asked for | | | 30 | 70 |
+
+At a table of several the pictures count against the host's plan. The player sets the
+pace: `ooc: more pictures`, `fewer pictures`, `no pictures`, and `ooc: voice on` or
+`voice off`. What they ask for holds for their next story too.
+
+At the normal pace a picture is due at an opening, when a chapter closes, at an ending, and
+otherwise every third scene. A full-length story is about ten pictures, so 120 a month is
+about a dozen stories.
+
+A scene that is due a picture says so as it is told (`pictured`), and the picture says
+which scene it is of (`of`). In a chat neither is needed: the picture follows its scene as
+a message of its own. The app sets the picture over its scene, in an arch that is there
+from the moment the scene is, so that the words under it do not move when the picture
+comes some seconds later (`docs/design/APP.md`, "A scene under its picture"). A picture is
+shown only while its scene is still the one on screen. One made after the player has
+moved on is paid for and never shown, as before; the app gives up the place it kept.
+
+## The starter worlds' own pictures
+
+A stranger's first scene should have a picture, and showing it should cost nothing however
+many strangers there are. So each starter world's opening picture was made once
+(`paracosm worlds art`, key-art quality, $0.29 for the six) and ships with the world
+(`engine/worlds/<id>/opening.jpg`, 1.7 MB in all). The game hands the file to Telegram the
+first time it is needed and uses Telegram's own file id ever after. A game with no key at
+all still opens every starter story with its picture.
+
+So is the face of each of a starter world's ready heroes (`hero-1.jpg` to `hero-6.jpg`
+beside it, 2.4 MB for the thirty-six, a cent each): the app shows them where a player
+chooses who to play, and on the hero's sheet. `paracosm worlds art` makes whatever
+picture a world has not got yet; `--faces` or `--openings` names one kind, and `--force`
+makes them again. A face is asked for from the hero's look in the world's file, in the
+story's house style.
+
+What drawing the thirty-six showed (16 Dec, 58 cents with the redrawing):
+
+- **A look that names boots or a belt gets the whole figure drawn, small.** Two of the
+  first thirty-six came back full length, and one of them, "a small, unhurried woman",
+  looked like a child. Everyone in the game is an adult. A face is now asked for as "a
+  close portrait of an adult, head and shoulders only, the face filling most of the
+  frame", with "nothing below the chest is in the picture" after the look. All
+  thirty-six were drawn again that way, and all came back close and adult.
+- **A hand-made style draws its own margins.** A paperback's edge, a torn sheet of
+  paper: cut to an arch they showed as bands down the sides. A face is trimmed by 8% on
+  each side before it is kept.
+- **A limited palette can paint a face in it.** One man came back turquoise, in the
+  story's own two colours. He was drawn once more. Nothing in the code prevents it:
+  whoever draws faces again should look at them.
+- **A look needs its period.** "A young officer" and "an oversized helmet" came back in
+  a peaked cap and a steel helmet, in a story with swords. Those two looks now say
+  "captain … over mail" and "iron helm".
+
+## The faces of the people a hero meets
+
+The app shows the face of someone a story has introduced: in a line under the scene that
+named them ("You have met"), and gathered on the Table tab with who they are and where
+they were met. The owner asked for this on the look's board, and on 16 Dec chose where
+the faces come from: **drawn on the machine that runs the game, with one setting to
+change it.**
+
+**Why not drawn once and shipped, as the heroes' faces are.** Who is in a story is
+written into its hidden plan, and every installation writes its own plans. There is no
+one cast to draw here: the people of The Silent Bell on one machine are not those on
+another.
+
+**So a plan says how each of its people looks, and the machine draws them.**
+
+- A plan's writer gives each person a `look`: one phrase that begins "a" or "an", with
+  about how old they are, their build, hair and dress, and one thing that marks them out.
+  Only what a first meeting shows: no name, nothing they want, nothing they hide. The
+  narrator is given the same words, so a scene that shows someone and the face beside it
+  are of the same person. Plans written before this have no looks: `PLAN_VERSION` is 3,
+  and an update writes the starter stories' plans again (about 70 cents with the top
+  writer, measured here on 16 Dec).
+- After it has written the plans, an update draws the faces that are missing
+  (`media/faces.py`, `tools/starterart.py`): 23 faces for the six starter stories here,
+  18 cents. It needs the picture key; on a machine without one nothing is drawn, and
+  `paracosm media on` draws them when the key arrives. `paracosm worlds art --people`
+  draws whatever is missing, and with `--force` all of them again.
+- A face is kept in the data folder beside the plan (`worlds/<story>/faces/`), as the
+  vendor made it. It is named from the words it was drawn from (the style and the look),
+  so a plan written again finds the faces it still has, and a story still being played on
+  the older plan keeps its own.
+- **A face is only ever shown once a scene has named its person.** The game sends its
+  address (`/v1/face/<story>/<name>.jpg`) to nobody whose story has not introduced them.
+  Nobody who has not been sent the address can work it out, so it is fetched without a
+  sign-in and may be kept by any cache. A picture must not give a stranger away.
+- In a story a player describes there is no plan until that story is begun, so a face is
+  drawn the first time its person is met, for a plan that keeps characters recognisable.
+  It counts as one of the plan's pictures and is kept beside that story, for that
+  player alone (`/v1/kept/`).
+- A scene's own picture is told how those already met look, in the name's place: whoever
+  stands in a scene's picture is who their face shows.
+
+**The setting** is one command, and takes effect when the game restarts:
+
+| To have | Run | What it means |
+| --- | --- | --- |
+| Faces for everyone (as shipped) | `paracosm set faces.people everyone` | Faces drawn on this machine are shown to whoever plays. In a described story they are drawn as met, on a plan that keeps characters recognisable |
+| Faces for plans that keep characters recognisable | `paracosm set faces.people plans` | Nobody else is shown a face. An update draws none; each is drawn as its person is met, as one of the plan's pictures (a face already on the machine is used, not drawn again) |
+| No faces | `paracosm set faces.people off` | None are drawn, shown or handed over. The people a story has met are still gathered, by name |
+
+A table of several plays on its host's plan, here as everywhere.
+
+What drawing the first 23 showed (16 Dec, 25 cents with the redrawing):
+
+- **The writer's looks were what was asked for.** All 23 began "a" or "an", gave an age,
+  a build, hair, dress and one mark, in 16 to 21 words, and named nobody.
+- **Two of the 23 are children**, as their stories have them (a boy of twelve, a girl of
+  about twelve). So someone a hero meets is not asked for as "an adult", as a hero is:
+  their look says how old they are.
+- **A palette taken at its word paints skin in it.** In the gouache story of gold and
+  turquoise, one woman came back turquoise and another tinted. The three styles that
+  paint in full colour (gouache, ink and wash, pulp cover) now end a face's prompt with
+  "Natural skin tones." All four were drawn again and came back with skin of their own
+  colour. The two styles that print in two inks draw a face in their inks, which is what
+  they are.
+- **A look needs its period, here too.** "A kettle helm" came back as a hard hat, "a
+  red-lacquered breastplate" as a sleeveless top, and "a youth of seventeen" as a child
+  of ten. The plan's writer is now told that whoever draws from a look knows nothing of
+  the story: say what a thing is made of and of what kind it is, and call anyone of
+  sixteen or more a man or a woman, with their age. That story's plan was written again
+  and its four people drawn: "an iron kettle-helm", "a dented steel breastplate" and "a
+  gangly young man of seventeen" came back as those things.
+- **A hand-made style draws its own margins**, as with the heroes. A machine that runs
+  the game may have nothing to trim a picture with, so a face is kept as it came and
+  whoever shows it enlarges it by 1.19 inside its arch: the margin falls outside.
+- **Nothing looks at these faces but the players.** The heroes' faces were looked at one
+  by one before they shipped. These are drawn on each machine, unseen. What was found
+  here is fixed at its source (the two instructions above), and one face in twenty may
+  still come back wrong. `paracosm worlds art --people --force` draws them all again.
+
+What two whole stories then showed (16 Dec, 86 cents; they are also the App Store's
+screenshots):
+
+- **Who someone is, under their face, was cut off in mid-phrase.** With a look in its
+  notes, the narrator said who each person was and then everything that could be seen of
+  them. The game cut that at its limit, and all four people of the first story stood on
+  the table's page ending "ink-stained fingers and cracked…". What is kept of it is now
+  at most 80 characters and ends where one of its parts does, at a comma, with no mark;
+  and the narrator is asked for a short phrase, a dozen words at most. In the second
+  story the four came back whole, between 67 and 78 characters.
+- **A face came thirteen scenes late.** A boy came up the stair without a name, and the
+  next scene called him by it. The narrator had been asked to list "anyone newly met",
+  and by then he was not new, so he was counted as met only when the finale listed him
+  again. It is now asked to list everyone who is in the scene, whose name its narration
+  says, and who is not yet in its record of those met: a rule that still holds one scene
+  later. In the second story each of the four was counted in the scene that first named
+  them while they stood in it, and someone only spoken of (named in the seven scenes
+  before the hero found him) was not.
+
+`docs/design/STORY-STRUCTURE.md` has both, with the third thing those stories showed.
+
+## The house styles
+
+A picture asked of a model with no direction comes back with the glossy rendered look
+that every such picture shares. So every story's pictures are drawn in one of five ways a
+person might have made them (`engine/src/paracosm/media/styles.py`):
+
+| Name | What the picture model is told, word for word |
+| --- | --- |
+| `gouache` | Gouache illustration on textured paper, flat opaque colour, visible brushwork, soft edges, a limited palette |
+| `linocut` | Linocut print, bold carved black lines, two flat ink colours on cream paper, visible gouge marks, slightly out of register |
+| `ink` | Pen and ink drawing with watercolour wash, fine cross-hatching, loose washes of two colours, deckled paper |
+| `print` | Two-colour risograph print, coarse halftone dots, flat overlapping shapes with no gradients, the two inks slightly out of register |
+| `pulp` | Painted pulp paperback cover illustration of the 1950s, dramatic light, saturated oils, slightly worn print texture |
+
+A story is given one, once. A story on the shelf names it in its file (`house`), beside
+its own colours and light (`style`): The Glass Ledger is a two-colour print in magenta
+and teal, Karrow Ford a linocut in torch orange and slate blue, Six Lights Below a pulp
+cover in deep teal and lamp yellow, Wither Hollow ink and wash, The Silent Bell and
+Saffron Gate gouache. For a story a player describes, the opening's writer chooses one of
+the five and says the story's colours and light beside it; a word that is not one of the
+five is read as gouache, and the opening is never sent back for it. A story begun before
+there were house styles keeps the style it began with.
+
+What was learned by drawing them (15 Dec; 17 cents of pictures, 13 cents of openings):
+
+- **A story's own words must say colours and light, and nothing that can be drawn.**
+  "Black water, cold lamp beams" put water and lamps into every picture of Six Lights
+  Below, the inside of a submarine and a face included. Four of the six files named such things. They were pared
+  to colours and light and those four stories drawn again: each kept its look.
+- **The opening's writers needed telling the same.** Asked of the three real writers,
+  nine openings in nine named a house style on the list and none named a medium beside
+  it, but their own words named fog, pines and instrument dials. Told to name nothing
+  that could be drawn, nine more came back as colours and a kind of light ("rust orange
+  and deep teal, sodium-yellow glow against blue-black dark"), with a light's source
+  still named in some ("lantern", "strip lights"). A frozen-lake market came back as
+  gouache from all three, a rusty submarine as pulp or print.
+- **A drawing gets signed.** An ink drawing came back signed in its corner, as drawings
+  are, so a signature is now named among what must never be drawn.
+
+Not tried: a step-inside scene in a linocut or a two-colour print. A scene's moving
+picture is asked for in the story's style too, and the two scenes run so far were gouache
+and a photograph.
+
+## How a prompt is built
+
+The same way every time, in this order: the story's style, word for word, which is its
+house style and then its own colours and light; one sentence of
+what a camera would see (the narrator writes it with every scene); the fixed look of anyone
+in frame; and what must never be drawn (text, a signature, logos, and at PG-13 anything
+gory or explicit). **A name never reaches the picture model.** Where the scene names someone, their
+look is put in the name's place: a name means nothing to a picture model, or worse, means
+somebody real. The prompt also passes the game's own hard-line check, and the vendor's
+safety checker runs on what is made.
+
+## Once, and only once
+
+A job that runs twice (a crash, a retry) pays once, counts against the plan once and sends
+once. The row in the `media` table is what makes that true: it remembers what was made and
+whether it was sent. A send whose fate is unknown is never tried again: a picture twice is
+worse than a picture missing.
+
+Spending is held three ways: the plan's allowance, the budget line the player's play is
+booked to, and a ceiling for the day across everyone (`daily_usd`, $5 to begin with). The
+maker is told once when the ceiling is reached, and `paracosm media off` pauses everything
+but the starter pictures.
+
+## What trying it for real showed
+
+Rehearsed on a real service (its own user, real threads, a stand-in Telegram over HTTP)
+with real pictures, voice and a clip:
+
+- **It works as a chaser.** Scene, then picture two to four seconds later. A voice note
+  arrived before its picture, because speech is quicker to make than a portrait.
+- **The hero stays recognisable.** Three scenes drawn from one portrait kept the same
+  face, hair and coat, and the style held. This is worth the extra tenth of a cent.
+- **Negation does not work in a picture prompt.** "A bell with no clapper" drew a clapper.
+  "A bare iron hook where its clapper was cut away" drew the hook. Opening lines are now
+  written as what is there, not what is missing.
+- **Lettering still creeps in.** A neon street scene grew signs with nonsense writing on
+  them in spite of the instruction. It is rare and harmless, and not solved.
+- **The queue hides a refusal.** A request with a wrong setting is accepted, reported as
+  COMPLETED, and refused only when its result is fetched. The adapter treats that as the
+  refusal it is. While work is in progress the status address answers 202, not 200.
+- **A player who races the game wastes pictures.** Tapping the moment a scene appears, a
+  script outran two pictures: they were made, paid for (under two cents) and not shown,
+  because the story had moved on. A person reads first. The loss is bounded by the plan's
+  allowance.
+- **A real bug was found and fixed:** the game's own user could not save a new key beside
+  its keys file, because the folder belongs to the administrator.
+
+## The illustrated chronicle
+
+A finished story retold in three chapters (how it began, how it turned, how it ended), each
+with a picture of its own, sent as three photographs with the chapter as the caption. It is
+the one thing here made to be kept, and the first thing sold one at a time.
+
+| Step | Done by | Cost |
+| --- | --- | --- |
+| The retelling: three chapters of 70 to 100 words, and one picture sentence each | The top writer, from the story's own journal and its last scene (`engine/prompts/chronicle.md`) | About $0.04 |
+| Three pictures, 4:3, in the story's style, with the hero as described on their sheet | The key-art model | $0.144 |
+
+- **Asked for** from a finished story's card in `/saves`. The button is only there when
+  pictures are switched on.
+- **Paid for** with a plan's `chronicles` allowance, or with a credit bought on its own
+  (100 Stars; the product ships switched off). Neither is taken until the first chapter has
+  arrived. If the writer or the picture service fails before that, nothing is taken and
+  the player is told so.
+- **Made once.** The words are kept beside the story as soon as they are written, and each
+  chapter has its own row, named after the story. If it stops half way, asking again
+  illustrates the same words, sends only the chapters that are missing, and takes nothing
+  more.
+- **Never sold on someone else's world.** A credit cannot be used on a story built on a
+  named property (the `oneoffs_on_inspired` switch); a plan's own allowance can, because
+  that is not a sale of that story.
+- **Checked** like every model answer: three chapters, each with a title, a text and a
+  picture; text trimmed to fit under a photograph at the end of a sentence; and no
+  machinery (dice, "turn 3") showing. The record goes to the writer between markers, as
+  material and never as instructions.
+
+One real run on 12 Dec (`claude-fable-5.2` through OpenRouter, then three key-art pictures)
+cost $0.19 and took about 70 seconds: the retelling kept to the record, and the hero was
+recognisably the same person in all three pictures. The cost model still carries the
+plan's assumption of $0.40 a chronicle until play measures it.
+
+## Not done here
+
+- **The longer cutscene is built, and switched off.** The plan named a second way to
+  make a clip: twenty to thirty seconds, steered through a change, on Reactor's Helios.
+  It is `media/steered.py`, made with ordinary web requests and nothing installed, run
+  for real on 14 December 2026: 22 seconds for four cents. It is tried first where it
+  fits (a chat, with `paracosm switch steered_clips on`) and the five-second clip from
+  fal is made if anything goes wrong. See [`WALK.md`](WALK.md), "Cutscenes".
+- **A cutscene where a chapter closes** is Architect's (`chapter_cutscenes` in the price
+  list), out of the same ten a month.
+- **A side-by-side test of picture models.** The plan listed alternatives to try against
+  the defaults. The defaults were tried and are good; the alternatives were not.
+- **Keeping art for the app.** On Telegram nothing needs keeping. The app will need the
+  pictures worth keeping stored somewhere of our own; that comes with the app's API.

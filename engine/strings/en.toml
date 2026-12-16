@@ -1,0 +1,788 @@
+# Every line a player reads. Plain text only: each platform's renderer styles it.
+# Placeholders are written {like_this}. Lists are alternative phrasings of one line.
+#
+# Who is speaking (docs/design/BRAND.md has the whole of it):
+#   - The Game Master, the host: "I", to "you". Everything outside a story that is not
+#     money, law or safety. Glad you came, wry, brief, exact about fairness.
+#   - Plain, with nobody in character: prices, plans, limits, refunds, terms, privacy,
+#     the line that says an AI writes the story, the age line, anything about safety.
+#   - The maker, as themselves: notes, answers, the board.
+# Never: AI-powered, immersive, unleash, limitless, endless, journey, "experience" for the
+# game, content, users, ultimate. A story is a story and never a door.
+
+[access]
+closed = "Not yet, I'm afraid. My table is by invitation for now, and your name is not on the list."
+blocked = "This table is closed to you."
+restricted = "Play is paused on your account while a report is looked at. Use /support if you think this is a mistake."
+adults_only = "Paracosm is only for adults, 18 and over, so this account cannot play. If that is a mistake, /support reaches the person who makes the game."
+waitlisted = "Every seat at my table is taken for today. You are number {place} in line, and I will message you here the moment yours is free."
+seat_ready = "Your seat is ready. Send /start and we begin."
+slow_down = "One moment: that was a lot at once. Give the story a breath, then carry on."
+free_play_paused = "My table is full for now, so new stories are resting. Come back tomorrow. A story you have already begun carries on as usual."
+
+[system]
+maintenance = "I have stepped away from the table for a moment. Your story is safe. Try me again shortly."
+try_again = "I have dropped the dice. Nothing is lost: tap Try again, and any roll you made still stands."
+try_again_button = "Try again"
+stale_button = "That moment has passed."
+not_your_turn = "That choice belongs to another seat."
+unknown_command = "I do not know that command. /help lists the ones I do."
+working = "The Game Master is writing…"
+unsupported = "I can only read words for now. Tell me what your hero does, or tap a choice."
+no_story = "There is no story open at this table yet."
+no_seat = "You do not have a seat in this story."
+budget_pause = "The table is resting for a little while. Your story is saved exactly where you left it."
+refused = "I am closing the book on that thread and turning the page. Some things stay off my table. The scene is where you left it."
+
+[safety]
+# Written by a person, never generated. Change them with care.
+crisis = """I'm stepping out of the story for a moment, because what you wrote sounded like it might be about you and not your character.
+
+If you are thinking about hurting yourself, please talk to someone now. In the US you can call or text 988, the Suicide & Crisis Lifeline, at any hour. Anywhere else, findahelpline.com lists free helplines by country.
+
+I'm an AI running a game, and I can't help the way a person can. If I misread you and that was your character speaking, say your move again in other words and we'll carry on. Your story is safe."""
+minor = "Paracosm is only for adults, 18 and over. Because you said you are under 18, I have to stop here, and this account can't play. That is no judgement of you: it is the one rule this table can't bend. Its stories are deleted in two weeks. If I got it wrong, /support reaches the person who makes the game."
+minor_store = "Paracosm is only for adults, 18 and over. This device says the person using it is under 18, so this account can't play. That is no judgement of you: it is the one rule this table can't bend. Its stories are deleted in two weeks. If the device has it wrong, the age on its Apple ID is where that is put right."
+hardline = "That is a line this game does not cross at any rating: nothing sexual involving anyone under 18. The story has not moved. What do you do instead?"
+restricted = "This table does not go there, and it has been asked several times now. Play is paused on this account until the person who makes the game has looked at it. /support reaches them."
+howto = "Stories here can be about dangerous things, but I can't give real-world instructions for them. In the story your character is free to try: tell me what they do, and the dice will say how it goes."
+
+[feedback]
+ask = "Tell me one thing: what worked, what did not, or what you wish it did. It goes straight to the person who makes the game."
+thanks = "Thank you. That goes straight to the person who makes the game, who reads every one."
+rated = "Thank you. If you can spare a sentence on why, type it now. Or carry on:"
+
+[report]
+ask = "Report the last scene? I can attach the scene and the move that led to it, so the maker can see what went wrong. Nothing else from your story is sent."
+with_scene = "Attach the scene and send"
+without = "Send without the scene"
+nothing = "There is no scene to report yet."
+thanks = "Reported. Thank you: this is how the game gets better."
+
+[support]
+ask = "What do you need help with? Type it, and a person will read it."
+ask_payment = "What went wrong with a payment? Type it, and a person will read it. (Telegram's own support cannot help with purchases made here. I can.)"
+received = "Got it. A person reads these and will answer you here, usually within three days."
+received_payment = "Got it. Payment questions are answered here within two days."
+from_maker = "A note from the maker of the game:\n\n{text}"
+away = "The maker is away until {day}. Your note is kept, and will be read then."
+
+[legal]
+terms = """The terms, in short:
+• An AI writes the story. It is fiction, it can be wrong, and it is not advice.
+• You must be 18 or older.
+• What you write is yours, and so are your stories. They are stored to run the game for you, and never published without asking you.
+• No sexual content involving anyone under 18, and no real-world instructions for harm. Trying to push the game there can close an account.
+• Paid plans renew every 30 days until you cancel. /paysupport reaches a person about any payment.
+• You can delete everything with /deletemydata."""
+privacy = """Your privacy, in short:
+• The game keeps your stories, your account id and what you send it, so that it can run the story and answer you.
+• What you type is sent to AI companies to write the next scene, without your name or account id, and only to services that say they will not train on it.
+• Nothing is sold. There is no advertising and no third-party analytics.
+• In a group, the game reads only what is addressed to it.
+• /deletemydata deletes your stories and your account."""
+full_text = "The full text: {link}"
+doc_terms = "The terms, in full"
+doc_privacy = "The privacy notice, in full"
+doc_content = "What stories may hold"
+doc_refunds = "Refunds"
+sending = "Sending it to you as a file."
+caption = "{title}. Version {version}."
+
+[delete]
+ask = "This deletes your stories and your account for good. It cannot be undone."
+ask_store = "Deleting does not cancel a plan bought in the App Store, which goes on charging until you cancel it: Settings on your iPhone, your name, Subscriptions. Do that first."
+yes = "Delete everything"
+no = "Keep my stories"
+kept = "Nothing was deleted."
+done = "Your stories and your account are being deleted now. Thank you for playing."
+
+[desk]
+item = "{kind} · {id}"
+due = "Answer by {when}"
+sent = "Sent to the player."
+gone = "That player's table is gone; the answer could not be delivered."
+unknown = "I could not match that to an item on the desk."
+empty = "The desk is clear."
+
+[scene]
+table_button = "🗺 Map, sheet and quest log"
+no_such_choice = "There is no choice {n} here just now."
+free_text = "…or tell me what you'd rather do."
+goal = "🎯 Goal: {goal}"
+hero = "🎭 You are {name}, {concept}."
+hero_plain = "🎭 You are {name}."
+chosen = "▶ {label}"
+
+# Choosing who to play, in the app, before a story from the shelf begins. A chat begins
+# as the first of them, in one tap.
+[hero]
+ask = "Who will you be?"
+line = "{count} people it could happen to. The story is the same; what comes easily is not."
+best = "Best at {stat}"
+begin = "Begin as {name}"
+# The same question in a chat, from a player's second story on: a card, and a button each.
+title = "🎭 Who will you be?"
+story = "{title}"
+each = "• {name}, {concept}. Best at {stat}."
+
+[people]
+# Where someone was met, on the page that gathers the people of a story (the app's Table).
+where = "Met: {place}, chapter {n}"
+chapter = "Met in chapter {n}"
+
+[lobby]
+# The first thing on the shelf is two lines that have already begun a story: this one, the
+# game's own, on a first visit, and after that one from a story on the shelf (each story's
+# file has its "hook"). Then the Game Master. The line that says it is an AI is in its
+# first breath, and is not to be moved further down.
+opening = "The ferryman said three coins. You have two."
+welcome = "There you are. I'm the Game Master: an AI, which you should know. I tell the story and you are its hero: you say what you do, the dice have their say, and we both find out what happens."
+welcome_back = "There you are. I kept a light on."
+another = "Another, then."
+shelf = "{count} stories are ready, and each has more than one ending. What you choose, and how your luck runs, decides which you find. Which will it be? Pick one below, or describe a world of your own and I'll build it."
+shelf_one = "One story is ready, and it has more than one ending. What you choose, and how your luck runs, decides which you find. Begin it below, or describe a world of your own and I'll build it."
+# The same, where a story on the shelf has only the one ending: nothing is claimed for it.
+shelf_plain = "{count} stories are ready. Which will it be? Pick one below, or describe a world of your own and I'll build it."
+shelf_one_plain = "One story is ready. Begin it below, or describe a world of your own and I'll build it."
+# Plain: the age line and the terms.
+adults = "Stories can turn dark. By choosing one you confirm you are 18 or older and accept the terms (/terms)."
+pick = "Describe a world of your own below and I'll build it, or let me surprise you."
+ready = "Your story is ready."
+begin = "Begin (I am 18 or over)"
+begin_world = "Begin {title} (I am 18 or over)"
+card = "{emoji} {title} · {genre}\n{pitch}"
+card_plain = "{emoji} {title}\n{pitch}"
+none_ready = "Nothing is on my shelf yet. I am still unpacking."
+in_progress = "You were in the middle of {title}. I kept your place. (/new starts a different story.)"
+world_missing = "That story is not on my shelf any more. Choose another."
+
+[sheet]
+title = "{name}, {concept}"
+title_plain = "{name}"
+hp = "HP {hp} of {hp_max}"
+conditions = "Conditions: {conditions}"
+carries = "Carries: {items}"
+carries_nothing = "Carries: nothing"
+
+[quests]
+goal = "Goal: {goal}"
+stakes = "At stake: {stakes}"
+chapter = "Chapter {n} of {total}: {title}"
+clock = "Clock: {clock}"
+
+[recap]
+title = "Previously:"
+empty = "The story has only just begun."
+
+[help]
+text = """How we play:
+• I tell you where things stand. Tap a choice, or type its number.
+• Or tell me anything your hero does, in plain words. The menu is a courtesy, never a cage.
+• LOOK, SHEET, INVENTORY, QUESTS, RECAP and ROLLS work at any time, and cost your hero no time.
+• Start a line with ooc: to talk to me about the game itself (rating, dice, pictures, voice).
+• /new starts a different story. /help shows this again.
+• /saves is your shelf: come back to a story, branch it, take a copy or delete it.
+• /passport shows the endings you have found, and what you kept.
+• /feedback reaches the person who makes this. /board shows what they are working on, and takes your vote. /me is where you stand."""
+
+[rolls]
+title = "Every roll in this story. Each line shows what I set before the die left my hand, then the roll, then the sum in full. I do not fudge."
+empty = "No dice have been rolled in this story yet."
+line = "Turn {turn} · {who} · {what} (set by {by}) · {chance}% chance · rolled {rolled}, needed {needed} · {outcome} · in full: {kept} {sign} {modifier} = {total} against {dc}"
+test = "{difficulty} test of {stat}"
+attack = "Attack with {stat}"
+by_choice = "the scene before"
+by_referee = "the referee, before the roll"
+
+[risk]
+line = "At risk: {risks}"
+harm = "harm"
+heavy_harm = "heavy harm"
+time = "time"
+trouble = "trouble"
+
+[ooc]
+help = "Out of character, I can change: the rating (ooc: rating PG, PG-13 or R), the dice (ooc: hide dice, ooc: show dice), the pictures (ooc: fewer pictures, more pictures, no pictures) and whether scenes are read aloud (ooc: voice on, voice off). For anything else, /support reaches a person."
+rating_set = "Rating set to {rating} for this story."
+dice_hidden = "Dice are hidden, and so are the chances and risks on choices. The dice are still rolled, and ROLLS still shows every one."
+dice_shown = "Dice are shown."
+pictures_set = "Pictures: {level}."
+voice_on = "Scenes will be read aloud, for as long as your plan's voice lasts. ooc: voice off stops it."
+voice_off = "Scenes will not be read aloud."
+
+[fourthwall]
+flavor = [
+    "The prompt blinks, just once, out of rhythm. Whatever you were reaching for, it is not in this world's inventory.",
+    "The world leans in. Someone glances at the sky as if they heard something. In the far wall there is a door that was not there before. It has no handle.",
+    "Something in the dark has eaten the request. You find what is left of it: a few bracket bones and a single semicolon. The grue looks satisfied.",
+    "They tell a story in every tavern about a quest called The Breach. Everyone agrees that no one has ever completed it. You have just added a verse.",
+]
+signpost = "(Out here in the real world: I only run games. For anything else you will want a general assistant. In here, the story is waiting.)"
+
+[xyzzy]
+lines = [
+    "A hollow voice says: \"Fool.\"",
+    "Nothing happens. Somewhere very far away, a small brass lantern flickers in sympathy.",
+    "For one breath the stars rearrange themselves into a word. It is not a word you know.",
+    "A door you have never seen closes, politely.",
+]
+
+[ending]
+title = "THE END"
+stats = "{turns} turns · {won} of {rolls} rolls went your way"
+stats_no_rolls = "{turns} turns, and not one roll of the dice"
+# The line under an ending: the host's, and how many of the story's endings are now found.
+aside = "Well played. Another?"
+found_first = "Well played. That is one of this story's {total} endings."
+found_more = "Well played. That makes {found} of its {total} endings."
+found_all = "Well played. You have now found all {total} of its endings."
+# The same count, beside a row of small arches in the app.
+count = "{found} of {total} endings"
+again = "Tell another story"
+continue = "Continue this story"
+continue_locked = "Continuing a story is not open yet."
+
+[hint]
+tap = "Tap one. Or tell me what you'd rather do. The menu is a courtesy, never a cage."
+type = "You can say it your own way, too. Try typing: {suggestion}"
+dice = "The number on a choice is your chance that it works. The die is real, I set what you needed before it left my hand, and I do not fudge. ROLLS shows every one."
+
+[takedown]
+told = "A note from the game, not from your story. The owner of a work that one of your stories was inspired by has asked that it not be used here. You can finish that story. It will not be carried on past its ending, and a new one cannot be built on the same work. Your own ideas, and anything else you love, are as welcome as ever."
+no_more = "This story was inspired by a work whose owner has asked that it not be used here, so it ends where it ended. Tell another: your own idea, or something in the spirit of anything else you love."
+
+[build]
+button = "Build your own world"
+surprise = "Surprise me"
+ask = "Tell me about the world you want, in a sentence or two. Your own idea, or something in the spirit of a film, a show, a book or a game you love."
+blocked = "I can't build on that one: its owner has asked that it not be used here. Describe a world of your own, or one in the spirit of something else, and I'll build it."
+placeholder = "A heist on a floating casino…"
+too_short = "Give me a little more to go on: a place, a person, a problem."
+refused = "That is one story I will not build. Try a different idea."
+failed = "That one would not hold together this time. Send me the idea again, or take a story from the shelf."
+seeds = [
+    "A night train that has not stopped at a station in three days, and a conductor who will not say why.",
+    "A drowned city where the tide brings back one lost thing each night, and tonight it brought back a person.",
+    "The last bakery on a street the council will demolish on Friday, and an oven that remembers recipes nobody taught it.",
+    "A lighthouse on the edge of a desert of glass, where travellers trade memories for water.",
+    "A wedding at a snowed-in mountain inn, where the ring has vanished and every guest has a reason.",
+    "A salvage crew cutting into a derelict ship whose distress call is dated next week.",
+    "A village that must choose a new guardian by dawn, and the only volunteer is the fox everyone blames for the last one.",
+    "A museum night shift where one exhibit has started leaving notes.",
+]
+
+[cast]
+button = "Play someone else"
+title = "Who will you be?"
+line = "{n}. {name}, {concept} ({stats})"
+too_late = "The story has begun, and it is {name}'s to finish."
+
+[table]
+resting = "The table is resting until tomorrow. Its story is saved exactly where it is."
+hello = "There you are, all of you. I'm the Game Master: an AI, here to tell a story you play together. Send /start to choose one. I read only what is addressed to me: commands, button taps and replies to my own messages."
+welcome = "There you are, all of you. I'm the Game Master: an AI, which you should know. I tell one story and each of you is a hero in it: you say what you do, the dice have their say, and we all find out what happens."
+welcome_back = "There you are, all of you. I kept a light on."
+another = "Another, then."
+shelf = "{count} stories are ready, and each has more than one ending. What you choose together, and how your luck runs, decides which you find. Choose one for this table: whoever chooses it is the host."
+shelf_one = "One story is ready, and it has more than one ending. What you choose together, and how your luck runs, decides which you find. Choose it for this table: whoever chooses it is the host."
+shelf_plain = "{count} stories are ready. Choose one for this table: whoever chooses it is the host."
+shelf_one_plain = "One story is ready. Choose it for this table: whoever chooses it is the host."
+pick = "Whoever describes a world for this table is its host."
+adults = "Stories can turn dark. By taking a seat you confirm you are 18 or older and accept the terms (/terms)."
+someone = "A player"
+seated = "At the table:"
+seat = "• {hero}: {player}"
+seat_host = "• {hero}: {player} (host)"
+open_seats = "Open seats:"
+join_ask = "Tap a hero to take their seat."
+full = "Every seat at this table is taken."
+seat_taken = "That seat is taken."
+you_are = "You are {hero}."
+already_seated = "You are already playing {hero}."
+pace_line = "Pace: {pace}. A round closes {window} after its first move, or as soon as everyone has moved."
+pace_live = "live"
+pace_relaxed = "relaxed"
+pace_post = "play-by-post"
+pace_button = "Pace: {pace}"
+pace_how = "The host can change it: /pace live, /pace relaxed or /pace post."
+pace_next = "It applies from the next round."
+begin_button = "Begin the story"
+begun = "The story has already begun."
+host_begins = "{player} hosts this table and begins the story."
+host_only = "Only the host can do that at this table."
+host_deletes = "Only {player}, who hosts this table, can delete it."
+not_begun = "The story has not begun yet."
+no_seat = "You are not at this table yet. Send /join to take a seat."
+fallen = "Your hero has fallen. You can still read along."
+dice_cast = "The dice for this round are already cast. Tap Try again under the last message."
+party_line = "🎭 At the table: {who}"
+round_open = "Round {n}. Everyone picks a move: tap a choice, or reply to this message with what your hero does."
+round_moved = "Round {n}. Moved: {moved}. Waiting for: {waiting}. The round closes in {left}, or as soon as everyone has moved."
+round_closing = "Round {n}. Moved: {moved}. The dice are rolling."
+locked_in = "{name}: {label}. You can change your move until the round closes."
+locked_in_chance = "{name}: {label}. Your chance that it works: {chance}%. You can change your move until the round closes."
+declared = "✍️ {name}: {label}"
+say_button = "Say it your way"
+x_button = "Soften"
+say_ask = "what does {hero} do? Reply to this message in your own words."
+say_placeholder = "What your hero does"
+say_again = "I could not read that just now. Reply again with what your hero does."
+move_refused = "That is not a move this table will play. Your hero has not acted: choose something else."
+round_refused = "I am closing the book on that thread and turning the page. Some things stay off my table. The round is open again: choose your moves."
+softened = "(Someone at the table asked for this moment to be softened, so it has been taken off the page. Where things stand: {situation})"
+x_done = "Softened. Thank you for saying so."
+x_already = "This moment has already been softened."
+closing = "The host has called the round. The dice are rolling."
+nobody_moved = "Nobody has moved yet this round."
+left = "{hero} leaves the story. Their seat is open."
+new_host = "{player} is the host now."
+empty = "Nobody is left at the table, so the story is back on the shelf."
+already_open = "A story is already open at this table."
+rated = "Thank you. Your rating is in."
+say_it_inline = "At a table, put your words after the command, like this: /{command} what you want to say. Or message me privately."
+private_only = "That one is between you and me: send /{command} in a private chat with me."
+nothing_to_delete = "Nothing has been played at this table yet."
+wipe_ask = "Delete everything this table has played? Every story and every roll here goes, for everyone at the table. It cannot be undone."
+wipe_yes = "Delete this table's stories"
+wipe_no = "Keep them"
+wipe_done = "This table's stories are being deleted now."
+help = """How we play at a table:
+• Send /join to take a seat. Each of you plays one hero.
+• Each round, everyone picks one move: tap a choice, or reply to the scene with what your hero does.
+• The round resolves when everyone has moved, or when its time runs out. If you miss a round, your hero just hangs back.
+• Soften takes the last moment off the page. Anyone can tap it, and nobody is asked why.
+• /sheet, /quests, /recap and /rolls work at any time and cost no time.
+• The host can change the pace (/pace), close a round early (/next), put the story back on the shelf (/new) or delete the table (/deletetable).
+• /leave gives up your seat."""
+
+[allowance]
+# What a player is told when they reach a limit. Every number comes from the price list.
+stories = "This week's new stories are used: Visitors begin {n} a week. The next one opens {when}. A story already begun carries on as usual."
+builds = "This week's world of your own is used: Visitors build {n} a week. The next one opens {when}."
+tables = "This week's table is used: Visitors host {n} a week. The next one opens {when}. Anyone else here can host instead."
+builds_spent = "You have built all {n} worlds your plan allows in this period. It starts afresh on {date}."
+daily_cap = "That was a great deal of story for one day. It is saved exactly where you left it, and it carries on tomorrow."
+backstop = "Something is not right on my side: this account has used far more today than any plan allows. Play is paused until tomorrow while the maker looks, and your story is saved. /support reaches them."
+turns_low = "{left} turns are left in this plan period. It starts afresh on {date}."
+turns_spent = "That was the last of your plan's {n} turns for this period. Until it starts afresh on {date} you play as a Visitor: this story carries on, and new ones are short."
+premium_spent = "That was the last of this period's {n} turns with the premium Game Master. The everyday one carries the story on until {date}."
+
+[plans]
+visitor = "You are playing as a Visitor: complete short stories, {stories} new ones a week ({builds} of them a world you describe), and {tables} table a week to host."
+yours = "Your plan: {name}."
+used = "This period: {used} of {turns} turns used, {builds} worlds left to build. It starts afresh on {date}."
+used_premium = "Premium Game Master turns left: {left}."
+used_walks = "Scenes to step into left: {left}. One is offered when a story of your own ends."
+turns_spent = "This period's turns are used, so until {date} you play as a Visitor."
+renews = "It renews on {date} for {stars} Stars, unless you stop it."
+runs_to = "It runs to {date} and will not renew."
+renews_store = "It renews on {date} through the App Store, unless you stop it there."
+manage_store = "It was bought in the iPhone app. To change or stop it: Settings on your iPhone, your name, Subscriptions."
+in_app = "Plans have a screen of their own here: open Plans from the menu."
+small_print_store = "A plan renews every month through your Apple ID until you cancel it, at least a day before it renews, in Settings on your iPhone, under your name, Subscriptions. What a plan allows is listed here and is its only limit. Buying means you accept the terms."
+elsewhere = "You have {name} through Telegram. It is changed or stopped there: send /plans to the bot."
+not_selling = "Plans are not on sale in the app yet."
+pilot = "It is yours for the pilot, with thanks for playing early."
+given = "It was given to you, and runs to {date}."
+founder = "Founder No. {number}."
+closed = "Paid plans are not open yet."
+test = "⚠️ PAYMENT TEST. Every price here is 1 Star, and only the maker can buy."
+paused = "Buying is paused for the moment. Nothing is wrong with your plan or your stories."
+private_only = "Plans are personal: ask me in our private chat."
+line = "{name}: {stars} Stars every 30 days (about ${usd})"
+buy = "{name} · {stars} Stars"
+change = "Move down to {name}"
+stop = "Stop renewing"
+see = "See the plans"
+lifts_it = "A plan lifts this."
+back = "Back to the plans"
+small_print = "Plans renew every 30 days until you stop them, here or in Telegram under Settings, My Stars. What a plan allows is listed above and is its only limit. Paying means you accept the /terms. /paysupport reaches a person about any payment: Telegram's own support cannot help with purchases made here."
+pay_plan = "{name}: {stars} Stars now, then every 30 days until you stop it."
+pay_once = "{name}: {stars} Stars, once."
+pay = "Pay {stars} Stars"
+upgrade_note = "{name} starts today at its full price, and {current} stops renewing. The days left on {current} are not refunded."
+change_ask = "Move down to {name} when {current} ends on {date}? {current} will stop renewing, and that day I will send you {name}'s checkout. Nothing is charged until you pay it."
+change_yes = "Yes, {name} from then"
+change_done = "Done. {current} runs to {date} and will not renew. That day I will send you {name}'s checkout."
+stop_ask = "Stop {name} renewing? It runs to {date} either way, and your stories stay saved."
+stop_yes = "Yes, stop renewing"
+stop_done = "Renewal is off. {name} runs to {date}. To turn it back on before then: Telegram, Settings, My Stars."
+continue_lead = "Continuing a story is what a plan is for: the same hero, in a full-length story grown from how this one ended."
+
+[plans.blurb]
+# One line a plan, saying only what the game does today. The numbers come from the price list.
+resident = "Continue any story, and tell full-length ones. {turns} turns and {builds} worlds of your own every 30 days. Host tables of {table_size}."
+worldbuilder = "Everything in Resident, with the premium Game Master on {premium_turns} turns, the top writer on {top_beats} endings, a deeper plan behind each of your {builds} worlds, and tables of {table_size}."
+architect = "Everything in Worldbuilder, with the premium Game Master on {premium_turns} turns and the top writer on {top_beats} endings and behind each of your {builds} worlds. A short film where a chapter closes as well as where the story ends ({cutscenes} every 30 days), and {walks} finished stories to step inside."
+
+[plans.about]
+chronicle = "Your finished story as an illustrated keepsake."
+walk = "Step inside the last place of a finished story for about a minute."
+daypass = "A day of the Worldbuilder plan."
+
+[billing]
+# Said to a buyer at the checkout when the answer is no. Each says that nothing was charged.
+closed = "Buying is not open just now. Nothing was charged."
+out_of_date = "This checkout is out of date. Nothing was charged. /plans opens a fresh one."
+not_yours = "This checkout was made for someone else. Nothing was charged. Send me /plans to get your own."
+account_paused = "This account is paused, so it cannot buy anything just now. Nothing was charged. /support reaches a person."
+not_for_sale = "{name} is not on sale just now. Nothing was charged."
+price_changed = "The price has changed since this checkout was made. Nothing was charged. /plans opens a fresh one."
+already_paid = "This checkout has already been paid. Nothing more was charged. /plans opens a fresh one."
+no_more_one_offs = "Single purchases are closed on this account after repeated refunds. Nothing was charged. /paysupport reaches a person."
+already_have = "You already have {name}, to {date}. Nothing was charged."
+have_bigger = "Your {name} plan runs to {date} and includes all of this. Nothing was charged."
+have_elsewhere = "You already have {name}, bought in the iPhone app. Change or stop it there first. Nothing was charged."
+checkout_failed = "I could not open the checkout just now. Nothing was charged. Try again in a minute."
+# Said after something happened to a player's money.
+thanks_plan = "Thank you. You are a {name} now: {stars} Stars, paid up to {date}. It renews then unless you stop it. /plans shows what you have, and /paysupport reaches a person."
+thanks_plan_founder = "Thank you. You are a {name} now, and Founder No. {number}: one of the first to back this game. {stars} Stars, paid up to {date}. It renews then, at this price for as long as you stay, unless you stop it. /plans shows what you have."
+thanks_chronicle = "Thank you: {stars} Stars for {name}. It is yours to use on any finished story."
+thanks_walk = "Thank you: {stars} Stars for {name}. It is yours to use at any finale."
+thanks_daypass = "Thank you: {stars} Stars for {name}. It starts now."
+renewed = "{name} renewed: {stars} Stars, paid up to {date}."
+renews_soon = "A reminder: {name} renews on {date} for {stars} Stars. If your Star balance is short then, the renewal fails and the plan ends, so top up beforehand. To stop it instead: /plans."
+cancelled = "Renewal of {name} is off. It runs to {date}, and your stories stay saved."
+resumed = "{name} will renew again: {stars} Stars on {date}."
+renewal_failed = "{name} could not renew: the payment did not go through, most often because the Star balance was short. You keep the plan until {date}. To carry on after that: /plans."
+ended = "{name} has ended. Your stories are saved, and you play as a Visitor now. /plans brings it back whenever you like."
+ended_change = "{name} has ended. As you asked, here is {next}. Nothing is charged unless you pay."
+refunded = "{stars} Stars have been refunded to you, and {name}, which they paid for, has ended."
+duplicate = "You were charged {stars} Stars for {name}, which you already have. That charge is being refunded now: you do not need to do anything."
+# The same moments for something bought in the iPhone app. Apple takes the money, sends its
+# own receipts, and is where a plan is changed or stopped, so none of these names a price.
+store_thanks_plan = "Thank you. You are a {name} now, paid up to {date}. It renews then through the App Store unless you stop it there."
+store_thanks_plan_founder = "Thank you. You are a {name} now, and Founder No. {number}: one of the first to back this game. Paid up to {date}. It renews then through the App Store unless you stop it there."
+store_thanks_chronicle = "Thank you for {name}. It is yours to use on any finished story."
+store_thanks_walk = "Thank you for {name}. It is yours to use at any finale."
+store_thanks_daypass = "Thank you for {name}. It starts now."
+store_cancelled = "Renewal of {name} is off. It runs to {date}, and your stories stay saved."
+store_resumed = "{name} will renew again on {date}."
+store_renewal_failed = "{name} could not renew: the App Store could not take the payment. You keep the plan until {date} while it tries again. To put it right: Settings on your iPhone, your name, Payment & Shipping."
+store_ended = "{name} has ended. Your stories are saved, and you play as a Visitor now. Plans, in the app, brings it back whenever you like."
+store_refunded = "The App Store has refunded {name}, and it has ended."
+store_double = "You now have two plans: {name} from the iPhone app, and {other} from Telegram. You only need one. To stop {other}: /plans in Telegram. To stop {name}: Settings on your iPhone, your name, Subscriptions."
+
+# -- the commons: who makes this, what is being worked on, where a player stands ---------------
+# None of this is the Game Master speaking. It is the maker, and the game's own plain voice.
+
+[commons]
+private_only = "That one is for our own chat. Open a chat with me and ask there."
+
+[about]
+# Under the name, wherever the name stands by itself.
+word = "n. a richly detailed imaginary world."
+# The promise: one line wherever one line is wanted, and the sentence behind it.
+promise = "Many endings. Find yours."
+promise_more = "What you choose, and how your luck runs, decides which ending you find."
+# Plain, and never left out where the game introduces itself.
+plain = "An AI writes the story. This game is for adults."
+# What Telegram shows of the bot before anyone has pressed Start (512 characters at most),
+# and on its profile (120). Two lines of a story, then the Game Master.
+bot_description = """The ferryman said three coins. You have two.
+
+I'm the Game Master: an AI, which you should know. I tell the story and you are its hero: you say what you do, the dice have their say, and we both find out what happens. Every story on my shelf has more than one ending. For adults. Press Start."""
+bot_short = "Many endings. Find yours. A story game told by an AI Game Master. For adults."
+game = "Paracosm is named for the word: n. a richly detailed imaginary world. It is a game of them: stories you play in words, told by a Game Master that is an AI and written as you play. The stories on the shelf each have more than one ending, and what you choose, and how your luck runs, decides which you find. The dice are real: what you need is set before each roll, and /rolls shows every one."
+maker = "It is made by one person: {name}."
+unsigned = "It is made by one person, who has not signed this page yet."
+reach = "/feedback reaches me, and I read every note. /board shows what I am working on and what players have asked for. /news is the log of what changed."
+follow = "The dev log: {link}"
+
+[board]
+title = "📋 The board: what is being worked on, and what players have asked for. No dates: it ships when it is right."
+now = "🔨 Now"
+next = "⏭ Next"
+considering = "🤔 Asked for (vote for what you want most)"
+shipped = "✅ Shipped lately"
+declined = "🚫 Not going to happen, and why"
+empty = "Nothing is on it yet. /feedback is how something gets here."
+votes = "{n} for it"
+yours = "you are for it"
+how = "Tap one to add your voice. One vote for each thing, as many things as you like. /feedback puts a new idea in front of me."
+how_ask = "/feedback puts a new idea in front of me."
+vote_after_ending = "Votes are for players who have finished a story, and yours counts from your first ending. /feedback reaches me any time."
+voted = "Counted: {title}. If it ships, you will hear from me."
+already = "You are already for that one."
+closed = "That one is no longer open to votes. /board shows where it stands."
+gone = "That is no longer on the board."
+credit_me = "🖊 Name me in the notes"
+credited = "Thank you. Your name will be beside it in /news."
+yours_is_on = "Something you told me is on the board now: {title}. Others can vote for it, and you will hear from me if it ships. /board shows it."
+shipped_asked = "You asked for this, and it is live: {title}.{note}"
+shipped_voted = "You voted for this, and it is live: {title}.{note}"
+
+[news]
+title = "📰 What changed"
+none = "Nothing has been written here yet."
+today = "today"
+days_ago = "{n} days ago"
+asked_by = "Asked for by {names}."
+and_others = " and {n} more"
+
+[me]
+title = "🪪 You, here"
+stories = "Stories finished: {n}."
+passport = "The endings you have found and what you kept: /passport"
+marks = "{marks}"
+
+[marks]
+founder = "🏛 Founder No. {n}"
+endings_1 = "📖 Reached an ending"
+endings_5 = "📚 Five endings"
+endings_20 = "🗝 Twenty endings"
+host = "🪑 Hosted a table"
+voice = "🗳 Has a say on the board"
+asked_shipped = "💡 Asked for something that shipped"
+
+[notes]
+about = "Now and then {maker} writes a short note about the game: what changed, what is next, a question. Never an advert, and never more than one a week."
+the_maker = "the maker"
+state_on = "Notes from the maker: on."
+state_off = "Notes from the maker: off."
+start = "Send me the notes"
+stop = "Stop the notes"
+on = "You will get the notes. /notes turns them off again."
+off = "No notes. /news has everything they would have said."
+
+[maker]
+note = "✉️ A note from {maker}, who makes this game:\n\n{text}\n\n(/notes turns these off. /feedback answers me.)"
+note_unsigned = "✉️ A note from the maker of this game:\n\n{text}\n\n(/notes turns these off. /feedback answers me.)"
+
+[founders]
+title = "🏛 The Founders: the first to back this game. {n} of {of} numbers are taken."
+line = "No. {n} · {who}"
+anon = "a Founder"
+none = "There are no Founders yet. The first players to take a plan are numbered, and keep their price for as long as they stay."
+you = "You are No. {n}. /me lets you put your name on the wall, or take it off."
+how = "The first players to take a plan are numbered, and keep their price for as long as they stay."
+state_named = "Your name is on the Founders' wall."
+state_unnamed = "You are on the Founders' wall by number only."
+show = "Put my name on the wall"
+hide = "Take my name off the wall"
+named = "Your name is on the wall. /founders shows it."
+unnamed = "Your name is off the wall. Your number stays."
+room = "The Founders' room, where I am: {link}"
+
+[pick]
+closed = "The Founders' Pick is not open at the moment."
+founders_only = "The Founders' Pick is for Founders. /founders says who they are."
+nothing = "Nothing is up for the Pick this month yet."
+title = "🏛 The Founders' Pick. Each of these can be done. Choose the one you want next: one pick each a month, and picking again moves it."
+picked = "Your pick this month: {title}."
+moved = "Your pick is moved to: {title}."
+news_title = "The Founders picked: {title}"
+news_body = "{n} Founders chose it this month. It is next."
+
+[jam]
+closed = "The world jam is not open at the moment."
+after_ending = "The world jam is for players who have finished a story."
+title = "🌍 This month's world jam. Players put forward a world of their own; the one with the most votes is named in /news."
+empty = "No worlds have been put forward yet this month."
+how = "To enter yours: /jam A title: one or two sentences about the world. One entry each a month. It must be your own: no one else's characters or worlds."
+entered = "Your world is in: {title}. /jam shows it with the others."
+refused = "That is not a world I can put in front of everyone. Try another, and keep it your own."
+voted = "Counted."
+one_each = "You have already put a world forward this month."
+over = "That entry is from a month that has closed."
+own = "You cannot vote for your own world."
+already = "You have already voted for that one."
+
+[share]
+card_title = "🎴 A card to pass on"
+story = "“{title}” · finished in {turns} turns · one of its {endings} endings found"
+story_one = "“{title}” · finished in {turns} turns"
+own = "“{title}” · built from a player's own idea · finished in {turns} turns"
+own_unnamed = "A story built from a player's own idea · finished in {turns} turns"
+how = "It says nothing of how the story went. Send it to a friend and it opens this story for them, free:"
+how_own = "Send it to a friend, and they can build a world of their own, free:"
+send = "Send to a friend"
+words = "I found one of the {endings} endings of “{title}” in {turns} turns. It is a story you play, told by an AI Game Master, in Paracosm. Which will you find?"
+words_one = "I finished “{title}” in {turns} turns. It is a story you play, told by an AI Game Master, in Paracosm. See how yours ends:"
+words_own = "I made up a world and played it to its ending in Paracosm, where an AI Game Master runs any world you can describe. Make up yours:"
+opened = "A friend sent you this story: {title}."
+opened_own = "A friend finished a story they built themselves here. You can build your own, or take one from the shelf."
+
+[passport]
+title = "🛂 Your passport"
+empty = "Your passport is empty. Finish a story and its ending is stamped here, with something to keep."
+endings = "Endings found:"
+shelf = "  • {title}: {found} of {total}"
+# A story finished before its plan was written again: none of today's endings is found.
+shelf_anew = "  • {title}: told anew since you finished it, with {total} endings to find"
+shelf_one = "  • {title}"
+more = "  … and {n} more"
+keepsakes = "What you kept:"
+keepsake = "  • {item}, from {title}"
+carried = "The newest one goes with your hero into the next story."
+again = "There are endings here you have not found:"
+# The same, as the app draws it: arches, one for each ending found.
+line = "Every ending you have found, and what you carried out of it."
+count = "Endings found · {found} of {of}"
+not_yet = "Not found yet"
+kept = "What you kept"
+kept_from = "Kept from {title}"
+founder = "Founder No. {n}"
+brought = "You still carry {item}, kept from {title}."
+
+[saves]
+title = "📚 Your stories"
+title_table = "📚 This table's stories"
+empty = "Nothing on the shelf yet. Every story you begin here is kept on it."
+open = "Still open"
+finished = "Finished"
+line_open = "  {n}. {title} · {where} · {when}"
+line_ended = "  {n}. {title} · {turns} turns · {when}"
+turn = "turn {turn}"
+playing = " ▶ open now"
+closed = " 🔒"
+today = "today"
+yesterday = "yesterday"
+days_ago = "{n} days ago"
+more = "… and {n} older ones."
+how = "Tap one to come back to it, branch it, take a copy or delete it."
+gone = "That story is no longer on the shelf."
+ended_with = "Ended with “{title}”, in {turns} turns."
+previously = "Previously: {recap}"
+is_playing = "This is the story open now."
+kept_closed = "This one is kept for you, closed. Your plan keeps {n} unfinished at a time: finish or delete one of the others and this opens again. (/plans has room for more.)"
+resume = "Come back to it"
+branch = "Branch it: try another way"
+export = "Take a copy (a text file)"
+delete = "Delete it"
+back_to_shelf = "Back to the shelf"
+back = "Back to {title}. Here is where you left it."
+branch_suffix = " (branch)"
+branched = "A second copy: {title}. The original is on the shelf as it was."
+branch_ended = "A finished story has nothing left to branch. Tell it again from the start instead."
+branch_plan = "Branching a story comes with a plan. /plans shows them."
+full = "Your shelf holds {n} unfinished stories and is full. Finish or delete one first."
+private_only = "That is done in your own chat with me, not at a table."
+exporting = "Writing down {title} for you. One moment."
+exported = "{title}: what happened turn by turn, how it stands, and every roll."
+delete_ask = "Delete “{title}”?"
+delete_what = "Its plan, its state, its journal and its rolls go, and cannot be brought back. Your passport keeps its stamp."
+delete_yes = "Delete it"
+delete_no = "Keep it"
+deleted = "Deleted “{title}”."
+deleted_last = "Deleted “{title}”. The shelf is empty now."
+
+[chronicle]
+told = "Told in Paracosm, {day}. {turns} turns."
+hero = "Played: {who}"
+how_it_went = "HOW IT WENT"
+nothing_yet = "(The first move has not been made.)"
+ended = "HOW IT ENDED: {title}"
+unfinished = "NOT FINISHED: it stands in chapter {chapter} of {of}."
+carried = "{name} carries: {items}"
+footer = "Written by an AI Game Master, with real dice, at your table. The story is yours."
+button = "An illustrated chronicle"
+chapter = "{n} of {of} · {title}"
+close = "THE END: {title}. {turns} turns."
+not_finished = "A chronicle is made of a finished story. This one is still being told."
+already = "The illustrated chronicle of {title} is already in this chat, above."
+on_its_way = "The illustrated chronicle of {title} is being made. It will arrive here."
+pictures_off = "Pictures are not switched on here, so an illustrated chronicle cannot be made."
+started = "The chronicler is at work on {title}: three chapters, each with its own picture. It arrives here in a minute or two."
+offer = "An illustrated chronicle of {title}: the story retold in three chapters, each with a picture of its own, to keep. {stars} Stars, once."
+not_open = "Illustrated chronicles are not open yet."
+not_on_inspired = "An illustrated chronicle is not sold on a story built on someone else's world. One comes with a plan."
+failed = "The chronicle could not be made this time. Nothing was taken for it: ask for it again from /saves."
+failed_partly = "The rest of the chronicle could not be made this time. Ask for it again from /saves and it carries on from where it stopped, at no further cost."
+
+[media]
+chapter_clip = "🎬 As the chapter closed."
+
+[walk]
+button = "Step inside"
+open = "Open the scene"
+again = "Step inside again"
+not_finished = "A scene to step into is made of a story's last place. This story is still being told."
+private_only = "A scene is stepped into from a story of your own, in our own chat. Not at a table of several, yet."
+not_open = "Stepping inside a scene is not open yet."
+on_its_way = "The scene from {title} is being built. It will be said here when it is ready."
+started = "The last place of {title} is being built for you to step into: about a minute. I will say here when it is ready."
+ready = "🌄 Your scene from {title} is ready. It runs for about {seconds} seconds, once, in your browser. You walk, you look around, and there are a few things to do. Nothing you see there changes the story: that stays as you left it."
+pass = "This opens your scene, in your phone's own browser. It is good for {minutes} minutes and for one opening, and only you can make another."
+open_now = "Your scene from {title} is open now, in your browser."
+used = "You have stepped inside {title}. The story is as you left it."
+gone = "That scene is no longer here to open. Ask for it again from /saves."
+waiting = "You have a scene waiting already, from {title}. Open that one first, from /saves."
+offer = "Step inside the last place of {title}: about {seconds} seconds to walk around in it, with a few things to do there. {stars} Stars, once."
+not_on_inspired = "A scene is not sold on a story built on someone else's world. Scenes come with a plan."
+failed = "The scene could not be built this time. Nothing was taken for it: ask for it again from /saves."
+never_began = "The scene did not start. Nothing was taken for it: open it again from here, or from /saves."
+out_of_tries = "The scene would not start, three times over. Nothing was taken for it. If it goes on, tell me with /feedback."
+stopped = "The scene was stopped by the video service's own checker. Nothing was taken for it."
+done = "You are back. The story is as you left it."
+resting = "Scenes are resting for today. Yours is kept: open it tomorrow."
+not_today = "A scene would not start for you three times today. Nothing was taken for any of them, and yours is kept. It is most often the connection: try again tomorrow, or on another network."
+
+[nudge]
+first = "🕯 {title} is as you left it. I kept a light on."
+again = "🕯 {title} is still waiting, just where you stopped."
+last = "🕯 {title} stays on your shelf for whenever you want it. I will not mention it again."
+start = "Remind me when a story waits"
+stop = "No more reminders"
+on = "I will tell you, once in a while, when a story of yours has been left waiting. /me stops it."
+off = "No more reminders."
+state_on = "Reminders are on: I tell you when a story of yours has been left waiting."
+state_off = "Reminders are off: I never write first."
+
+# What a phone is told while nobody is looking at the app. Each shows on a locked screen,
+# to whoever picks the phone up: never a title, a name, or a word of anyone's story.
+[push.reminder]
+title = "A story is waiting"
+body = "It is just as you left it."
+
+[push.answer]
+title = "The maker has answered"
+body = "The answer to your note is in the game."
+
+[push.chronicle]
+title = "Your chronicle is ready"
+body = "Three chapters, each with a picture of its own."
+
+[daily]
+name = "today's chapter"
+not_yet = "The Daily has not begun yet. When it does, a new chapter opens here every day, free: /daily."
+private_only = "Today's chapter is played in your own chat with me: everyone plays it alone, and then compares."
+head = "🗓 The Daily · {serial}, chapter {n}."
+previously = "Yesterday most players reached “{title}”. Today begins from there."
+recap = "Before this chapter: {title}. {sketch}"
+back = "Today's chapter, where you left it."
+one_go = "Everyone gets one go at each day's chapter, and yours is gone. A new one opens at midnight UTC."
+you = "You reached “{title}”."
+everyone = "How everyone's go ended, so far ({n} players):"
+share = "  {share}% “{title}”"
+early = "You are among the first today. Ask again later (/daily) to see how everyone chose."
+tomorrow = "Tomorrow's chapter opens at midnight UTC, from wherever most of you ended today."
+words = "I played today's chapter of {serial} in Paracosm, a story you play, told by an AI Game Master. One go each, and then you see how everyone chose. Yours:"
+
+[saga]
+arc_ends = "{place} ends: {title}"
+ends = "{place}, and the saga ends: {title}"
+next = "On to {place}"
+say_goal = "Tap to let the world decide what comes next. Or tell me, in a sentence, what you are after now."
+waits = "This saga waits where it stands, on your shelf. Its next part opens with a plan that has long stories: /plans."
+
+[length]
+ask = "How long a story?"
+short = "🕯 Short: about ten turns, from its first scene to one of its endings."
+full = "📖 Full: about twenty-five turns."
+feature = "🎬 Feature: one long story in six chapters, about an hour."
+epic = "⚔️ Epic: a saga in five arcs. Each arc ends; the next grows from what you did."
+infinite = "♾ Without end: season after season in one world. You say what you are after, or the world does."
+
+[length.label]
+short = "Short"
+full = "Full"
+feature = "Feature"
+epic = "Epic"
+infinite = "Without end"
+
+[link]
+code = "Your code is {code}. Type it into the app (Settings, then Join my Telegram account) within ten minutes. The app's stories, plan and passport become this account's. It works once."
+from_telegram = "A code comes from Telegram: send /link to the game there, and type the code it gives you here."
+

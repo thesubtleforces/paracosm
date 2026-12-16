@@ -1,0 +1,62 @@
+# Paracosm, as a systemd service.
+#
+# Nothing here is installed by hand. `start.sh` at the top of the repository puts the game
+# in /opt/paracosm with a user of its own, its settings and keys in /etc/paracosm, its
+# stories in /srv/paracosm, and this file where systemd looks for it.
+#
+# /srv/paracosm is the data folder. Before strangers play, it belongs on an encrypted
+# volume: `paracosm doctor` says whether it is.
+
+[Unit]
+Description=Paracosm game engine
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=paracosm
+Group=paracosm
+WorkingDirectory=/opt/paracosm/engine
+Environment=PARACOSM_CONFIG=/etc/paracosm/paracosm.toml
+Environment=PARACOSM_ROOT=/opt/paracosm/engine
+Environment=PYTHONPATH=/opt/paracosm/engine/src
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=/etc/paracosm/env
+
+# The engine needs nothing but Python itself, so there is no virtual environment:
+# /opt/paracosm/python is a link to the system's Python that setup found.
+#
+# The bot does not start if a safeguard is missing: privacy mode off in BotFather, a
+# webhook left set, a damaged database. Read the failure with `paracosm logs`.
+ExecStartPre=/opt/paracosm/python -m paracosm doctor --live
+ExecStart=/opt/paracosm/python -m paracosm run
+
+# Only one process may poll a bot token. systemd runs exactly one.
+Restart=always
+RestartSec=5
+TimeoutStopSec=45
+
+# The engine pings systemd only while the loop that talks to players is alive, so a
+# process that is up but stuck is restarted too.
+WatchdogSec=90
+
+# The service can write its data folder and nothing else.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/paracosm /srv/paracosm-backups
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+CapabilityBoundingSet=
+SystemCallFilter=@system-service
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,10 @@
+[Unit]
+Description=Paracosm nightly check, at a quiet hour
+
+[Timer]
+OnCalendar=*-*-* 10:40:00 UTC
+RandomizedDelaySec=900
+Persistent=true
+
+[Install]
+WantedBy=timers.target

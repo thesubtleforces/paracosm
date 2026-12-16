@@ -1,0 +1,564 @@
+/**
+ * A world being stepped into: the last place of a finished story, built once by a world
+ * model and then walked, looked about and acted in for a minute.
+ *
+ * The page it is on has already traded its pass (src/app/walk.tsx). Here it waits its
+ * turn if every place is taken, joins the scene the game has started, waits the half
+ * minute its world takes to build, and then steers: one thumb walks, the other looks, and
+ * the world says which actions it has. Everything that matters is still the game's to
+ * decide: when the scene begins to count, when it ends, and whether anything is taken for
+ * it. The page shows the picture, steers it, and says that it is still here.
+ *
+ * Nothing seen here changes the story.
+ */
+
+import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+
+import { Body, Busy, Button, Muted, Title } from '@/components/ui';
+import { Hold, Stick } from '@/components/walk-pads';
+import { Colors, Fonts, Spacing } from '@/constants/theme';
+import { type Api, ApiError } from '@/lib/api';
+import { CAN_TRAVEL, travel, type Traveller } from '@/lib/oyster';
+import { API_URL } from '@/lib/session';
+import {
+  asSentence,
+  CAN,
+  clock,
+  codeOf,
+  type Gaze,
+  gazeFrom,
+  gazeOfKeys,
+  isLookKey,
+  isMoveKey,
+  isPicture,
+  JUMP,
+  keyOf,
+  type OpenedWorld,
+  SPRINT,
+  type Step,
+  STEPS,
+  stoppedAt,
+  verbLabel,
+  verbsFrom,
+  type Way,
+  wayFrom,
+  wayOfKeys,
+  whyAfter,
+  wordCounts,
+} from '@/lib/walk';
+
+type Phase = 'waiting' | 'connecting' | 'building' | 'opening' | 'live' | 'over' | 'stopped';
+
+/** The browser's video element, as far as this page uses it. */
+type Picture = { srcObject: unknown; videoWidth?: number; videoHeight?: number };
+
+/** How often the page does things, in milliseconds. A test gives shorter ones. */
+export type WorldTiming = { beat: number; tick: number };
+
+const TIMING: WorldTiming = {
+  beat: 5000, // how often the page says it is still here
+  tick: 500, // how often the clock on the screen is brought up to date
+};
+const MOST_WAITS = 150; // about ten minutes in the line
+
+const DID_NOT_START = 'The scene did not start. Nothing was taken for it.';
+const NOT_HERE = 'This page opens from the game. Tap “Step inside” there, and it brings you back here.';
+
+export type WalkWorldProps = {
+  opened: OpenedWorld;
+  api: Api;
+  wait: (ms: number) => Promise<void>;
+  timing?: Partial<WorldTiming>;
+  /** Whether a test stands in for the browser: then a scene may be shown with no picture. */
+  tested?: boolean;
+  /** Where the page was opened, if inside another app's browser: the game is told. */
+  inside?: '' | 'telegram' | 'app';
+};
+
+type Web = {
+  navigator?: { sendBeacon?: (url: string, body: string) => boolean };
+  addEventListener?: (name: string, handler: (event: never) => void) => void;
+  removeEventListener?: (name: string, handler: (event: never) => void) => void;
+};
+
+const web = globalThis as unknown as Web;
+
+export default function WalkWorld({ opened, api, wait, tested, inside = '', ...props }: WalkWorldProps) {
+  const timing = useMemo(() => ({ ...TIMING, ...props.timing }), [props.timing]);
+  const [phase, setPhase] = useState<Phase>('connecting');
+  const [words, setWords] = useState('');
+  const [ahead, setAhead] = useState(0);
+  const [left, setLeft] = useState(0);
+  const [again, setAgain] = useState(false);
+  const [where, setWhere] = useState('');
+  const [round, setRound] = useState(0);
+  const [verbs, setVerbs] = useState<string[]>([]);
+  // A phone on its side has room between its two sticks for the world's own actions, and
+  // shows the picture nearly twice as large. Upright, they go above the sticks.
+  const screen = useWindowDimensions();
+  const wide = screen.width > screen.height && screen.width >= 560;
+
+  const traveller = useRef<Traveller | null>(null);
+  const video = useRef<Picture | null>(null);
+  const phaseNow = useRef<Phase>('connecting');
+  const endsAt = useRef(0);
+  // How far this try has got, and the vendor's own code for whatever last stood in the way.
+  const stepNow = useRef<Step | ''>('');
+  const whyNow = useRef('');
+  // What each thumb, and the keyboard, is asking for. A thumb on a stick comes first.
+  const thumbs = useRef<{ way: Way; gaze: Gaze }>({ way: 'None', gaze: 'None' });
+  const keys = useRef<{ move: string[]; look: string[] }>({ move: [], look: [] });
+  const sent = useRef('None/None');
+
+  const go = useCallback((next: Phase) => {
+    phaseNow.current = next;
+    setPhase(next);
+  }, []);
+
+  /**
+   * The scene is not going to play on this try. ``placed`` is for a scene that was begun
+   * and did not start: the page then also says how far it had got, which is what whoever
+   * looks into it needs to hear.
+   */
+  const stop = useCallback(
+    (why: string, mayTryAgain = false, placed = false) => {
+      setWords(why);
+      setAgain(mayTryAgain);
+      setWhere(placed ? stoppedAt(stepNow.current, whyNow.current) : '');
+      go('stopped');
+    },
+    [go],
+  );
+
+  /** This try has got as far as ``step``. */
+  const reach = useCallback((step: Step) => {
+    if (STEPS.indexOf(step) > (stepNow.current ? STEPS.indexOf(stepNow.current) : -1)) stepNow.current = step;
+  }, []);
+
+  /** The scene is over for this page: let go of the picture, and tell the game. */
+  const leave = useCallback(
+    async (toPhase: Phase = 'over') => {
+      const travelling = traveller.current;
+      traveller.current = null;
+      if (phaseNow.current !== 'stopped') go(toPhase);
+      if (travelling) await travelling.leave();
+      await api.walkLeave(opened.token, stepNow.current, whyNow.current).catch(() => undefined);
+    },
+    [api, go, opened.token],
+  );
+
+  const becameLive = useCallback(() => {
+    if (phaseNow.current !== 'opening' || !traveller.current) return;
+    reach('picture');
+    endsAt.current = Date.now() + opened.seconds * 1000;
+    setLeft(opened.seconds);
+    go('live');
+    void api
+      .walkBeat(opened.token, true, stepNow.current, whyNow.current)
+      .then((beat) => {
+        if (beat.status === 'live') endsAt.current = Date.now() + beat.left * 1000;
+      })
+      .catch(() => undefined);
+  }, [api, go, opened.seconds, opened.token, reach]);
+
+  // -- waiting for a place, joining the scene, its world being built ------------------------------
+
+  useEffect(() => {
+    let here = true;
+    (async () => {
+      if (!CAN_TRAVEL && !tested) {
+        stop('A scene opens in your browser, from the link the game gives you.');
+        return;
+      }
+      try {
+        for (let tries = 0; here && tries < MOST_WAITS; tries += 1) {
+          const answer = await api.walkEnter(opened.token, CAN, inside);
+          if (!here) {
+            // The page went while it was asking. A scene begun for it is handed straight
+            // back: left to be found quiet, it would be held at the vendor meanwhile, at the
+            // game's cost, and counted as a start of this player's that came to nothing.
+            if (answer.status === 'go') void api.walkLeave(opened.token).catch(() => undefined);
+            return;
+          }
+          if (answer.status === 'wait') {
+            setAhead(answer.ahead);
+            go('waiting');
+            await wait(Math.max(1, answer.again_in) * 1000);
+            continue;
+          }
+          go('connecting');
+          // A new try: nothing is known of it yet.
+          stepNow.current = 'join';
+          whyNow.current = '';
+          setVerbs([]);
+          endsAt.current = Date.now() + answer.left * 1000;
+          const travelling = await travel({
+            go: { jwt: answer.jwt, session: answer.session, standin: answer.standin === true },
+            words: opened.scene,
+            video: video.current,
+            still: () => api.walkStill(opened.token),
+            watch: {
+              onStep: (step) => {
+                reach(step);
+                if (!here || phaseNow.current === 'stopped' || phaseNow.current === 'over') return;
+                go(step === 'built' || step === 'started' ? 'opening' : 'building');
+              },
+              onTrouble: (code) => {
+                whyNow.current = whyAfter(whyNow.current, code);
+              },
+              onVerbs: (said) => setVerbs(verbsFrom(said)),
+              onOver: () => {
+                if (!here) return;
+                if (phaseNow.current === 'live') void leave();
+                else if (phaseNow.current !== 'stopped' && phaseNow.current !== 'over') {
+                  void leave('stopped');
+                  stop(DID_NOT_START, true, true);
+                }
+              },
+            },
+          });
+          if (!here) {
+            await travelling.leave();
+            void api.walkLeave(opened.token).catch(() => undefined);
+            return;
+          }
+          traveller.current = travelling;
+          if (phaseNow.current !== 'stopped' && phaseNow.current !== 'over') go('opening');
+          // In a browser the picture itself is waited for: a scene has begun when the page
+          // holds one of real size. Where a test stands in for the browser there is none.
+          if (wordCounts(Platform.OS, video.current)) becameLive();
+          return;
+        }
+        if (here) stop('The line did not move. Nothing was taken: open the scene again from the game.');
+      } catch (error) {
+        if (!here) return;
+        const refused = error instanceof ApiError;
+        if (!refused) whyNow.current = whyAfter(whyNow.current, codeOf(error));
+        await api.walkLeave(opened.token, stepNow.current, whyNow.current).catch(() => undefined);
+        // The game's own word is final. Trouble on the way to the picture may be tried again.
+        stop(refused ? asSentence(error.message, NOT_HERE) : DID_NOT_START, !refused, !refused);
+      }
+    })();
+    return () => {
+      here = false;
+    };
+  }, [api, becameLive, go, inside, leave, opened, reach, round, stop, tested, wait]);
+
+  // -- still here, and how long is left -----------------------------------------------------------
+
+  useEffect(() => {
+    if (phase === 'waiting' || phase === 'over' || phase === 'stopped') return undefined;
+    const beats = setInterval(() => {
+      void api
+        .walkBeat(opened.token, phaseNow.current === 'live', stepNow.current, whyNow.current)
+        .then((beat) => {
+          if (beat.status === 'live') {
+            if (phaseNow.current === 'live') endsAt.current = Date.now() + beat.left * 1000;
+          } else if (phaseNow.current === 'live') void leave();
+          else if (beat.status === 'ready') {
+            // The game ended a scene that never began: nothing was taken for it.
+            const travelling = traveller.current;
+            traveller.current = null;
+            void travelling?.leave();
+            stop(DID_NOT_START, true, true);
+          } else void leave();
+        })
+        .catch(() => undefined);
+    }, timing.beat);
+    const ticks = setInterval(() => {
+      if (phaseNow.current !== 'live') return;
+      const seconds = Math.max(0, Math.ceil((endsAt.current - Date.now()) / 1000));
+      setLeft(seconds);
+      if (seconds === 0) void leave();
+    }, timing.tick);
+    return () => {
+      clearInterval(beats);
+      clearInterval(ticks);
+    };
+  }, [api, leave, opened.token, phase, stop, timing]);
+
+  // -- a page that is closed takes its scene with it ------------------------------------------------
+
+  useEffect(() => {
+    const bye = () => {
+      if (phaseNow.current !== 'over' && phaseNow.current !== 'stopped') {
+        const at = stepNow.current ? { at: stepNow.current } : {};
+        const why = stepNow.current && whyNow.current ? { why: whyNow.current } : {};
+        web.navigator?.sendBeacon?.(
+          `${API_URL}/v1/walk/leave`,
+          JSON.stringify({ token: opened.token, ...at, ...why }),
+        );
+      }
+    };
+    web.addEventListener?.('pagehide', bye);
+    return () => {
+      web.removeEventListener?.('pagehide', bye);
+      bye();
+      void traveller.current?.leave();
+    };
+  }, [opened.token]);
+
+  // -- steering ---------------------------------------------------------------------------------
+
+  /** Tell the world what is wanted now, if that has changed: a thumb first, then the keys. */
+  const steer = useCallback(() => {
+    if (phaseNow.current !== 'live') return;
+    const way = thumbs.current.way !== 'None' ? thumbs.current.way : wayOfKeys(keys.current.move);
+    const gaze = thumbs.current.gaze !== 'None' ? thumbs.current.gaze : gazeOfKeys(keys.current.look);
+    const asked = `${way}/${gaze}`;
+    if (asked === sent.current) return;
+    sent.current = asked;
+    traveller.current?.steer(way, gaze);
+  }, []);
+
+  const walk = useCallback(
+    (dx: number, dy: number) => {
+      thumbs.current = { ...thumbs.current, way: wayFrom(dx, dy) };
+      steer();
+    },
+    [steer],
+  );
+  const look = useCallback(
+    (dx: number, dy: number) => {
+      thumbs.current = { ...thumbs.current, gaze: gazeFrom(dx, dy) };
+      steer();
+    },
+    [steer],
+  );
+  const hold = useCallback((action: string) => {
+    if (phaseNow.current === 'live') traveller.current?.hold(action);
+  }, []);
+  const act = useCallback((verb: string) => {
+    if (phaseNow.current === 'live') traveller.current?.act(verb);
+  }, []);
+
+  useEffect(() => {
+    if (phase !== 'live') return undefined;
+    sent.current = 'None/None';
+    const down = (event: { key: string; repeat?: boolean; preventDefault: () => void }) => {
+      const key = keyOf(event.key);
+      if (!key) return;
+      event.preventDefault();
+      if (event.repeat) return;
+      if (key === 'space') hold(JUMP);
+      else if (key === 'shift') hold(SPRINT);
+      else {
+        const held = isMoveKey(key) ? keys.current.move : keys.current.look;
+        if (!held.includes(key)) held.push(key);
+        steer();
+      }
+    };
+    const up = (event: { key: string }) => {
+      const key = keyOf(event.key);
+      if (!key) return;
+      if (key === 'space' || key === 'shift') hold('');
+      else {
+        if (isMoveKey(key)) keys.current.move = keys.current.move.filter((one) => one !== key);
+        if (isLookKey(key)) keys.current.look = keys.current.look.filter((one) => one !== key);
+        steer();
+      }
+    };
+    // A key let go while the page is not looked at is never heard of again: everything is
+    // let go, so that nothing keeps steering by itself.
+    const blur = () => {
+      keys.current = { move: [], look: [] };
+      thumbs.current = { way: 'None', gaze: 'None' };
+      sent.current = 'None/None';
+      traveller.current?.rest();
+    };
+    web.addEventListener?.('keydown', down as (event: never) => void);
+    web.addEventListener?.('keyup', up as (event: never) => void);
+    web.addEventListener?.('blur', blur as (event: never) => void);
+    return () => {
+      web.removeEventListener?.('keydown', down as (event: never) => void);
+      web.removeEventListener?.('keyup', up as (event: never) => void);
+      web.removeEventListener?.('blur', blur as (event: never) => void);
+    };
+  }, [hold, phase, steer]);
+
+  // -- what is on the screen ----------------------------------------------------------------------
+
+  // One function for as long as the page lives. A new one at every redraw would be handed
+  // the element again each time.
+  const hang = useCallback((found: Picture | null) => {
+    video.current = found;
+  }, []);
+
+  const picture =
+    Platform.OS === 'web'
+      ? createElement('video', {
+          ref: hang,
+          autoPlay: true,
+          playsInline: true,
+          muted: true,
+          // "Playing" alone is not the scene: a failed connection plays a black speck. The
+          // picture has begun when it has the size of one, which may be a moment later.
+          onPlaying: () => isPicture(video.current) && becameLive(),
+          onResize: () => isPicture(video.current) && becameLive(),
+          style: { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain' },
+        })
+      : null;
+
+  // The world's own actions, a button each.
+  const actions = verbs.length ? (
+    <View style={wide ? styles.between : styles.verbs} pointerEvents="box-none">
+      {verbs.map((verb) => (
+        <Hold
+          key={verb}
+          id={`walk-verb-${verb}`}
+          label={verbLabel(verb)}
+          onDown={() => act(verb)}
+          onUp={() => undefined}
+        />
+      ))}
+    </View>
+  ) : null;
+
+  return (
+    <View style={styles.stage}>
+      {picture}
+      {phase === 'live' ? (
+        <View style={styles.hud} pointerEvents="box-none">
+          <View pointerEvents="box-none">
+            <View style={styles.top} pointerEvents="box-none">
+              <Text testID="walk-left" style={[styles.pill, left <= 10 && styles.pillLow]}>
+                {clock(left)}
+              </Text>
+              <Pressable testID="walk-leave" accessibilityRole="button" onPress={() => void leave()}>
+                <Text style={styles.pill}>Leave</Text>
+              </Pressable>
+            </View>
+            {wide || Platform.OS !== 'web' ? null : (
+              <Text testID="walk-turn" style={styles.hint}>
+                Turn your phone on its side for a bigger picture.
+              </Text>
+            )}
+          </View>
+          <View style={styles.bottom} pointerEvents="box-none">
+            {wide ? null : actions}
+            <View style={styles.pads} pointerEvents="box-none">
+              <View style={styles.pad}>
+                <Stick id="walk-stick" label="Walk" onMove={walk} />
+                <Text style={styles.under}>Walk</Text>
+              </View>
+              {wide ? actions : null}
+              <View style={styles.pad}>
+                <View style={styles.holds}>
+                  <Hold id="walk-jump" label="Jump" onDown={() => hold(JUMP)} onUp={() => hold('')} />
+                  <Hold id="walk-sprint" label="Sprint" onDown={() => hold(SPRINT)} onUp={() => hold('')} />
+                </View>
+                <Stick id="look-stick" label="Look" onMove={look} />
+                <Text style={styles.under}>Look</Text>
+              </View>
+            </View>
+          </View>
+        </View>
+      ) : null}
+      {phase !== 'live' ? (
+        <View style={styles.curtain}>
+          <View style={styles.words}>
+            {opened.title ? <Muted>{opened.title}</Muted> : null}
+            {phase === 'waiting' ? (
+              <>
+                <Title>{ahead > 0 ? `${ahead} ahead of you` : 'You are next'}</Title>
+                <Body testID="walk-status">
+                  Every place is taken just now. Your scene starts as soon as one is free. Nothing is taken
+                  for it while you wait.
+                </Body>
+              </>
+            ) : null}
+            {phase === 'connecting' ? <Busy label="Finding the place" /> : null}
+            {phase === 'building' ? (
+              <>
+                <Busy label="Building your world" />
+                <Body testID="walk-status">
+                  It is made for you, from your story’s last place. This takes about half a minute.
+                </Body>
+              </>
+            ) : null}
+            {phase === 'opening' ? (
+              <>
+                <Busy label="Opening it" />
+                <Body testID="walk-status">Your world is built. Its picture is on the way.</Body>
+              </>
+            ) : null}
+            {phase === 'over' ? (
+              <>
+                <Title>You are back</Title>
+                <Body testID="walk-status">
+                  Nothing you saw there changes the story. That is as you left it, in the game. You can
+                  close this page.
+                </Body>
+              </>
+            ) : null}
+            {phase === 'stopped' ? (
+              <>
+                <Title>The scene is not open</Title>
+                <Body testID="walk-status">{words}</Body>
+                {where ? <Muted testID="walk-where">{where}</Muted> : null}
+                {again ? (
+                  <Button
+                    kind="accent"
+                    testID="walk-again"
+                    label="Try again"
+                    onPress={() => {
+                      setAgain(false);
+                      go('connecting');
+                      setRound((n) => n + 1);
+                    }}
+                  />
+                ) : null}
+              </>
+            ) : null}
+          </View>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+const FILL = { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 } as const;
+
+const styles = StyleSheet.create({
+  stage: { flex: 1, backgroundColor: '#000' },
+  hud: { ...FILL, justifyContent: 'space-between', padding: Spacing.three },
+  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  pill: {
+    color: Colors.text,
+    backgroundColor: 'rgba(18,20,27,0.72)',
+    paddingVertical: Spacing.two,
+    paddingHorizontal: Spacing.three,
+    borderRadius: 999,
+    fontSize: 16,
+    fontFamily: Fonts.sansBold,
+    overflow: 'hidden',
+  },
+  pillLow: { color: Colors.accent },
+  bottom: { gap: Spacing.three },
+  hint: { color: Colors.text, opacity: 0.55, fontFamily: Fonts.sans, fontSize: 13, textAlign: 'center', marginTop: Spacing.three },
+  verbs: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two, justifyContent: 'center' },
+  // On its side: between the two sticks, along the bottom, level with them.
+  between: {
+    flex: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.two,
+    justifyContent: 'center',
+    alignItems: 'flex-end',
+    paddingHorizontal: Spacing.three,
+    paddingBottom: 22,
+  },
+  pads: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
+  pad: { gap: Spacing.two, alignItems: 'center' },
+  holds: { flexDirection: 'row', gap: Spacing.two },
+  under: { color: Colors.text, opacity: 0.6, fontFamily: Fonts.sans, fontSize: 12 },
+  curtain: {
+    ...FILL,
+    backgroundColor: 'rgba(18,20,27,0.94)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: Spacing.four,
+  },
+  words: { maxWidth: 520, gap: Spacing.three },
+});

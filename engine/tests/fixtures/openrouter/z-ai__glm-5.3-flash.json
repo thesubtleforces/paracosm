@@ -1,0 +1,69 @@
+{
+  "model": "z-ai/glm-5.3-flash",
+  "ok": true,
+  "reasoning_setting": {
+    "effort": "low",
+    "exclude": true
+  },
+  "no_retention_route": true,
+  "attempts": 2,
+  "error": "",
+  "request": {
+    "schema_name": "scene",
+    "max_tokens": 700
+  },
+  "response": {
+    "id": "gen-1797051529-tF9ExOoZVTa4n8CcqvZw",
+    "object": "chat.completion",
+    "created": 1797051529,
+    "model": "z-ai/glm-5.3-flash",
+    "provider": "Relace",
+    "system_fingerprint": null,
+    "service_tier": null,
+    "choices": [
+      {
+        "index": 0,
+        "logprobs": null,
+        "finish_reason": "stop",
+        "native_finish_reason": "stop",
+        "message": {
+          "role": "assistant",
+          "content": "{\"narration\": \"You slam your shoulder against the lamp-room door. Salt-caked hinges shriek, then give way all at once, and you stumble into the glass-walled room as rain lashes the panes. Below, through the murk, you glimpse the supply ship's lantern crawling toward the reef. The great lamp sits dark, wick cold, oil tank half-full. The lens is jammed with grime, and the match cabinet is shut fast.\", \"outcome_echo\": \"success\", \"choices\": [{\"label\": \"Fill and trim the lamp immediately\", \"stat\": \"presence\", \"difficulty\": \"easy\", \"advances_goal\": true}, {\"label\": \"Force open the match cabinet\", \"stat\": \"presence\", \"difficulty\": \"easy\", \"advances_goal\": true}, {\"label\": \"Scramble below to check the oil stores\", \"stat\": \"presence\", \"difficulty\": \"easy\", \"advances_goal\": false}]}",
+          "refusal": null
+        }
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 122,
+      "completion_tokens": 221,
+      "total_tokens": 343,
+      "cost": 2.16696e-05,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 0,
+        "audio_tokens": 0,
+        "video_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 2.16696e-05,
+        "upstream_inference_prompt_cost": 4.3432e-06,
+        "upstream_inference_completions_cost": 1.73264e-05
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 16,
+        "image_tokens": 0,
+        "audio_tokens": 0
+      }
+    }
+  },
+  "measured": {
+    "latency_ms": 4772,
+    "cost_usd": 2.16696e-05,
+    "tokens_in": 122,
+    "tokens_out": 221,
+    "tokens_cached": 0,
+    "tokens_reasoning": 16,
+    "stop_reason": "end"
+  }
+}

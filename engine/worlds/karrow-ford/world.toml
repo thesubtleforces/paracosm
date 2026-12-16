@@ -1,0 +1,122 @@
+id = "karrow-ford"
+title = "The Bridge at Karrow Ford"
+emoji = "🛡"
+shape = "siege"
+rating = "PG-13"
+genre = "fantasy last stand"
+pitch = "You are one of twelve tired soldiers holding the only bridge for thirty miles, and a mercenary army means to cross it tonight. Hold it until dawn, or the valley behind you loses its winter grain."
+# Two lines that have already begun this story. One opens the shelf, a different one
+# each time. It tells only what the first scene shows.
+hook = "Twelve of you hold the bridge. Across the river they are still lighting campfires."
+goal = "Hold the bridge at Karrow Ford until the relief column arrives at dawn."
+stakes = "The valley's winter grain, and everyone who starves without it."
+tone = "gritty low-fantasy last stand, grim humour, hard choices"
+# How its pictures are drawn: one of the five house styles, and then the story's own
+# colours and light. The house style's own sentence leads every picture's prompt, and
+# these words follow it into every picture, a face included: so they name colours and
+# light, and nothing that could be drawn.
+house = "linocut"
+style = "torch orange and slate blue inks, low firelight"
+
+# The story's own colours: the app wears them while it is played. Each is read
+# against the others before it is used, and a set whose words could not be read is
+# left for the quiet look.
+# Moss and wet timber at dusk, and torchlight on the bridge.
+[look]
+ground = "#141A14"
+surface = "#1E271E"
+line = "#334033"
+text = "#EDF0E6"
+muted = "#A7B19F"
+accent = "#F0A45A"
+on_accent = "#1F1206"
+
+[clock]
+unit = "hours"
+until = "dawn and the relief column"
+steps = 4
+
+[first_chapter]
+title = "Before the Storm"
+
+[[first_chapter.objectives]]
+id = "defences"
+label = "defences readied"
+total = 3
+lead = "Inspect the portcullis chains"
+
+[opening]
+location = "The gatehouse on the bridge at Karrow Ford"
+situation = "The Red Company is camped across the river and will attack tonight. The garrison is twelve soldiers with a cracked portcullis. Relief is promised by dawn."
+picture = "A stone gatehouse on an old bridge at dusk, a handful of soldiers on the wall, hundreds of campfires across a dark river."
+narration = """
+Across the Karrow the campfires of the Red Company are being lit, one by one, more than you can count before you stop wanting to. The old bridge is the only crossing for thirty miles, and tonight its gatehouse is yours: twelve tired soldiers, a cracked portcullis, and a horn nobody has blown in years. The relief column is promised by dawn. On the far bank a drum begins, slow and patient.
+"""
+
+[[opening.choices]]
+label = "Shore up the cracked portcullis"
+kind = "make"
+stat = "might"
+difficulty = "routine"
+risk = "time"
+objective = "defences"
+
+[[opening.choices]]
+label = "Rally the twelve with a plan"
+kind = "persuade"
+stat = "presence"
+difficulty = "routine"
+risk = "trouble"
+objective = "defences"
+
+[[opening.choices]]
+label = "Climb up and count their fires"
+kind = "climb"
+
+[[cast]]
+name = "Brenna Holt"
+concept = "a sergeant with twenty years on the wall"
+look = "a scarred, square-shouldered woman in dented mail, grey braid, a voice that carries"
+hp = 12
+inventory = ["notched longsword", "signal horn"]
+stats = { might = 2, presence = 1, spirit = 1, wits = 0, agility = -1 }
+
+[[cast]]
+name = "Quill"
+concept = "the garrison's clerk and reluctant engineer"
+look = "a thin, ink-stained man in an oversized iron helm, a surveyor's chain looped at his belt"
+hp = 9
+inventory = ["surveyor's chain", "pot of pitch"]
+stats = { wits = 2, agility = 1, spirit = 1, presence = 0, might = -1 }
+
+[[cast]]
+name = "Anwen"
+concept = "a wandering field surgeon"
+look = "a steady-eyed woman in a travel-stained grey cloak, sleeves rolled, a satchel that clinks"
+hp = 10
+inventory = ["surgeon's satchel", "flask of spirits"]
+stats = { spirit = 2, wits = 1, presence = 1, might = 0, agility = -1 }
+
+[[cast]]
+name = "Rook"
+concept = "a poacher pressed into service"
+look = "a lean, quiet figure in mismatched leathers, a hunting bow, eyes on the exits"
+hp = 11
+inventory = ["hunting bow", "coil of snare wire"]
+stats = { agility = 2, wits = 1, might = 1, spirit = 0, presence = -1 }
+
+[[cast]]
+name = "Hale Corbin"
+concept = "a herald with a banner and nobody left to carry it for"
+look = "a straight-backed young captain in a mud-spattered tabard over mail, a furled banner over one shoulder"
+hp = 9
+inventory = ["company banner", "pouch of sealed orders"]
+stats = { presence = 2, agility = 1, spirit = 1, wits = 0, might = -1 }
+
+[[cast]]
+name = "Old Marta"
+concept = "the ferrywoman who has worked this crossing for forty years"
+look = "a wiry old woman in an oilskin cape, forearms like rope, a boat pole taller than she is"
+hp = 11
+inventory = ["boat pole", "ferry lantern"]
+stats = { spirit = 2, might = 1, wits = 1, presence = 0, agility = -1 }

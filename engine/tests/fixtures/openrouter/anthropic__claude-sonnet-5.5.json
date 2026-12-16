@@ -1,0 +1,69 @@
+{
+  "model": "anthropic/claude-sonnet-5.5",
+  "ok": true,
+  "reasoning_setting": {
+    "effort": "low",
+    "exclude": true
+  },
+  "no_retention_route": true,
+  "attempts": 2,
+  "error": "",
+  "request": {
+    "schema_name": "scene",
+    "max_tokens": 700
+  },
+  "response": {
+    "id": "gen-1797051551-qK2E8dcZI5ZFo6Xm7HGo",
+    "object": "chat.completion",
+    "created": 1797051551,
+    "model": "anthropic/claude-sonnet-5.5",
+    "provider": "Anthropic",
+    "system_fingerprint": null,
+    "service_tier": "default",
+    "choices": [
+      {
+        "index": 0,
+        "logprobs": null,
+        "finish_reason": "stop",
+        "native_finish_reason": "end_turn",
+        "message": {
+          "role": "assistant",
+          "content": "{\"narration\":\"You set your shoulder against the swollen door and heave. The wood groans, shrieks against its frame, then gives way all at once, and you stumble into the lamp-room. Rain hammers the glass in sheets. The great lens looms before you, cold and dark, its brass fittings slick with salt. Through the streaming panes, far out in the black, a faint ship's lantern bobs toward the reef. The oil reservoir sits half-empty, and the wick mechanism hangs crooked.\",\"outcome_echo\":\"success\",\"choices\":[{\"label\":\"Straighten the wick mechanism and strike a flame to light the lamp\",\"stat\":\"agility\",\"difficulty\":\"hard\",\"advances_goal\":true},{\"label\":\"Refill the oil reservoir from the spare cask before lighting anything\",\"stat\":\"might\",\"difficulty\":\"routine\",\"advances_goal\":true},{\"label\":\"Signal the ship with your handheld lantern while you study the damage\",\"stat\":\"presence\",\"difficulty\":\"routine\",\"advances_goal\":false}]}",
+          "refusal": null
+        }
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 682,
+      "completion_tokens": 335,
+      "total_tokens": 1017,
+      "cost": 0,
+      "is_byok": true,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 546,
+        "audio_tokens": 0,
+        "video_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.004987,
+        "upstream_inference_prompt_cost": 0.001637,
+        "upstream_inference_completions_cost": 0.00335
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 0,
+        "audio_tokens": 0
+      }
+    }
+  },
+  "measured": {
+    "latency_ms": 3696,
+    "cost_usd": 0.004987,
+    "tokens_in": 136,
+    "tokens_out": 335,
+    "tokens_cached": 0,
+    "tokens_reasoning": 0,
+    "stop_reason": "end"
+  }
+}

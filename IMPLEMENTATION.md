@@ -1,5 +1,11 @@
 # Paracosm — Implementation Guide
 
+> **This guide is for the classic edition:** the persona and skill pack for Hermes Agent,
+> for a private table of friends. It still works as described here, and it is no longer
+> developed. Paracosm is now an engine of its own, set up with one command: see
+> [README.md](README.md). Do not use the classic edition for a bot that strangers can
+> reach: its guard rails are instructions to a model, not limits in code.
+
 From zero to a Telegram bot that runs worlds. Budget: ~30–45 minutes, most of it waiting
 on account signups.
 

@@ -1,0 +1,85 @@
+[
+ {
+  "method": "POST",
+  "url": "https://queue.fal.run/xai/tts/v1",
+  "sent": {
+   "text": "Snowmelt drips from the eaves of the bell tower, and above you the great Thaw Bell hangs mute.",
+   "voice": "ara",
+   "language": "en"
+  },
+  "status": 200,
+  "answer": {
+   "status": "IN_QUEUE",
+   "request_id": "00000000-0000-7000-8000-000000000003",
+   "response_url": "https://queue.fal.run/xai/tts/requests/00000000-0000-7000-8000-000000000003",
+   "status_url": "https://queue.fal.run/xai/tts/requests/00000000-0000-7000-8000-000000000003/status",
+   "cancel_url": "https://queue.fal.run/xai/tts/requests/00000000-0000-7000-8000-000000000003/cancel",
+   "logs": null,
+   "metrics": {},
+   "queue_position": 0,
+   "user_queue_position": 0,
+   "user_queued_count": 1
+  }
+ },
+ {
+  "method": "GET",
+  "url": "https://queue.fal.run/xai/tts/requests/00000000-0000-7000-8000-000000000003/status",
+  "sent": null,
+  "status": 202,
+  "answer": {
+   "status": "IN_PROGRESS",
+   "request_id": "00000000-0000-7000-8000-000000000003",
+   "response_url": "https://queue.fal.run/xai/tts/requests/00000000-0000-7000-8000-000000000003",
+   "status_url": "https://queue.fal.run/xai/tts/requests/00000000-0000-7000-8000-000000000003/status",
+   "cancel_url": "https://queue.fal.run/xai/tts/requests/00000000-0000-7000-8000-000000000003/cancel",
+   "logs": null,
+   "metrics": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "https://queue.fal.run/xai/tts/requests/00000000-0000-7000-8000-000000000003/status",
+  "sent": null,
+  "status": 202,
+  "answer": {
+   "status": "IN_PROGRESS",
+   "request_id": "00000000-0000-7000-8000-000000000003",
+   "response_url": "https://queue.fal.run/xai/tts/requests/00000000-0000-7000-8000-000000000003",
+   "status_url": "https://queue.fal.run/xai/tts/requests/00000000-0000-7000-8000-000000000003/status",
+   "cancel_url": "https://queue.fal.run/xai/tts/requests/00000000-0000-7000-8000-000000000003/cancel",
+   "logs": null,
+   "metrics": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "https://queue.fal.run/xai/tts/requests/00000000-0000-7000-8000-000000000003/status",
+  "sent": null,
+  "status": 200,
+  "answer": {
+   "status": "COMPLETED",
+   "request_id": "00000000-0000-7000-8000-000000000003",
+   "response_url": "https://queue.fal.run/xai/tts/requests/00000000-0000-7000-8000-000000000003",
+   "status_url": "https://queue.fal.run/xai/tts/requests/00000000-0000-7000-8000-000000000003/status",
+   "cancel_url": "https://queue.fal.run/xai/tts/requests/00000000-0000-7000-8000-000000000003/cancel",
+   "logs": null,
+   "metrics": {
+    "inference_time": 1.5810000896453857
+   }
+  }
+ },
+ {
+  "method": "GET",
+  "url": "https://queue.fal.run/xai/tts/requests/00000000-0000-7000-8000-000000000003",
+  "sent": null,
+  "status": 200,
+  "answer": {
+   "audio": {
+    "url": "https://v3b.fal.media/files/b/00000000/example.mp3",
+    "content_type": "audio/mpeg",
+    "file_name": "xai_tts_output.mp3",
+    "file_size": 92928
+   }
+  }
+ }
+]

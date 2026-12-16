@@ -1,0 +1,120 @@
+[
+ {
+  "method": "POST",
+  "url": "https://queue.fal.run/blackforestlabs/flux-3/klein/text-to-image",
+  "sent": {
+   "prompt": "storybook gouache, alpine blues and lantern gold, soft snowlight. A slight young woman in a wool coat too big for her, rope-callused hands, a tuning fork on a cord, climbing a ladder inside a timber bell tower. No text, no lettering, no watermark.",
+   "image_size": {
+    "width": 896,
+    "height": 672
+   },
+   "enable_prompt_expansion": false,
+   "enable_safety_checker": true,
+   "output_format": "jpeg",
+   "num_images": 1
+  },
+  "status": 200,
+  "answer": {
+   "status": "IN_QUEUE",
+   "request_id": "00000000-0000-7000-8000-000000000000",
+   "response_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000000",
+   "status_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000000/status",
+   "cancel_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000000/cancel",
+   "logs": null,
+   "metrics": {},
+   "queue_position": 0,
+   "user_queue_position": 0,
+   "user_queued_count": 1
+  }
+ },
+ {
+  "method": "GET",
+  "url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000000/status",
+  "sent": null,
+  "status": 202,
+  "answer": {
+   "status": "IN_PROGRESS",
+   "request_id": "00000000-0000-7000-8000-000000000000",
+   "response_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000000",
+   "status_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000000/status",
+   "cancel_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000000/cancel",
+   "logs": null,
+   "metrics": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000000/status",
+  "sent": null,
+  "status": 202,
+  "answer": {
+   "status": "IN_PROGRESS",
+   "request_id": "00000000-0000-7000-8000-000000000000",
+   "response_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000000",
+   "status_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000000/status",
+   "cancel_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000000/cancel",
+   "logs": null,
+   "metrics": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000000/status",
+  "sent": null,
+  "status": 202,
+  "answer": {
+   "status": "IN_PROGRESS",
+   "request_id": "00000000-0000-7000-8000-000000000000",
+   "response_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000000",
+   "status_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000000/status",
+   "cancel_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000000/cancel",
+   "logs": null,
+   "metrics": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000000/status",
+  "sent": null,
+  "status": 200,
+  "answer": {
+   "status": "COMPLETED",
+   "request_id": "00000000-0000-7000-8000-000000000000",
+   "response_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000000",
+   "status_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000000/status",
+   "cancel_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000000/cancel",
+   "logs": null,
+   "metrics": {
+    "inference_time": 2.453000068664551
+   }
+  }
+ },
+ {
+  "method": "GET",
+  "url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000000",
+  "sent": null,
+  "status": 200,
+  "answer": {
+   "images": [
+    {
+     "url": "https://v3b.fal.media/files/b/00000000/example.jpg",
+     "content_type": "image/jpeg",
+     "file_name": "Y7AbKVXFhA1TUS0ckQrIx_oUO717pM.jpg",
+     "file_size": null,
+     "width": 896,
+     "height": 672
+    }
+   ],
+   "timings": {
+    "prompt_expansion": 6.990000031237287e-06,
+    "inference": 2.14633200199998,
+    "safety_checker": 0.017105620999984694
+   },
+   "seed": 1982080446,
+   "has_nsfw_concepts": [
+    false
+   ],
+   "prompt": "storybook gouache, alpine blues and lantern gold, soft snowlight. A slight young woman in a wool coat too big for her, rope-callused hands, a tuning fork on a cord, climbing a ladder inside a timber bell tower. No text, no lettering, no watermark."
+  }
+ }
+]

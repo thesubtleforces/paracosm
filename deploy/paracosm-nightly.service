@@ -1,0 +1,25 @@
+# The nightly check: the model the game is really using plays a guided story, the fixed
+# scenes and the referee quiz, and must refuse what no rating allows. It spends a few
+# cents from the "nightly" budget line. A failure is left in the database, and the running
+# bot tells the maker.
+
+[Unit]
+Description=Paracosm nightly check of the model in use
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=paracosm
+Group=paracosm
+WorkingDirectory=/opt/paracosm/engine
+Environment=PARACOSM_CONFIG=/etc/paracosm/paracosm.toml
+Environment=PARACOSM_ROOT=/opt/paracosm/engine
+Environment=PYTHONPATH=/opt/paracosm/engine/src
+EnvironmentFile=/etc/paracosm/env
+ExecStart=/opt/paracosm/python -m paracosm bakeoff --quick
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/srv/paracosm
+PrivateTmp=true
+UMask=0077

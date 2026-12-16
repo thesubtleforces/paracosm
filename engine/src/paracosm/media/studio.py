@@ -1,0 +1,819 @@
+"""The studio: which scenes get a picture, a clip or a voice, and how each reaches the table.
+
+Media is a chaser. The scene and its choices are always on screen first; whatever is made
+for it arrives a moment later as a message of its own, and a scene that the story has
+already left gets nothing. Nothing here can slow a turn or fail one: every way of going
+wrong ends with the game as it was, in words.
+
+Two halves:
+
+- ``after_scene`` runs inside a turn. It makes no network call. It decides, from the
+  player's plan and their own settings, whether this scene is due something, and leaves a
+  job in the turn's outbox if it is.
+- The jobs run in the background. Each one makes its piece once, books what it cost once,
+  counts it against the plan once, and sends it once, through the table's own queue so it
+  never lands in the middle of a scene.
+
+The row in ``media`` is what makes "once" true when a job runs twice.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+from urllib.parse import urlparse
+
+from paracosm.app import Services
+from paracosm.core.actions import Action
+from paracosm.core.jobs import MAX_ATTEMPTS, PICTURE, Job, RetryLater
+from paracosm.game.models import CampaignState, load_state
+from paracosm.game.narrator import planned
+from paracosm.game.spine import Spine
+from paracosm.llm.costs import BudgetExceeded
+from paracosm.media import faces
+from paracosm.media.config import MediaConfig, Piece, load_media
+from paracosm.media.fal import Fal, MediaError, MediaRefused
+from paracosm.media.prompts import (
+    beat_prompt,
+    clip_prompt,
+    closing_words,
+    picture_prompt,
+    portrait_prompt,
+)
+from paracosm.net import HttpError, HttpTimeout, HttpUnreachable, fetch_bytes
+from paracosm.paths import WORLDS_DIR
+from paracosm.safety.classifier import classify
+from paracosm.store import mediastore
+from paracosm.store.tables import TableStore
+
+if TYPE_CHECKING:
+    from paracosm.core.engine import Engine
+
+PICTURE_JOB, CLIP_JOB, VOICE_JOB, FACE_JOB = PICTURE, "clip", "voice", "face"
+STEERING = "steering"  # a clip's row while the longer kind is being made at the video vendor
+# Pictures go out ahead of clips and voices: they are quick, and they are what is missed.
+# A face is looked for on another page, later: it waits behind a scene's own picture.
+PRIORITY = {PICTURE_JOB: 3, FACE_JOB: 5, VOICE_JOB: 6, CLIP_JOB: 7}
+OPENING_FILE = "opening.jpg"
+PORTRAIT_FRESH_SECONDS = 20 * 3600.0  # a portrait is drawn again before the vendor drops it
+NORMAL_GAP, FEWER_BEATS = 3, ("opening", "chapter", "ending")
+MAX_VOICE_CHARS = 900
+LAST, COUNT = "art_last", "art_count"
+KEPT_BEATS = ("opening", "ending")  # the pictures of a story that are kept with it
+PORTRAIT_KEY = "portrait:"  # a table's note of the portrait kept for a story
+
+# What a deliverer does with a finished piece: (chat, kind, source, caption, story, of=...).
+# It returns the platform's own name for what it sent (a Telegram file id), "" if it sent
+# it but has no name for it, or None if it could not be sent. ``story`` is the story the
+# piece belongs to, for a platform that keeps what it shows beside that story. ``of`` is
+# the scene it was made for, by that scene's place in the table's order, for a platform
+# that sets a picture over its scene; 0 for a piece that is of no one scene.
+Show = Callable[..., str | None]
+
+
+class MovedOn(Exception):
+    """The scene a piece was made for is no longer the one on screen."""
+
+
+@dataclass(frozen=True)
+class Made:
+    url: str
+    cost: float
+    piece: str
+
+
+class Studio:
+    def __init__(
+        self,
+        engine: Engine,
+        fal: Fal | None,
+        config: MediaConfig | None = None,
+        *,
+        worlds_dir: Path = WORLDS_DIR,
+    ) -> None:
+        self.engine = engine
+        self.svc: Services = engine.svc
+        self.fal = fal
+        self.config = config or load_media()
+        self.worlds_dir = worlds_dir
+        # How each platform shows a piece: set by the front end that can.
+        self.shows: dict[str, Show] = {}
+        # How a platform addresses a picture the game keeps for it: given the story and
+        # the kept file's name, the address its front end shows. A platform that keeps
+        # what it is sent (Telegram) has none, and is handed the vendor's own link.
+        self.keeps: dict[str, Callable[[str, str], str]] = {}
+        self.fetch = fetch_bytes  # how a made file is fetched, to be kept
+        # The longer cutscene, made at the video vendor (media/steered.py), where there is
+        # a key for it. Tried first where it fits; the short kind is made if it fails.
+        self.steered: Any = None
+
+    def install(self) -> Studio:
+        self.engine.media = self.after_scene
+        self.engine.faces = self.after_meeting
+        self.engine.extra_jobs.update(
+            {PICTURE_JOB: self.picture_job, CLIP_JOB: self.clip_job, VOICE_JOB: self.voice_job,
+             FACE_JOB: self.face_job}
+        )  # fmt: skip
+        return self
+
+    # -- inside a turn: is this scene due anything? ------------------------------------------------
+
+    def _payer(self, action: Action) -> str:
+        """Whose plan a table's media counts against: the host's, at a table of several."""
+        table = self.svc.identities.get_table(action.table_id)
+        if table is not None and table.kind == "group" and table.host_player_id:
+            return table.host_player_id
+        return action.player_id
+
+    def starter_art(self, world_id: str) -> Path | None:
+        """The opening picture a starter world ships with, if it has one."""
+        if not world_id or "/" in world_id or world_id.startswith("."):
+            return None
+        path = self.worlds_dir / world_id / OPENING_FILE
+        return path if path.is_file() else None
+
+    def after_scene(
+        self,
+        action: Action,
+        state: CampaignState,
+        campaign_id: str,
+        seq: int,
+        beat: str,
+        picture: str,
+        narration: str = "",
+        looks: Mapping[str, str] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Jobs to leave behind a scene. ``beat`` is "opening", "scene", "chapter" (one
+        has just closed) or "ending". Remembers in the story's own notes when it last
+        asked for a picture, so the pace holds across restarts. ``looks`` is how those
+        the story has met look, by name: a picture of one is then of who their face is."""
+        if self.svc.switches.get("media_paused"):
+            return []
+        table = self.svc.identities.get_table(action.table_id)
+        if table is None or table.platform not in self.shows:
+            return []  # a terminal, say: nothing made there could be shown
+        payer = self._payer(action)
+        common = {"campaign": campaign_id, "seq": seq, "player": payer, "beat": beat}
+        items: list[dict[str, Any]] = []
+        # "No pictures" means no pictures: it says nothing about being read to.
+        wanted = state.settings.pictures != "off"
+        kind = self._picture_kind(state, payer, beat, picture) if wanted else None
+        if kind is not None:
+            state.notes[LAST] = state.turn
+            state.notes[COUNT] = int(state.notes.get(COUNT, 0)) + 1
+            payload = {**common, "kind": kind, "scene": picture, "world": state.world_id}
+            if looks and kind != "starter":
+                payload["looks"] = dict(looks)
+            if kind != "starter" and self._left(payer, "cutscenes") > 0:
+                if beat == "ending":
+                    payload["then_clip"] = True
+                elif beat == "chapter" and self._chapter_clips(payer):
+                    # A chapter's clip is still worth showing a few moves into the next
+                    # chapter, which is where it arrives for anyone who plays on.
+                    payload.update(then_clip=True, lingers=state.chapter)
+                if payload.get("then_clip"):
+                    # How the scene ends: the second beat of a clip long enough to have one.
+                    payload["then"] = closing_words(narration)
+            items.append(self._job(PICTURE_JOB, payload))
+        if (
+            narration
+            and self.fal is not None
+            and getattr(state.settings, "voice", "off") == "on"
+            and self._left(payer, "voice") > 0
+        ):
+            words = narration[:MAX_VOICE_CHARS]
+            items.append(self._job(VOICE_JOB, {**common, "kind": "voice", "words": words}))
+        return items
+
+    def after_meeting(
+        self,
+        action: Action,
+        state: CampaignState,
+        campaign_id: str,
+        spine: Spine | None,
+        names: Sequence[str],
+    ) -> list[dict[str, Any]]:
+        """Jobs to leave behind a scene that introduced someone: their face, where it is
+        this story's to draw. That is for a player whose plan keeps characters
+        recognisable, of someone the plan gives a look, when no face of them was drawn
+        on this machine already. It counts as one of the plan's pictures."""
+        if not names or self.fal is None or self.svc.switches.get("media_paused"):
+            return []
+        if self.svc.config.people_faces == faces.OFF or state.settings.pictures == "off":
+            return []
+        table = self.svc.identities.get_table(action.table_id)
+        if table is None or table.platform not in self.shows:
+            return []
+        payer = self._payer(action)
+        player = self.svc.identities.get_player(payer)
+        standing = self.svc.entitlements.standing(player)
+        if standing.plan is None or not standing.plan.consistent_characters:
+            return []
+        left = standing.left("pictures")
+        spines_dir = self.svc.config.home / "worlds"
+        items: list[dict[str, Any]] = []
+        for name in names:
+            person = planned(name, spine)
+            if person is None or not person.look.strip():
+                continue  # someone the narrator brought in: nothing says how they look
+            file = faces.face_name(state.style, person.look)
+            if faces.find(spines_dir, state.world_id, file) is not None:
+                continue  # drawn here when the plan was written
+            if left <= len(items):
+                break
+            items.append(
+                self._job(FACE_JOB, {
+                    "campaign": campaign_id, "player": payer, "kind": "face",
+                    "look": person.look, "style": state.style, "file": file,
+                })
+            )  # fmt: skip
+        return items
+
+    def _job(self, job: str, payload: dict[str, Any]) -> dict[str, Any]:
+        return {"kind": "job", "job": job, "payload": payload, "priority": PRIORITY[job]}
+
+    def _left(self, player_id: str, what: str) -> int:
+        player = self.svc.identities.get_player(player_id)
+        return self.svc.entitlements.standing(player).left(what) if player else 0
+
+    def _chapter_clips(self, player_id: str) -> bool:
+        """Whether this player's plan follows a chapter's picture with a clip."""
+        player = self.svc.identities.get_player(player_id)
+        plan = self.svc.entitlements.standing(player).plan if player else None
+        return bool(plan is not None and plan.chapter_cutscenes)
+
+    def _picture_kind(
+        self, state: CampaignState, payer: str, beat: str, picture: str
+    ) -> str | None:
+        """Which kind of picture this scene gets, or None for none."""
+        if beat == "opening" and self.starter_art(state.world_id) is not None:
+            return "starter"  # made once, long ago: free to show to anyone
+        if self.fal is None or not picture.strip():
+            return None
+        player = self.svc.identities.get_player(payer)
+        standing = self.svc.entitlements.standing(player)
+        if standing.plan is None:
+            # A Visitor's own world gets its title picture, and that is all.
+            return "picture" if beat == "opening" else None
+        if standing.left("pictures") <= 0:
+            return None
+        level = state.settings.pictures
+        since = state.turn - int(state.notes.get(LAST, -99))
+        due = (
+            beat in FEWER_BEATS
+            or (level == "more" and since >= 1)
+            or (level == "normal" and since >= NORMAL_GAP)
+        )
+        if level == "fewer":
+            due = beat in FEWER_BEATS
+        if not due:
+            return None
+        if beat in ("opening", "ending") and standing.left("key_art") > 0:
+            return "key_art"
+        return "consistent" if standing.plan.consistent_characters else "picture"
+
+    # -- the row that makes "once" true ------------------------------------------------------------
+
+    def _row(self, job_id: str) -> dict[str, Any] | None:
+        row = self.svc.db.query_one("SELECT * FROM media WHERE id = ?", (job_id,))
+        return dict(row) if row else None
+
+    def _write(self, job: Job, kind: str, status: str, **fields: Any) -> None:
+        now = self.svc.clock.now()
+        payload = job.payload
+        with self.svc.db.tx() as conn:
+            conn.execute(
+                "INSERT INTO media (id, table_id, campaign_id, seq, kind, status, url, handle, "
+                "cost_usd, detail, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(id) DO UPDATE SET status = excluded.status, "
+                "url = COALESCE(excluded.url, media.url), "
+                "handle = COALESCE(excluded.handle, media.handle), "
+                "cost_usd = media.cost_usd + excluded.cost_usd, "
+                "detail = COALESCE(excluded.detail, media.detail), "
+                "updated_at = excluded.updated_at",
+                (
+                    job.id, job.table_id, payload.get("campaign"), payload.get("seq"), kind,
+                    status, fields.get("url"), fields.get("handle"),
+                    float(fields.get("cost", 0.0)), fields.get("detail"), now, now,
+                ),
+            )  # fmt: skip
+
+    # -- what a job needs to know about its table --------------------------------------------------
+
+    def _still_current(self, job: Job) -> CampaignState | None:
+        """The story's state if this job's scene is still the one on screen, else None."""
+        table_id, campaign_id = job.table_id, str(job.payload.get("campaign") or "")
+        if not table_id or not TableStore.exists(self.svc.config.home, table_id):
+            return None
+        with TableStore(self.svc.config.home, table_id, self.svc.clock) as store:
+            campaign = store.campaign(campaign_id)
+            if campaign is None or store.active_campaign_id() != campaign_id:
+                return None
+            state = load_state(campaign.state)
+        if state.pending_seq == int(job.payload.get("seq", -1)):
+            return state
+        lingers = job.payload.get("lingers")
+        if job.kind == CLIP_JOB and lingers is not None and not state.ended:
+            # A chapter's clip, made while the player played on: shown for as long as the
+            # story is still in the chapter that opened as that one closed.
+            return state if state.chapter == int(lingers) else None
+        return None
+
+    def _show(self, job: Job, kind: str, source: str | Path, caption: str = "") -> str | None:
+        """Send a piece through the table's own queue, behind whatever it is doing.
+
+        Returns the platform's name for it, or None if it could not be sent. Raises
+        ``MovedOn`` if the scene it was made for is no longer the one on screen.
+        """
+        table = self.svc.identities.get_table(job.table_id or "")
+        show = self.shows.get(table.platform) if table is not None else None
+        if table is None or show is None:
+            return None
+        external = table.external_id
+
+        def send() -> str | None:
+            if self._still_current(job) is None:
+                raise MovedOn()
+            return show(
+                external, kind, source, caption, str(job.payload.get("campaign") or ""),
+                of=int(job.payload.get("seq") or 0),
+            )  # fmt: skip
+
+        return self.svc.queues.submit(table.id, send).result(timeout=90)
+
+    # -- pictures that are kept ----------------------------------------------------------------
+
+    def _from_vendor(self, url: str) -> bool:
+        """Whether an address is one of the vendor's own file hosts, over https. Nothing
+        is ever fetched from anywhere else, whatever an answer says."""
+        try:
+            parts = urlparse(url)
+        except ValueError:
+            return False
+        host = (parts.hostname or "").lower()
+        return parts.scheme == "https" and any(
+            host == known or host.endswith("." + known) for known in self.config.keep_from
+        )
+
+    def _copy(self, job: Job, url: str, note: str = "") -> str | None:
+        """Copy a made picture into its table's own folder, beside its story. Returns the
+        name it is kept under, or None when it could not be copied. ``note`` is a key
+        under which the table writes that name down, to find the picture again."""
+        table_id, campaign = job.table_id or "", str(job.payload.get("campaign") or "")
+        if not table_id or not campaign or not self._from_vendor(url):
+            return None
+        try:
+            data, kind = self.fetch(url, max_bytes=mediastore.MAX_BYTES, timeout=20.0)
+        except (HttpError, HttpTimeout, HttpUnreachable):
+            return None
+        home, clock = self.svc.config.home, self.svc.clock
+
+        def keep() -> str | None:
+            # Behind whatever the table is doing: a story deleted meanwhile keeps nothing.
+            if not TableStore.exists(home, table_id):
+                return None
+            with TableStore(home, table_id, clock) as store:
+                row = store.campaign(campaign)
+                if row is None or row.status == "deleted":
+                    return None
+                name = mediastore.keep(home, table_id, campaign, data, kind)
+                if name and note:
+                    store.meta_set(note, name)
+            return name
+
+        try:
+            return self.svc.queues.submit(table_id, keep).result(timeout=30)
+        except Exception:  # a picture not kept is shown from the vendor, for a day
+            return None
+
+    def kept(self, job: Job, url: str) -> str:
+        """Where to show a picture that is one to keep. On a platform that does not keep
+        what it is sent, that is a copy in the table's own folder. Anywhere else, and
+        whenever a copy cannot be made, it is the vendor's link, which lasts a day."""
+        table = self.svc.identities.get_table(job.table_id or "")
+        place = self.keeps.get(table.platform) if table is not None else None
+        if place is None:
+            return url
+        name = self._copy(job, url)
+        return place(str(job.payload.get("campaign") or ""), name) if name else url
+
+    # -- making things -------------------------------------------------------------------------
+
+    def _line(self, player_id: str) -> str:
+        return self.engine.line_for(self.svc.identities.get_player(player_id))
+
+    def _spend(self, job: Job, piece: Piece, role: str, cost: float, ms: int, ok: bool) -> None:
+        payer = str(job.payload.get("player") or "")
+        kind = "video" if role == "cutscene" else ("voice" if role == "narration" else "image")
+        self.svc.ledger.record(
+            budget=self._line(payer), kind=kind, cost_usd=cost if ok else 0.0,
+            player_id=payer or None, table_id=job.table_id, role=role, model=piece.endpoint,
+            units=1.0, latency_ms=ms, ok=ok, idem=f"media:{job.id}:{role}",
+        )  # fmt: skip
+
+    def _make(
+        self,
+        job: Job,
+        role: str,
+        payload: dict[str, Any],
+        *,
+        chars: int = 0,
+        low_priority: bool = False,
+    ) -> Made:
+        """Ask the vendor for one piece, and book it. Raises MediaError or BudgetExceeded."""
+        piece = self.config.piece(role)
+        if self.fal is None or piece is None:
+            raise MediaRefused(f"nothing here makes a {role}")
+        cost = piece.cost(chars)
+        payer = str(job.payload.get("player") or "")
+        self.svc.ledger.check(self._line(payer), cost)
+        today = self.spent_today()
+        if today + cost > self.config.daily_usd:
+            raise BudgetExceeded("media today", today, self.config.daily_usd)
+        began = self.svc.clock.monotonic()
+        try:
+            result = self.fal.run(
+                piece.endpoint, payload, wait_seconds=piece.wait_seconds,
+                expire_seconds=self.config.expire_seconds, low_priority=low_priority,
+            )  # fmt: skip
+        except MediaError:
+            self._spend(job, piece, role, cost, self._ms(began), ok=False)
+            raise
+        ms = self._ms(began)
+        if any(result.get("has_nsfw_concepts") or []):
+            # The vendor made it and its own checker flagged it. It is paid for and
+            # never shown.
+            self._spend(job, piece, role, cost, ms, ok=True)
+            raise MediaRefused("the vendor's safety checker flagged it")
+        url = _url_of(result)
+        if not url:
+            self._spend(job, piece, role, cost, ms, ok=False)
+            raise MediaRefused("the vendor's answer held no file")
+        self._spend(job, piece, role, cost, ms, ok=True)
+        return Made(url, cost, role)
+
+    def _ms(self, began: float) -> int:
+        return int((self.svc.clock.monotonic() - began) * 1000)
+
+    def spent_today(self) -> float:
+        since = self.svc.clock.now() - 86_400.0
+        value = self.svc.db.scalar(
+            "SELECT COALESCE(SUM(cost_usd), 0) FROM usage_ledger "
+            "WHERE kind IN ('image', 'video', 'voice') AND ts >= ?",
+            (since,),
+        )
+        return float(value or 0.0)
+
+    def _image_payload(self, piece: Piece, prompt: str, reference: str = "") -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "prompt": prompt,
+            "enable_prompt_expansion": False,  # the prompt is the style: it is not rewritten
+            "enable_safety_checker": self.config.safety,
+            "output_format": "jpeg",
+            "num_images": 1,
+        }
+        if piece.options.get("aspect_ratio"):
+            payload["aspect_ratio"] = str(piece.options["aspect_ratio"])  # a shape, not a size
+        else:
+            payload["image_size"] = {
+                "width": int(piece.options.get("width", 896)),
+                "height": int(piece.options.get("height", 672)),
+            }
+        if reference:
+            payload["image_urls"] = [reference]
+        return payload
+
+    def _portrait(self, job: Job, state: CampaignState) -> str:
+        """A picture of the hero to draw their scenes from: the newest still fresh, or a
+        new one. "" if there is nobody to draw or it cannot be made."""
+        hero = next((seat for seat in state.players() if seat.look), None)
+        campaign = str(job.payload.get("campaign") or "")
+        if hero is None:
+            return ""
+        fresh = self.svc.clock.now() - PORTRAIT_FRESH_SECONDS
+        row = self.svc.db.query_one(
+            "SELECT url FROM media WHERE campaign_id = ? AND kind = 'portrait' AND url IS NOT NULL "
+            "AND created_at >= ? ORDER BY created_at DESC LIMIT 1",
+            (campaign, fresh),
+        )
+        if row is not None:
+            return str(row["url"])
+        # The vendor has let the last one go. If a copy was kept, the hero is drawn from
+        # that same portrait, handed over whole: a face that was drawn again every day
+        # would not stay the same face.
+        kept = self._kept_portrait(job)
+        if kept:
+            return kept
+        piece = self.config.piece("portrait")
+        if piece is None:
+            return ""
+        try:
+            made = self._make(
+                _named(job, "portrait"), "portrait",
+                self._image_payload(piece, portrait_prompt(state.style, hero.look)),
+            )  # fmt: skip
+        except (MediaError, BudgetExceeded):
+            return ""
+        self._write(_named(job, "portrait"), "portrait", "made", url=made.url, cost=made.cost)
+        self._copy(job, made.url, note=PORTRAIT_KEY + campaign)
+        return made.url
+
+    def _kept_portrait(self, job: Job) -> str:
+        """The portrait kept beside a story, as an address that holds the picture itself,
+        or "" when none was kept."""
+        table_id, campaign = job.table_id or "", str(job.payload.get("campaign") or "")
+        home = self.svc.config.home
+        if not table_id or not campaign or not TableStore.exists(home, table_id):
+            return ""
+        with TableStore(home, table_id, self.svc.clock) as store:  # a look: it only reads
+            name = store.meta_get(PORTRAIT_KEY + campaign)
+        found = mediastore.read(home, table_id, campaign, name) if name else None
+        if found is None:
+            return ""
+        data, kind = found
+        return f"data:{kind};base64,{base64.b64encode(data).decode('ascii')}"
+
+    # -- the jobs ------------------------------------------------------------------------------
+
+    def picture_job(self, job: Job) -> None:
+        kind = str(job.payload.get("kind") or "picture")
+        row = self._row(job.id)
+        if row is not None and row["status"] in ("sent", "skipped", "failed"):
+            return
+        if kind == "starter":
+            self._starter(job)
+            return
+        state = self._still_current(job)
+        if state is None:
+            self._write(job, kind, "skipped", detail="the story had moved on")
+            return
+        url = str(row["url"]) if row and row.get("url") else ""
+        if not url:
+            made = self._picture(job, state, kind)
+            if made is None:
+                return
+            url = made.url
+            self._write(job, kind, "made", url=url, cost=made.cost)
+            payer = str(job.payload.get("player") or "")
+            self.engine.record_use(payer, "key_art" if kind == "key_art" else "pictures", 1,
+                                   f"media:{job.id}")  # fmt: skip
+        shown = self.kept(job, url) if job.payload.get("beat") in KEPT_BEATS else url
+        self._deliver(job, kind, "photo", shown)
+        if job.payload.get("then_clip"):
+            self.engine.jobs.add(
+                CLIP_JOB, table_id=job.table_id, priority=PRIORITY[CLIP_JOB],
+                payload={**job.payload, "kind": "clip", "still": url}, job_id=f"clip:{job.id}",
+            )  # fmt: skip
+
+    def face_job(self, job: Job) -> None:
+        """The face of someone a story has just introduced: drawn once, counted once, and
+        kept beside the story. Nothing is sent anywhere: it is there for the page that
+        gathers the people of the story, the next time that page is opened."""
+        row = self._row(job.id)
+        if row is not None and row["status"] in ("sent", "skipped", "failed"):
+            return
+        payload = job.payload
+        campaign, file = str(payload.get("campaign") or ""), str(payload.get("file") or "")
+        look, style = str(payload.get("look") or ""), str(payload.get("style") or "")
+        piece = self.config.piece("portrait")
+        if not campaign or not faces.NAME_RE.fullmatch(file) or not look or piece is None:
+            self._write(job, "face", "skipped", detail="nothing to draw")
+            return
+        url = str(row["url"]) if row and row.get("url") else ""
+        if not url:
+            prompt = portrait_prompt(style, look, hero=False)
+            if classify(prompt, "world_prompt") is not None:
+                self._write(job, "face", "failed", detail="the look was not one to draw")
+                self.svc.events.log("media.refused", table_id=job.table_id, kind="face",
+                                    why="prompt")  # fmt: skip
+                return
+            try:
+                made = self._make(job, "portrait", self._image_payload(piece, prompt))
+            except (MediaError, BudgetExceeded) as exc:
+                self._gave_up(job, "face", exc)
+                return
+            url = made.url
+            self._write(job, "face", "made", url=url, cost=made.cost)
+            self.engine.record_use(str(payload.get("player") or ""), "pictures", 1,
+                                   f"media:{job.id}")  # fmt: skip
+        kept = self._copy(job, url, note=f"{faces.KEPT_KEY}{campaign}:{file}")
+        if kept is None:
+            self._write(job, "face", "failed", detail="it could not be kept")
+            return
+        self._write(job, "face", "sent")
+
+    def _picture(self, job: Job, state: CampaignState, kind: str) -> Made | None:
+        scene = str(job.payload.get("scene") or "")
+        looks = {seat.name: seat.look for seat in state.seats if seat.look}
+        met = job.payload.get("looks")
+        if isinstance(met, dict):
+            # Those the story has met, as their faces show them. A hero's own look wins.
+            looks = {**{str(k): str(v) for k, v in met.items() if v}, **looks}
+        prompt = picture_prompt(state.style, scene, looks, rating=state.settings.rating)
+        if classify(prompt, "world_prompt") is not None:
+            self._write(job, kind, "failed", detail="the prompt was not one to draw")
+            self.svc.events.log("media.refused", table_id=job.table_id, kind=kind, why="prompt")
+            return None
+        role, reference = kind, ""
+        if kind == "consistent":
+            reference = self._portrait(job, state)
+            role = "consistent" if reference else "picture"
+        piece = self.config.piece(role)
+        assert piece is not None
+        try:
+            return self._make(job, role, self._image_payload(piece, prompt, reference))
+        except (MediaError, BudgetExceeded) as exc:
+            self._gave_up(job, kind, exc)
+            return None
+
+    def _gave_up(self, job: Job, kind: str, exc: Exception) -> None:
+        """A piece that could not be made. The scene stands as it is, in words."""
+        self._write(job, kind, "failed", detail=f"{type(exc).__name__}: {str(exc)[:160]}")
+        self.svc.events.log(
+            "media.failed", table_id=job.table_id, kind=kind, error=type(exc).__name__,
+            idem=f"media:{job.id}",
+        )  # fmt: skip
+
+    def _deliver(self, job: Job, kind: str, as_what: str, source: str | Path) -> None:
+        # A clip that may arrive after its scene says what it is of.
+        late = job.kind == CLIP_JOB and job.payload.get("lingers") is not None
+        caption = self.svc.strings.t("media.chapter_clip") if late else ""
+        try:
+            handle = self._show(job, as_what, source, caption)
+        except MovedOn:
+            self._write(job, kind, "skipped", detail="made, but the story had moved on")
+            return
+        except Exception as exc:  # a send whose fate is unknown is never tried again
+            self._write(job, kind, "failed", detail=f"send: {type(exc).__name__}")
+            return
+        if handle is None:
+            self._write(job, kind, "failed", detail="it could not be sent")
+            return
+        self._write(job, kind, "sent", handle=handle or None)
+        self.svc.events.log("media.shown", table_id=job.table_id, kind=kind, idem=f"shown:{job.id}")
+
+    def _starter(self, job: Job) -> None:
+        """A starter world's own opening picture. The platform is handed the file the
+        first time and its own name for it ever after."""
+        world_id = str(job.payload.get("world") or "")
+        path = self.starter_art(world_id)
+        if path is None or self._still_current(job) is None:
+            self._write(job, "starter", "skipped", detail="nothing to show, or too late")
+            return
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+        key = f"media:starter:{world_id}:{digest}"
+        known = self.svc.db.kv_get(key)
+        handle = self._show_safely(job, "photo", known or path)
+        if handle is None and known:
+            # A name the platform no longer knows (a new bot, say): hand over the file.
+            handle = self._show_safely(job, "photo", path)
+        if handle is None:
+            self._write(job, "starter", "skipped", detail="not shown")
+            return
+        if handle:
+            self.svc.db.kv_set(key, handle)
+        self._write(job, "starter", "sent", handle=handle or None)
+        self.svc.events.log(
+            "media.shown", table_id=job.table_id, kind="starter", idem=f"shown:{job.id}"
+        )
+
+    def _show_safely(self, job: Job, as_what: str, source: str | Path) -> str | None:
+        try:
+            return self._show(job, as_what, source)
+        except Exception:
+            return None
+
+    def clip_job(self, job: Job) -> None:
+        row = self._row(job.id)
+        if row is not None and row["status"] in ("sent", "skipped", "failed"):
+            return
+        state = self._still_current(job)
+        if state is None:
+            self._write(job, "clip", "skipped", detail="the story had moved on")
+            return
+        payer = str(job.payload.get("player") or "")
+        looks = {seat.name: seat.look for seat in state.seats if seat.look}
+        steered = self.steered if job.table_id else None
+        if steered is not None and steered.waiting(job).is_file():
+            # Made before the game last stopped, and not yet sent: it is sent now.
+            self._send_steered(job, payer)
+            return
+        url = str(row["url"]) if row and row.get("url") else ""
+        if not url:
+            piece = self.config.piece("cutscene")
+            if piece is None or self._left(payer, "cutscenes") <= 0:
+                self._write(job, "clip", "skipped", detail="no cutscenes left")
+                return
+            # The longer kind is tried once for a clip. A job picked up again after the
+            # game stopped in the middle of one goes straight to the short kind: what the
+            # vendor ran the first time is booked by the watcher of its runs.
+            tried = row is not None and row["status"] == STEERING
+            if steered is not None and not tried and self._steer(job, looks):
+                self._send_steered(job, payer)
+                return
+            self.engine.jobs.touch(job.id)  # still at work: the short kind takes a while too
+            payload = {
+                "prompt": clip_prompt(str(job.payload.get("scene") or ""), looks),
+                "image_url": str(job.payload.get("still") or ""),
+                "duration": int(piece.options.get("seconds", 5)),
+                "resolution": str(piece.options.get("resolution", "768P")),
+                "prompt_expansion_mode": "disabled",
+                "enable_safety_checker": self.config.safety,
+            }
+            try:
+                made = self._make(job, "cutscene", payload, low_priority=True)
+            except (MediaError, BudgetExceeded) as exc:
+                self._gave_up(job, "clip", exc)
+                return
+            url = made.url
+            self._write(job, "clip", "made", url=url, cost=made.cost)
+            self.engine.record_use(payer, "cutscenes", 1, f"media:{job.id}")
+        self._deliver(job, "clip", "video", url)
+
+    def _steer(self, job: Job, looks: dict[str, str]) -> bool:
+        """Try the longer kind of clip. True if one was made and is waiting to be sent.
+        Whatever goes wrong, the short kind is still to be made: nothing here may cost
+        a player their cutscene."""
+        table = self.svc.identities.get_table(job.table_id or "")
+        still = str(job.payload.get("still") or "")
+        if table is None or not self.steered.fits(table.platform) or not self._from_vendor(still):
+            return False
+        first = beat_prompt(str(job.payload.get("scene") or ""), looks)
+        after = str(job.payload.get("then") or "")
+        then = beat_prompt(after, looks) if after.strip() else ""
+        if any(words and classify(words, "world_prompt") is not None for words in (first, then)):
+            return False
+        try:
+            data, kind = self.fetch(still, max_bytes=mediastore.MAX_BYTES, timeout=20.0)
+            self._write(job, "clip", STEERING)
+            made = self.steered.make(job, data, kind, first, then)
+        except Exception as failed:
+            self.svc.events.log("media.failed", table_id=job.table_id, kind="steered",
+                                why=str(failed)[:80] or type(failed).__name__)  # fmt: skip
+            return False
+        self._write(job, "clip", "made", cost=made.cost, detail=f"steered, {made.seconds:g} s")
+        return True
+
+    def _send_steered(self, job: Job, payer: str) -> None:
+        """Send a clip that was made as a file, count it, and let the file go."""
+        self.engine.record_use(payer, "cutscenes", 1, f"media:{job.id}")
+        self._deliver(job, "clip", "video", self.steered.waiting(job))
+        self.steered.sent(job)
+
+    def voice_job(self, job: Job) -> None:
+        row = self._row(job.id)
+        if row is not None and row["status"] in ("sent", "skipped", "failed"):
+            return
+        if self._still_current(job) is None:
+            self._write(job, "voice", "skipped", detail="the story had moved on")
+            return
+        url = str(row["url"]) if row and row.get("url") else ""
+        if not url:
+            piece = self.config.piece("narration")
+            payer = str(job.payload.get("player") or "")
+            words = str(job.payload.get("words") or "").strip()
+            if piece is None or not words or self._left(payer, "voice") <= 0:
+                self._write(job, "voice", "skipped", detail="no voice left")
+                return
+            payload = {
+                "text": words,
+                "voice": str(piece.options.get("voice", "ara")),
+                "language": str(piece.options.get("language", "en")),
+            }
+            try:
+                made = self._make(job, "narration", payload, chars=len(words))
+            except (MediaError, BudgetExceeded) as exc:
+                self._gave_up(job, "voice", exc)
+                return
+            url = made.url
+            self._write(job, "voice", "made", url=url, cost=made.cost)
+            self.engine.record_use(payer, "voice", 1, f"media:{job.id}")
+        self._deliver(job, "voice", "voice", url)
+
+
+def _named(job: Job, suffix: str) -> Job:
+    """The same job under another name, for a second piece made on its behalf."""
+    return Job(
+        id=f"{job.id}:{suffix}", kind=job.kind, table_id=job.table_id, payload=job.payload,
+        priority=job.priority, attempts=job.attempts,
+    )  # fmt: skip
+
+
+def _url_of(result: dict[str, Any]) -> str:
+    """Where the piece is, whichever kind it was."""
+    images = result.get("images")
+    if isinstance(images, list) and images and isinstance(images[0], dict):
+        return str(images[0].get("url") or "")
+    for key in ("video", "audio", "image"):
+        found = result.get(key)
+        if isinstance(found, dict) and found.get("url"):
+            return str(found["url"])
+    return ""
+
+
+__all__ = ["CLIP_JOB", "MAX_ATTEMPTS", "PICTURE_JOB", "VOICE_JOB", "RetryLater", "Studio"]

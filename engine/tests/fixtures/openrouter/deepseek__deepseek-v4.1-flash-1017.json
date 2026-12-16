@@ -1,0 +1,69 @@
+{
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "ok": true,
+  "reasoning_setting": {
+    "effort": "none"
+  },
+  "no_retention_route": true,
+  "attempts": 1,
+  "error": "",
+  "request": {
+    "schema_name": "scene",
+    "max_tokens": 700
+  },
+  "response": {
+    "id": "gen-1797051527-CWMUPdQmIxGqO0cAPgan",
+    "object": "chat.completion",
+    "created": 1797051527,
+    "model": "deepseek/deepseek-v4.1-flash-1017",
+    "provider": "Relace",
+    "system_fingerprint": null,
+    "service_tier": "priority",
+    "choices": [
+      {
+        "index": 0,
+        "logprobs": null,
+        "finish_reason": "stop",
+        "native_finish_reason": "stop",
+        "message": {
+          "role": "assistant",
+          "content": "{\"narration\": \"The door gives with a shriek of torn hinges, and salt spray whips your face as the storm shoves its way in behind you. The lamp-room lies dark, the great lens streaked with grime, the mantles cold and dead. Below, faint through the gale, a ship's horn sounds once—too close, too low. The keeper's breath rasps beside you. You have perhaps minutes before the supply ship finds the reef.\", \"outcome_echo\": \"success\", \"choices\": [{\"label\": \"Climb the iron stair to the fuel gallery and prime the mantles by feel\", \"stat\": \"wits\", \"difficulty\": \"hard\", \"advances_goal\": true}, {\"label\": \"Force the seized winding mechanism with the keeper's heavy wrench\", \"stat\": \"might\", \"difficulty\": \"routine\", \"advances_goal\": true}, {\"label\": \"Shout down to steady the keeper's nerve before the lighting attempt\", \"stat\": \"presence\", \"difficulty\": \"easy\", \"advances_goal\": false}]}",
+          "refusal": null,
+          "reasoning": null
+        }
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 351,
+      "completion_tokens": 233,
+      "total_tokens": 584,
+      "cost": 0.00012352,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 0,
+        "audio_tokens": 0,
+        "video_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.00012352,
+        "upstream_inference_prompt_cost": 7.02e-06,
+        "upstream_inference_completions_cost": 0.0001165
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 0,
+        "audio_tokens": 0
+      }
+    }
+  },
+  "measured": {
+    "latency_ms": 1714,
+    "cost_usd": 0.00012352,
+    "tokens_in": 351,
+    "tokens_out": 233,
+    "tokens_cached": 0,
+    "tokens_reasoning": 0,
+    "stop_reason": "end"
+  }
+}

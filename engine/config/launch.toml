@@ -1,0 +1,317 @@
+# The launch, one step at a time. Each step has gates: what must be true before its switch
+# is turned. `paracosm gates` reads this file and says which of them hold.
+#
+# A gate is one of three kinds:
+#   check    something the game can look at by itself (the checker, a setting, a record)
+#   measure  a number from the game's own log, with the number it has to reach
+#   word     something only you can know. Say it with: paracosm gates say <id> yes
+#
+# The numbers are proposals. Do not change them here: an update replaces this file. Change
+# one in your own settings instead, for example:  paracosm set gates.ending_rate 0.5
+
+[[step]]
+id = "pilot"
+name = "The pilot: you, and the people you invite"
+turn = "paracosm invite new      (one link for each person or group)"
+window_days = 28
+
+  [[step.gate]]
+  id = "doctor"
+  check = "doctor"
+  say = "The checker finds nothing that stops play"
+
+  [[step.gate]]
+  id = "real_telegram"
+  check = "real_telegram"
+  say = "The bot has answered on the real Telegram from this machine"
+
+  [[step.gate]]
+  id = "starter_plans"
+  check = "starter_plans"
+  say = "Every starter story has its hidden plan"
+
+  [[step.gate]]
+  id = "backup_drill"
+  check = "backup_drill"
+  days = 30
+  say = "A backup has been unpacked and compared with the live game in the last 30 days"
+  how = "paracosm backup drill"
+
+  [[step.gate]]
+  id = "played_both"
+  word = true
+  say = "You have played one short and one full-length story to their endings, on real models"
+
+[[step]]
+id = "cold"
+name = "The cold test: ten strangers, invited one at a time, nobody helping"
+turn = "paracosm invite new      (ten of them, one each)"
+window_days = 28
+
+  [[step.gate]]
+  id = "pilots_goal"
+  word = true
+  say = "2 of 3 pilot players could say what they were after, when asked after their third turn"
+
+  [[step.gate]]
+  id = "ending_rate"
+  measure = "ending_rate"
+  at_least = 0.60
+  needs = 10
+  say = "6 in 10 stories that were begun reached an ending"
+
+  [[step.gate]]
+  id = "reply_seconds"
+  measure = "reply_half_within_s"
+  at_most = 15
+  needs = 50
+  say = "Half of all moves were answered within 15 seconds"
+
+[[step]]
+id = "opening"
+name = "The quiet opening: anyone on Telegram can play, free"
+turn = "paracosm doors open"
+window_days = 28
+
+  [[step.gate]]
+  id = "cold_finished"
+  word = true
+  say = "7 of 10 cold testers finished a story"
+
+  [[step.gate]]
+  id = "cold_goal"
+  word = true
+  say = "6 of 10 cold testers could say what they were after, after their third turn"
+
+  [[step.gate]]
+  id = "cold_prefer"
+  word = true
+  say = "Most of them would go on with this rather than a plain chatbot given the same idea"
+
+  [[step.gate]]
+  id = "pilots_settled"
+  word = true
+  say = "You have settled what the pilot players keep: opening the doors ends the plan they played on"
+  how = "paracosm founder pilots --yes --days 30      (numbers them as Founders, and gives each a month of it)"
+
+  [[step.gate]]
+  id = "terms"
+  check = "terms"
+  say = "You have approved the terms, and given them a version"
+  how = "paracosm set legal.terms_version <a date, or any word that is not a draft>"
+
+  [[step.gate]]
+  id = "contact"
+  check = "contact"
+  say = "The terms and the privacy notice give an address to write to"
+  how = "paracosm set legal.contact <an address that is not your own>"
+
+  [[step.gate]]
+  id = "maker"
+  check = "maker"
+  say = "/about says who makes the game"
+  how = "paracosm set maker.name <how you sign>"
+
+  [[step.gate]]
+  id = "encrypted"
+  check = "encrypted"
+  say = "Players' stories are on an encrypted disk"
+
+  [[step.gate]]
+  id = "backups_leave"
+  check = "backups_leave"
+  say = "Backups are encrypted to a key this machine does not hold, and copied to another machine"
+
+  [[step.gate]]
+  id = "free_cost"
+  measure = "spend_per_player_usd"
+  at_most = 0.10
+  needs = 10
+  say = "A player costs 10 cents or less over the window"
+
+  [[step.gate]]
+  id = "doctor"
+  check = "doctor"
+  say = "The checker finds nothing that stops play"
+
+[[step]]
+id = "payments"
+name = "First payments: Founders are offered a plan first, then everyone"
+turn = "paracosm switch payments_enabled on      (and offers_enabled, when plans should also be shown unasked)"
+window_days = 28
+
+  [[step.gate]]
+  id = "seller"
+  check = "seller"
+  say = "The seller is named"
+  how = "paracosm set legal.seller <the legal name>"
+
+  [[step.gate]]
+  id = "econ"
+  check = "econ"
+  say = "On the costs measured here, a typical month keeps half of what a plan brings in"
+  how = "paracosm econ --measured"
+
+  [[step.gate]]
+  id = "paytest"
+  check = "paytest"
+  say = "Every kind of purchase and refund was tried on the real Telegram for 1 Star"
+  how = "paracosm paytest on      (then /paytest in your chat with the bot)"
+
+  [[step.gate]]
+  id = "returned_rate"
+  measure = "returned_rate"
+  at_least = 0.15
+  needs = 20
+  say = "15 in 100 new players came back on three separate days"
+
+  [[step.gate]]
+  id = "refund_rule"
+  word = true
+  say = "You have settled the refund rule, and the terms say it"
+
+[[step]]
+id = "beta"
+name = "The iPhone beta: Founders, then cold testers, on TestFlight"
+turn = "app/ios.sh      (builds and sends to TestFlight)"
+window_days = 28
+
+  [[step.gate]]
+  id = "apple_account"
+  word = true
+  say = "The Apple Developer account exists, in the seller's name"
+
+  [[step.gate]]
+  id = "app_door"
+  check = "app_door"
+  say = "The app's way in is set up: a port, the site's address, and its pages"
+
+  [[step.gate]]
+  id = "drill_phones"
+  check = "drill_phones"
+  days = 30
+  say = "The drill passed on this machine in the last 30 days, with phones in it and things going wrong"
+  how = "paracosm drill --chats 200 --apps 50 --faults"
+
+  [[step.gate]]
+  id = "purchases"
+  check = "purchases"
+  say = "The purchase provider is set up, and the game has heard one of its notices"
+  how = "paracosm purchases on      (then send a test from the provider's page)"
+
+  [[step.gate]]
+  id = "sandbox_purchase"
+  word = true
+  say = "A plan bought on your phone in Apple's sandbox showed in the game, renewed, and ended when you cancelled it"
+
+  [[step.gate]]
+  id = "device_list"
+  word = true
+  say = "Every line of the device checklist passed on your own iPhone"
+
+[[step]]
+id = "launch"
+name = "The launch: the App Store release, and the first public push"
+turn = "paracosm switch app_devices on      (and release the app in App Store Connect)"
+window_days = 14
+
+  [[step.gate]]
+  id = "apple_approved"
+  word = true
+  say = "Apple has approved the app"
+
+  [[step.gate]]
+  id = "age_signal"
+  word = true
+  say = "The build Apple approved asks the phone its holder's age where the law has apps ask"
+
+  [[step.gate]]
+  id = "sandbox_counts"
+  check = "sandbox_counts"
+  say = "Apple's test purchases count, because Apple's reviewers buy that way"
+  how = "paracosm set apple.accept_sandbox true"
+
+  [[step.gate]]
+  id = "beta_week"
+  word = true
+  say = "A week of beta passed without a crash that lost anyone's turn"
+
+  [[step.gate]]
+  id = "ending_rate"
+  measure = "ending_rate"
+  at_least = 0.60
+  needs = 20
+  say = "Over the last two weeks, 6 in 10 stories that were begun reached an ending"
+
+  [[step.gate]]
+  id = "turns_failed"
+  measure = "turns_failed_share"
+  at_most = 0.01
+  needs = 200
+  say = "Over the last two weeks, fewer than 1 move in 100 failed"
+
+  [[step.gate]]
+  id = "doctor"
+  check = "doctor"
+  say = "The checker finds nothing that stops play"
+
+[[step]]
+id = "review"
+name = "The review, 28 days after first payments: go on, or change one thing"
+turn = "(nothing is switched: this is the decision the experiment cards ask for)"
+window_days = 28
+
+  [[step.gate]]
+  id = "payers"
+  measure = "plans_running"
+  at_least = 5
+  say = "5 players are paying for a plan now"
+
+  [[step.gate]]
+  id = "chronicle_rate"
+  measure = "chronicle_rate"
+  at_least = 0.10
+  needs = 10
+  say = "1 in 10 finished stories was followed by a chronicle"
+
+  [[step.gate]]
+  id = "refund_rate"
+  measure = "refund_rate"
+  at_most = 0.05
+  needs = 5
+  say = "Fewer than 1 payment in 20 was refunded"
+
+[[step]]
+id = "ultra"
+name = "The ultra tier: Architect, and scenes to step into"
+turn = "paracosm walks on      (then: paracosm set sell.walk true)"
+window_days = 28
+
+  [[step.gate]]
+  id = "walk_key"
+  check = "walk_key"
+  say = "The game has the video vendor's key, and the site has an address of its own"
+  how = "paracosm walks on"
+
+  [[step.gate]]
+  id = "walk_seen"
+  word = true
+  say = "You opened a scene on your own phone, walked around in it, and it ended at its time"
+  how = "paracosm walks try"
+
+  [[step.gate]]
+  id = "walk_played"
+  check = "walk_played"
+  say = "A scene has played from this machine and is on the books"
+
+  [[step.gate]]
+  id = "walk_count"
+  check = "walk_count"
+  say = "The video vendor's count for a day has been set beside the game's, and they agree"
+  how = "paracosm walks      (it is done once a day by itself)"
+
+  [[step.gate]]
+  id = "econ_ultra"
+  check = "econ"
+  say = "On measured costs, with scenes in them, a typical month still keeps half"
+  how = "paracosm econ --measured"

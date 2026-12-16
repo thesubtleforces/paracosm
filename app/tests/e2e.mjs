@@ -1,0 +1,907 @@
+// The web build in a real browser, against the real engine on stand-in models. A visitor
+// finds the front page while the app is not open to everyone; an invited one gets in. Then
+// the maker opens the app, and a person with a phone plays a short story from the first
+// screen to an ending. Last, the same build is opened the way Telegram opens a Mini App,
+// with data signed by the test bot's token.
+//
+// The engine serves the pages itself, from the API's own address, as it does on a server.
+//
+// Run through scripts/e2e.sh, which builds the pages and starts the engine.
+import { execFileSync } from 'node:child_process';
+import { createHash, createHmac } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+
+// Playwright is this machine's own, not one of the app's packages.
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const SHOTS = process.env.SHOTS_DIR;
+const TOKEN = process.env.BOT_TOKEN;
+const base = process.env.SITE_URL; // the engine: its pages and its API at one address
+
+/** One of the maker's own commands, run against the same game the API is serving. */
+function maker(...words) {
+  return execFileSync(
+    'python3',
+    ['-m', 'paracosm', '--config', process.env.GAME_CONFIG, '--home', process.env.GAME_HOME, ...words],
+    {
+      cwd: process.env.ENGINE_DIR,
+      // The maker's commands look for the video vendor's key before they speak of scenes.
+      // The game under test talks to a stand-in for the vendor, and this is its key.
+      env: { ...process.env, PYTHONPATH: 'src', REACTOR_API_KEY: 'rk_standin_the_games_own_key' },
+      encoding: 'utf8',
+    },
+  );
+}
+
+/**
+ * What the maker is told of scenes, once it says ``so``. A page tells the game that it has
+ * left and does not wait to hear back, so the game may be a moment behind the page.
+ */
+async function scenesStand(so) {
+  let said = '';
+  for (let tries = 0; tries < 20; tries += 1) {
+    said = maker('walks').replace(/\s+/g, ' ');
+    if (so.test(said)) return said;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  throw new Error(`FAILED: waited for the maker to be told ${so}, and was told: ${said}`);
+}
+
+/** The files a scene's moving picture needs. Nobody who does not step inside fetches them. */
+const SCENE_FILES = /\/(walk|reactor_wasm|hls|mp4box|lib-[A-Z0-9]+)-[0-9a-f]+\.js$/;
+
+function check(condition, what) {
+  if (!condition) throw new Error(`FAILED: ${what}`);
+  console.log(`  ok  ${what}`);
+}
+
+/** Wait until something is so, looking a few times a second, for at most fifteen seconds. */
+async function until(so) {
+  for (let tries = 0; tries < 150; tries += 1) {
+    if (so()) return;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error(`FAILED: waited fifteen seconds for ${so}`);
+}
+
+function signedInitData(userId) {
+  const fields = { auth_date: String(Math.floor(Date.now() / 1000)), query_id: 'AAE',
+    user: JSON.stringify({ id: userId, first_name: 'Test' }) };
+  const text = Object.keys(fields).sort().map((key) => `${key}=${fields[key]}`).join('\n');
+  const key = createHmac('sha256', 'WebAppData').update(TOKEN).digest();
+  fields.hash = createHmac('sha256', key).update(text).digest('hex');
+  return new URLSearchParams(fields).toString();
+}
+
+const browser = await chromium.launch();
+const failures = [];
+try {
+  if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+  const shot = async (page, name) => SHOTS && page.screenshot({ path: join(SHOTS, `${name}.png`) });
+
+  // -- the engine hands the pages over itself ---------------------------------------------------
+  const front = await fetch(base + '/');
+  check(front.status === 200 && (front.headers.get('content-type') || '').startsWith('text/html'),
+    'the engine serves the front page at its own address');
+  const script = (await front.text()).match(/src="(\/_expo\/static\/js\/web\/entry-[0-9a-f]+\.js)"/);
+  const bundle = script ? await fetch(base + script[1]) : null;
+  check(bundle && bundle.status === 200 && (bundle.headers.get('cache-control') || '').includes('immutable'),
+    'the app itself is a file named by its contents, kept by the browser for good');
+  const lost = await fetch(base + '/no/such/../page');
+  check(lost.status === 404 && (await lost.text()).includes('<html'),
+    'an address with nothing at it gets the site\'s own page for that');
+  check((await fetch(base + '/v1/health')).status === 200, 'and the API answers at the same address');
+
+  // -- a visitor, while the app is not open to everyone ---------------------------------------
+  const passing = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  await passing.route('https://t.me/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: 'Telegram' }));
+  const visitor = await passing.newPage();
+  visitor.on('pageerror', (error) => failures.push(`front page error: ${error.message}`));
+  await visitor.goto(base + '/');
+  await visitor.getByTestId('play-telegram').waitFor();
+  check(!(await visitor.getByTestId('agree').isVisible().catch(() => false)), 'where the app is not open yet, a visitor gets the front page and is asked nothing');
+  check(await visitor.evaluate(() => window.localStorage.length === 0), 'and nothing is kept on their device');
+  // The page does not describe the game, it begins one: two lines of a story, the Game
+  // Master (an AI, said in its first breath), and the promise. The words are the game's own.
+  check((await visitor.getByTestId('epigraph').innerText()) === 'The ferryman said three coins.\nYou have two.',
+    'the front page opens on two lines of a story');
+  check((await visitor.getByTestId('front-welcome').innerText()).startsWith("There you are. I'm the Game Master: an AI, which you should know."),
+    'then the Game Master speaks, and says at once that it is an AI');
+  check((await visitor.getByTestId('promise').innerText()) === 'Many endings. Find yours.', 'and the promise is the one that was chosen');
+  check((await visitor.getByTestId('the-word').innerText()) === 'n. a richly detailed imaginary world.', "with the word's meaning under the name");
+  await shot(visitor, '0-front-page');
+  const [telegram] = await Promise.all([passing.waitForEvent('page'), visitor.getByTestId('play-telegram').click()]);
+  await telegram.waitForURL('https://t.me/**');
+  check(telegram.url() === 'https://t.me/paracosm_test_bot', 'its button leads to the game in Telegram');
+  await visitor.getByText('Terms', { exact: true }).click();
+  await visitor.waitForURL('**/terms');
+  await visitor.waitForFunction(() => document.body.innerText.length > 1500);
+  check(true, 'the terms are a page of the site, for anyone');
+  await visitor.getByText('This is a draft. It is not yet in force.').waitFor();
+  const termsText = await visitor.locator('body').innerText();
+  check(!termsText.includes('{{') && !termsText.includes('Draft for the owner'), "they are the game's own copy: every blank filled, and no note to the owner");
+  await passing.close();
+
+  // -- an invited one -------------------------------------------------------------------------
+  const invitation = maker('invite', 'new').split('\n').find((line) => line.startsWith('The app:')).split(/\s+/).pop();
+  check(invitation.startsWith(`${base}/?s=inv-`), 'an invitation is a link to the site');
+  const invited = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  const guest = await invited.newPage();
+  await guest.goto(invitation);
+  await guest.getByTestId('agree').click();
+  await guest.getByTestId('shelf').waitFor();
+  const shelfSays = await guest.getByTestId('shelf').innerText();
+  check(shelfSays.includes('ready') && shelfSays.includes('more than one ending') && shelfSays.includes('describe a world of your own'),
+    'the first screen says what the stories are, and asks for one, before it shows them');
+  check((await guest.getByTestId('epigraph').innerText()) === 'The ferryman said three coins.\nYou have two.',
+    'the shelf opens on two lines of a story, as a chat does');
+  check((await guest.getByTestId('welcome').innerText()).includes("I'm the Game Master: an AI, which you should know."),
+    'and the Game Master says who it is, to someone new');
+  check(true, 'the invitation lets its holder in, through the same first screen');
+  await invited.close();
+  const late = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const second = await late.newPage();
+  await second.goto(invitation);
+  await second.getByTestId('agree').click();
+  await second.getByTestId('landing-note').waitFor();
+  check((await second.getByTestId('landing-note').innerText()).includes('already been used'), 'and nobody else: the next person with that link is told it has been used');
+  await late.close();
+
+  // -- the maker opens the app, and a new player comes on a phone -----------------------------
+  maker('switch', 'app_devices', 'on');
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  const page = await phone.newPage();
+  const playerFetched = [];
+  page.on('request', (request) => playerFetched.push(request.url()));
+  page.on('pageerror', (error) => failures.push(`page error: ${error.message}`));
+  page.on('console', (message) => message.type() === 'error' && failures.push(`console: ${message.text()}`));
+  await page.goto(base + '/');
+  await page.getByText('An AI writes the story.').waitFor();
+  check(await page.getByText('Anthropic', { exact: false }).isVisible(), 'the first screen names who the words are sent to');
+  await shot(page, '1-first-run');
+  await page.getByTestId('agree').click();
+  await page.getByTestId('shelf').waitFor();
+  check(await page.getByText('The Drowned Light').first().isVisible(), 'the shelf shows the starter story');
+  await shot(page, '2-home');
+
+  // Inside a story the app wears the story's own colours: the page itself, and the
+  // words on it. By itself, on the shelf, it is the quiet look.
+  const ground = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const QUIET = 'rgb(18, 20, 27)';
+  const STORM = 'rgb(13, 23, 26)'; // the demonstration story's own ground
+  const wears = async (colour) => {
+    for (let tries = 0; tries < 50; tries += 1) {
+      if ((await ground()) === colour) return true;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return false;
+  };
+  check(await wears(QUIET), 'the shelf is the app by itself, in the quiet look');
+
+  // A story from the shelf asks who will be played before it begins.
+  await page.getByTestId('world-drowned-light').click();
+  await page.getByText('Who will you be?').waitFor();
+  check(await wears(STORM), 'choosing who to play is already inside the story: the app wears its colours');
+  const told = await page.locator('body').innerText();
+  check(told.includes('Two people it could happen to.'), 'it says how many there are to choose from');
+  check(told.includes('Mira Voss') && told.includes('Tobias Kell'), 'and who they are');
+  check(told.includes('Best at Wits') && told.includes('Best at Might'), 'each with the one thing they do best');
+  check((await page.getByTestId('begin-as').innerText()).trim() === 'Begin as Mira', 'the first of them is chosen already');
+  check(told.includes('By choosing one you confirm you are 18 or older'), 'someone new is told there what beginning confirms');
+  await page.getByTestId('hero-1').click();
+  check((await page.getByTestId('begin-as').innerText()).trim() === 'Begin as Tobias', 'choosing another changes who the story begins as');
+  check((await page.getByTestId('hero-1').getAttribute('aria-checked')) === 'true', 'and says so to someone who is listening');
+  await shot(page, '2b-who-will-you-be');
+  await page.getByTestId('hero-back').click();
+  await page.getByTestId('shelf').waitFor();
+  check(await wears(QUIET), 'going back is the shelf again, quiet, with nothing begun');
+  await page.getByTestId('world-drowned-light').click();
+  await page.getByText('Who will you be?').waitFor();
+  check((await page.getByTestId('begin-as').innerText()).trim() === 'Begin as Mira', 'asked again, the first is chosen again');
+
+  await page.getByTestId('begin-as').click();
+  await page.getByText('Rain comes sideways').waitFor();
+  const goal = page.getByTestId('goal');
+  check((await goal.innerText()).includes('Relight the lamp'), 'the goal is at the top of the story screen');
+  check((await goal.innerText()).includes('Chapter 1 of 3'), 'and so is where the story stands');
+  // Whether something is where a reader's eye begins: under the goal, in the upper part of
+  // the screen. The page moves to it over a moment, so it is looked for until it is there.
+  const atTheTop = async (locator) => {
+    for (let tries = 0; tries < 40; tries += 1) {
+      const [box, head] = [await locator.boundingBox(), await goal.boundingBox()];
+      if (box && head && box.y >= head.y + head.height - 1 && box.y < 844 / 2) return true;
+      await page.waitForTimeout(100);
+    }
+    return false;
+  };
+  // A story opens under the one shape, with its name under it: the way in. The
+  // demonstration story has no picture of its own, so its arch holds its own light.
+  const wayIn = page.getByTestId('opening-arch');
+  check((await wayIn.count()) === 1, 'the story opens under the one shape, the arch');
+  check(await page.getByText('The Drowned Light', { exact: true }).isVisible(), 'with its name under it');
+  check(await atTheTop(wayIn), 'and it is entered there: the arch is the first thing under the goal');
+  await shot(page, '3-scene-one');
+  check(await wears(STORM), 'the story screen takes the story’s own colours');
+  check(
+    (await page.getByText('Rain comes sideways').evaluate((words) => getComputedStyle(words).color)) === 'rgb(231, 240, 238)',
+    'and its words are set in them',
+  );
+
+  // Before anything is tapped, each choice says the chance that it works and what it
+  // risks. One that is not rolled for says neither.
+  const onButton = (key) => page.getByTestId(`choice-${key}`).last().innerText();
+  check(/Climb to the lamp room\s+70%\s+risks harm$/.test(await onButton(1)), 'a choice says its chance and its risk');
+  check(/\s75%\s+risks time$/.test(await onButton(2)), 'and so does the next, from the hero’s own skill');
+  check(!(await onButton(3)).includes('%'), 'a choice that cannot fail shows no number');
+  // Someone listening and not looking is told the same in one sentence, with no emoji read out.
+  check((await page.getByTestId('choice-1').last().getAttribute('aria-label')) === 'Climb to the lamp room · 70% · risks harm',
+    'and a screen reader is told it in one sentence');
+
+  // Each choice is drawn as the kind of thing it is. A chat shows that as an emoji; the app
+  // shows none, here or anywhere on the screen.
+  const drawnAs = async (key, kind) =>
+    (await page.getByTestId(`choice-${key}`).last().getByTestId(`icon-${kind}`).count()) === 1;
+  check((await drawnAs(1, 'climb')) && (await drawnAs(2, 'search')) && (await drawnAs(3, 'use')),
+    'each choice carries the drawing for its kind');
+  check(!/\p{Extended_Pictographic}/u.test(await page.locator('body').innerText()),
+    'and the story screen shows no emoji at all');
+
+  // A tap, then a typed action, then taps to the ending. The goal stays in view throughout.
+  await page.getByTestId('choice-2').last().click();
+  const bar = page.getByTestId('roll-bar').first();
+  await bar.waitFor();
+  const drawn = await bar.innerText();
+  check(/Wits · 75% chance/.test(drawn), 'the roll says the chance it had');
+  check(/Rolled \d+/.test(drawn) && /Needed 9/.test(drawn), 'and what the die showed against what it needed');
+  check(/it works|it fails/.test(drawn), 'and what came of it, in plain words');
+  const landed = await bar.locator('[data-testid^="roll-landed-"]').count();
+  check(landed === 1, 'the bar marks the one face the die landed on');
+  check(!(await page.locator('body').innerText()).includes('d20('), 'no tabletop notation is shown');
+  check(await goal.isVisible(), 'the goal is still in view after a turn');
+  check(await atTheTop(bar), 'the scene that answers a move is read from its top: its roll first');
+
+  // That scene introduced someone. It says so under its words, with their face: the one
+  // this machine drew when the story's plan was written, fetched from the game.
+  const metRows = page.getByTestId('met');
+  await metRows.first().waitFor();
+  check((await metRows.first().innerText()).replace(/\s+/g, ' ').trim() === 'You have met Aldous Brine',
+    'a scene that introduces someone says so under its words');
+  const drawnFace = metRows.first().locator('img');
+  await page.waitForFunction(
+    (img) => img && img.complete && img.naturalWidth > 0, await drawnFace.elementHandle(), { timeout: 15000 },
+  );
+  check(/\/v1\/face\/drowned-light\/[0-9a-f]{32}\.jpg$/.test(await drawnFace.getAttribute('src')),
+    'with their face, from an address only someone who has met them is given');
+  check((await metRows.first().getAttribute('aria-label')) === 'You have met Aldous Brine, the keeper of the light',
+    'and a screen reader is told who they are');
+
+  // The reader is at the top of a scene longer than the screen, and types. While the game
+  // is writing, the page goes to its foot, where that is said. The answer is held back
+  // here for a moment so that there is a while to look in.
+  await page.route(
+    '**/v1/turns',
+    async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await route.continue();
+    },
+    { times: 1 }, // this one move, and no other: the hold lets go of itself
+  );
+  await page.getByTestId('say').fill('search the stair for the keeper’s lantern');
+  await page.getByTestId('send').click();
+  const writing = page.getByText('The Game Master is writing');
+  await writing.waitFor();
+  let writingSeen = false;
+  for (let tries = 0; tries < 12 && !writingSeen; tries += 1) {
+    const box = await writing.boundingBox().catch(() => null);
+    writingSeen = Boolean(box) && box.y > 95 && box.y + box.height < 720;
+    if (!writingSeen) await page.waitForTimeout(100);
+  }
+  check(writingSeen, 'while the game is writing, the page goes to its foot, where that is said');
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="roll-bar"]').length > 1);
+  // The next scene introduces the other, whose face nobody has drawn: the arch holds the
+  // story's own light in its place.
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="met"]').length === 2);
+  check((await metRows.nth(1).innerText()).replace(/\s+/g, ' ').trim() === 'You have met Nell Harrow',
+    'the next scene introduces the next of them');
+  check((await metRows.nth(1).locator('img').count()) === 0, 'and someone with no face stands under the story’s own light');
+  await shot(page, '4-after-typing');
+  let ended = false;
+  for (let turn = 0; turn < 30 && !ended; turn += 1) {
+    const before = await page.locator('[data-testid^="choice-"]').count();
+    await page.getByTestId('choice-1').last().click();
+    await page.waitForFunction(
+      (count) => document.body.innerText.includes('Tell another story')
+        || document.querySelectorAll('[data-testid^="choice-"]').length !== count
+        || !document.body.innerText.includes('The Game Master is writing'),
+      before,
+    );
+    await page.waitForFunction(() => !document.body.innerText.includes('The Game Master is writing'));
+    ended = await page.getByText('Tell another story').isVisible().catch(() => false);
+  }
+  check(ended, 'the story reaches a real ending, with a way on');
+  check(/\d+ turns · \d+ of \d+ rolls went your way/.test(await page.locator('body').innerText()),
+    'the ending says how the dice went, in plain words');
+  check(await page.getByTestId('ending-arch').count() === 1, 'the ending stands under the one shape, the arch');
+  // An ending is longer than a screen. It is entered where it begins, and not at the
+  // buttons and the card under it, where the page used to go.
+  check(await atTheTop(page.getByTestId('ending-arch')), 'and is entered at its top, with the arch in view');
+  const counted = page.getByTestId('endings-count');
+  check(/^1 of \d+ endings · /.test((await counted.innerText()).trim()), 'and says how many of the story’s endings are found now');
+  const pipsFound = await counted.getByTestId('pip-found').count();
+  const pipsLeft = await counted.getByTestId('pip-left').count();
+  check(pipsFound === 1 && pipsLeft >= 1, 'with a small arch for each ending: the one found is lit, the rest wait');
+  await page.getByText('A card to pass on').waitFor({ timeout: 15000 });
+  check(true, 'the card to pass on arrives after the ending, unasked');
+  await page.waitForTimeout(600); // long enough for a page that was going to move to have moved
+  check(await atTheTop(page.getByTestId('ending-arch')), 'and takes nobody away from the ending they are reading');
+  await shot(page, '5-ending');
+
+  await page.getByTestId('tab-table').click();
+  await page.getByText('Quest log').waitFor();
+  check(await page.getByText('Mira Voss').first().isVisible(), 'the table shows the hero');
+  check(await page.getByText('Map').first().isVisible(), 'and the map');
+  check(await wears(STORM), 'the story’s table wears the story’s colours too');
+  // Whoever the story introduced is gathered here, in the order they were met, and nobody else.
+  const gathered = page.getByTestId('person');
+  check(await page.getByText('People you have met').isVisible() && (await gathered.count()) === 2,
+    'the table gathers the people the story has introduced');
+  const keeperSaid = (await gathered.nth(0).innerText()).replace(/\s+/g, ' ').trim();
+  check(/^Aldous Brine the keeper of the light Met: .+, chapter 1$/.test(keeperSaid),
+    'each with who they are and where they were met');
+  check((await gathered.nth(0).locator('img').count()) === 1 && (await gathered.nth(1).locator('img').count()) === 0,
+    'and their face where this machine has drawn one');
+  check((await gathered.nth(1).innerText()).includes('Nell Harrow'), 'in the order they were met');
+  const [leftBox, rightBox] = [await gathered.nth(0).boundingBox(), await gathered.nth(1).boundingBox()];
+  check(leftBox && rightBox && Math.abs(leftBox.y - rightBox.y) < 2 && rightBox.x > leftBox.x + leftBox.width,
+    'two abreast on a phone');
+  await shot(page, '6-table');
+
+  // Back from the table, the story is where its newest scene begins, as it is whenever the
+  // screen is opened: here that is the ending, with the card and the rest below it.
+  await page.getByTestId('tab-story').click();
+  await page.getByTestId('ending-arch').waitFor();
+  await page.waitForTimeout(600);
+  check(await atTheTop(page.getByTestId('ending-arch')), 'coming back to a story, the reader is put where its newest scene begins');
+
+  await page.getByTestId('tab-passport').click();
+  await page.getByText('Endings found').waitFor();
+  check(await page.getByText('The Drowned Light', { exact: false }).first().isVisible(), 'the passport holds the ending just reached');
+  check(await wears(QUIET), 'away from the story the app is by itself again, in the quiet look');
+  await shot(page, '7-passport');
+
+  // Coming back later: the same install is the same player, with no sign-in screen.
+  await page.goto(base + '/');
+  await page.getByTestId('shelf').waitFor();
+  check(!(await page.getByText('An AI writes the story.').isVisible().catch(() => false)), 'a returning player is not asked to agree again');
+
+  // A scene can be reported from where it is read, and the player chooses what is sent.
+  await page.getByTestId('tab-story').click();
+  await page.getByTestId('report').click();
+  await page.getByText('Report the last scene?').waitFor();
+  await page.getByText('Send without the scene').click();
+  await page.getByText('Reported. Thank you').waitFor();
+  check(maker('desk', 'list').includes('report'), 'a scene reported from under it is on the maker\'s desk');
+
+  // The plans have a screen of their own. In a browser there is no store, and it says so.
+  await page.goto(base + '/plans');
+  await page.getByText('Plans are not on sale in the app yet.').waitFor();
+  check(await page.getByText('You are playing as a Visitor', { exact: false }).isVisible(), 'the plans screen says where the player stands');
+  check(!(await page.getByText('Restore purchases').isVisible().catch(() => false)), 'and in a browser nothing is offered for sale');
+
+  // Deleting the account clears the device too: what comes next is a first screen.
+  await page.goto(base + '/settings');
+  const signIn = await page.evaluate(() => window.localStorage.getItem('paracosm.token'));
+  await page.getByText('Delete my account and everything in it').click();
+  await page.getByText('Delete everything').click();
+  await page.getByTestId('agree').waitFor({ timeout: 15000 });
+  const left = await page.evaluate(() => Object.keys(window.localStorage).filter((key) => key.startsWith('paracosm.')));
+  check(left.length === 0, `deleting the account leaves nothing of it on the device (${left.join(', ') || 'nothing'})`);
+  let gone = 0;
+  for (let tries = 0; tries < 20 && gone !== 401; tries += 1) {
+    gone = (await fetch(base + '/v1/home', { headers: { Authorization: `Bearer ${signIn}` } })).status;
+    if (gone !== 401) await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  check(Boolean(signIn) && gone === 401, 'and the game no longer knows the sign-in it had');
+  await phone.close();
+
+  // -- a scene under its picture ------------------------------------------------------------------
+  // Someone on a plan is drawn a picture of a scene as it is played. The picture is made
+  // after the scene's words and comes some seconds later: here from a stand-in for the
+  // picture vendor, three seconds on. Its place over the scene is kept from the start, so
+  // nothing that is being read moves when it comes.
+  //
+  // This player comes from an address of their own, as the game sees every player who comes
+  // through the tunnel. The game answers one address only so often in a minute, and the
+  // people of this test have all come from the one machine.
+  const framed = await browser.newContext({
+    viewport: { width: 390, height: 844 }, deviceScaleFactor: 2,
+    extraHTTPHeaders: { 'CF-Connecting-IP': '203.0.113.7' },
+  });
+  const reader = await framed.newPage();
+  reader.on('pageerror', (error) => failures.push(`reader page error: ${error.message}`));
+  reader.on('console', (message) => message.type() === 'error' && failures.push(`reader console: ${message.text()}`));
+  const asked = { count: 0, since: Date.now() };
+  reader.on('request', (request) => {
+    if (request.url().includes('/v1/')) asked.count += 1;
+  });
+  reader.on('response', (answer) => answer.status() >= 400 && failures.push(`the reader was answered ${answer.status()} for ${answer.url()}`));
+  // Every answer of the game's that carries a picture of a scene can be held at the door,
+  // so that the page is seen before the picture and after it, however fast either is.
+  const door = { wait: null, open: () => undefined, held: 0 };
+  const shutTheDoor = () => {
+    door.held = 0;
+    door.wait = new Promise((resolve) => {
+      door.open = () => {
+        door.wait = null;
+        resolve();
+      };
+    });
+  };
+  await reader.route('**/v1/feed**', async (route) => {
+    const answer = await route.fetch();
+    const said = await answer.json().catch(() => ({}));
+    const pictured = (said.turns || []).some((turn) => turn.reply && turn.reply.kind === 'media' && turn.reply.of);
+    if (pictured && door.wait) {
+      door.held += 1;
+      await door.wait;
+    }
+    await route.fulfill({ response: answer });
+  });
+  await reader.goto(base + '/');
+  await reader.getByTestId('agree').click();
+  await reader.getByTestId('shelf').waitFor();
+  // The maker gives this player a plan. An install is known to the game by a name made
+  // from its own secret, which never leaves the device.
+  const secret = await reader.evaluate(() => window.localStorage.getItem('paracosm.install'));
+  const known = 'dev_' + createHash('sha256').update(`paracosm-device:${secret}`).digest('hex').slice(0, 32);
+  check(maker('grant', 'give', known, 'resident', '--platform', 'app').includes('has Resident'), 'the maker gives a player a plan');
+
+  const top = async (locator) => Math.round((await locator.boundingBox()).y);
+  // The page moves to a new scene over a moment. Where things are is asked once it has
+  // come to rest.
+  const atRest = async (locator) => {
+    let last = Number.NaN;
+    for (let tries = 0; tries < 40; tries += 1) {
+      const now = await top(locator);
+      if (now === last) return now;
+      last = now;
+      await reader.waitForTimeout(200);
+    }
+    throw new Error('FAILED: the page never came to rest');
+  };
+  const loaded = (testId) =>
+    reader.waitForFunction(
+      (id) => {
+        const all = document.querySelectorAll(`[data-testid="${id}"]`);
+        const img = all.length ? all[all.length - 1].querySelector('img') : null;
+        return Boolean(img && img.complete && img.naturalWidth > 0) && getComputedStyle(all[all.length - 1]).opacity === '1';
+      },
+      testId,
+      { timeout: 20000 },
+    );
+  const underGoal = async (locator) => {
+    const head = await reader.getByTestId('goal').boundingBox();
+    for (let tries = 0; tries < 40; tries += 1) {
+      const box = await locator.boundingBox();
+      if (box && head && box.y >= head.y + head.height - 1 && box.y < 844 / 2) return true;
+      await reader.waitForTimeout(100);
+    }
+    return false;
+  };
+
+  // The story opens, and its own picture has yet to be drawn.
+  shutTheDoor();
+  await reader.getByTestId('world-drowned-light').click();
+  await reader.getByTestId('begin-as').click();
+  const firstWords = reader.getByText('Rain comes sideways');
+  await firstWords.waitFor();
+  const doorway = reader.getByTestId('opening-arch');
+  check((await doorway.count()) === 1 && (await reader.getByTestId('opening-arch-picture').count()) === 0,
+    'a story whose picture is still being drawn opens under its arch, with the story’s own light in it');
+  const [archAt, wordsAt] = [await atRest(doorway), await top(firstWords)];
+  await until(() => door.held > 0);
+  check((await reader.getByTestId('opening-arch-picture').count()) === 0 && (await top(firstWords)) === wordsAt,
+    'the picture is drawn a while after the words, and the page waits as it was');
+  await shot(reader, '7a-opening-kept');
+  door.open();
+  await loaded('opening-arch-picture');
+  check((await top(doorway)) === archAt && (await top(firstWords)) === wordsAt,
+    'the picture comes up in the arch that waited for it, and the words under it stay where they were');
+  check((await reader.getByTestId('picture').count()) === 0, 'it is drawn once, over the opening, and not again as a card');
+  await shot(reader, '7b-opening-pictured');
+
+  // A picture for every scene, asked for in the player's own words. Then a move.
+  await reader.getByTestId('say').fill('ooc: more pictures');
+  await reader.getByTestId('send').click();
+  await reader.getByText('Pictures: more.').waitFor();
+  shutTheDoor();
+  await reader.getByTestId('say').fill('search the stair for the keeper’s lantern');
+  await reader.getByTestId('send').click();
+  const kept = reader.getByTestId('scene-arch');
+  await kept.waitFor();
+  const rolled = reader.getByTestId('roll-bar').last();
+  await rolled.waitFor();
+  check((await kept.count()) === 1 && (await reader.getByTestId('scene-arch-picture').count()) === 0,
+    'a scene the game is drawing a picture for has the picture’s place over it from the start');
+  check(await underGoal(kept), 'and is read from its top: the arch first');
+  const choices = reader.locator('[data-testid^="choice-"]').last();
+  const before = { arch: await atRest(kept), roll: await top(rolled), choice: await top(choices) };
+  check(before.arch < before.roll && before.roll < before.choice, 'the picture’s place, then how the dice fell, then the telling and what to do');
+  const box = await kept.boundingBox();
+  check(Math.round(box.width) === 358 && Math.abs(box.height - 161) <= 1, 'the place is the width of the page’s own column, and lower than the arch a story opens under');
+  await until(() => door.held > 0);
+  await reader.waitForTimeout(300);
+  check((await reader.getByTestId('scene-arch-picture').count()) === 0
+    && (await top(kept)) === before.arch && (await top(rolled)) === before.roll && (await top(choices)) === before.choice,
+    'while the picture is being made the scene stands as it did');
+  await shot(reader, '7c-scene-kept');
+  door.open();
+  await loaded('scene-arch-picture');
+  const after = { arch: await top(kept), roll: await top(rolled), choice: await top(choices) };
+  check(after.arch === before.arch && after.roll === before.roll && after.choice === before.choice,
+    'when the picture comes it comes into that place, and nothing under it moves');
+  check(/\/v1\/art\/[a-z-]+\/opening\.jpg$/.test(await reader.getByTestId('scene-arch-picture').locator('img').getAttribute('src')),
+    'the picture is the one the game sent for that scene');
+  check((await reader.getByTestId('picture').count()) === 0, 'and it is no card of its own under the scene');
+  check((await reader.getByTestId('scene-arch').getAttribute('aria-label')) === 'A picture of the scene', 'someone listening is told there is a picture');
+  await shot(reader, '7d-scene-pictured');
+
+  // Two moves, one straight after the other. The first of the two scenes is left before
+  // its picture could be made, and the game shows no picture of a scene once it has been
+  // left: the place kept for it is given up as the page turns, and the newest scene has one.
+  const move = async () => {
+    const answered = reader.waitForResponse((answer) => answer.url().includes('/v1/turns') && answer.request().method() === 'POST');
+    await reader.getByTestId('choice-1').last().click();
+    await answered;
+    await reader.getByText('The Game Master is writing').waitFor({ state: 'detached' });
+  };
+  shutTheDoor();
+  await move();
+  await move();
+  const places = await reader.getByTestId('scene-arch').count();
+  check(places === 2, `a scene left before its picture was made keeps no empty place (${places} places on the page, for 3 scenes)`);
+  check((await reader.getByTestId('scene-arch-picture').count()) === 1,
+    'the scene that has its picture keeps it, and the newest scene waits for its own');
+  check(await underGoal(reader.getByTestId('scene-arch').last()), 'the newest scene is read from its top, under its place');
+  await until(() => door.held > 0);
+  door.open();
+  await reader.waitForFunction(
+    () => document.querySelectorAll('[data-testid="scene-arch-picture"] img').length === 2, null, { timeout: 20000 },
+  );
+  check((await reader.getByTestId('scene-arch').count()) === 2 && (await reader.getByTestId('picture').count()) === 0,
+    'its picture comes into it, and no picture anywhere on the page is a card');
+
+  // Coming back to the story later, each scene stands under the picture it was given.
+  await reader.goto(base + '/');
+  await reader.getByTestId('shelf').waitFor();
+  await reader.getByTestId('tab-story').click();
+  await reader.getByTestId('goal').waitFor();
+  await reader.waitForFunction(() => document.querySelectorAll('[data-testid="scene-arch-picture"] img').length === 2);
+  check((await reader.getByTestId('scene-arch').count()) === 2 && (await reader.getByTestId('picture').count()) === 0
+    && (await reader.getByTestId('opening-arch-picture').count()) === 1,
+    'opened again, the story is as it was left: each scene under its own picture');
+  check(await underGoal(reader.getByTestId('scene-arch').last()), 'and the reader is put at the newest scene, under its picture');
+  await shot(reader, '7e-scene-reopened');
+  console.log(`  (the reader asked the game ${asked.count} times in ${Math.round((Date.now() - asked.since) / 1000)} seconds)`);
+  await framed.close();
+
+  // -- the same build, opened by Telegram as a Mini App ----------------------------------------
+  const inside = await browser.newContext({ viewport: { width: 390, height: 700 }, deviceScaleFactor: 2 });
+  const mini = await inside.newPage();
+  mini.on('pageerror', (error) => failures.push(`mini app page error: ${error.message}`));
+  await mini.goto(`${base}/#tgWebAppData=${encodeURIComponent(signedInitData(424242))}&tgWebAppVersion=9.0`);
+  await mini.getByText('In Telegram, the story is played in your chat with the game.').waitFor();
+  check(true, 'opened with data signed by the bot, it signs in as that Telegram user');
+  check(!(await mini.getByText('An AI writes the story.').isVisible().catch(() => false)), 'and does not ask them to agree again');
+  await mini.getByTestId('tab-table').click();
+  await mini.getByText('No story is open.').waitFor();
+  check(true, 'the table view opens inside Telegram');
+  await shot(mini, '8-mini-app');
+  await inside.close();
+
+  // Data that Telegram did not sign opens nothing.
+  const forged = await browser.newContext({ viewport: { width: 390, height: 700 } });
+  const bad = await forged.newPage();
+  await bad.goto(`${base}/#tgWebAppData=${encodeURIComponent('user=%7B%22id%22%3A1%7D&hash=abc')}`);
+  await bad.getByText('The game cannot be reached').waitFor();
+  check(true, 'data that Telegram did not sign signs nobody in');
+  await forged.close();
+
+  // -- a scene to step into -----------------------------------------------------------------------
+  // The game starts each scene itself, here at a stand-in for the video vendor, and a scene
+  // is a world: built once, then walked, looked about and acted in. A game run on stand-ins
+  // tells its page so, and the page draws a picture of its own, which answers what is held.
+  // What is tried is everything else, through the pages the game serves: the pass, the
+  // world's page, the two sticks under two thumbs at once, the buttons, the keys, the clock,
+  // leaving, and the game's books afterwards.
+  check(!playerFetched.some((url) => SCENE_FILES.test(url)),
+    "a player who never steps inside fetched none of the video vendors' code");
+  const can = await (await fetch(base + '/can.json')).json();
+  check(Array.isArray(can.walk) && can.walk.includes('world'),
+    'the pages say which kinds of scene they can show, and a world is one');
+  maker('switch', 'walks', 'on');
+  // Before it makes a link, the command runs the game's own half of a scene with nobody
+  // watching. Run with the stand-in's key, it reaches a stand-in and never the vendor.
+  const tried = maker('walks', 'try');
+  check(tried.includes('yes  a scene was started with the token')
+    && tried.includes('yes  the scene was told to build its world'),
+    "trying a scene first runs the game's own half of one, and says each step that worked");
+  const linkIn = (said) => (said.match(/\S+\/walk#\S+/) || [''])[0];
+  const link = linkIn(tried);
+  check(link.startsWith(`${base}/walk#`), "the maker's test scene is a link to the site, with a pass in it");
+
+  // Everyone in this test comes from one machine, and the game counts what one address
+  // asks in a minute. Each visitor here is given an address of their own, the way the
+  // tunnel names each visitor's on a real server. Nothing off the game's own address is
+  // let through, and what was asked for is written down.
+  const visit = async (address, more = {}) => {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 }, deviceScaleFactor: 2,
+      extraHTTPHeaders: { 'CF-Connecting-IP': address }, ...more,
+    });
+    const elsewhere = [];
+    await context.route((url) => !url.href.startsWith(base), (route) => {
+      elsewhere.push(new URL(route.request().url()).host);
+      return route.abort();
+    });
+    const opened = await context.newPage();
+    const fetched = [];
+    const asked = [];
+    opened.on('request', (request) => {
+      fetched.push(request.url());
+      if (request.url().includes('/v1/walk/')) {
+        asked.push([request.url().split('/v1/walk/')[1], request.postData() || '']);
+      }
+    });
+    const times = (step) => asked.filter(([name]) => name === step).length;
+    return { context, page: opened, fetched, asked, elsewhere, times };
+  };
+
+  // A phone held upright, with two thumbs.
+  const play = await visit('203.0.113.9', { hasTouch: true });
+  const scene = play.page;
+  scene.on('pageerror', (error) => failures.push(`scene page error: ${error.message}`));
+  scene.on('console', (message) => message.type() === 'error' && failures.push(`scene console: ${message.text()}`));
+  await scene.goto(link);
+  await scene.getByTestId('walk-left').waitFor();
+  check(!scene.url().includes('#'), 'the pass is taken out of the address as soon as it is read');
+  check(play.asked[0][0] === 'open' && play.asked[1][0] === 'enter', 'the page trades its pass once, then asks for its scene');
+  check(JSON.parse(play.asked[1][1]).can.includes('world'), 'and says that it can show a world, so that an older page is turned away');
+  check(!('in' in JSON.parse(play.asked[1][1])), "in a browser of the phone's own it is asked nothing first, and says nothing of where it is");
+  check(/^(1:00|0:5\d)$/.test(await scene.getByTestId('walk-left').innerText()), 'its world is built and opened, and a minute begins to count down');
+  await until(() => play.asked.some(([step, body]) => step === 'beat' && body.includes('"live":true') && body.includes('"at":"picture"')));
+  check(true, 'the game is told at once that a picture is on the page: that is when the minute is counted from');
+  check(await scene.evaluate(() => {
+    const video = document.querySelector('video');
+    return Boolean(video) && video.videoWidth >= 64 && !video.paused && video.playsInline && video.muted;
+  }), 'the picture is playing in the page itself, muted and in line, as a phone asks');
+  check(play.asked.every(([, body]) => !body.includes('rk_')) && !(await scene.content()).includes('rk_'),
+    "the vendor's key is nowhere in what the page sends or holds");
+  check(play.elsewhere.length === 0, `a world that is stood in for asks nothing of anyone but the game (${play.elsewhere.join(', ') || 'nothing'})`);
+  check(await scene.getByTestId('walk-turn').isVisible(), 'held upright, the page says the picture is bigger with the phone on its side');
+  await shot(scene, '9-world-upright');
+
+  const said = () => scene.evaluate(() => globalThis.__sceneSaid || []);
+  const last = async () => (await said()).at(-1) || [];
+  /** The newest thing the world was asked for is this, within a few seconds. */
+  const heard = async (want, what) => {
+    try {
+      await scene.waitForFunction(
+        (wanted) => ((globalThis.__sceneSaid || []).at(-1) || []).join() === wanted, want, { timeout: 5000 },
+      );
+    } catch {
+      throw new Error(`FAILED: ${what} (the world was last asked for: ${(await last()).join() || 'nothing'})`);
+    }
+    check(true, what);
+  };
+  const middle = async (id) => {
+    const box = await scene.getByTestId(id).boundingBox();
+    return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+  };
+  // Two thumbs at once, as the browser itself hears them.
+  const hands = await play.context.newCDPSession(scene);
+  const touch = (type, points) => hands.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+  const walkAt = await middle('walk-stick');
+  const lookAt = await middle('look-stick');
+  const one = { ...walkAt, id: 1 };
+  const two = { ...lookAt, id: 2 };
+  await touch('touchStart', [one]);
+  await scene.waitForTimeout(150);
+  check((await said()).length === 0, 'a thumb that only rests on a stick asks for nothing');
+  one.y -= 44;
+  await touch('touchMove', [one]);
+  await heard('steer,Front,None', 'a thumb pushed up the walking stick walks forward');
+  await touch('touchStart', [one, two]);
+  two.x -= 44;
+  await touch('touchMove', [one, two]);
+  await heard('steer,Front,Mouse_Left', 'and the other thumb looks left while the first keeps walking');
+  await shot(scene, '10-world-two-thumbs');
+  one.x += 44;
+  await touch('touchMove', [one, two]);
+  await heard('steer,Front_Right,Mouse_Left', 'a thumb between two directions means the one between them');
+  // The browser is told which thumb has lifted: the walking one.
+  await touch('touchEnd', [one]);
+  await heard('steer,None,Mouse_Left', 'a thumb that lifts lets go of its own stick, and of nothing else');
+  await touch('touchEnd', [two]);
+  await heard('steer,None,None', 'and with both lifted nothing is asked for');
+
+  const jumpAt = { ...(await middle('walk-jump')), id: 3 };
+  await touch('touchStart', [jumpAt]);
+  await heard('hold,Jump', 'Jump is held for as long as a thumb is on it');
+  check(await scene.getByTestId('walk-jump').getAttribute('aria-pressed') === 'true', 'and shows that it is held');
+  await touch('touchEnd', [jumpAt]);
+  await heard('hold,', 'and let go when the thumb lifts');
+  // A world says which actions it has. The stand-in names three, one of them jumping.
+  await scene.getByTestId('walk-verb-open_close_door').waitFor();
+  check(await scene.getByTestId('walk-verb-dash').isVisible() && await scene.getByTestId('walk-verb-jump').count() === 0,
+    'the world names its own actions, and each gets a button: but not a second one for jumping');
+  check((await scene.getByTestId('walk-verb-open_close_door').innerText()) === 'Door', 'in plain words');
+  const doorAt = { ...(await middle('walk-verb-open_close_door')), id: 4 };
+  await touch('touchStart', [doorAt]);
+  await touch('touchEnd', [doorAt]);
+  await heard('act,open_close_door', "a tap on one asks the world for it, in the world's own word");
+
+  // Where there is a keyboard, it steers too.
+  await scene.keyboard.down('w');
+  await heard('steer,Front,None', 'W walks forward');
+  await scene.keyboard.down('a');
+  await heard('steer,Front_Left,None', 'W and A together walk forward and left');
+  await scene.keyboard.down('ArrowRight');
+  await heard('steer,Front_Left,Mouse_Right', 'and an arrow looks, at the same time');
+  await scene.keyboard.up('w');
+  await scene.keyboard.up('a');
+  await scene.keyboard.up('ArrowRight');
+  await heard('steer,None,None', 'until the keys are let go');
+  await scene.keyboard.down('Shift');
+  await heard('hold,Sprint', 'Shift sprints');
+  await scene.keyboard.up('Shift');
+  await heard('hold,', 'for as long as it is held');
+  // A key that is still down when the page is looked away from is never heard of again.
+  await scene.keyboard.down('s');
+  await heard('steer,Back,None', 'S walks backwards');
+  await scene.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await heard('rest', 'and looking away from the page lets everything go');
+  await scene.keyboard.up('s');
+
+  // Turned on its side, as a scene is best seen.
+  await scene.setViewportSize({ width: 844, height: 390 });
+  await scene.waitForTimeout(300);
+  const boxes = {};
+  for (const id of ['walk-stick', 'look-stick', 'walk-jump', 'walk-sprint', 'walk-left', 'walk-leave', 'walk-verb-dash']) {
+    boxes[id] = await scene.getByTestId(id).boundingBox();
+  }
+  const within = (box) => box && box.x >= 0 && box.y >= 0 && box.x + box.width <= 844 && box.y + box.height <= 390;
+  const apart = (a, b) => a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+  check(Object.values(boxes).every(within), 'on its side, every control is on the screen');
+  const ids = Object.keys(boxes);
+  const clashes = ids.flatMap((a, i) => ids.slice(i + 1).filter((b) => !apart(boxes[a], boxes[b])).map((b) => `${a}/${b}`));
+  check(clashes.length === 0, `and none lies over another (${clashes.join(', ') || 'none'})`);
+  check(boxes['walk-stick'].x < 422 && boxes['look-stick'].x > 422, 'one stick is under each thumb');
+  const dash = boxes['walk-verb-dash'];
+  check(dash.y > 195 && dash.x > boxes['walk-stick'].x + boxes['walk-stick'].width && dash.x + dash.width < boxes['look-stick'].x,
+    "and the world's own actions sit between the sticks, along the bottom, out of the middle of the picture");
+  check(await scene.getByTestId('walk-turn').count() === 0, 'and nothing asks for the phone to be turned');
+  await shot(scene, '11-world-on-its-side');
+  await scene.waitForFunction(
+    () => /^0:[0-5]\d$/.test(document.querySelector('[data-testid="walk-left"]')?.textContent || ''),
+  );
+  check(true, `the clock counts down all the while (${await scene.getByTestId('walk-left').innerText()})`);
+
+  await scene.setViewportSize({ width: 390, height: 844 });
+  await scene.getByTestId('walk-leave').click();
+  await scene.getByText('You are back').waitFor();
+  await heard('leave', 'leaving ends it at once');
+  await until(() => play.times('leave') === 1);
+  check(true, 'and the game is told');
+  check(await scene.evaluate(() => window.localStorage.length === 0), 'and the page keeps nothing on the device');
+  await shot(scene, '12-world-over');
+  check(play.fetched.some((url) => /\/walk-[0-9a-f]+\.js$/.test(url)), "the scene's own page is what fetches the scene's code");
+  check(!play.fetched.some((url) => /\/(reactor_wasm|lib-[A-Z0-9]+)-[0-9a-f]+\.js$/.test(url)),
+    'and the heavy half of it, the live video, is fetched only when a real world is opened');
+  let stood = await scenesStand(/your test scene: played\. \d+ seconds at the vendor/);
+  check(stood.includes('Scenes: open.'), 'the maker is told what became of the scene: it played, for so many seconds');
+  check(stood.includes('Held at the vendor now: 0 of'), 'and nothing was left running at the vendor');
+  // The same link, opened again by anyone.
+  const copied = await play.context.newPage();
+  await copied.goto(link);
+  await copied.getByText('This link has been used, or a newer one has taken its place.', { exact: false }).waitFor();
+  check(true, 'the link works once: opened again, it is refused');
+  await play.context.close();
+
+  // -- a link tapped in a chat, which opens in the chat app's own browser ---------------------------
+  // Telegram's browser calls itself Safari, and gives every page an object of its own:
+  // that is what tells it. The page stops before its pass is traded, so before anything is
+  // started, and offers the way to the phone's own browser. (The button that hands the
+  // link to Safari is for a site with an https address, which this test's is not: the
+  // screen tests hold that part.)
+  const tapped = linkIn(maker('walks', 'try'));
+  const chat = await visit('203.0.113.11', {
+    userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1',
+    permissions: ['clipboard-read', 'clipboard-write'],
+  });
+  await chat.context.addInitScript(() => {
+    window.TelegramWebviewProxy = { postEvent() {} };
+  });
+  const inChat = chat.page;
+  inChat.on('pageerror', (error) => failures.push(`scene page error: ${error.message}`));
+  await inChat.goto(tapped);
+  await inChat.getByText('Open this in Safari').waitFor();
+  check((await inChat.getByTestId('walk-status').innerText()).startsWith('This is the browser inside Telegram.'),
+    "opened in Telegram's own browser, the page says where it is and that a scene plays best in Safari");
+  await inChat.waitForTimeout(400);
+  check(chat.asked.length === 0, 'it asks nothing of the game first: its pass is not traded, and nothing is started');
+  check(inChat.url() === tapped, "the pass stays in the address, so the browser's own “Open in Safari” carries it");
+  await shot(inChat, '13-asked-first');
+  await inChat.getByTestId('walk-copy').click();
+  await inChat.getByTestId('walk-copied').waitFor();
+  check(await inChat.evaluate(() => navigator.clipboard.readText()) === tapped, 'the link can be copied whole, to paste into Safari');
+  check(chat.asked.length === 0, 'and copying it starts nothing either');
+  // The player may play it where they are. The game is told where that was.
+  await inChat.getByTestId('walk-here').click();
+  await inChat.getByTestId('walk-left').waitFor();
+  check(!inChat.url().includes('#'), 'once the player goes on, the pass is traded and taken out of the address');
+  check(JSON.parse(chat.asked.find(([step]) => step === 'enter')[1]).in === 'telegram', 'the game is told that the page is inside Telegram');
+  await inChat.getByTestId('walk-leave').click();
+  await inChat.getByText('You are back').waitFor();
+  stood = await scenesStand(/your test scene: played\. \d+ seconds at the vendor, \$[\d.]+\. It was opened in the browser inside Telegram\./);
+  check(true, "and the maker's line for the scene says so: that is how it is learned where scenes play");
+  await chat.context.close();
+
+  // -- a world whose picture cannot reach the page -------------------------------------------------
+  // The same page with the vendors' own code doing the work, as it does for a player: this
+  // visitor's page is not told that the vendor is stood in for. Nothing off the game's own
+  // address is let through here, so the page cannot join its scene, which is what a network
+  // that will not carry the picture looks like from inside.
+  const again = linkIn(maker('walks', 'try'));
+  check(again.startsWith(`${base}/walk#`) && again !== link, 'the maker may try a scene again, and is given a fresh link');
+  const shut = await visit('203.0.113.10');
+  await shut.context.route('**/v1/walk/enter', async (route) => {
+    const answer = await route.fetch();
+    const body = await answer.json();
+    delete body.standin;
+    await route.fulfill({ response: answer, json: body });
+  });
+  const dark = shut.page;
+  dark.on('pageerror', (error) => failures.push(`scene page error: ${error.message}`));
+  await dark.goto(again);
+  await dark.getByText('The scene did not start. Nothing was taken for it.').waitFor({ timeout: 60000 });
+  const where = await dark.getByTestId('walk-where').innerText();
+  check(where.startsWith('It stopped while this page was joining the scene.'),
+    `a scene that does not start says how far its page had got (${where})`);
+  check(shut.elsewhere.length > 0 && shut.elsewhere.every((host) => /(^|\.)reactor\.inc$/.test(host)),
+    `the page asked for its scene at the vendor, and for nothing of anyone else (${[...new Set(shut.elsewhere)].join(', ')})`);
+  check(shut.asked.every(([, body]) => !body.includes('rk_')) && !(await dark.content()).includes('rk_'),
+    "the vendor's key is nowhere in what this page sends or holds either");
+  check(shut.asked.some(([step, body]) => step === 'leave' && body.includes('"at":"join"')),
+    'a scene that cannot start is handed back to the game at once, with how far it got');
+  await shot(dark, '14-world-did-not-start');
+  // It took nothing, so it may be tried again: three starts in all, and then no more.
+  for (let round = 2; round <= 3; round += 1) {
+    await dark.getByTestId('walk-again').click();
+    await until(() => shut.times('enter') >= round && shut.times('leave') >= round);
+    await dark.getByText('The scene did not start. Nothing was taken for it.').waitFor({ timeout: 60000 });
+  }
+  check(shut.times('open') === 1, 'trying again asks only for the scene to begin: the pass was traded once');
+  await dark.getByTestId('walk-again').click();
+  await dark.getByText('This scene is over.').waitFor();
+  check(!(await dark.getByTestId('walk-again').isVisible().catch(() => false)),
+    'after three starts that came to nothing the game says the scene is over, and there is no fourth');
+  stood = await scenesStand(/your test scene: did not play\. Its page could not join the scene at the vendor/);
+  check(true, 'and the maker is told what became of it: its page could not join it, which places the fault in the browser');
+  check(stood.includes('Held at the vendor now: 0 of'), 'and none of them was left running at the vendor');
+  const madeUp = await shut.context.newPage();
+  await madeUp.goto(`${base}/walk#${'x'.repeat(32)}`);
+  await madeUp.getByText('This link has been used, or a newer one has taken its place.', { exact: false }).waitFor();
+  await madeUp.goto(`${base}/walk`);
+  await madeUp.getByText('This page opens from the game.', { exact: false }).waitFor();
+  check(true, 'a made-up pass is refused, and the page with no pass says where it opens from');
+  await shut.context.close();
+
+  const real = failures.filter((line) => !line.includes('401') && !line.includes('Failed to load resource'));
+  check(real.length === 0, `no errors in the browser's console (${real.join(' | ') || 'none'})`);
+  console.log('\nall of it passed');
+} finally {
+  await browser.close();
+}

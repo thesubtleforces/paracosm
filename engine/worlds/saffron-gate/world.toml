@@ -1,0 +1,122 @@
+id = "saffron-gate"
+title = "The Road to Saffron Gate"
+emoji = "⛵"
+shape = "journey"
+rating = "PG-13"
+genre = "desert adventure"
+pitch = "You crew a sand-skiff carrying the only serum for a city where fever is already in the wells. Cross four hundred miles of glass desert before the storm closes the pass, or forty thousand people go without."
+# Two lines that have already begun this story. One opens the shelf, a different one
+# each time. It tells only what the first scene shows.
+hook = "The cask behind the mast is the only serum there is. The city it is for lies four hundred miles off, and the storm is behind you."
+goal = "Carry the serum across the Glass Flats to Saffron Gate before the storm wall closes the pass."
+stakes = "A city of forty thousand, already counting its sick."
+tone = "sun-bleached desert adventure, hopeful and hard-travelled"
+# How its pictures are drawn: one of the five house styles, and then the story's own
+# colours and light. The house style's own sentence leads every picture's prompt, and
+# these words follow it into every picture, a face included: so they name colours and
+# light, and nothing that could be drawn.
+house = "gouache"
+style = "bleached gold and turquoise, hard bright sunlight"
+
+# The story's own colours: the app wears them while it is played. Each is read
+# against the others before it is used, and a set whose words could not be read is
+# left for the quiet look.
+# Sun on sand and sailcloth: the one story that is light where the others are dark.
+[look]
+ground = "#F6EBD3"
+surface = "#FFF8E8"
+line = "#E0CFA8"
+text = "#2B2118"
+muted = "#6B5B48"
+accent = "#0B6E78"
+on_accent = "#FFFFFF"
+
+[clock]
+unit = "days"
+until = "the storm wall closes the pass"
+steps = 4
+
+[first_chapter]
+title = "The Glass Flats"
+
+[[first_chapter.objectives]]
+id = "waystations"
+label = "waystations reached"
+total = 3
+lead = "Check the map for water"
+
+[opening]
+location = "The edge of the Glass Flats, at sunrise"
+situation = "A sand-skiff carries a cold-cask of serum toward Saffron Gate. A storm wall is rising behind, and the trail forks around a field of standing glass."
+picture = "A small sail-driven sand-skiff racing across a glittering glass desert at sunrise, a sealed cask lashed behind the mast, a brown storm wall on the horizon behind."
+narration = """
+The sand-skiff hums under you, its sail the only shade for a hundred miles, and the Glass Flats throw the sunrise back in your eyes. Lashed behind the mast is a cold-cask no bigger than a sea chest: serum for Saffron Gate, where the blue fever is already in the wells. Behind you the storm wall is a brown smear on the horizon. Ahead, the trail forks around a field of standing glass, and the wind is rising.
+"""
+
+[[opening.choices]]
+label = "Thread the standing glass, the short way"
+kind = "steer"
+stat = "agility"
+difficulty = "hard"
+risk = "harm"
+objective = "waystations"
+
+[[opening.choices]]
+label = "Read the wind and take the long curve"
+kind = "think"
+stat = "wits"
+difficulty = "routine"
+risk = "time"
+objective = "waystations"
+
+[[opening.choices]]
+label = "Check the cold-cask's seals"
+kind = "look"
+
+[[cast]]
+name = "Asha Vane"
+concept = "a skiff courier who has never lost a cargo"
+look = "a sun-browned woman in a wind-scarf and scratched goggles, rope burns on her palms"
+hp = 9
+inventory = ["wind goggles", "sail patch kit"]
+stats = { agility = 2, wits = 1, spirit = 1, presence = 0, might = -1 }
+
+[[cast]]
+name = "Osei Lund"
+concept = "a fever doctor a long way from his wards"
+look = "a tall, tired man in a dust-coloured coat, a doctor's satchel held like something precious"
+hp = 10
+inventory = ["medical bag", "fever charts"]
+stats = { wits = 2, spirit = 1, presence = 1, might = 0, agility = -1 }
+
+[[cast]]
+name = "Kestrel"
+concept = "a salvage scout raised on the Flats"
+look = "a compact, sun-creased scout in glass-scale leathers, a hooked pole across their back"
+hp = 11
+inventory = ["glass-cutter's hook", "pocket water still"]
+stats = { spirit = 2, agility = 1, might = 1, wits = 0, presence = -1 }
+
+[[cast]]
+name = "Bao Renn"
+concept = "a caravan boss who owes the city a debt"
+look = "a big, loud man in a striped coat, rings in his beard, a ledger chained to his belt"
+hp = 11
+inventory = ["ledger of favours", "flare pistol"]
+stats = { presence = 2, might = 1, wits = 1, agility = 0, spirit = -1 }
+
+[[cast]]
+name = "Dag Halloran"
+concept = "a skiff mechanic who can lift an axle alone"
+look = "a heavy-shouldered man in a grease-black apron and a sun hat, a long wrench hung at his hip like a sword"
+hp = 12
+inventory = ["long wrench", "tin of axle grease"]
+stats = { might = 2, wits = 1, spirit = 1, agility = 0, presence = -1 }
+
+[[cast]]
+name = "Mirren Sade"
+concept = "a storm-reader who sells warnings to caravans"
+look = "a spare woman wrapped in indigo, a brass wind-vane on a staff, eyes narrowed at the horizon"
+hp = 9
+inventory = ["wind-vane staff", "storm almanac"]
+stats = { wits = 2, presence = 1, agility = 1, spirit = 0, might = -1 }

@@ -1,0 +1,123 @@
+[
+ {
+  "method": "POST",
+  "url": "https://queue.fal.run/blackforestlabs/flux-3/klein/edit-image",
+  "sent": {
+   "prompt": "storybook gouache, alpine blues and lantern gold, soft snowlight. The same bell tower at night, lanterns lit, snow falling harder. No text, no lettering, no watermark.",
+   "image_urls": [
+    "https://v3b.fal.media/files/b/00000000/example.jpg"
+   ],
+   "image_size": {
+    "width": 896,
+    "height": 672
+   },
+   "enable_prompt_expansion": false,
+   "enable_safety_checker": true,
+   "output_format": "jpeg",
+   "num_images": 1
+  },
+  "status": 200,
+  "answer": {
+   "status": "IN_QUEUE",
+   "request_id": "00000000-0000-7000-8000-000000000001",
+   "response_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000001",
+   "status_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000001/status",
+   "cancel_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000001/cancel",
+   "logs": null,
+   "metrics": {},
+   "queue_position": 0,
+   "user_queue_position": 0,
+   "user_queued_count": 1
+  }
+ },
+ {
+  "method": "GET",
+  "url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000001/status",
+  "sent": null,
+  "status": 202,
+  "answer": {
+   "status": "IN_PROGRESS",
+   "request_id": "00000000-0000-7000-8000-000000000001",
+   "response_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000001",
+   "status_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000001/status",
+   "cancel_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000001/cancel",
+   "logs": null,
+   "metrics": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000001/status",
+  "sent": null,
+  "status": 202,
+  "answer": {
+   "status": "IN_PROGRESS",
+   "request_id": "00000000-0000-7000-8000-000000000001",
+   "response_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000001",
+   "status_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000001/status",
+   "cancel_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000001/cancel",
+   "logs": null,
+   "metrics": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000001/status",
+  "sent": null,
+  "status": 202,
+  "answer": {
+   "status": "IN_PROGRESS",
+   "request_id": "00000000-0000-7000-8000-000000000001",
+   "response_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000001",
+   "status_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000001/status",
+   "cancel_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000001/cancel",
+   "logs": null,
+   "metrics": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000001/status",
+  "sent": null,
+  "status": 200,
+  "answer": {
+   "status": "COMPLETED",
+   "request_id": "00000000-0000-7000-8000-000000000001",
+   "response_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000001",
+   "status_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000001/status",
+   "cancel_url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000001/cancel",
+   "logs": null,
+   "metrics": {
+    "inference_time": 3.2300000190734863
+   }
+  }
+ },
+ {
+  "method": "GET",
+  "url": "https://queue.fal.run/blackforestlabs/flux-3/requests/00000000-0000-7000-8000-000000000001",
+  "sent": null,
+  "status": 200,
+  "answer": {
+   "images": [
+    {
+     "url": "https://v3b.fal.media/files/b/00000000/example.jpg",
+     "content_type": "image/jpeg",
+     "file_name": "oph2ZpKTZlpZ_KYY0bhMj_YT3QSgti.jpg",
+     "file_size": null,
+     "width": 896,
+     "height": 672
+    }
+   ],
+   "timings": {
+    "prompt_expansion": 1.3899999999011925e-05,
+    "inference": 2.239852363999944,
+    "safety_checker": 0.014388505000169971
+   },
+   "seed": 1274643622,
+   "has_nsfw_concepts": [
+    false
+   ],
+   "prompt": "storybook gouache, alpine blues and lantern gold, soft snowlight. The same bell tower at night, lanterns lit, snow falling harder. No text, no lettering, no watermark."
+  }
+ }
+]

@@ -1,0 +1,122 @@
+id = "wither-hollow"
+title = "The House at Wither Hollow"
+emoji = "🕯"
+shape = "escape"
+rating = "PG-13"
+genre = "gothic ghost story"
+pitch = "You are in an old house on the night its owner's will is to be read. Every door has locked itself, and every clock is running toward midnight. Find the way out, or the house keeps you."
+# Two lines that have already begun this story. One opens the shelf, a different one
+# each time. It tells only what the first scene shows.
+hook = "Every door in the house has locked itself. Every clock agrees that it is almost midnight."
+goal = "Get out of Wither Hollow before the clocks strike midnight."
+stakes = "The house keeps whoever is still inside."
+tone = "gothic chiller, candlelit and uneasy, more dread than gore"
+# How its pictures are drawn: one of the five house styles, and then the story's own
+# colours and light. The house style's own sentence leads every picture's prompt, and
+# these words follow it into every picture, a face included: so they name colours and
+# light, and nothing that could be drawn.
+house = "ink"
+style = "candle amber against deep violet shadow"
+
+# The story's own colours: the app wears them while it is played. Each is read
+# against the others before it is used, and a set whose words could not be read is
+# left for the quiet look.
+# Soot and old wallpaper, and the faded rose of the music box.
+[look]
+ground = "#1A1416"
+surface = "#261D20"
+line = "#40313A"
+text = "#F2EBEA"
+muted = "#B9A9AC"
+accent = "#E58FA2"
+on_accent = "#2B0D15"
+
+[clock]
+unit = "hours"
+until = "midnight"
+steps = 4
+
+[first_chapter]
+title = "Locked In"
+
+[[first_chapter.objectives]]
+id = "house_secrets"
+label = "secrets of the house"
+total = 3
+lead = "Listen at the locked door"
+
+[opening]
+location = "The great hall of Wither Hollow"
+situation = "Every door in the house has shut and locked by itself. All the clocks show the same wrong time and are running toward midnight. A music box is playing upstairs."
+picture = "A candlelit gothic entrance hall at night, tall doors shut, a dozen clocks on the walls all showing the same time, a staircase rising into darkness."
+narration = """
+The solicitor never came. Instead, as the last candle in the hall gutters, every door in Wither Hollow closes by itself, one after another, like a sigh moving through the house. The front door will not open; its handle is cold enough to burn. Every clock you can see shows the same wrong time, and all of them are ticking toward midnight. Upstairs, slowly, someone begins to wind a music box.
+"""
+
+[[opening.choices]]
+label = "Study the clocks"
+kind = "look"
+stat = "wits"
+difficulty = "routine"
+risk = "time"
+objective = "house_secrets"
+
+[[opening.choices]]
+label = "Follow the music box upstairs"
+kind = "go"
+stat = "spirit"
+difficulty = "routine"
+risk = "harm"
+objective = "house_secrets"
+
+[[opening.choices]]
+label = "Take the candle from the hall table"
+kind = "use"
+
+[[cast]]
+name = "Nell Harrow"
+concept = "a sceptical appraiser of antiques"
+look = "a brisk woman in a tweed travelling suit, wire spectacles, ink on her cuffs"
+hp = 10
+inventory = ["jeweller's loupe", "notebook and pencil"]
+stats = { wits = 2, presence = 1, agility = 1, might = 0, spirit = -1 }
+
+[[cast]]
+name = "Ambrose Finch"
+concept = "a retired stage medium, mostly a fraud"
+look = "a tall, theatrical old man in a moth-eaten velvet coat, rings on every finger"
+hp = 9
+inventory = ["marked tarot deck", "small silver bell"]
+stats = { spirit = 2, presence = 1, wits = 1, agility = 0, might = -1 }
+
+[[cast]]
+name = "Tam Okafor"
+concept = "the family's chauffeur"
+look = "a solid man in a grey driving coat and gloves, cap pushed back, watchful"
+hp = 12
+inventory = ["tyre iron", "box of matches"]
+stats = { might = 2, agility = 1, spirit = 1, wits = 0, presence = -1 }
+
+[[cast]]
+name = "Wren Ashgrove"
+concept = "the black-sheep heir"
+look = "a restless figure in a crumpled evening jacket, the family's sharp cheekbones, a faded scar"
+hp = 9
+inventory = ["childhood house key", "hip flask"]
+stats = { agility = 2, spirit = 1, presence = 1, wits = 0, might = -1 }
+
+[[cast]]
+name = "Cordelia Thane"
+concept = "a distant cousin who expects to inherit everything"
+look = "a poised woman in mourning silk and a veiled hat, gloved hands folded, a smile that gives nothing away"
+hp = 10
+inventory = ["silver cigarette case", "opera glasses"]
+stats = { presence = 2, wits = 1, spirit = 1, might = 0, agility = -1 }
+
+[[cast]]
+name = "Bridie Calloway"
+concept = "the new housemaid, a week into the job"
+look = "a small, quick young woman in a starched apron a size too large, sleeves pinned, eyes that miss nothing"
+hp = 9
+inventory = ["ring of pantry keys", "stub of candle"]
+stats = { wits = 2, spirit = 1, agility = 1, presence = 0, might = -1 }

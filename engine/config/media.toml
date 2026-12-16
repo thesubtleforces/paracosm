@@ -1,0 +1,107 @@
+# Pictures, clips and voice: which service makes each, and what a piece costs.
+#
+# Everything here is made by fal.ai, through its queue (one key: FAL_KEY). The endpoints and
+# prices were read from fal's own pages on 12 Dec 2026 and each was called once for real
+# (tests/fixtures/fal). A price here is what the cost log books for one piece; fal's own
+# statement is the last word, and `paracosm econ --measured` compares the two.
+#
+# Without a key the game is text, with the starter worlds' own opening pictures, which
+# ship with the game and cost nothing to show.
+
+[defaults]
+safety = true            # the vendor's own checker runs on every picture and clip
+expire_seconds = 86400   # how long the vendor keeps a made file before deleting it
+wait_seconds = 45        # how long a picture may take before the scene goes without
+daily_usd = 5.00         # more than this on media in a day pauses media until tomorrow
+keep_from = ["fal.media"]  # a picture made to be kept is copied from the vendor's file hosts, and from nowhere else
+
+[images.picture]         # turn art: fast and cheap
+endpoint = "blackforestlabs/flux-3/klein/text-to-image"
+usd = 0.008
+width = 896
+height = 672
+
+[images.consistent]      # the same character in a new scene, from their portrait
+endpoint = "blackforestlabs/flux-3/klein/edit-image"
+usd = 0.009
+width = 896
+height = 672
+
+[images.portrait]        # the portrait a character's later scenes are drawn from
+endpoint = "blackforestlabs/flux-3/klein/text-to-image"
+usd = 0.008
+width = 768
+height = 768
+
+[images.key_art]         # openings, endings and chronicles: pictures worth keeping
+endpoint = "blackforestlabs/flux-3/text-to-image"
+usd = 0.048
+# This model takes a shape, not a size in pixels (its page, read 12 Dec 2026): left to
+# itself it chooses, and three chapters of one chronicle came out in two shapes.
+aspect_ratio = "4:3"
+
+[images.walk_still]      # the wide still a step-inside scene opens on
+endpoint = "blackforestlabs/flux-3/text-to-image"
+usd = 0.048
+aspect_ratio = "16:9"    # the walk model's own shape
+
+[clips.cutscene]         # a few seconds of motion with sound, from a still
+endpoint = "minimax/h3-max-turbo/image-to-video"
+usd = 0.20
+seconds = 5
+resolution = "768P"
+wait_seconds = 240
+
+[steered]                # the longer cutscene, made at the video vendor. Off until its
+                         # switch is turned: paracosm switch steered_clips on
+model = "reactor/helios"
+steps = 12               # how long it runs: about twenty seconds
+turn_at = 4              # the step at which the second beat begins
+wait_seconds = 120       # how long the vendor is given before the short kind is made instead
+record_seconds = 40      # how long its recording is waited for after that
+fetch_seconds = 90       # and how long fetching the recording's pieces may take in all
+usd_per_second = 0.0017  # booked when the vendor's own list cannot be read
+
+[voices.narration]       # a scene read aloud
+endpoint = "xai/tts/v1"
+usd_per_1000_chars = 0.015
+voice = "ara"
+language = "en"
+wait_seconds = 60
+
+# A scene a player steps into at a story's end (media/walk.py), run by a second vendor
+# (one key: REACTOR_API_KEY). It ships switched off: `paracosm walks on`.
+#
+# The model is HappyOyster Adventure, the maker's pick of 15 Dec 2026 after playing each
+# of the vendor's models: a world built once from one picture and one paragraph, then
+# walked, looked about and acted in. It is Alibaba Cloud's model, sold on by the vendor,
+# and its moving picture goes from Alibaba Cloud straight to the player's browser.
+# docs/research/2026-12-15-scene-models.md has the reading and the tests behind the choice.
+#
+# The vendor bills every second a scene is held, the half minute its world takes to build
+# included, and tells the game's server nothing of what a scene is doing. So the game
+# takes the page's word that a picture arrived, and ends every scene itself.
+#
+# The price and the number of places are the vendor's own, read on 15 Dec 2026; its public
+# price list is read again every day, and what it says then is what is booked.
+[walk]
+model = "reactor/happy-oyster-adventure"
+seconds = 60             # how long a scene plays. The model allows two minutes at most
+attach_seconds = 150     # a scene started has this long to show its page a picture: its
+                         # page joins, its world is built (half a minute, two at most) and
+                         # its picture is opened. Then it is ended as one that never began
+record_seconds = 30      # for a model the vendor records: how long that record is waited for
+grace_seconds = 20       # beyond everything, the vendor ends the scene by itself
+build_seconds = 45       # what joining and building usually take: used only to say what a
+                         # scene costs before one is opened
+places = 4               # scenes at once: never more than the account's own limit, less one
+tries = 3                # times a scene that never played may be opened again
+misses_a_day = 3         # starts that come to nothing, per player, in a day: then none until
+                         # tomorrow. Each one is paid for by the game and not by the player
+pass_seconds = 120       # how long the pass a tap makes is good for
+quiet_seconds = 20       # a page that says nothing for this long has gone: its scene is ended
+usd_per_second = 0.0278  # booked when the vendor's own list cannot be read
+daily_usd = 30.00        # more than this on scenes in a day rests them until tomorrow. A
+                         # scene is let in only if its longest possible run still fits, so
+                         # this is about eight scenes, the maker's own tests among them
+keep_days = 7            # a scene made ready and never opened is let go after this long

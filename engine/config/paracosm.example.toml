@@ -1,0 +1,126 @@
+# Copy to a path outside the repository (for example /etc/paracosm/paracosm.toml) and
+# point the engine at it with --config or PARACOSM_CONFIG. Secrets do not go here: the
+# bot token and API keys come from the environment (see .env.example).
+
+env = "dev"              # dev | staging | prod
+home = "./data"          # the data folder; in production, an encrypted volume
+workers = 32             # players who can be mid-turn at once; each holds one model call
+
+[access]
+mode = "allowlist"       # allowlist | open. Ships closed.
+owner_telegram_id = 0    # your own Telegram user id; the owner is always admitted
+pilot_plan = "worldbuilder"  # while the doors are closed, everyone let in plays on this plan
+pilot_walks = 0          # scenes to step into, a month, for each of them. 0: none (`paracosm walks pilot 2`)
+
+[limits]
+actions_per_minute = 20     # per player; more than this in a minute is dropped, not queued
+new_players_per_day = 50    # when the doors are open; the rest wait in line and are told
+
+[switches]               # every switch ships off; change them with `paracosm switch`
+maintenance = false
+offers_enabled = false
+payments_enabled = false
+
+[telegram]
+api_base = "https://api.telegram.org"
+long_poll_seconds = 25
+
+[turn]
+budget_seconds = 20      # one budget per turn, covering retry and fallback together
+
+[budgets]                # named spending lines in US dollars
+bakeoff = 8
+prompt_tuning = 15
+media_tests = 12
+starter_content = 8
+pilot = 25
+payment_tests = 10
+nightly = 6
+reserve = 16
+free_play = 50           # a rolling 30 days; the eight lines above are the one-time seed
+
+[free_play]              # what free play may cost once the launch period is over
+launch_days = 90         # until then it is budgets.free_play above
+floor_usd = 10           # after that: this much ...
+share_of_receipts = 0.30 # ... plus this share of the last 30 days' receipts
+
+[billing]
+tiers = ""               # another price list than config/tiers.toml (staging: 1-Star prices)
+outage_hours = 4         # down for longer than this, every plan gets the days back
+
+[apple]                  # plans bought in the iPhone app, through Apple
+# sdk_key = ""           # the app's public key at the purchase provider, if it is not in the keys file (`paracosm purchases on` puts it there)
+# bundle_id = ""         # the app's own id at Apple (as in app.json): Sign in with Apple is off until it is set
+# accept_sandbox = true  # Apple's test purchases give what a real one would and are booked as worth nothing. Only testers and Apple's reviewers can make one. False only if a test build has got out
+# commission = 0.15      # Apple's share: for an estimate, until the store's own figure for a charge arrives
+
+[sell]                   # what is on sale beyond Resident and Worldbuilder
+# chronicle = true       # the illustrated chronicle, as a single purchase
+# architect = true       # the top plan (the launch plan opens it a month after first payments)
+# daypass = true         # a day pass: 24 hours of Worldbuilder
+# walk = true            # a single step-inside scene
+
+[faces]                  # the faces of the people a story's hero meets, shown in the app once each is met
+# people = "everyone"    # "everyone": drawn on this machine when its plans are written (about 25 cents for the six starter stories) and shown to whoever plays; "plans": drawn as each person is met, for players whose plan keeps characters recognisable; "off": none
+
+[legal]
+terms_version = "draft-1"   # change it when the terms change: players are asked again
+seller = ""                 # who sells the plans; payments cannot be switched on without it
+address = ""                # the seller's address, as the privacy notice gives it
+contact = ""                # where players and rights holders can write: not your own address
+privacy_contact = ""        # for privacy questions, if it is a different address
+law = ""                    # whose law governs the terms, e.g. "the State of Michigan"
+updated = ""                # the date the terms were last changed, as players read it
+
+[maker]                  # who makes the game, as players see it in /about. All optional
+name = ""                # how you sign: /about, and the notes players asked for
+about = ""               # a few sentences of your own, in the first person
+devlog = ""              # the one place to follow: a link to your dev log
+channel = ""             # a Telegram channel (@handle) for `paracosm news publish`
+founders_room = ""       # a link only Founders are shown
+discord_webhook = ""     # `paracosm news publish` also posts here, if set
+
+[api]                    # the app's way in. Leave the port out and there is none
+# port = 8787            # listens on this machine only; a tunnel carries it to the outside
+# site = "https://example.com"          # the address the tunnel gives it: used in links
+# pages = ""                            # the app's web build is served from here too; "" serves none, a path serves another build
+# origins = ["https://example.com"]     # other web addresses allowed to call the API (none are needed when the pages are served from here)
+# min_app_version = "1.0.0"             # an older app is told to update
+# ios_url = ""                          # the app's page on the App Store, once it has one: the site's front page links to it
+# new_installs_per_address = 5          # new players one connection may make in a day (0: no limit)
+
+[nudges]                 # a reminder that a story is waiting, for players who asked for one
+after_days = 5           # not until a story has been left alone this long
+again_days = 5           # and not again for this long
+most = 3                 # then nothing, until the player comes back by themselves
+hour_utc = 17            # the hour of the day (UTC) they go out
+
+[links]                  # where /terms and /privacy point for the full text
+terms = ""
+privacy = ""
+
+[storage]
+encrypted = false        # say true if the disk is encrypted in a way `doctor` cannot see
+mounted = false          # say true if the data folder is a volume opened by hand: the game
+                         # then refuses to start while nothing is mounted there
+
+[backup]
+dir = ""                 # where backups are kept on this machine, e.g. /srv/paracosm-backups
+age_recipient = ""       # an age public key (age1...). Its private key is kept somewhere else
+ship = []                # the command that copies a backup off this machine, for example
+                         # ["rsync", "-a", "{file}", "backup@otherbox:/srv/paracosm-backups/"]
+
+[ops]
+heartbeat_url = ""       # a dead man's switch: called once a minute while all is well
+
+[gates]                  # your own numbers for the launch's gates (`paracosm gates`)
+# ending_rate = 0.60     # the share of stories begun that must reach an ending
+# reply_seconds = 15     # half of all moves answered within this many seconds
+# free_cost = 0.10       # dollars a player may cost over the window
+# returned_rate = 0.15   # the share of new players back on three separate days
+# turns_failed = 0.01    # the share of moves that may fail
+# payers = 5             # plans running at the 28-day review
+# chronicle_rate = 0.10  # chronicles for each finished story, at the review
+# refund_rate = 0.05     # payments refunded, at the review
+
+[flags]                  # default feature flags; per-player values live in the database

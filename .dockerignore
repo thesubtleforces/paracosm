@@ -1,0 +1,19 @@
+# Only the game, its documents and its pages go into the image.
+.git
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/node_modules
+app
+hermes
+templates
+engine/data
+engine/tests
+data
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*

@@ -1,0 +1,223 @@
+import { router } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { Image, Pressable, StyleSheet, TextInput, View } from 'react-native';
+
+import { useAsk } from '@/components/card-screen';
+import { HeroChoice } from '@/components/hero-choice';
+import { ReplyView } from '@/components/reply-view';
+import { Icon } from '@/components/icon';
+import { Body, Busy, Button, Card, Epigraph, Muted, Name, Said, Screen } from '@/components/ui';
+import { Colors, Fonts, Spacing } from '@/constants/theme';
+import type { Choice, Home, World } from '@/lib/api';
+import { useWear } from '@/lib/look';
+import { useSession } from '@/lib/session';
+
+export default function HomeScreen() {
+  const { api, inTelegram, takeCode } = useSession();
+  const [home, setHome] = useState<Home | null>(null);
+  const [failed, setFailed] = useState('');
+  const [idea, setIdea] = useState('');
+  // A story from the shelf whose hero is being chosen. From there on the app is inside
+  // that story and wears its colours; on the shelf it is by itself.
+  const [choosing, setChoosing] = useState<World | null>(null);
+  useWear(choosing ? (choosing.look ?? null) : null);
+  // Beginning a story is a question put to the game. If a story begins, the story screen
+  // takes over. Anything else the game says (the doors are closed, a place in the line, a
+  // choice of length, an allowance used up) is its answer, and is shown here.
+  const { reply, busy, problem, ask: begin, clear } = useAsk();
+
+  const load = useCallback(async () => {
+    const found = await api.home();
+    setHome(found);
+    return found;
+  }, [api]);
+
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      try {
+        await load();
+        if (!live) return;
+        const code = inTelegram ? '' : takeCode();
+        // Opened from a card someone passed on: go straight to what it opens. An invitation
+        // opens nothing: its work was done when it let this install in, and what follows
+        // it is the shelf.
+        if (code && !code.startsWith('inv-')) void begin({ kind: 'start', payload: code });
+      } catch (error) {
+        if (live) setFailed(error instanceof Error ? error.message : 'Something went wrong.');
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [load, begin, inTelegram, takeCode]);
+
+  if (!home) return <Screen>{failed ? <Body>{failed}</Body> : <Busy label="Looking at the shelf" />}</Screen>;
+  if (reply) {
+    return (
+      <Screen>
+        <Name />
+        <ReplyView
+          reply={reply}
+          absolute={(url) => api.absolute(url)}
+          busy={busy}
+          onChoose={(choice: Choice) => void begin({ kind: 'tap', data: choice.data })}
+        />
+        {problem ? <Body style={styles.problem}>{problem}</Body> : null}
+        {busy ? <Busy label="Opening it" /> : null}
+        <Button
+          testID="back-to-shelf"
+          label="Back to the shelf"
+          onPress={() => {
+            clear();
+            setChoosing(null);
+            void load().catch(() => undefined);
+          }}
+        />
+      </Screen>
+    );
+  }
+  if (choosing) {
+    return (
+      <HeroChoice
+        world={choosing}
+        words={home.words}
+        // Beginning is a new player's word that they are an adult: said where they tap.
+        adults={home.player.new ? home.words.adults : undefined}
+        absolute={(url) => api.absolute(url)}
+        busy={busy}
+        problem={problem}
+        onBegin={(hero) => void begin({ kind: 'tap', data: hero.data })}
+        onBack={() => setChoosing(null)}
+      />
+    );
+  }
+  return (
+    <Screen>
+      <Name word={home.words.word} />
+      <Epigraph>{home.words.opening}</Epigraph>
+      <Said testID="welcome">{home.words.welcome}</Said>
+      {problem ? <Body style={styles.problem}>{problem}</Body> : null}
+      {home.open ? (
+        <Card>
+          <Muted>Your story</Muted>
+          <Body style={styles.strong}>{home.open.title}</Body>
+          <View style={styles.own}>
+            <Icon name="goal" size={18} colour={Colors.accent} />
+            <Body style={[styles.goal, styles.ownWords]}>{home.open.goal}</Body>
+          </View>
+          {home.open.status ? <Muted>{home.open.status}</Muted> : null}
+          <Button kind="accent" testID="continue" label="Go on with it" onPress={() => router.navigate('/story')} />
+        </Card>
+      ) : null}
+      {inTelegram ? (
+        <Card>
+          <Body>In Telegram, the story is played in your chat with the game.</Body>
+          <Muted>This is where you look at it: the Table tab has the map, the sheet and the quest log.</Muted>
+        </Card>
+      ) : (
+        <>
+          {home.daily ? (
+            <Card>
+              <Muted style={styles.kicker}>
+                The Daily · {home.daily.serial}, chapter {home.daily.chapter}
+              </Muted>
+              <Body style={styles.strong}>{home.daily.title}</Body>
+              <Muted>One go each. Then see how everyone chose.</Muted>
+              <Button
+                label={home.daily.finished ? 'See how everyone chose' : home.daily.begun ? 'Go on with today’s chapter' : 'Play today’s chapter'}
+                disabled={busy}
+                onPress={() => void begin({ kind: 'command', name: 'daily' })}
+              />
+            </Card>
+          ) : null}
+          <Body testID="shelf">{home.words.shelf ?? 'Choose a story'}</Body>
+          {home.worlds.map((world) => (
+            <Pressable
+              key={world.id}
+              accessibilityRole="button"
+              accessibilityLabel={`Begin ${world.title}`}
+              testID={`world-${world.id}`}
+              disabled={busy}
+              // A story with several to play asks who first. One with a single hero, and
+              // any story of an older game, begins at this tap.
+              onPress={() =>
+                (world.heroes?.length ?? 0) > 1 ? setChoosing(world) : void begin({ kind: 'tap', data: world.data })
+              }>
+              <Card style={styles.world}>
+                {world.art ? (
+                  <Image source={{ uri: api.absolute(world.art) }} style={styles.art} accessibilityLabel="" />
+                ) : null}
+                <View style={styles.worldText}>
+                  {world.genre ? <Muted style={styles.kicker}>{world.genre}</Muted> : null}
+                  <Body style={styles.worldTitle}>{world.title}</Body>
+                  <Muted>{world.pitch}</Muted>
+                </View>
+              </Card>
+            </Pressable>
+          ))}
+          <Card>
+            <View style={styles.own}>
+              <Icon name="pen" size={20} colour={Colors.accent} />
+              <Body style={styles.ownWords}>Or tell me about a world of your own</Body>
+            </View>
+            <Muted>
+              A sentence or two will do: your own idea, or something in the spirit of a story
+              you love. I'll build it.
+            </Muted>
+            <TextInput
+              accessibilityLabel="Describe the world you want"
+              testID="idea"
+              placeholder="A heist on a floating casino…"
+              placeholderTextColor={Colors.muted}
+              style={styles.input}
+              value={idea}
+              onChangeText={setIdea}
+              multiline
+            />
+            <Button
+              kind="accent"
+              testID="build"
+              label="Build it"
+              disabled={busy || idea.trim().split(/\s+/).length < 3}
+              onPress={() => void begin({ kind: 'command', name: 'build', text: idea.trim() })}
+            />
+          </Card>
+          <Muted>{home.words.adults}</Muted>
+        </>
+      )}
+      {busy ? <Busy label="Opening it" /> : null}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  problem: { color: Colors.danger },
+  strong: { fontFamily: Fonts.sansBold },
+  kicker: { fontFamily: Fonts.sansBold, textTransform: 'uppercase', letterSpacing: 0.9, fontSize: 11.5, lineHeight: 16 },
+  goal: { color: Colors.accent },
+  // A story on the shelf: its picture in an arch, as every picture in the app is.
+  world: { padding: Spacing.two + 2, paddingBottom: 0, overflow: 'hidden' },
+  worldText: { paddingVertical: Spacing.three - 2, paddingHorizontal: Spacing.two - 2, gap: Spacing.one },
+  worldTitle: { fontFamily: Fonts.bookMedium, fontSize: 21, lineHeight: 26 },
+  art: {
+    width: '100%',
+    aspectRatio: 16 / 9,
+    backgroundColor: Colors.raised,
+    borderTopLeftRadius: 96,
+    borderTopRightRadius: 96,
+  },
+  own: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two + 2 },
+  ownWords: { flex: 1, fontFamily: Fonts.sansBold },
+  input: {
+    minHeight: 72,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.line,
+    backgroundColor: Colors.background,
+    color: Colors.text,
+    padding: Spacing.three,
+    fontSize: 16,
+    textAlignVertical: 'top',
+  },
+});

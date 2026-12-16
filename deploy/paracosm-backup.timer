@@ -1,0 +1,10 @@
+[Unit]
+Description=Paracosm nightly backup, at a quiet hour
+
+[Timer]
+OnCalendar=*-*-* 09:20:00 UTC
+RandomizedDelaySec=600
+Persistent=true
+
+[Install]
+WantedBy=timers.target

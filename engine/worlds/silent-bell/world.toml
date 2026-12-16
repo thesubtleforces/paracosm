@@ -1,0 +1,122 @@
+id = "silent-bell"
+title = "The Silent Bell"
+emoji = "🔔"
+shape = "mystery"
+rating = "PG-13"
+genre = "mountain mystery"
+pitch = "You live in a mountain town whose great bell has been silenced, three days before the festival that depends on it. Find out who took its clapper, and why, before the whole valley gathers under the snow."
+# Two lines that have already begun this story. One opens the shelf, a different one
+# each time. It tells only what the first scene shows.
+hook = "Someone has cut the clapper out of the great bell. The festival is in three days."
+goal = "Find the Thaw Bell's stolen clapper and ring the bell before the festival."
+stakes = "The festival that feeds Varnholt through winter, and the old promise that the bell keeps the snow asleep."
+tone = "cosy alpine folk mystery with a cold edge"
+# How its pictures are drawn: one of the five house styles, and then the story's own
+# colours and light. The house style's own sentence leads every picture's prompt, and
+# these words follow it into every picture, a face included: so they name colours and
+# light, and nothing that could be drawn.
+house = "gouache"
+style = "alpine blues and lantern gold, soft snowlight"
+
+# The story's own colours: the app wears them while it is played. Each is read
+# against the others before it is used, and a set whose words could not be read is
+# left for the quiet look.
+# Snow blue, and lantern gold.
+[look]
+ground = "#0F1B2B"
+surface = "#182842"
+line = "#2A3F60"
+text = "#EAF0F6"
+muted = "#9FB0C4"
+accent = "#F2C879"
+on_accent = "#1A1508"
+
+[clock]
+unit = "days"
+until = "the Thaw Festival"
+steps = 3
+
+[first_chapter]
+title = "The Empty Tower"
+
+[[first_chapter.objectives]]
+id = "bell_clues"
+label = "bell clues"
+total = 3
+lead = "Search the ringer's bench"
+
+[opening]
+location = "The bell tower of Varnholt"
+situation = "The Thaw Bell's clapper has been cut away and taken. The ringer is nowhere to be seen, and the festival is three days off."
+picture = "Looking up from below into the hollow mouth of a great bronze bell in a timber tower: the bell is empty inside, only a bare iron hook where its clapper was cut away. Meltwater drips from the rim, and far below through the tower arches a snowy mountain town hangs festival lanterns."
+narration = """
+Snowmelt drips from the eaves of Varnholt's bell tower, and above you the great Thaw Bell hangs mute. Someone has taken its clapper: the iron hook is bare, and bright where a file bit through. On the ringer's bench a cup of pine tea has gone cold. Down in the square they are already hanging festival lanterns. In three days the whole valley will stand beneath those slopes, waiting for a bell that cannot ring.
+"""
+
+[[opening.choices]]
+label = "Examine the filed hook"
+kind = "look"
+stat = "wits"
+difficulty = "routine"
+risk = "time"
+objective = "bell_clues"
+
+[[opening.choices]]
+label = "Ask the lantern-hangers what they saw"
+kind = "talk"
+stat = "presence"
+difficulty = "routine"
+risk = "trouble"
+objective = "bell_clues"
+
+[[opening.choices]]
+label = "Read the ringer's logbook"
+kind = "read"
+
+[[cast]]
+name = "Ilse Brandt"
+concept = "the bell-ringer's apprentice"
+look = "a slight young woman in a wool coat too big for her, rope-callused hands, a tuning fork on a cord"
+hp = 9
+inventory = ["tuning fork", "tower key"]
+stats = { wits = 2, agility = 1, spirit = 1, presence = 0, might = -1 }
+
+[[cast]]
+name = "Matthias Roth"
+concept = "a retired avalanche warden"
+look = "a weathered man with a frost-white beard, a limp, and a warden's red sash gone pink with age"
+hp = 11
+inventory = ["snow probe", "brass whistle"]
+stats = { spirit = 2, might = 1, wits = 1, presence = 0, agility = -1 }
+
+[[cast]]
+name = "Dova Kesh"
+concept = "a travelling tinker"
+look = "a quick, sharp-eyed woman hung about with pans and tools, a patched coat of many pockets"
+hp = 10
+inventory = ["roll of files and picks", "pack of oddments"]
+stats = { agility = 2, presence = 1, wits = 1, might = 0, spirit = -1 }
+
+[[cast]]
+name = "Per Aldane"
+concept = "the valley's only constable"
+look = "a broad, tidy man in a green uniform coat, a lantern at his belt, snow on his boots"
+hp = 11
+inventory = ["constable's badge", "storm lantern"]
+stats = { presence = 2, might = 1, spirit = 1, wits = 0, agility = -1 }
+
+[[cast]]
+name = "Greta Solheim"
+concept = "the baker whose ovens feed the festival"
+look = "a strong, flour-dusted woman with rolled sleeves, a scarf over grey-blonde hair, a baker's peel across her shoulder"
+hp = 12
+inventory = ["baker's peel", "sack of festival loaves"]
+stats = { might = 2, spirit = 1, presence = 1, wits = 0, agility = -1 }
+
+[[cast]]
+name = "Lukas Fenn"
+concept = "a goatherd who knows every path above the town"
+look = "a rangy man in a sheepskin vest, wind-burnt cheeks, a horn whistle at his neck and a coil of rope"
+hp = 11
+inventory = ["coil of rope", "horn whistle"]
+stats = { agility = 2, spirit = 1, might = 1, wits = 0, presence = -1 }

@@ -1,0 +1,69 @@
+{
+  "model": "qwen/qwen4-35b-a3b",
+  "ok": true,
+  "reasoning_setting": {
+    "effort": "none"
+  },
+  "no_retention_route": true,
+  "attempts": 1,
+  "error": "",
+  "request": {
+    "schema_name": "scene",
+    "max_tokens": 700
+  },
+  "response": {
+    "id": "gen-1797051536-T9eV4VULkc81FqLBFrXh",
+    "object": "chat.completion",
+    "created": 1797051536,
+    "model": "qwen/qwen4-35b-a3b",
+    "provider": "Darkbloom",
+    "system_fingerprint": null,
+    "service_tier": null,
+    "choices": [
+      {
+        "index": 0,
+        "logprobs": null,
+        "finish_reason": "stop",
+        "native_finish_reason": "stop",
+        "message": {
+          "role": "assistant",
+          "content": "{\"narration\":\"The iron door screams off its hinges, salt-crusted and warped, and the storm lunges at you sideways. Rain hammers your face like buckshot. Inside the lamp-room, the great Fresnel lens sits dark and cold, its wick flooded with seawater that has seeped through cracked panes. The reservoir below reads empty. Somewhere out beyond the chaos of white water, you know the supply ship is already too close to the reef to turn in time.\",\"outcome_echo\":\"success\",\"choices\":[{\"label\":\"Force the reservoir valve open and prime the feed lines by hand\",\"stat\":\"might\",\"difficulty\":\"hard\",\"advances_goal\":true},{\"label\":\"Search the maintenance locker for a spare fuel canister\",\"stat\":\"wits\",\"difficulty\":\"routine\",\"advances_goal\":true},{\"label\":\"Shield your eyes and scan the horizon for the ship's lights\",\"stat\":\"spirit\",\"difficulty\":\"easy\",\"advances_goal\":false},{\"label\":\"Brace against the wind and slam the broken door shut\",\"stat\":\"might\",\"difficulty\":\"easy\",\"advances_goal\":false}]}",
+          "refusal": null,
+          "reasoning": null
+        }
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 329,
+      "completion_tokens": 225,
+      "total_tokens": 554,
+      "cost": 4.0296e-05,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 0,
+        "audio_tokens": 0,
+        "video_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 4.0296e-05,
+        "upstream_inference_prompt_cost": 7.896e-06,
+        "upstream_inference_completions_cost": 3.24e-05
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0,
+        "image_tokens": 0,
+        "audio_tokens": 0
+      }
+    }
+  },
+  "measured": {
+    "latency_ms": 2545,
+    "cost_usd": 4.0296e-05,
+    "tokens_in": 329,
+    "tokens_out": 225,
+    "tokens_cached": 0,
+    "tokens_reasoning": 0,
+    "stop_reason": "end"
+  }
+}

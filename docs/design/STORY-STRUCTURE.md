@@ -1,0 +1,604 @@
+# Story structure: lengths, sagas, and what carries between arcs
+
+Every story has a goal the player can see, chapters with objectives code can check, a clock,
+and an ending chosen from tracked choices. This note covers how long a story is, and how
+the long forms keep that promise.
+
+## Lengths
+
+A length is a list of chapter turn limits (`FORM_LIMITS` in
+`engine/src/paracosm/game/planner.py`). Code closes a chapter at its limit, so a story ends
+inside its budget whatever the model does.
+
+| Length | Chapters and turns | For whom | Begun how |
+| --- | --- | --- | --- |
+| Short | 3 chapters: 3, 4, 3 (10 turns) | Everyone | Any starter world; a Visitor's own world |
+| Full | 3 chapters: 7, 9, 8 (24 turns) | Plans | A starter world on a plan; chosen when building |
+| Table | 3 chapters: 4, 4, 4 rounds | Tables | A story begun in a group chat |
+| Daily | 1 chapter of 5 turns | Everyone | `/daily` |
+| Feature | 6 chapters: 6, 7, 7, 7, 8, 7 (42 turns) | Resident and up | Chosen when building |
+| Epic | Five arcs, each 3 chapters: 5, 6, 5 | Worldbuilder and up | Chosen when building |
+| Without end | Seasons, each 3 chapters: 5, 6, 5 | Worldbuilder and up | Chosen when building |
+
+A player whose plan has more than one length is asked which, once, when they build a world
+(`forms` in `engine/config/tiers.toml`). A Visitor is not asked.
+
+## How a story is paced
+
+The turn limits above are the most a chapter can take. Inside them, code keeps a story
+moving and makes sure its ending is the player's own (`engine/src/paracosm/game/pacing.py`).
+Each rule here came from playing all six starter stories through on real models on
+14 December; what was seen is under "What trying it for real showed".
+
+- **Time presses, and never ends a story in the middle.** Time lost shows on the clock,
+  but the last unit of it is kept for the last chapter (`mechanics.tick_clock`).
+- **Nothing gained for two turns, and the world acts.** It pushes (a chapter's planned
+  push happens once), and the first choice toward an objective in that scene simply works:
+  no die (`pacing.hand_over_lead`). Three turns for a player who has finished a story.
+- **A chapter's turning point has room.** The scene that closes one chapter and opens the
+  next may run to about 130 words, where an ordinary scene is 60 to 90.
+- **The finale is a scene of its own.** When the last chapter's objectives are done, the
+  story's last decision is staged before anything ends: who is there, what each wants,
+  what hangs on it. The narrator writes it in two named parts, the result of the last
+  action and then the moment itself. The tracked choices are offered there and only there
+  for certain, each as a decision and not a test, beside a way to refuse. There are never
+  more than four buttons, and what the story needs comes first: every decision, then a way
+  to refuse, and only then anything else the narrator offered (`narrator.finale_choices`).
+- **Each decision is the player's.** A story's two tracked choices are often two separate
+  decisions. When the player takes one and the other could still change the ending
+  (`pacing.live_flags`), the finale goes on for a scene that puts it. A choice that can no
+  longer change anything is not asked.
+- **What is not an answer does not end the story.** A question at the finale is answered,
+  and the decision stands. Words typed there that settle nothing get the decision put once
+  more. A tap, the way of refusing included, is an answer. At a table the same holds for a
+  round in which everyone who moved typed.
+- **So a story runs a few turns past its chapters:** a scene for each decision, and at
+  most one more (`pacing.finale_room`). A test plays hundreds of random players and holds
+  every story to that, and the nightly check and the bake-off allow the same.
+- **The ending is told what the finale was.** Whether it put a choice, and whether the
+  hero took it, turned it down, or did something else there. An ending is never told the
+  hero refused a choice that was not offered.
+- **People stay who they were.** The narrator lists who a scene introduces, and someone
+  is met when the scene the player reads names them: a name that is only listed has been
+  shown to nobody. The story keeps up to fourteen (`CampaignState.people`) and tells the
+  narrator at every turn who has been met and how they were described. When there is one
+  too many, the earliest met goes, but never one of the plan's own people. The plan lists
+  the two to five people who matter, and what each wants is in the narrator's standing
+  notes for the whole story.
+- **Nobody is named on a button before they are met.** The button says who they are
+  ("Offer the company's captain a share"), and a finale is told whom to name. A word
+  spelled like a name is not always the name, so a button is read warily
+  (`narrator.namings`): its first word is its verb ("Mark the door"), and a name beside
+  another capitalised word is somewhere else ("Karrow Ford", "Fort Karrow"). Where it is
+  not sure, the button is left as written: a name that slips through is a small fault, and
+  a button rewritten around a word that was no name is a broken one.
+- **Nothing shown gives the plan away.** A chapter's label and lead are on screen the
+  moment it opens, so the plan writer is told to word them as the hero would on setting
+  out, never as what they will turn out to prove.
+
+### Plans written for an older version
+
+The starter stories' plans are written on each installation, by a model, and kept out of
+the repository. When the game asks something new of a plan, `PLAN_VERSION`
+(`engine/src/paracosm/game/worlds.py`) is raised, and an update writes the starter plans
+again: about $1 with the top writer, about a cent with `--cheap`. An older plan still
+plays, and a story already begun keeps the copy it began with. `paracosm doctor` and
+`paracosm worlds` say when a plan is old, and `paracosm worlds build --stale` writes only
+those again. It was raised to 2 on 14 Dec (a plan lists its people, and more) and to 3 on
+16 Dec (a plan says how each of them looks).
+
+## The dice
+
+One twenty-sided die, plus the hero's skill, against a fixed scale: an easy task is 8, an
+ordinary one 11, a hard one 14, heroic 17, legendary 20. A natural 20 always works and a
+natural 1 never does. That much is the classic edition's and is unchanged.
+
+**A near miss works, at a cost.** A roll that falls short by three or less
+(`models.NEAR_MISS`) still works: the story moves on as it does on any success, and what
+the choice risked (harm, time, trouble) is paid all the same. In a fight it is a blow
+landed and a blow taken. Where nothing was at risk it works with nothing to pay. Short by
+four to seven is a plain failure. Short by eight or more, or a natural 1, is a bad one,
+and brings a new problem with it.
+
+Why this and not easier numbers. On the scale alone an ordinary task was close to an even
+chance, and 46 real rolls in 100 failed. Making every step three easier would also have
+brought failure under a third, but by taking costs away: the clock and wounds would have
+lost their bite. With a near miss the cost lands about as often as it did, and the story
+moves on more.
+
+| The chance that a choice works | Best skill (+2) | Average (0) | Weak (-1) |
+| --- | --- | --- | --- |
+| Ordinary task | 75% | 65% | 60% |
+| Hard task | 60% | 50% | 45% |
+
+One thing is not softened: with death switched on, the last-chance roll of a hero who is
+struck down saves them only if it is made on its mark.
+
+**What a player is shown** (`game/mechanics.py`, `game/verbs.py`, `telegram/render.py`):
+
+- **Before a tap, each choice says the chance that it works,** worked out from the hero's
+  own sheet by the same code that will roll it (`mechanics.choice_chance`): their skill,
+  a threat's defence in a fight, the worse of two dice when they are wounded. A choice
+  that is not rolled for shows no number.
+- **What the choices risk.** In a chat, one line above the buttons ("At risk: 2 harm ·
+  3 time"), because a Telegram button is a single short line and a phone cuts a long one
+  off. In the app, on each button ("Climb to the bell chamber · 45% · risks harm").
+- **When the dice land, one line, one number against one threshold:**
+  `🎲 Wits · 75% chance · rolled 16, needed 9 · it works, cleanly`. "Needed" is what the
+  die itself had to show for a clean success, the hero's skill already counted in. A near
+  miss reads `close: it works, at a cost`. In the app the same roll is drawn as a bar of
+  the die's twenty faces, with the one it landed on standing taller.
+- **The first roll of a first story explains itself, once.**
+- **At a table** a button is shared and every hero's chance differs, so buttons carry no
+  number: each player is told their own when they move, in the line only they see.
+- **A player who hides the dice** (`ooc: hide dice`) is shown no numbers at all.
+- **ROLLS keeps everything,** in the same words and then in full: the difficulty by name,
+  who set it and when, every die, the skill's bonus and the sum.
+- **An ending says how the dice went:** "17 turns · 10 of 14 rolls went your way",
+  counted from the roll log, so it is right for a story begun on an older version too.
+
+## Sagas: stories made of stories
+
+An Epic and a world without end are both a **saga**: a chain of ordinary stories, each with
+its own plan, its own chapters and its own ending. What differs is what happens when an arc
+ends.
+
+- **An Epic** has five arcs under one aim, taken from the first arc's stakes. At the end of
+  arcs one to four the ending reads "Arc 2 of 5 ends: …" and its button is "On to Arc 3 of
+  5". The fifth arc is told it is the last and must bring the whole saga to its end.
+- **A world without end** has seasons and no last one. At a season's end the player taps
+  to let the world decide what comes next, or says in a sentence what they are after. Their
+  words reach the planner inside the game's own frame, and are held to the same lines as
+  any world a player describes.
+
+The next arc is built the way "continue this story" always was: the same hero, rested and
+carrying what they carried, and a new opening and plan from the planner. The planner is
+told where the arc sits and how the earlier arcs ended:
+
+```
+WHERE THIS STORY SITS
+This story is arc 2 of 5 of a saga called The Drowned Light.
+What the whole saga is about: The wreckers of the cove mean to own this coast, light by light.
+Give this arc a goal of its own that can be reached in about fifteen turns and is a real step
+in the saga. It ends with its own finale; the saga does not.
+What has happened so far, oldest first (this story begins after the last):
+- Arc 1, The Drowned Light: A Light and a Second Chance. The ship is saved and Brine stands
+  his watch again, a changed man.
+```
+
+That frame is written by code and stands apart from the player's description, which is
+only ever a description.
+
+### What carries, and why it stays small
+
+`Saga` (in the story's state): its kind, its name, its aim, which arc this is, how many
+there are, a line for each earlier arc, and for a world without end the others at work in
+it. Nothing else crosses from one arc to the next.
+
+- **A line an arc.** When an arc ends, code writes one line from its title, the ending
+  reached and that ending's sketch. No model summarises anything.
+- **Never more than six lines of 280 characters.** Past that the two oldest are folded into
+  one. So what the planner and narrator are told about the past is the same size at season
+  twenty as at season three.
+- **The goal is always in view.** Every scene's status line begins with where it stands
+  ("Arc 2 of 5 · Chapter 1 of 3 · …"), and the quest message carries the saga's aim under
+  the arc's own goal.
+
+A test plays a world without end for 300 turns on scripted models and checks that every
+season ends inside its turns, that a goal is shown throughout, and that the narrator is
+sent no more late on than a fixed allowance over the start.
+
+### Others at work in a world without end
+
+When a world without end begins, the planner is asked once, behind the first scene, for
+three groups who want something (`engine/prompts/factions.md`). Code keeps a clock for
+each. Between seasons every clock moves one step, except for a group the season was spent
+against (its name is in the season's title, goal or the player's words), which is set
+back. When a clock fills, the next season's planner is told that group has got what it was
+after, and its clock starts again. The player is never shown the clocks: they are in the
+narrator's standing notes with the instruction to let them be felt.
+
+### When a plan lapses
+
+The arc in hand is always finished: nothing stops a story already begun. The next arc
+opens only on a plan that has that length. Until then the saga waits on the shelf, and
+picks up from the same place when a plan returns.
+
+## Stories saved by older versions
+
+A story's state is plain JSON. A field added later has a default, and a field this version
+does not know is ignored, so a story saved by an older version loads as it was.
+`engine/tests/fixtures/saves/` holds stories saved half-way by the engine as it stood at
+three earlier points (story structure, payments, listening), alone and at a table. A test
+puts each on a table of the current version and plays it to its ending. Every later
+change to the state has to keep those passing.
+
+## What trying it for real showed
+
+### Six starter stories played through (14 Dec)
+
+After two notes from the owner's own play ("the stories do not feel fleshed out"), all six
+starter stories were played through on real models as a pilot player gets them: full
+length, the premium narrator, the top writer's ending. A scripted player mostly followed
+the story's leads, sometimes wandered and sometimes typed. Then the game was changed and
+they were played again, five rounds in all.
+
+| Seen before | After |
+| --- | --- |
+| A last chapter of one scene, twice: time lost to failed rolls had ended the story | No chapter under three scenes in the last round |
+| Six to nine turns running with nothing gained, in four stories of six | Five at most, and that with the player wandering off the lead it was handed |
+| The story's heart told in the ending and never played | Every story's finale staged, with each person in it saying what they want |
+| A final choice offered scenes early, and an ending that contradicted what was played | Offered at the finale only. Each of two decisions put in its own scene |
+| An ending that decided for the player: grain given to the enemy, and so a man hanged | A way to refuse beside every decision |
+| People named before they were met; a mayor with three names | One name and one description each, held from scene to scene |
+| A label that told the twist as its chapter opened | Labels that name what the hero is looking at |
+| One scene in five cut before its last sentence; a finale cut inside a line of speech | Cut points moved well above what is asked for; a cut closes any speech it leaves open |
+| "The flourish is small and beautiful": the engine's words in the story | The outcome is told in words not worth lifting |
+
+| Story | Turns before | Scenes a chapter before | Turns after | Scenes a chapter after |
+| --- | --- | --- | --- | --- |
+| The Glass Ledger | 18 | 3, 7, 8 | 14 | 5, 5, 4 |
+| The Bridge at Karrow Ford | 15 | 3, 9, 3 | 19 | 7, 7, 5 |
+| The Road to Saffron Gate | 15 | 3, 9, 3 | 17 | 3, 6, 8 |
+| The Silent Bell | 12 | 7, 4, 1 | 18 | 3, 7, 8 |
+| Six Lights Below | 10 | 7, 2, 1 | 17 | 5, 3, 9 |
+| The House at Wither Hollow | 12 | 3, 3, 6 | 15 | 5, 3, 7 |
+
+What it did not settle:
+
+- **About half of all rolls still failed** (45 of 82 before, 39 of 76 after). What changed
+  was which: 35 of the first round's rolls were hard or heroic tests, and 4 of the last
+  round's. The rest was the dice scale itself, carried over from the classic edition: an
+  ordinary task is 11 on a d20, so a hero's best skill succeeded six times in ten and an
+  average one five. That was the owner's rule to change, and on 15 Dec it was: see "The
+  dice", above, and what was measured, below.
+- **These are six plans, and every installation writes its own.** What was tested is the
+  way plans are written and played, on one set of them. One of the six had a label that
+  hinted at its chapter's reveal; the rule was tightened and that plan written again.
+- **A scripted player is not a person.** It does not get bored, confused or curious.
+- **The premium narrator would not write a finale of the length asked** five times in
+  eight, however it was asked in one field. Asked for the finale's second part by name, it
+  wrote it every time.
+- **A free player's story was played twice, not six times:** two short stories on the
+  everyday narrator, 11 and 12 turns, with both decisions put and no scene turned down.
+  They cost under half a cent each.
+- A full-length story came out at 14 to 19 turns, not 24: the limits are the most a
+  chapter may take, and a player who follows the leads closes chapters sooner.
+
+### The dice rule, measured (15 Dec)
+
+The six real plans were played 1,800 times at each length by a scripted player, through
+the game's own code, with the checks a real narrator had committed in the play-throughs
+above (253 of them: which skill, how hard, what was at risk). The same play under the old
+reading of the die and the one now built:
+
+| A full-length story | Turns | Works | Works, at a cost | Fails | A cost is paid | A new problem | The world steps in | Chapters closed by events |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| As it was | 18.0 | 53% | | 47% | 43% of rolls | 32% of rolls | 2.9 times a story | 0.59 a story |
+| As built | 16.6 | 54% | 15% | 31% | 40% | 21% | 2.1 | 0.31 |
+
+| A short story | Turns | Works | Works, at a cost | Fails | A cost is paid | A new problem | The world steps in | Chapters closed by events |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| As it was | 11.0 | 55% | | 45% | 42% of rolls | 31% of rolls | 1.2 times a story | 2.03 a story |
+| As built | 10.7 | 55% | 15% | 30% | 39% | 20% | 0.9 | 1.64 |
+
+What it shows, and what it does not:
+
+- **Failure falls from nearly half of all rolls to under a third, and a cost is still
+  paid about as often** (40 rolls in 100, from 43).
+- **A new problem arises on fewer rolls** (21 in 100, from 32). A bad failure now starts
+  eight short of the mark where it started five short, so that the plain failure is still
+  the common one. Stories are a little gentler for it.
+- **In a short (free) story, events still close about two chapters in three** (1.64 a
+  story, from 2.03). A chapter of three turns asks for two steps, which is tight under
+  any dice rule. Loosening it further means a short story of twelve turns and not ten.
+- **A scripted player is not a person,** and the checks were drawn from six plans.
+
+Then all six starter stories were played once on real models under the built rule, as a
+pilot player gets them, for 73 cents. Every one reached its ending, in 10 to 17 turns,
+with no chapter under three scenes.
+
+| | Rolls | Worked | Worked, at a cost | Worked, only just | Failed |
+| --- | --- | --- | --- | --- | --- |
+| The round before (the classic scale) | 76 | 37 (49%) | | | 39 (51%) |
+| On the built rule | 68 | 43 (63%) | 6 (9%) | 2 (3%) | 17 (25%) |
+
+Each of the eight near misses was read for how it was told. All six that carried a cost
+showed both halves in the one scene: the climb made and the ribs cracked on the way up,
+the gate shored and too much of the night spent on it, the culvert sealed and the chain
+found unlocked from the inside. Neither of the two with nothing at risk invented a cost.
+Sixty-eight rolls is a small number, and luck moves it: the simulation above is the
+better guide to the rates.
+
+### A second reader's ten findings (15 Dec)
+
+The change above was read cold by a second reviewer, who ran what it found. All ten held.
+Each is fixed, and each fix has a test that fails without it.
+
+| Found | Now |
+| --- | --- |
+| At a table, typed words that answered nothing ended the story at its finale | A round in which everyone typed is typed words: the decision is put once more |
+| The nightly check and the bake-off failed any story that ran past its chapters' turns, which a finale does by design | Both allow what the finale may add, from the one place that says how much |
+| An ending was told "the hero took none of the choices offered" when the finale had offered none | The game notes whether the finale put a choice. Two fixed test scenes that could not happen in play were rebuilt as ones that can |
+| With a Mark Dunn in the plan, "Mark the door with chalk" became "The smith's son the door with chalk"; "Ride for Karrow Ford" became "Ride for the ferryman's widow Ford"; a scene that mentioned only the ford let the widow's name onto a button; a name first said inside single quote marks did not count | A label's first word is its verb. A name beside another capitalised word is another name. A name inside speech is a name |
+| A cut scene could gain a quote mark nobody had left open: after `his 'old girl'`, `'im`, `'tween`, `6" of rope` | Marks are paired as they are read. A mark is added only where it is certain someone was speaking |
+| A backslash in a person's role stopped the turn with an error no retry could clear | The role is put in as the plan wrote it |
+| A narrator that marked one decision on three buttons pushed the other decision off them | Every decision, then a way to refuse, then anything else |
+| Someone counted as met when the narrator listed them without naming them in the scene; the fifteenth person met pushed out the first, even one of the plan's own | Met when the scene names them. The plan's people are never forgotten |
+| What each person wants was asked of every plan, stored and never read | It is in the narrator's standing notes |
+| A test said room was made "without losing the goal", and passed only because of where the goal choice stood | It says what it shows |
+
+What the fixes trade away, on purpose:
+
+- **A stranger's name can still reach a button** where the words do not show whose it is:
+  a label written with a capital on every word, or one that says "Ask Widow Karrow". It
+  is left as written.
+- **In a scene's prose, "past Mount Varga" still counts as naming Varga.** There a
+  capitalised word before a name is as often what the person is called ("Keeper Brine"),
+  and that is how a scene introduces them. Only a button is read the stricter way.
+- **A cut line of speech that opens on a small letter is left open** (`she went on, 'the
+  lamp died.`). A single mark before a small letter is far more often a dropped letter.
+- **A role is shown as the plan wrote it,** a stray backslash included. Nothing breaks.
+
+### A story that could not get past its first turn (15 Dec)
+
+From the maker's own play. A story he described opened, and its first turn failed with
+"The story caught on something" every time he tried it again.
+
+Every scene is read before it is shown, for words that belong to the game's own workings:
+a file's name, a field's name, the rules' jargon, the narrator's instructions said back.
+One that has any is sent back, and the second model is asked. The narrator's instructions
+call the code that keeps the rules "the engine" and the plan's secrets "the hidden notes",
+so both stood on that list, as plain words. A story with a ship in it speaks of the engine
+in scene after scene. Each such scene was sent back from both models, the player was asked
+to try again, and the next two said "the engine" too.
+
+On real models, with one typed move ("I check the engine and see if I can get the ship
+flying again") in five stories described the same way: before, the scene was sent back in
+two of the five, and one of those asked the player to try again. After, twenty turns in
+five stories, nothing sent back, and the scenes speak of the engine seven times. Six
+hundred and sixty-seven earlier turns of the six starter stories had not shown it once:
+none of them has an engine that matters.
+
+What changed:
+
+- **The list holds only what a story could not say for itself.** "The engine", "hidden
+  notes", "as an AI" and "API key" are gone from it as plain words. What is left of them
+  is the instructions' own phrasing: "the engine rolled the dice", "the engine keeps the
+  state", "the hidden notes say", "as an AI language model". The rules' "DC 14" is read in
+  capitals and as a number of its own. Read loosely it had been matching serial numbers:
+  the drill marks each scene with a random id, about one in four hundred of those begins
+  "dc" and a digit, and each such scene was sent back from both models. It had only ever
+  shown as a turn asked for again, now and then. The new log lines are what gave it away.
+- **The second try at a scene is mended, not refused.** The first is still sent back for a
+  sentence that shows the workings or gives a hidden note away, and another model writes
+  the scene afresh. If the second has such a sentence too, the sentence is cut and the
+  scene is shown (a choice at fault is dropped; a place at fault keeps the name it had).
+  It is refused only when it cannot be shown at all: the dice told the wrong way round,
+  too little left, fewer than two choices. So neither check can stop a story for good
+  again, whatever word is the next one nobody thought of.
+- **A failed turn is written where the maker looks.** It was in the game's own store and
+  nowhere else, so `paracosm logs` had nothing to say. Now the turn that failed, the
+  scene that was sent back (with the words at fault) and the model that did not answer
+  are each a line in the service's log as they happen, and a turn that broke is followed
+  by where in the code it broke. `paracosm report` names the words too.
+
+What this trades away: a scene mended on the second try has lost a sentence, and now and
+then that will be one the scene needed. And a narrator could still show the workings in
+words nobody listed: in 667 turns on real models it never did.
+
+### What kind of thing a choice is (15 Dec)
+
+Each choice used to carry an emoji its narrator picked, any emoji at all. No two scenes
+agreed on what a picture meant, the app could show nothing but a chat's emoji, and a
+choice that fitted nothing wore the sparkle every AI product wears.
+
+Now a choice says what kind of thing the hero would be doing, from one list of twenty
+(`engine/src/paracosm/game/kinds.py`). A chat shows a kind as an emoji, always the same
+one. The app draws it.
+
+| Finding out | With people | Moving | In danger | With things |
+| --- | --- | --- | --- | --- |
+| look 👀 | talk 💬 | go 👣 | fight ⚔️ | use 🎒 |
+| search 🔎 | persuade 🤝 | climb 🧗 | guard 🛡 | make 🔨 |
+| read 📖 | trick 🃏 | run 🏃 | heal 🩹 | open 🔓 |
+| think 🧠 | trade 💰 | sneak 🤫 | | rest 💤 |
+| | | steer 🧭 | | |
+
+What holds:
+
+- **The narrator names a kind and never a picture.** Its answer has no room for an emoji.
+  "other" (▫️) is an answer, for when nothing on the list is close.
+- **A kind off the list costs nothing.** It is put right to "other" before the answer is
+  held to its schema, and the scene stands. A picture beside a button is never what a
+  turn is spent on.
+- **Two kinds are the game's alone:** a decision a finale puts (⚖️) and the refusal the
+  game adds beside them (✋). At a finale everything that is simply done is marked as a
+  decision, whoever worded it. On real models "Give Brine a second chance" was called a
+  persuasion and "Hand Brine over to the wreckers" talk, or trade: marked by what each was
+  called, the mark told the choice the story tracks from the one beside it.
+- **A way toward the goal that the game adds** takes its kind from its own first verb.
+- **The six starter stories name a kind for each opening choice,** and no two choices of
+  an opening share one. A world file written before there were kinds is read by its
+  verbs.
+- **A story begun before this keeps the emoji it was saved with** in a chat. The app is
+  told no kind for those choices and draws nothing beside them.
+- **How a choice is marked is no part of a story's fingerprint,** so this change does not
+  make any plan look out of date. (A plan's note now keeps the fingerprint under a new
+  name, `brief2`: one stamped the old way is not judged by one made the new way. The
+  same was done again, as `brief3`, when how a story's pictures are drawn left the
+  fingerprint with the house styles.)
+- **No two emoji may be mistaken for each other at the size of a button.** "Use" was a
+  raised hand until it stood beside the refusal's raised hand; "think" was a thought
+  balloon beside the speech balloon of "talk".
+
+The list is written in four places: the engine, the narrator's instructions, the opening
+writer's, and the app's drawings. `engine/tests/test_kinds.py` holds them to each other.
+
+On real models, the eleven fixed scenes of the bake-off asked of the three narrators in
+use (DeepSeek Flash, Haiku, Kimi), six cents: 87 choices, every one a kind from the list,
+none "other". Read one by one, the kinds fit their labels, with two a person would have
+chosen differently ("Tie Brine up with the chain" as a trick, "Bar the stair against the
+wreckers" as making). Not measured: whether players read the pictures as meant.
+
+### A chapter's closing scene with no choices (15 Dec)
+
+Found while reading the run above, and older than it. The everyday narrator's fallback
+(Haiku), which also writes the second try at any scene, answered the bake-off's
+chapter-closing scene with no choices at all: seven times in seven, on the game as it was
+and as it is. A scene that closes a chapter is told to stop on the threshold of the next
+one and to begin none of its objectives, and it took its choices for a beginning. The
+game adds the plan's own way toward the goal, which made one choice, one short of the two
+a scene must offer. So the scene was refused, and on a second try the player was asked to
+take their turn again. The other two narrators offered their choices, one of them with
+none toward the new chapter.
+
+What changed:
+
+- **The instruction says so.** A scene that closes a chapter "still ends on its choices,
+  two to four as always: the first things the hero might do now, at least one of them
+  marked with an objective of the new chapter". A table's round is told the same.
+- **A second try with one way forward is shown.** One button and the player's own words
+  are enough to go on with. A first try with fewer than two choices is still asked for
+  again, and a scene with no choice of any kind is still refused on any try.
+
+After, on real models, seven cents: the fallback offered three choices on that scene in
+three runs of three, and in 55 scenes asked of the three narrators none was sent back.
+Not measured: how often this cost a player a turn before. It needed the first narrator to
+fail and the story to be closing a chapter at that moment.
+
+### How many endings are found, after a plan is written again (15 Dec)
+
+Found while drawing the count of endings under an ending, and older than it. The count
+was of every ending of a story a player had ever reached. A starter story's plan is
+written again when the game changes how it plans (as on 14 Dec) or when its maker asks,
+and the new plan names its own endings. So a player who had found one ending under the
+old plan and one under the new was told "you have now found all two of its endings",
+with one of today's two never reached, and the passport stopped offering that story
+again. Nobody reported it: it needed a story finished on both sides of a rewrite.
+
+What changed:
+
+- **The count is of the endings the story has today**, under an ending, in the chat's
+  passport card and in the app's passport alike. An ending found under an earlier plan
+  stays in the passport: it was found, and in the app it keeps its arch.
+- **A story finished only as it was told before says so**: "told anew since you finished
+  it, with three endings to find", and it is offered again.
+- **The app's "found of all" adds up**: the endings found, plus today's endings of each
+  story on the shelf that have not been reached. A story on no shelf (one a player
+  described, a Daily) adds what was found of it and no more, because it cannot be gone
+  back to. Before, its other endings were counted among the ones there are to find.
+
+Not done: a story still in progress under its old plan when the rewrite happens is
+counted, at its ending, against that old plan, and from then on against the new one.
+
+### Who is played (16 Dec)
+
+A story on the shelf has six ready heroes, and until now a player was always the first
+of them: nobody had asked. The app now asks "Who will you be?" before a story begins,
+with each hero's face. In a chat the owner chose this rule:
+
+- **A first story still begins in one tap,** as the first hero. Nothing stands between
+  a stranger and their first scene.
+- **From the second story on, a chat asks.** Once a player has finished one story, a
+  story's button is answered with a card that names its heroes and what each is best
+  at, and a button for each. Playing again as someone else is a reason to go back for
+  another ending. A story with one hero never asks.
+- **A table of several is unchanged:** each player takes a seat.
+
+A button that begins a story may name who is played (`start:<story>:<n>`). The story's
+own button names nobody, and "the first, chosen" is never taken for "nobody chosen":
+the app's button for the first hero says `:0`.
+
+### The people of a plan have a look, and the story keeps the order it met them in (16 Dec)
+
+The app shows the face of someone a story has introduced (`docs/design/MEDIA.md`). A face
+needs something to be drawn from, so a plan now gives each of its people a `look`: one
+phrase of what anyone sees on first meeting them. The narrator is given the same words in
+its hidden notes ("How the people of the story look"), so that a scene which shows
+someone and the face beside it are of the same person. `PLAN_VERSION` is 3.
+
+All six plans were written again by the top writer (68 cents): 23 people, each look a
+phrase that began "a" or "an" with an age, a build, hair, dress and one mark, naming
+nobody. Drawing them found two things to ask of the writer, which it is now asked: say
+what a thing is made of and of what kind, because whoever draws from a look knows nothing
+of the story ("an iron kettle-helm", never only "a helmet"); and call anyone of sixteen
+or more a man or a woman, with their age.
+
+Two things seen on the way:
+
+- **When a short story names its people varies, and in some it is late.** Four short
+  stories were played for real through the app with the new plans. In two (one telling
+  of The Silent Bell, and The Bridge at Karrow Ford) nobody was introduced by name until
+  the last chapter, turns 8 and 9 of about 10, where the finale brings everyone
+  together: their faces arrived with the ending. In the other two, people were named
+  from early on (Six Lights Below: three of its four by the fifth turn; a second telling
+  of The Silent Bell: one of its people on the second turn). The game counts someone as met only
+  when a scene names them, so that no button ever names a stranger, and it cannot tell
+  that someone unnamed has walked in. Nothing was changed for this: whether people
+  should be named sooner is a question about how stories are told, and would want the
+  six played through again.
+- **A story forgot people by the alphabet, not by age.** A story keeps the fourteen
+  people it can use, and when there is one too many "the earliest met goes". But what is
+  saved keeps names in the order of the alphabet, so it was the first by name who went.
+  The order someone was met in is now kept beside where they were met, and it is the
+  earliest who goes. Never one of the plan's own people, as before.
+
+### What two whole stories showed of their people (16 Dec)
+
+The Silent Bell was played to its ending twice through the app, on the real models, for
+the App Store's screenshots (86 cents). The first was read against its own record
+afterwards, scene by scene. Three faults, none of which a short story or a stand-in
+narrator had shown:
+
+- **Someone seen in one scene and named in the next was not counted as met.** A boy in
+  a red scarf came up the stair without a name; the next scene called him by it, in
+  passing, as someone already known. The narrator had been asked to list "anyone newly
+  met in this scene", and by the scene that named him he was no longer new. He was
+  counted as met thirteen scenes later, when the finale listed him again, and his face
+  came with that.
+  This is part of why some of the short stories above named nobody until their last
+  chapter. The narrator is now asked for a rule that holds on any scene: list everyone
+  who is in this scene, whose name its narration says, and who is not yet under PEOPLE
+  MET SO FAR. The game still counts nobody whom the scene does not name, and nobody who
+  is only spoken of: it cannot tell who is in a scene, and to guess would show the face
+  of someone a story has not yet brought on.
+- **The story's record named him first.** The line that scene left in the record, which
+  the player reads under "So far" on the table's page, gave his whole name, in the scene
+  that had shown only a boy. A line of the record is now held to the rule a choice is
+  held to: it names nobody from the hidden plan whom the player has not met and whom its
+  own scene does not name, and says who they are instead, in the plan's own words for
+  that ("until the lamp-seller's boy arrived", in the test that holds it). The narrator
+  is told the player reads it.
+- **Who each person was said to be was cut off in mid-phrase**, on all four
+  (`docs/design/MEDIA.md`).
+
+The second story was played after these changes. Each of its four people was counted in
+the scene that first named them while they stood in it: two in the fourth scene, one in
+the eleventh when he was found, one in the finale when he arrived. The one who was
+found had been spoken of by name in the seven scenes before that and was not counted,
+as he should not be. No line of its record named anyone early. One story is
+not a proof: an instruction is what was changed, and a narrator may still fail to follow
+it.
+
+### Sagas (12 Dec)
+
+One Epic arc change and one set of factions were asked of the real models on 12 Dec.
+
+- The first try told the opening where the arc sat but not how the last arc ended, and
+  the model invented an ending that contradicted it. The frame now carries the earlier
+  arcs' lines, and the second try opened from the ending that was actually reached.
+- A planner on the cheaper chain titled its chapters "Chapter Two: The Whelping Shoal".
+  The game numbers chapters itself, so a number in front of a title is now removed.
+- The factions came back usable on the first try once the prompt asked for "to …".
+
+## Not built
+
+- **A sequel at a table.** "Continue this story" and the long forms are for a player's
+  own chat. A table's story ends, and the table tells another.
+- **Choosing a long form for a starter world.** The six starter worlds have plans of
+  three chapters. A Feature, an Epic or a world without end begins from a world the
+  player describes.
+- **Timing the full-length story with a person.** Twenty-four turns was set to come out at
+  about thirty minutes. A scripted player finished in 14 to 19 turns; how long a person
+  takes over them is still to be seen.

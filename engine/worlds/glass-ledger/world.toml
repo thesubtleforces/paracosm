@@ -1,0 +1,122 @@
+id = "glass-ledger"
+title = "The Glass Ledger"
+emoji = "💎"
+shape = "heist"
+rating = "PG-13"
+genre = "neon heist"
+pitch = "You are one of a crew of canal thieves. Every debt in your neighbourhood is written in one crystal ledger, and it is being auctioned at midnight. Steal it first, or everyone you know stays owned."
+# Two lines that have already begun this story. One opens the shelf, a different one
+# each time. It tells only what the first scene shows.
+hook = "Every debt in the Lower Canals is written in one book of glass. At midnight it goes to auction, and your name is in it."
+goal = "Steal the Glass Ledger from the Aurelian's vault before the midnight auction."
+stakes = "Every debt in the Lower Canals, your crew's included."
+tone = "rain-slick neon heist, wry and tense"
+# How its pictures are drawn: one of the five house styles, and then the story's own
+# colours and light. The house style's own sentence leads every picture's prompt, and
+# these words follow it into every picture, a face included: so they name colours and
+# light, and nothing that could be drawn.
+house = "print"
+style = "magenta and teal inks on black paper, long shadows"
+
+# The story's own colours: the app wears them while it is played. Each is read
+# against the others before it is used, and a set whose words could not be read is
+# left for the quiet look.
+# Violet night over the canals, and the teal of the auction house's glass.
+[look]
+ground = "#130F1D"
+surface = "#1D1830"
+line = "#332B4D"
+text = "#EDE9F6"
+muted = "#A9A3BE"
+accent = "#58E0D0"
+on_accent = "#0B1F1D"
+
+[clock]
+unit = "hours"
+until = "the gavel falls"
+steps = 4
+
+[first_chapter]
+title = "Casing the Aurelian"
+
+[[first_chapter.objectives]]
+id = "ways_in"
+label = "ways in found"
+total = 3
+lead = "Watch the guards change shift"
+
+[opening]
+location = "A noodle stall across the canal from the Aurelian"
+situation = "The Aurelian auction house sells the Glass Ledger at midnight. A service barge sits at its loading dock, unwatched for a few minutes at a time."
+picture = "A glowing glass auction tower floating on a rainy night canal in a neon city, seen from a steaming noodle stall on the far bank, a small barge at its dock."
+narration = """
+Rain beads on the glass of the Aurelian, eleven storeys of auction house floating on the Meridian canal like a lantern nobody can afford. Up there, behind a vault door, sits the Glass Ledger: every debt in the Lower Canals, yours included. At midnight it sells. From the noodle stall across the water you watch the guards change, and a service barge nudges the loading dock, unwatched for exactly as long as a cigarette lasts.
+"""
+
+[[opening.choices]]
+label = "Slip aboard the service barge"
+kind = "sneak"
+stat = "agility"
+difficulty = "routine"
+risk = "trouble"
+objective = "ways_in"
+
+[[opening.choices]]
+label = "Talk your way onto the guest list"
+kind = "trick"
+stat = "presence"
+difficulty = "routine"
+risk = "trouble"
+objective = "ways_in"
+
+[[opening.choices]]
+label = "Buy the stall-keeper's gossip"
+kind = "trade"
+
+[[cast]]
+name = "Juno Vale"
+concept = "a safecracker with steady hands"
+look = "a calm woman in a courier's rain cape, close-cropped silver hair, fingertips taped"
+hp = 9
+inventory = ["stethoscope and picks", "courier badge"]
+stats = { wits = 2, agility = 1, spirit = 1, presence = 0, might = -1 }
+
+[[cast]]
+name = "Marcus Oyelaran"
+concept = "a retired prizefighter everyone calls Brick"
+look = "a huge, gentle-faced man in a tailored jacket straining at the shoulders, a flattened nose"
+hp = 12
+inventory = ["brass knuckles", "tailored jacket"]
+stats = { might = 2, presence = 1, spirit = 1, agility = 0, wits = -1 }
+
+[[cast]]
+name = "Silk"
+concept = "a grifter with nine names"
+look = "an elegant figure in a midnight suit, an easy smile, eyes that are always counting"
+hp = 9
+inventory = ["forged invitations", "compact mirror"]
+stats = { presence = 2, wits = 1, agility = 1, spirit = 0, might = -1 }
+
+[[cast]]
+name = "Pip Tanaka"
+concept = "a canal-rat climber"
+look = "a wiry, grinning twenty-something in a patched climbing harness, chalk on their hands"
+hp = 11
+inventory = ["grapple line", "chalk bag"]
+stats = { agility = 2, might = 1, wits = 1, spirit = 0, presence = -1 }
+
+[[cast]]
+name = "Odette Marsh"
+concept = "a canal chaplain who hears every debtor's confession"
+look = "a small, unhurried woman in a rain-dark cassock and rubber boots, a ring of water-gate keys at her belt"
+hp = 10
+inventory = ["ring of water-gate keys", "book of confessions"]
+stats = { spirit = 2, presence = 1, wits = 1, might = 0, agility = -1 }
+
+[[cast]]
+name = "Dex Marlowe"
+concept = "a signal-jack who talks locks and cameras round"
+look = "a rumpled man in a hooded slicker stitched with wire, cracked lenses pushed up on his forehead"
+hp = 9
+inventory = ["bundle of splice cables", "pocket scrambler"]
+stats = { wits = 2, agility = 1, presence = 1, spirit = 0, might = -1 }
