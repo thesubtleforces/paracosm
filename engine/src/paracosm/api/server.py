@@ -35,7 +35,13 @@ from paracosm.safety.limits import RateLimiter
 MAX_BODY = 16 * 1024
 MAX_NOTICE = 64 * 1024  # a notice from the purchase provider
 NOTICES_PER_MINUTE = 600
-ADDRESS_PER_MINUTE = 60  # requests from one address, signed in or not
+# Requests from one address, signed in or not. One person playing at a quick pace asks
+# about forty times a minute (each move, each look for what the game says unasked, each
+# picture the game keeps), and one address is often several people: a household, an
+# office, or everyone a phone network puts behind one address. So this is room for a dozen
+# of them, and still stops a script. What costs anything has a limit of its own: moves
+# (the game's, for each player), sign-ins (below) and new players from one address.
+ADDRESS_PER_MINUTE = 600
 PAGES_PER_MINUTE = 600  # the web build's files, which cost nothing to hand over
 SIGN_INS_PER_MINUTE = 6  # new sessions from one address
 ROUTE = re.compile(r"^/v1/([a-z]+)(?:/([A-Za-z0-9_-]{1,64}))?(?:/([A-Za-z0-9_.-]{1,64}))?/?$")

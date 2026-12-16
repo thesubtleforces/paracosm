@@ -298,8 +298,12 @@ face of someone they have met, which is drawn from how the plan says that person
 
 ## Limits
 
-- 16 KiB a request, 60 requests a minute from one address, 6 new sign-ins a minute from one
-  address, and the game's own limit of 20 moves a minute for one player.
+- 16 KiB a request, 600 requests a minute from one address, 6 new sign-ins a minute from
+  one address, and the game's own limit of 20 moves a minute for one player. One person
+  playing quickly asks about forty times a minute, and one address is often several
+  people (a household, an office, a phone network), so the first is room for a dozen of
+  them. It was 60 until 16 December 2026, which two people at one address could reach
+  between them.
 - An app older than `min_app_version` is answered 426 and nothing else, except the health
   check, so that it can say why.
 - A browser may call the API from the game's own pages, and from another site only if

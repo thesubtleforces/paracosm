@@ -13,7 +13,7 @@ import pytest
 
 from helpers import make_bench
 from paracosm.api.front import AppFrontend
-from paracosm.api.server import ApiServer, site_for
+from paracosm.api.server import ADDRESS_PER_MINUTE, ApiServer, site_for
 from paracosm.api.site import CHECK_EACH_TIME, FOREVER, Site, SiteError
 from paracosm.app import Services, build_services
 from paracosm.clock import FakeClock
@@ -214,7 +214,7 @@ def test_pages_do_not_use_up_what_the_api_allows_one_address(served: Browser) ->
     for _ in range(80):
         assert served.ask(SCRIPT)[0] == 200
     assert served.ask("/v1/health")[0] == 200
-    for _ in range(59):
+    for _ in range(ADDRESS_PER_MINUTE - 1):
         served.ask("/v1/health")
     assert served.ask("/v1/health")[0] == 429  # the API's own limit is its own
     assert served.ask("/")[0] == 200

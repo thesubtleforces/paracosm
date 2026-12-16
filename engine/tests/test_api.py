@@ -20,7 +20,7 @@ import pytest
 from helpers import Bench, FixedDice, make_bench
 from paracosm.admin.cli import main
 from paracosm.api.front import AppFrontend
-from paracosm.api.server import ApiServer, version_tuple
+from paracosm.api.server import ADDRESS_PER_MINUTE, ApiServer, version_tuple
 from paracosm.api.sessions import Sessions, device_id, telegram_user
 from paracosm.app import Services, build_services
 from paracosm.clock import Clock, FakeClock, SystemClock
@@ -333,6 +333,31 @@ def test_too_many_sign_ins_from_one_address_are_refused(rig: Rig) -> None:
     status, _ = other.call("POST", "/v1/session/device", {"install": other.install},
                            headers={"CF-Connecting-IP": "203.0.113.9"})  # fmt: skip
     assert status == 200
+
+
+def test_several_people_at_one_address_can_all_play_and_a_script_is_still_stopped(
+    rig: Rig, clock: FakeClock
+) -> None:
+    """One address is often several people: a household, an office, a phone network. As
+    first set, the game answered an address sixty times a minute, which two people playing
+    at a quick pace reach between them (a browser test playing two people found it)."""
+    # Someone playing quickly asks about forty times a minute: room for a dozen of them.
+    assert ADDRESS_PER_MINUTE >= 12 * 40
+    home, away = rig.client(), rig.client()
+    home.sign_in()
+    away.sign_in()
+    for _ in range(80):  # a minute of two people at one address, each asking forty times
+        assert home.call("GET", "/v1/feed?after=0")[0] == 200
+        assert away.call("GET", "/v1/feed?after=0")[0] == 200
+    # The limit is still there, for whatever asks without pause...
+    statuses = {home.call("GET", "/v1/health")[0] for _ in range(ADDRESS_PER_MINUTE)}
+    assert statuses == {200, 429}
+    assert home.call("GET", "/v1/feed?after=0")[0] == 429
+    # ...and it is that address's alone, and only for the minute.
+    elsewhere = {"CF-Connecting-IP": "203.0.113.9"}
+    assert away.call("GET", "/v1/feed?after=0", headers=elsewhere)[0] == 200
+    clock.advance(61)
+    assert home.call("GET", "/v1/feed?after=0")[0] == 200
 
 
 def test_an_app_too_old_is_told_to_update_and_nothing_else(tmp_path: Path, home: Path) -> None:
