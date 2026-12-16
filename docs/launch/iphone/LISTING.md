@@ -106,30 +106,43 @@ could cost you" is on every choice that is rolled for.
 
 ## The pictures
 
-Apple asks for at least one screenshot and takes up to ten. Six are in
+Apple asks for at least one screenshot and takes up to ten. Eight are in
 [`screenshots/`](screenshots/), at the two sizes Apple names for current iPhones:
 `large/` (1320 by 2868) and `medium/` (1206 by 2622). Upload the large set in this
 order; Apple scales it for the other sizes. If it asks for the medium ones too, they are
-the same six.
+the same eight. A search in the App Store shows the first three side by side.
 
 | Order | File | What it shows |
 | --- | --- | --- |
-| 1 | `1-story.jpg` | A story's first scene: the goal on top, the scene, the choices |
-| 2 | `2-dice.jpg` | A roll: the picture, the die and what it beat, what happened |
-| 3 | `3-worlds.jpg` | The worlds to choose from, each with its picture |
-| 4 | `4-table.jpg` | The quest log, the map, the hero and what they carry |
-| 5 | `5-ending.jpg` | An ending, its numbers, and what can follow it |
-| 6 | `6-passport.jpg` | The passport: the ending found, and what the hero kept |
+| 1 | `1-worlds.jpg` | The shelf: the name, the Game Master's greeting, and the first of the stories with its picture |
+| 2 | `2-who.jpg` | "Who will you be?": six people to play, each with a face |
+| 3 | `3-story.jpg` | A story opening: its picture in the arch, its name, the first scene, who is played, and the goal |
+| 4 | `4-roll.jpg` | A roll: the chance it had, what the die showed, what came of it. Then the next choices, each with its chance and what it risks |
+| 5 | `5-met.jpg` | A scene that introduces two people: "You have met", with their faces |
+| 6 | `6-table.jpg` | The table: the hero, and the four people the story introduced |
+| 7 | `7-ending.jpg` | An ending, under the story's picture |
+| 8 | `8-passport.jpg` | The passport: the ending found, the two still to find, and what the hero kept |
 
-They are not mock-ups. They were taken on 14 December 2026 from the app's own screens,
-during one real story played to its ending on the models and the picture service the
-game uses, and set in a frame the size of the phone with the room an iPhone leaves at
-the top and the bottom. `app/scripts/store-shots.sh` takes them again whenever the app's
-look changes (one story, about twenty cents).
+They are numbered in the order a player comes to them. The order is yours to change: the
+numbers in the files' names are the only place it is kept.
+
+They are not mock-ups. They were taken on 16 December 2026 from the app's own screens,
+with one real story played to its ending on the models and the picture service the game
+uses, and set in a frame the size of the phone with the room an iPhone leaves at the top
+and the bottom, in the colour the app was wearing. Two were chosen from what the story
+happened to hold: the roll is the best of its rolls (one that worked), and the table is
+as it stood at the end, with everyone met. The first three were taken again later the
+same day, after a small change to the app: no model writes them, so they are the same
+screens.
+
+`app/scripts/store-shots.sh` takes all eight again whenever the app's look changes: one
+story, about 45 cents. With `SHOTS_UNTIL=story` it takes only the first three, which
+cost nothing.
 
 Apple's rule for them (2.3.8) is that they suit every age even though the app does not,
-so the story in them is the mildest of the six, and none shows a weapon or a wound. None
-shows a price (2.3.7), a real person's name (2.3.9), or any other place to play (2.3.10).
+so the story in them is the mildest of the six, and no picture in them shows a weapon or
+a wound. (One line of the hero's sheet says, in words, that she is wounded.) None shows a
+price (2.3.7), a real person's name (2.3.9), or any other place to play (2.3.10).
 
 The app's icon is `app/assets/images/icon.png`, drawn by `app/scripts/icons.mjs`. The
 build carries it; nothing is uploaded by hand.

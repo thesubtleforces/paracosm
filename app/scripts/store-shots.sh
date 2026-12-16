@@ -5,13 +5,18 @@
 #
 # It starts a game of its own on the REAL models and the real picture service, serving the
 # pages committed in ../site, plays one story to its ending in a browser at an iPhone's
-# size, and writes six pictures at each of Apple's two sizes into
+# size, and writes eight pictures at each of Apple's two sizes into
 # ../docs/launch/iphone/screenshots. It stops only what it started.
 #
 # It needs what a real story needs: OPENROUTER_API_KEY and FAL_KEY in the environment, and
-# a data folder whose starter worlds have their hidden plans (`paracosm worlds build`).
-# One story with its pictures costs well under a dollar. It is booked to the budget line
-# named in SHOTS_LINE (the seed's "starter_content" unless you say otherwise).
+# a data folder whose starter worlds have their hidden plans (`paracosm worlds build`) and
+# the faces of their people (`paracosm worlds art --people`).
+# One story with its pictures costs about 45 cents (measured twice on 16 December 2026).
+# It is booked to the budget line named in SHOTS_LINE (the seed's "starter_content" unless
+# you say otherwise).
+#
+#   SHOTS_UNTIL=story   take only the first three (the shelf, who to play, the story
+#                       opening). They ask nothing of any model, so they cost nothing.
 #
 # The story is the mildest of the starter worlds, because Apple asks that the pictures on
 # a store page suit every age even when the app does not.
