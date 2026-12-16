@@ -30,11 +30,25 @@ export function standing(turns: Turn[], fallback: { goal: string; status: string
   return { goal, status };
 }
 
-/** From which turn on the choices can still be taken: the last one that is not an aside. */
+/**
+ * Whether a reply takes the place of what was offered before it. A turn of the story does,
+ * and so does anything that offers choices of its own or asks for something to be typed.
+ * What is said beside the story does not: an aside, a picture, and whatever only answers
+ * the player and asks nothing back (a setting confirmed, the sheet, the rolls, how to
+ * play). The scene is still waiting for its answer, as it is in a chat, where its buttons
+ * stay on its own message.
+ */
+export function takesOver(reply: Reply): boolean {
+  if (reply.aside) return false;
+  if (reply.kind === 'scene' || reply.kind === 'ending') return true;
+  return reply.choices.length > 0 || Boolean(reply.placeholder) || reply.ask;
+}
+
+/** From which turn on the choices can still be taken: the last one that takes over. */
 export function liveFrom(turns: Turn[]): number {
   for (let index = turns.length - 1; index >= 0; index -= 1) {
     const reply = turns[index].reply;
-    if (reply && !reply.aside && reply.kind !== 'media' && reply.kind !== 'none') return index;
+    if (reply && takesOver(reply)) return index;
   }
   return 0;
 }

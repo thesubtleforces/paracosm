@@ -497,6 +497,31 @@ test('after a move the new scene keeps a place for its picture, and the scene be
   expect(drawn.indexOf('"testID":"scene-arch"')).toBeLessThan(drawn.indexOf('The bell hangs mute.'));
 });
 
+test('a setting typed in the player’s own words leaves the scene’s buttons, and they still work', async () => {
+  const up = { key: '1', label: 'Climb to the bell chamber', emoji: '', kind: '', url: '', data: 'c1:1:1', chance: null, risk: '' };
+  const stair: Reply = { ...scene('The stair goes up.'), say: '...or tell me what you’d rather do.', choices: [up] };
+  const set: Reply = { ...scene('Pictures: more.'), kind: 'notice' };
+  const { calls } = await open(<StoryScreen />, {
+    'GET /v1/home': [HOME, HOME],
+    'GET /v1/feed?after=0': [{ status: 200, body: { last_seq: 1, turns: [done(1, stair)], look: BELL, art: ART } }],
+    'POST /v1/turns': [{ status: 200, body: done(2, set) }, { status: 200, body: done(3, scene('The bell hangs mute.')) }],
+    'GET /v1/feed?after=1': [{ status: 200, body: { last_seq: 2, turns: [done(2, set)], look: BELL, art: ART } }],
+    'GET /v1/feed?after=2': [{ status: 200, body: { last_seq: 3, turns: [done(3, scene('The bell hangs mute.'))], look: BELL, art: ART } }],
+  });
+  await screen.findByText('The stair goes up.');
+  await fireEvent.changeText(screen.getByTestId('say'), 'ooc: more pictures');
+  await fireEvent.press(screen.getByTestId('send'));
+  await screen.findByText('Pictures: more.');
+  // The scene still waits for its answer: its button is there, and the box says what the scene said.
+  expect(screen.getByTestId('choice-1')).toBeTruthy();
+  expect(screen.getByTestId('say').props.placeholder).toBe('...or tell me what you’d rather do.');
+  await fireEvent.press(screen.getByTestId('choice-1'));
+  const moves = () => calls.filter((call) => call.method === 'POST' && call.url.endsWith('/v1/turns')).map((call) => call.body);
+  await waitFor(() => expect(moves()).toHaveLength(2));
+  expect(moves()[0]).toMatchObject({ kind: 'text', text: 'ooc: more pictures' });
+  expect(moves()[1]).toMatchObject({ kind: 'tap', data: 'c1:1:1' }); // the scene's own button, taken
+});
+
 test('a picture that came once the story had moved on is shown nowhere on the page', async () => {
   const stair: Reply = { ...scene('The stair goes up.'), pictured: true };
   const chamber = scene('The bell hangs mute.');

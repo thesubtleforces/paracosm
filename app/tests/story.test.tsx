@@ -3,7 +3,7 @@ import { AccessibilityInfo, Animated, StyleSheet } from 'react-native';
 
 import {
   OWED_FOR, firstSaid, hang, isOpening, liveFrom, newestScene, openingOf, owedItsPicture, prompting, standing,
-  standsUnder,
+  standsUnder, takesOver,
 } from '@/app/story';
 import { Arch, RISE_MS } from '@/components/arch';
 import { ReplyView, SCENE_RISE, cardBlocks, choiceIcon, choiceOdds, unmarked } from '@/components/reply-view';
@@ -55,6 +55,33 @@ test('choices can be taken from the last turn that is not an aside, and from wha
   expect(liveFrom(turns)).toBe(1); // the ending's buttons still work under the card and the picture
   expect(liveFrom([turn(1, { choices: [climb] })])).toBe(0);
   expect(liveFrom([])).toBe(0);
+});
+
+test('a reply that asks nothing back leaves the scene’s buttons where they were', () => {
+  // In a chat a scene's buttons stay on its own message whatever is said after it. Here
+  // they used to go as soon as the game confirmed a setting or showed the rolls, and the
+  // only way on was to type.
+  const scene = turn(1, { text: 'Rain.', say: '...or tell me what you\u2019d rather do.', choices: [climb] });
+  for (const said of [
+    turn(2, { kind: 'notice', text: 'Pictures: more.' }),
+    turn(2, { kind: 'sheet', text: 'HP 9 of 9' }),
+    turn(2, { kind: 'card', text: 'Every roll so far' }),
+  ]) {
+    expect(liveFrom([scene, said])).toBe(0);
+    expect(liveFrom([scene, said, turn(3, { kind: 'media', media: 'photo', url: '/p.jpg', of: 1 })])).toBe(0);
+    // The box to type in still says what the scene said.
+    expect(prompting([scene, said])).toBe('...or tell me what you\u2019d rather do.');
+  }
+  // Something that offers choices of its own, or asks for something to be typed, takes the scene's place.
+  expect(liveFrom([scene, turn(2, { kind: 'card', text: 'Begin again?', choices: [climb] })])).toBe(1);
+  expect(liveFrom([scene, turn(2, { kind: 'notice', text: 'Tell me about the world you want.', placeholder: 'A sentence or two' })])).toBe(1);
+  expect(liveFrom([scene, turn(2, { kind: 'notice', text: 'Say it your way.', ask: true })])).toBe(1);
+  // So does the next turn of the story, whether or not it offers anything.
+  expect(liveFrom([scene, turn(2, { text: 'The stair.' })])).toBe(1);
+  expect(liveFrom([scene, turn(2, { kind: 'ending', title: 'The light returns' })])).toBe(1);
+  // What is said beside the story never does, even with buttons of its own.
+  expect(takesOver(reply({ kind: 'card', aside: true, text: 'A card to pass on', choices: [climb] }))).toBe(false);
+  expect(takesOver(reply({ kind: 'none' }))).toBe(false);
 });
 
 test('the box to type in keeps the hint of the scene being answered when a picture arrives after it', () => {
