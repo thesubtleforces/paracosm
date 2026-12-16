@@ -144,6 +144,15 @@ def fake_narrator(request: LLMRequest) -> dict[str, Any]:
                  "stat": "presence", "difficulty": "routine", "risk": "trouble",
                  "objective": "none", "sets_flag": flags[0], "attack": False}
             )  # fmt: skip
+    people: list[dict[str, str]] = []
+    stranger = ctx.get("stranger")
+    if isinstance(stranger, dict) and stranger.get("name") and ctx.get("mode") != "ending":
+        # One of the plan's people walks in and is named, as a real narrator introduces
+        # them: one to a scene, until the story has met them all.
+        name = str(stranger["name"])
+        who = str(stranger.get("role") or "someone new to you")
+        narration = f"{name} is here: {who}. {narration}"
+        people = [{"name": name, "who": who}]
     scene = {
         "outcome_echo": echo,
         "narration": narration,
@@ -155,7 +164,7 @@ def fake_narrator(request: LLMRequest) -> dict[str, Any]:
         "item_gained": "",
         "item_used": "",
         "picture": f"A lone figure by lantern light in {ctx.get('location') or 'a quiet place'}.",
-        "people": [],
+        "people": people,
     }
     if ctx.get("mode") == "finale":
         scene["moment"] = (
@@ -299,9 +308,11 @@ def fake_plan(request: LLMRequest) -> dict[str, Any]:
         "finale": "At the heart of it, the traveller must choose between justice and mercy.",
         "people": [
             {"name": "Orla Venn", "role": "the one who caused the trouble",
-             "wants": "To keep someone she loves out of it."},
+             "wants": "To keep someone she loves out of it.",
+             "look": "a tall woman of fifty in a grey travelling cloak, ink on her fingers"},
             {"name": "Tobias Marr", "role": "the one she is protecting",
-             "wants": "To be left alone."},
+             "wants": "To be left alone.",
+             "look": "a thin man of twenty in a patched coat, a scar through one eyebrow"},
         ],  # fmt: skip
         "flags": [{"key": "showed_mercy", "meaning": "the one responsible was forgiven",
                    "lead": "Forgive the one responsible"}],

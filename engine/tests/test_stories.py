@@ -185,16 +185,28 @@ def test_a_plan_lists_the_people_who_matter_bounded_and_without_the_heroes() -> 
     assert "people" in plan_schema()["required"] and len(plan["people"]) == 2
     hero = world.cast[0].name
     plan["people"] = [
-        {"name": "Tamsin Reyes", "role": "the vault-keeper", "wants": "Her family's debt gone."},
-        {"name": "tamsin reyes", "role": "the same woman again", "wants": ""},
-        {"name": hero, "role": "the hero", "wants": "to win"},
-        {"name": "", "role": "nobody at all", "wants": ""},
-        *[{"name": f"Extra {n}", "role": "r" * 200, "wants": "w " * 300} for n in range(9)],
-    ]
+        {"name": "Tamsin Reyes", "role": "the vault-keeper", "wants": "Her family's debt gone.",
+         "look": "A spare woman of sixty in a green apron, a ring of keys at her belt."},
+        {"name": "tamsin reyes", "role": "the same woman again", "wants": "", "look": ""},
+        {"name": hero, "role": "the hero", "wants": "to win", "look": "a hero"},
+        {"name": "", "role": "nobody at all", "wants": "", "look": ""},
+        *[{"name": f"Extra {n}", "role": "r" * 200, "wants": "w " * 300, "look": "l " * 300}
+          for n in range(9)],
+    ]  # fmt: skip
     spine = spine_from_plan(plan, world, "short")
     names = [person.name for person in spine.people]
     assert names[:2] == ["Tamsin Reyes", "Extra 0"] and len(names) == 6 and hero not in names
     assert all(len(p.role) <= 80 and len(p.wants) <= 200 for p in spine.people)
+    # How someone looks is a phrase to put where their name stood: it begins small and
+    # ends without a full stop, and it is bounded like the rest.
+    assert spine.people[0].look == (
+        "a spare woman of sixty in a green apron, a ring of keys at her belt"
+    )
+    assert all(len(p.look) <= 160 and not p.look.endswith(("…", ".")) for p in spine.people)
+    assert "look" in plan_schema()["properties"]["people"]["items"]["required"]
+    without = {**plan, "people": [{"name": "Ada", "role": "a clerk", "wants": "Quiet."}]}
+    with pytest.raises(PlanInvalid, match="look"):
+        spine_from_plan(without, world, "short")  # a plan says how each of them looks
     plan["people"] = []  # a story may have nobody in it but the hero
     assert spine_from_plan(plan, world, "short").people == []
     plan["people"] = ["not a person"]
@@ -203,7 +215,11 @@ def test_a_plan_lists_the_people_who_matter_bounded_and_without_the_heroes() -> 
 
     raw = spine.to_json()
     assert Spine.from_json(raw).people[0].role == "the vault-keeper"
-    raw.pop("people")  # a plan written before people were asked for
+    assert Spine.from_json(raw).people[0].look.startswith("a spare woman of sixty")
+    for person in raw["people"]:
+        person.pop("look")  # a plan written before anyone's look was asked for
+    assert [p.look for p in Spine.from_json(raw).people] == [""] * 6
+    raw.pop("people")  # and one written before people were asked for at all
     assert Spine.from_json(raw).people == []
 
     state = new_campaign_state(world, spine, player_id="pl_test")
@@ -224,8 +240,14 @@ def test_a_plan_lists_the_people_who_matter_bounded_and_without_the_heroes() -> 
     assert "- Tamsin Reyes, the vault-keeper: Her family's debt gone." in notes
     assert notes.index("HIDDEN NOTES") < notes.index("What the people of the story want:")
     assert campaign_block(state, spine).text == notes
+    # And how each of them looks: a scene that shows one, and the face drawn of them, are
+    # then of the same person.
+    assert "How the people of the story look" in notes
+    assert "- Tamsin Reyes: a spare woman of sixty in a green apron" in notes
     spine.people = [SpinePerson("Quill"), SpinePerson("Ollo", "a talkative barge hand")]
-    assert "What the people of the story want" not in campaign_block(state, spine).text
+    bare = campaign_block(state, spine).text
+    assert "What the people of the story want" not in bare
+    assert "How the people of the story look" not in bare  # nobody's look is known
 
 
 def test_a_counted_objective_still_reads_as_a_count_when_a_short_story_squeezes_it() -> None:

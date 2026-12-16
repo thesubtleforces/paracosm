@@ -14,6 +14,8 @@ import re
 from collections.abc import Mapping
 from functools import partial
 
+from paracosm.media.styles import SKIN, painted
+
 # A drawing or a print made by hand is as often signed in a corner, and a model asked for
 # one signs it too: so a signature is named with the rest.
 NEVER = "No text, no lettering, no captions, no signature, no watermark, no logos."
@@ -115,17 +117,21 @@ def picture_prompt(
 PORTRAIT = (
     "A close portrait of an adult, head and shoulders only, the face filling most of the frame"
 )
+# Someone a hero meets may be any age, and their look says which. Nothing is claimed of
+# them here but the framing.
+CLOSE = "A close portrait, head and shoulders only, the face filling most of the frame"
 FRAMED = "Nothing below the chest is in the picture. Plain background, even light."
 
 
-def portrait_prompt(style: str, look: str) -> str:
+def portrait_prompt(style: str, look: str, *, hero: bool = True) -> str:
     """A character alone, plainly lit, to draw their later scenes from, and to show as
-    their face."""
+    their face. ``hero`` is False for someone a story's hero meets."""
     return " ".join(
         part for part in (
             _sentence(style),
-            _sentence(f"{PORTRAIT}: {look}"),
+            _sentence(f"{PORTRAIT if hero else CLOSE}: {look}"),
             FRAMED,
+            SKIN if painted(style) else "",
             NEVER,
         ) if part
     )[:MAX_PROMPT]  # fmt: skip

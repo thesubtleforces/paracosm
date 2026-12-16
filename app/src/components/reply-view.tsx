@@ -9,6 +9,7 @@ import { Arch } from '@/components/arch';
 import { Icon, type IconName, isIcon } from '@/components/icon';
 import { Lantern } from '@/components/lantern';
 import { Clip, Picture, Voice } from '@/components/media';
+import { MetRows } from '@/components/people';
 import { RollBar } from '@/components/roll-bar';
 import { Body, Button, Card, Epigraph, Muted, Told } from '@/components/ui';
 import { Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
@@ -27,6 +28,8 @@ type Props = {
   /** The story's own picture and colours, which an ending stands under. */
   art?: string;
   look?: Look | null;
+  /** The faces of those the story has met, by the name it knows each by. */
+  faces?: Record<string, string>;
 };
 
 export function isStory(reply: Reply): boolean {
@@ -247,7 +250,16 @@ function EndingChoices({ choices, busy, onChoose }: { choices: Choice[]; busy?: 
   );
 }
 
-export function ReplyView({ reply, absolute = (url) => url, token = '', onChoose, busy, art = '', look }: Props) {
+export function ReplyView({
+  reply,
+  absolute = (url) => url,
+  token = '',
+  onChoose,
+  busy,
+  art = '',
+  look,
+  faces = {},
+}: Props) {
   const styles = useStyles();
   const colours = useColours();
   const { width } = useWindowDimensions();
@@ -297,6 +309,15 @@ export function ReplyView({ reply, absolute = (url) => url, token = '', onChoose
       ) : (
         <CardWords text={reply.text} />
       )}
+      {story ? (
+        // Whoever this scene introduced: from now on they are on the table's page.
+        <MetRows
+          met={(reply.met ?? []).map((met) => ({ ...met, face: faces[met.name] ?? '' }))}
+          absolute={absolute}
+          token={token}
+          look={look}
+        />
+      ) : null}
       {reply.hero ? (
         <View style={styles.goalRow}>
           <Icon name="hero" size={18} colour={colours.muted} />

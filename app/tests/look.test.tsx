@@ -245,6 +245,26 @@ test('an ending on the story screen stands under the picture the game says the s
   expect(screen.getByText('1 of 3 endings · 17 turns · 10 of 14 rolls went your way')).toBeTruthy();
 });
 
+test('the story screen shows the face the game sends for someone a scene has introduced', async () => {
+  const face = '/v1/face/silent-bell/0123456789abcdef0123456789abcdef.jpg';
+  const introduced: Reply = { ...scene('An old man looks you over.'), met: [{ name: 'Old Edric', who: 'the bell-ringer' }] };
+  const told = {
+    status: 200,
+    body: {
+      last_seq: 1, turns: [{ id: '', seq: 1, status: 'done', reply: introduced }], look: BELL,
+      faces: { 'Old Edric': face },
+    },
+  };
+  await open(<StoryScreen />, { 'GET /v1/home': [HOME, HOME], 'GET /v1/feed?after=0': [told] });
+  await screen.findByText('An old man looks you over.');
+  expect(screen.getByText('You have met')).toBeTruthy();
+  await waitFor(() =>
+    expect(screen.getByTestId('met-face-picture', { includeHiddenElements: true }).props.source).toEqual({
+      uri: `http://game${face}`,
+    }),
+  );
+});
+
 test('an older game says nothing of a picture, and an ending stands without an arch', async () => {
   const ended: Reply = { ...scene('It ends.'), kind: 'ending', title: 'THE END', stats: '9 turns' };
   const told = { status: 200, body: { last_seq: 1, turns: [{ id: '', seq: 1, status: 'done', reply: ended }] } };

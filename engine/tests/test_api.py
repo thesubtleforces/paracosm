@@ -755,7 +755,7 @@ def test_looking_while_a_move_is_being_written_never_loses_the_scene(
         status, body = app.call("GET", f"/v1/feed?after={has}")
         assert status == 200 and body == {
                 "turns": [], "last_seq": has, "look": {**DEMO_LOOK, "light": False},
-                "art": f"/v1/art/{DEMO_ID}/opening.jpg",
+                "art": f"/v1/art/{DEMO_ID}/opening.jpg", "faces": {},
             }  # fmt: skip
         may_finish.set()
         for _ in range(40):  # unhurried: the API limits how fast one install may ask

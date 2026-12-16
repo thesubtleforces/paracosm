@@ -48,6 +48,8 @@ WALK_STEPS = ("open", "enter", "beat", "leave")
 # A picture kept for one player is theirs alone: no cache between the game and their app
 # may hold it. Its name is made from its contents, so their own app never asks twice.
 PRIVATE_FOREVER = "private, max-age=31536000, immutable"
+# A face is named from what it was drawn from: the same address is always the same picture.
+FACE_FOREVER = "public, max-age=31536000, immutable"
 
 
 def _is_api(path: str) -> bool:
@@ -283,6 +285,13 @@ class ApiServer:
             if found is None:
                 raise Refused(404, "not_found", "there is no such picture")
             return 200, (found.read_bytes(), "image/jpeg")
+        if what == "face" and method == "GET":
+            # Someone a story's hero has met. The address is the secret: it is named from
+            # what the face was drawn from, and sent only to whose story has met them.
+            found = front.face(first, second)
+            if found is None:
+                raise Refused(404, "not_found", "there is no such picture")
+            return 200, (found.read_bytes(), "image/jpeg", FACE_FOREVER)
         if what not in KNOWN:
             raise Refused(404, "not_found", "there is nothing at that address")
         self._check_version(request)

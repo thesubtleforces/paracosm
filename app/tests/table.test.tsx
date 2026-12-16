@@ -1,4 +1,5 @@
-import { render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 import TableScreen, { clockWords } from '@/app/table';
 import type { TableView } from '@/lib/api';
@@ -140,4 +141,83 @@ test('the sheet shows the hero’s own face where one was drawn, and says how th
   // In the one shape, from the game's own address, and read out as the look it is a picture of.
   expect(screen.getByTestId('hero-face-picture').props.source).toEqual({ uri: 'http://game/v1/art/drowned-light/hero-1.jpg' });
   expect(screen.getByLabelText('a wiry woman in oilskins, salt in her hair')).toBeTruthy();
+});
+
+const FACE = '/v1/face/drowned-light/0123456789abcdef0123456789abcdef.jpg';
+const KEPT = '/v1/kept/cp_0123456789abcdef/fedcba9876543210fedcba9876543210.jpg';
+
+async function opened(people: TableView['people']) {
+  mockTelegram.startParam = '';
+  const own = { ...view, story: view.story && { ...view.story, party: false }, heroes: view.heroes?.slice(0, 1) };
+  const { api } = game({
+    'POST /v1/session/telegram': [SIGNED_IN],
+    'GET /v1/table': [{ status: 200, body: people === undefined ? own : { ...own, people } }],
+  });
+  await render(
+    <SessionProvider api={api}>
+      <Opened />
+    </SessionProvider>,
+  );
+  await waitFor(() => screen.getByText('The Drowned Light'));
+}
+
+test('the table gathers who the story has met, each with their face where the game has one', async () => {
+  await opened([
+    { name: 'Orla Venn', who: 'the keeper of the light, ink on her fingers', where: 'Met: The lamp room, chapter 1', face: FACE },
+    { name: 'Bram Holt', who: 'a young man in a patched coat', where: 'Met: The harbour, chapter 2', face: KEPT },
+    { name: 'Old Tam', who: 'a ferryman with one oar', where: '', face: '' },
+  ]);
+  expect(screen.getByText('People you have met')).toBeTruthy();
+  expect(screen.getAllByTestId('person')).toHaveLength(3);
+  for (const words of ['Orla Venn', 'the keeper of the light, ink on her fingers', 'Met: The lamp room, chapter 1', 'Bram Holt', 'Old Tam']) {
+    expect(screen.getByText(words)).toBeTruthy();
+  }
+  // In the one shape, from the game's own address made whole. A face is drawn a little
+  // larger than its arch, so that the margin a hand-made style leaves falls outside it.
+  const [orla, bram] = screen.getAllByTestId('person-face-picture');
+  expect(orla.props.source).toEqual({ uri: `http://game${FACE}` });
+  expect(orla).toHaveStyle({ transform: [{ scale: 1.19 }] });
+  // One drawn for this player's own story is theirs alone: it is asked for as them.
+  expect(bram.props.source).toEqual({ uri: `http://game${KEPT}`, headers: { Authorization: 'Bearer tok-tg' } });
+  // Whoever has no face still stands in the row, in an arch of the story's own light.
+  expect(screen.getAllByTestId('person-face')).toHaveLength(3);
+  expect(screen.getAllByTestId('person-face-picture')).toHaveLength(2);
+  // A face is read out as who it is a picture of.
+  expect(screen.getByLabelText('Orla Venn, the keeper of the light, ink on her fingers')).toBeTruthy();
+});
+
+test('the people stand two abreast on a phone and three where there is room, by the row’s own width', async () => {
+  await opened([
+    { name: 'Orla Venn', who: 'the keeper of the light', where: '', face: FACE },
+    { name: 'Bram Holt', who: 'a young man', where: '', face: FACE },
+    { name: 'Old Tam', who: 'a ferryman', where: '', face: '' },
+  ]);
+  const row = screen.getAllByTestId('person')[0].parent!;
+  // Found by playing a real story in a browser: reckoned from the window, two faces were
+  // two points too wide for the card and stood one above the other. The row is measured.
+  await fireEvent(row, 'layout', { nativeEvent: { layout: { width: 324, height: 400 } } });
+  const widths = () => screen.getAllByTestId('person').map((person) => StyleSheet.flatten(person.props.style).width);
+  expect(widths()).toEqual([154, 154, 154]); // 154 + 16 + 154 = 324: two to a row
+  await fireEvent(row, 'layout', { nativeEvent: { layout: { width: 576, height: 400 } } });
+  expect(widths()).toEqual([181, 181, 181]); // three to a row, with two gaps of 16
+});
+
+test('where nobody has a face the people are a plain list, and where nobody is met there is no card', async () => {
+  await opened([
+    { name: 'Orla Venn', who: 'the keeper of the light', where: 'Met in chapter 1', face: '' },
+    { name: 'Old Tam', who: '', where: '', face: '' },
+  ]);
+  expect(screen.getByText('People you have met')).toBeTruthy();
+  expect(screen.getAllByTestId('person')).toHaveLength(2);
+  expect(screen.getByText('the keeper of the light')).toBeTruthy();
+  expect(screen.getByText('Met in chapter 1')).toBeTruthy();
+  expect(screen.queryByTestId('person-face')).toBeNull(); // a row of the same glow says nothing
+  await screen.unmount();
+
+  await opened([]);
+  expect(screen.queryByText('People you have met')).toBeNull();
+  await screen.unmount();
+
+  await opened(undefined); // a game too old to say who has been met
+  expect(screen.queryByText('People you have met')).toBeNull();
 });

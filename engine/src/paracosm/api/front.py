@@ -29,10 +29,13 @@ from paracosm.core.actions import Action, Reply, make_callback, start_key
 from paracosm.core.commons import MEDIA
 from paracosm.core.engine import Engine, shelf_line
 from paracosm.game.models import STATS, CampaignState, dump_state, load_state
+from paracosm.game.narrator import in_order_met, planned
 from paracosm.game.pacing import chapter_count, clock_text, status_line
 from paracosm.game.saga import place
+from paracosm.game.spine import Spine
 from paracosm.game.worlds import World
 from paracosm.ids import TABLE, is_id
+from paracosm.media import faces
 from paracosm.media.palette import checked, is_light
 from paracosm.media.walk import WalkRefused
 from paracosm.notify.push import BadAddress
@@ -442,10 +445,13 @@ class AppFrontend:
         player = self._player(session)
         table = self._table(session, player, create=False)
         if table is None or not TableStore.exists(self.svc.config.home, table.id):
-            return {"turns": [], "last_seq": 0, "look": None, "art": ""}
+            return {"turns": [], "last_seq": 0, "look": None, "art": "", "faces": {}}
         with TableStore(self.svc.config.home, table.id, self.svc.clock) as store:
             turns = store.turns_after(max(0, after), max(1, min(100, limit)))
             campaign = store.campaign()
+            # The faces of those the story has met, for the line under the scene that
+            # introduced each: by the name the story knows them by.
+            met = {m["name"]: m["face"] for m in self._people_in(store, table, player) if m["face"]}
         # The colours of the story at this table now. The story screen asks for the feed
         # after every move, so it changes its colours as a new story begins.
         state = load_state(campaign.state) if campaign is not None and campaign.state else None
@@ -470,7 +476,8 @@ class AppFrontend:
         # With the colours, the story's picture where it has one: an ending stands under it.
         return {"turns": shown, "last_seq": turns[-1].seq if turns else max(0, after),
                 "look": look_of(state),
-                "art": self._dress(state.world_id)["art"] if state is not None else ""}  # fmt: skip
+                "art": self._dress(state.world_id)["art"] if state is not None else "",
+                "faces": met}  # fmt: skip
 
     # -- pictures, clips and voice, as items in the feed ----------------------------------------
 
@@ -577,6 +584,78 @@ class AppFrontend:
             return None
         found = self.worlds_dir / world_id / name
         return found if found.is_file() else None
+
+    def face(self, world_id: str, name: str) -> Path | None:
+        """The face of someone a story's hero meets, kept beside the story's plan on this
+        machine. Its address is a name nobody can work out who has not been sent it, and
+        it is only ever sent to someone whose story has introduced that person."""
+        if self.svc.config.people_faces == faces.OFF:
+            return None
+        return faces.find(self.svc.config.home / "worlds", world_id, name)
+
+    def people(self, table: TableRef | None, viewer: Player) -> list[dict[str, Any]]:
+        """Who the story at a table has met, in the order they were met: what each is
+        called, who they are in the story's own words, where they were met, and their
+        face where there is one to show. Nobody the story has not introduced is here,
+        and nothing of the plan behind it but that face."""
+        svc = self.svc
+        if table is None or not TableStore.exists(svc.config.home, table.id):
+            return []
+        with TableStore(svc.config.home, table.id, svc.clock) as store:  # it only reads
+            return self._people_in(store, table, viewer)
+
+    def _people_in(
+        self, store: TableStore, table: TableRef, viewer: Player
+    ) -> list[dict[str, Any]]:
+        home = self.svc.config.home
+        campaign = store.campaign()
+        if campaign is None or not campaign.state:
+            return []
+        state = load_state(campaign.state)
+        if not state.people:
+            return []
+        spine = Spine.from_json(campaign.spine) if campaign.spine else None
+        shown = self._faces_shown(table, viewer)
+        told = []
+        for name in in_order_met(state):
+            who = state.people[name]
+            person = planned(name, spine)
+            file = (
+                faces.face_name(state.style, person.look)
+                if shown and person is not None and person.look.strip()
+                else ""
+            )
+            at = ""
+            if file and self.face(state.world_id, file) is not None:
+                at = f"/v1/face/{state.world_id}/{file}"
+            elif file:
+                # Drawn when they were met, and kept beside this story alone.
+                kept = store.meta_get(f"{faces.KEPT_KEY}{campaign.id}:{file}")
+                if kept and mediastore.find(home, table.id, campaign.id, str(kept)):
+                    at = f"{KEPT_AT}{campaign.id}/{kept}"
+            met = state.met_at.get(name)
+            where = ""
+            if met is not None and met.chapter:
+                where = (
+                    self._t("people.where", place=met.place, n=met.chapter)
+                    if met.place
+                    else self._t("people.chapter", n=met.chapter)
+                )
+            told.append({"name": name, "who": who, "where": where, "face": at})
+        return told
+
+    def _faces_shown(self, table: TableRef, viewer: Player) -> bool:
+        """Whether faces are shown at this table at all. Where the maker has kept them
+        for plans that keep characters recognisable, it is the plan the table plays on
+        that says: its host's, at a table of several."""
+        mode = self.svc.config.people_faces
+        if mode != faces.PLANS:
+            return mode == faces.EVERYONE
+        payer: Player | None = viewer
+        if table.kind == "group" and table.host_player_id:
+            payer = self.svc.identities.get_player(table.host_player_id)
+        plan = self.svc.entitlements.standing(payer).plan if payer is not None else None
+        return bool(plan is not None and plan.consistent_characters)
 
     def heroes(self, world: World) -> list[dict[str, Any]]:
         """Who can be played in a story on the shelf, in the story's own order: the first
@@ -890,6 +969,8 @@ class AppFrontend:
                  "look": s.look, "face": self._face(state.world_id, s.name)}
                 for s in state.seats if s.player_id or not state.party
             ],
+            # Who the story has introduced so far, and nobody it has not.
+            "people": self.people(table, player),
         }  # fmt: skip
 
     def _face(self, world_id: str, name: str) -> str:
@@ -986,6 +1067,10 @@ def look_of(state: CampaignState | None) -> dict[str, Any] | None:
     return {**look, "light": is_light(look)} if look else None
 
 
+def _listed(value: Any) -> list[Any]:
+    return value if isinstance(value, list) else []
+
+
 def shape(reply: Reply) -> dict[str, Any]:
     """A reply as the app is given it: the words and the parts, and for each choice what
     to send back when it is tapped."""
@@ -1017,6 +1102,13 @@ def shape(reply: Reply) -> dict[str, Any]:
         # Under an ending of a story with more than one: how many are found now, as
         # numbers and as words. None anywhere else.
         "endings": dict(extra["endings"]) if isinstance(extra.get("endings"), dict) else None,
+        # Who this scene introduced: what each is called and who they are. Their faces
+        # are in the feed, by name.
+        "met": [
+            {"name": str(met.get("name") or ""), "who": str(met.get("who") or "")}
+            for met in _listed(extra.get("met"))
+            if isinstance(met, Mapping) and met.get("name")
+        ],
         "round": str(extra.get("round_line") or ""),
         "aside": bool(extra.get("aside")),
         "toast": str(extra.get("toast") or ""),

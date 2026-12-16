@@ -404,8 +404,8 @@ def plan_schema() -> dict[str, Any]:
                 "type": "array",
                 "items": {
                     "type": "object", "additionalProperties": False,
-                    "required": ["name", "role", "wants"],
-                    "properties": {"name": text, "role": text, "wants": text},
+                    "required": ["name", "role", "wants", "look"],
+                    "properties": {"name": text, "role": text, "wants": text, "look": text},
                 },
             },
             "shape": {"type": "string", "enum": list(SHAPES)},
@@ -461,6 +461,16 @@ def plan_schema() -> dict[str, Any]:
 
 
 MAX_PLAN_PEOPLE = 6
+MAX_LOOK = 160
+
+
+def _look(raw: Any) -> str:
+    """How someone looks, as one plain phrase with no full stop: it is put into sentences
+    of the narrator's and of the picture model's, where a name would have stood."""
+    look = shorten(clean_prose(str(raw or "")), MAX_LOOK).rstrip("….!? ")
+    if look.startswith(("A ", "An ")):
+        look = look[0].lower() + look[1:]
+    return look
 
 
 def _people(raw: Any, world: World) -> list[SpinePerson]:
@@ -478,6 +488,7 @@ def _people(raw: Any, world: World) -> list[SpinePerson]:
                 name=name,
                 role=shorten(clean_prose(str(entry.get("role", ""))), 80),
                 wants=shorten(clean_prose(str(entry.get("wants", ""))), 200),
+                look=_look(entry.get("look")),
             )
         )
         if len(out) >= MAX_PLAN_PEOPLE:

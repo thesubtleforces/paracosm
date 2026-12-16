@@ -94,6 +94,7 @@ from paracosm.game.narrator import (
     SceneDraft,
     SceneInvalid,
     dice_line,
+    looks_of_met,
     narrator_request,
     remember_people,
     validate_scene,
@@ -225,6 +226,10 @@ class Engine:
         # story's state, its campaign id, the scene's marker (``pending_seq``), the beat
         # ("opening", "scene", "chapter", "ending"), the picture line and the narration.
         self.media: Callable[..., list[dict[str, Any]]] = lambda *args, **kwargs: []
+        # What to make when a scene introduces someone (their face), as jobs for the
+        # turn's outbox: the studio's too. Called with the action, the state, the campaign
+        # id, the story's own plan and the names just met.
+        self.faces: Callable[..., list[dict[str, Any]]] = lambda *args, **kwargs: []
         # Background work added by whatever is installed on this engine.
         self.extra_jobs: dict[str, Callable[[Job], None]] = {}
         # The studio itself, once installed: a front end tells it how to show a piece.
@@ -1567,6 +1572,9 @@ class Engine:
             # The point by which a player should be able to say what they are after.
             outbox.append({"kind": "event", "name": "story.turn3_reached", "props": {}})
         extra: dict[str, Any] = {"picture": draft.picture}
+        if draft.people:
+            # Who this scene introduced, for a screen that shows "You have met".
+            extra["met"] = [{"name": name, "who": who} for name, who in draft.people]
         if line:
             extra["roll"] = roll_numbers(res)  # the same roll, for a screen that draws it
         if ended:
@@ -1605,9 +1613,12 @@ class Engine:
         outbox.extend(
             self.media(
                 action, state, campaign.id, state.pending_seq, beat, draft.picture,
-                draft.narration,
+                draft.narration, looks=looks_of_met(state.people, spine),
             )
         )  # fmt: skip
+        outbox.extend(
+            self.faces(action, state, campaign.id, spine, [name for name, _ in draft.people])
+        )
         hint = "" if ended else self._hint(state, spine, res, bool(line), first_story)
         warned = self.heads_up(player, tier)
         if warned is not None:

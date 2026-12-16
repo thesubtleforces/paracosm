@@ -241,6 +241,16 @@ class Saga:
 
 
 @dataclass
+class Met:
+    """Where and when someone was first met: the place, the chapter counted from one, and
+    their place among those met (what is saved keeps no order of its own)."""
+
+    place: str = ""
+    chapter: int = 0
+    order: int = 0
+
+
+@dataclass
 class CampaignState:
     title: str
     goal: str
@@ -277,6 +287,9 @@ class CampaignState:
     # Who the player has met, and who each is, in the narrator's own words: so that a
     # name, a face and a manner stay the same from one scene to the next.
     people: dict[str, str] = field(default_factory=dict)
+    # Where each of them was met, for the page that gathers them. A story begun before
+    # this was kept has none, and its people are shown without it.
+    met_at: dict[str, Met] = field(default_factory=dict)
 
     # -- lookups -------------------------------------------------------------------
 

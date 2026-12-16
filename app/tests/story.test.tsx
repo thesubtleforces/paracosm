@@ -350,3 +350,62 @@ test('a look that is still in the air when the screen goes starts nothing after 
   await soon(60);
   expect(looks).toBe(1);
 });
+
+test('a scene that introduces someone says so under its words, with their face where there is one', async () => {
+  const met = [{ name: 'Orla Venn', who: 'the keeper of the light' }, { name: 'Old Tam', who: 'a ferryman' }];
+  await render(
+    <ReplyView
+      reply={reply({ text: 'A woman looks up from the lamp.', met })}
+      absolute={(url) => `http://game${url}`}
+      faces={{ 'Orla Venn': '/v1/face/drowned-light/0123456789abcdef0123456789abcdef.jpg' }}
+    />,
+  );
+  const rows = screen.getAllByTestId('met');
+  expect(rows).toHaveLength(2);
+  // Several at once are said once, in one card, two abreast: a card each would push the
+  // scene's choices off the screen.
+  expect(screen.getAllByText('You have met')).toHaveLength(1);
+  expect(within(screen.getByTestId('met-several')).getAllByTestId('met')).toHaveLength(2);
+  expect(rows[0]).toHaveStyle({ width: '50%' });
+  expect(within(rows[0]).getByText('Orla Venn')).toBeTruthy();
+  // Her face, from the game's own address made whole, a little larger than its arch.
+  const face = within(rows[0]).getByTestId('met-face-picture', { includeHiddenElements: true });
+  expect(face.props.source).toEqual({ uri: 'http://game/v1/face/drowned-light/0123456789abcdef0123456789abcdef.jpg' });
+  expect(face).toHaveStyle({ transform: [{ scale: 1.19 }] });
+  // Someone with no face is still said to have been met, under the story's own light.
+  expect(within(rows[1]).getByText('Old Tam')).toBeTruthy();
+  expect(within(rows[1]).queryByTestId('met-face-picture', { includeHiddenElements: true })).toBeNull();
+  // Read out as one thing: who was met, and who they are.
+  expect(screen.getByLabelText('You have met Orla Venn, the keeper of the light')).toBeTruthy();
+});
+
+test('a scene that introduces one person says so in a line of their own, as drawn', async () => {
+  await render(
+    <ReplyView
+      reply={reply({ text: 'A woman looks up from the lamp.', met: [{ name: 'Orla Venn', who: 'the keeper of the light' }] })}
+      absolute={(url) => `http://game${url}`}
+      faces={{ 'Orla Venn': '/v1/face/drowned-light/0123456789abcdef0123456789abcdef.jpg' }}
+    />,
+  );
+  const row = screen.getByTestId('met');
+  expect(screen.queryByTestId('met-several')).toBeNull();
+  expect(within(row).getByText('You have met')).toBeTruthy();
+  expect(within(row).getByText('Orla Venn')).toBeTruthy();
+  expect(within(row).getByTestId('met-face-picture', { includeHiddenElements: true })).toBeTruthy();
+  expect(screen.getByLabelText('You have met Orla Venn, the keeper of the light')).toBeTruthy();
+});
+
+test('a scene that introduces nobody, a game too old to say, and a card say nothing of the kind', async () => {
+  const nothingSaid = () => {
+    expect(screen.queryByTestId('met')).toBeNull();
+    expect(screen.queryByText('You have met')).toBeNull(); // not even an empty card
+  };
+  await render(<ReplyView reply={reply({ text: 'Rain comes sideways.', met: [] })} />);
+  nothingSaid();
+  await screen.unmount();
+  await render(<ReplyView reply={reply({ text: 'Rain comes sideways.' })} />);
+  nothingSaid();
+  await screen.unmount();
+  await render(<ReplyView reply={reply({ kind: 'card', text: 'A card', met: [{ name: 'Orla Venn', who: 'x' }] })} />);
+  nothingSaid();
+});

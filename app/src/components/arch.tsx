@@ -10,6 +10,7 @@ import Svg, { Path } from 'react-native-svg';
 import { Colors } from '@/constants/theme';
 import type { Look } from '@/lib/api';
 import { wear } from '@/lib/look';
+import { usePictureSource } from '@/lib/picture';
 
 type Props = {
   width: number;
@@ -22,13 +23,34 @@ type Props = {
   label?: string;
   /** How tall it stands for its width. Left out: nearly square, as in the passport. */
   rise?: number;
+  /** The player's sign-in, for a picture the game keeps for them alone. */
+  token?: string;
+  /**
+   * How much larger than the arch the picture is drawn. A face drawn in a hand-made
+   * style has a margin of its own (the paper's edge, a print's border): drawn a little
+   * large, the margin falls outside the arch.
+   */
+  zoom?: number;
   testID?: string;
 };
 
 /** How tall an arch stands for its width: a little less than square, as on the board. */
 export const ARCH_RISE = 0.94;
 
-export function Arch({ width, uri, look, empty = false, label, rise = ARCH_RISE, testID }: Props) {
+export function Arch({
+  width,
+  uri,
+  look,
+  empty = false,
+  label,
+  rise = ARCH_RISE,
+  token = '',
+  zoom,
+  testID,
+}: Props) {
+  // Null while a browser is still fetching a picture that is the player's own: until it
+  // has, the arch holds the story's light, as it does where there is no picture.
+  const source = usePictureSource(uri ?? '', token);
   const height = Math.round(width * rise);
   // A wide arch is a low one: its shoulders can be no rounder than it is tall.
   const half = Math.min(width / 2, height);
@@ -51,10 +73,10 @@ export function Arch({ width, uri, look, empty = false, label, rise = ARCH_RISE,
       accessibilityRole={label ? 'image' : undefined}
       accessibilityLabel={label}
       testID={testID}>
-      {uri ? (
+      {uri && source ? (
         <Image
-          source={{ uri }}
-          style={styles.fill}
+          source={source}
+          style={[styles.fill, zoom ? { transform: [{ scale: zoom }] } : null]}
           resizeMode="cover"
           accessibilityLabel=""
           testID={testID ? `${testID}-picture` : undefined}

@@ -8,7 +8,15 @@ from __future__ import annotations
 
 from paracosm.game.kinds import emoji_of
 from paracosm.game.models import Character, PendingChoice
-from paracosm.game.spine import ClockSpec, Ending, FlagSpec, Spine, SpineChapter, SpineObjective
+from paracosm.game.spine import (
+    ClockSpec,
+    Ending,
+    FlagSpec,
+    Spine,
+    SpineChapter,
+    SpineObjective,
+    SpinePerson,
+)
 from paracosm.game.worlds import Opening, World, WorldLibrary
 from paracosm.media.styles import styled
 
@@ -178,6 +186,27 @@ def demo_spine() -> Spine:
             ),
         ],
         finale="The beam finds the Marguerite a cable's length from the reef, and she turns.",
+        # The two the story turns on. Each has a look, as every plan's people do: it is
+        # what their face is drawn from.
+        people=[
+            SpinePerson(
+                name="Aldous Brine",
+                role="the keeper of the light",
+                wants="His share of the Marguerite's cargo, and never to be found out.",
+                look=(
+                    "a heavyset man of sixty with a grey beard, in a tarred oilskin coat, "
+                    "lamp-black on his hands"
+                ),
+            ),
+            SpinePerson(
+                name="Nell Harrow",
+                role="the wreckers' lookout",
+                wants="The ship on the reef, and nobody left to say who lit the fire.",
+                look=(
+                    "a wiry woman of thirty in a patched sea-cloak, a brass spyglass at her belt"
+                ),
+            ),
+        ],
         flags=[
             FlagSpec(
                 key="spared_brine",

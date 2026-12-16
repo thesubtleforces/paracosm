@@ -300,12 +300,35 @@ class Doctor:
             self.add(
                 PASS, "pictures", "a key is set: pictures, clips and voice for plans with them"
             )
+            self._people_faces()
         else:
             self.add(
                 PASS, "pictures",
                 "no FAL_KEY: the game is words and its starter pictures. "
                 "`paracosm media on` adds the rest",
             )  # fmt: skip
+
+    def _people_faces(self) -> None:
+        """Whether the people in the stories have the faces the maker asked for."""
+        from paracosm.media import faces
+        from paracosm.tools.starterart import people_wanted
+
+        mode = self.svc.config.people_faces
+        if mode != faces.EVERYONE:
+            said = "off" if mode == faces.OFF else "drawn as each is met, on plans with pictures"
+            self.add(PASS, "faces", f"of the people a hero meets: {said} (faces.people)")
+            return
+        if self.library is None:
+            return
+        missing = people_wanted(self.library, self.svc.config.home / "worlds")
+        if missing:
+            self.add(
+                WARN, "faces",
+                f"{missing} of the people in the stories have no face yet. "
+                "`paracosm worlds art --people` draws them (under a cent each)",
+            )  # fmt: skip
+        else:
+            self.add(PASS, "faces", "everyone in the stories' plans who has a look has a face")
 
     def scenes(self) -> None:
         """Scenes to step into: whether one could be started, and whether the video

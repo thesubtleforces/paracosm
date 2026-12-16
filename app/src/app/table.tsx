@@ -3,6 +3,7 @@ import { Text, View } from 'react-native';
 
 import { Arch } from '@/components/arch';
 import { Icon } from '@/components/icon';
+import { People } from '@/components/people';
 import { Body, Busy, Card, Muted, Screen, Title } from '@/components/ui';
 import { Fonts, Spacing } from '@/constants/theme';
 import { ApiError, type TableView } from '@/lib/api';
@@ -132,6 +133,13 @@ export default function TableScreen() {
           <Body>{hero.inventory.length ? `Carries: ${hero.inventory.join(', ')}` : 'Carries nothing'}</Body>
         </Card>
       ))}
+
+      <People
+        people={view.people ?? []}
+        absolute={(url) => api.absolute(url)}
+        token={api.token}
+        look={story.look}
+      />
 
       {story.recap.length ? (
         <Card>

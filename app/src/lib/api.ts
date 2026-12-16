@@ -71,6 +71,8 @@ export type Reply = {
   stats: string;
   /** Under an ending of a story with more than one: how many are found now. */
   endings?: { found: number; of: number; words: string } | null;
+  /** Who this scene introduced. Absent from an older game. */
+  met?: { name: string; who: string }[];
   round: string;
   aside: boolean;
   toast: string;
@@ -236,6 +238,20 @@ export type TableView = {
       })
     | null;
   heroes?: Hero[];
+  /** Who the story has introduced so far, in the order met. Absent from an older game. */
+  people?: Person[];
+};
+
+/** Someone a story has introduced. Nobody it has not is ever told of. */
+export type Person = {
+  /** What the story calls them. */
+  name: string;
+  /** Who they are, in the story's own words. */
+  who: string;
+  /** Where they were met, in words. Empty for a story begun before that was kept. */
+  where: string;
+  /** Their face's address, where there is one to show. */
+  face: string;
 };
 
 /** What the Plans screen is told: where the player stands, and what there is to buy. */
@@ -395,7 +411,14 @@ export class Api {
    * story at the table now: absent from an older game, null for the quiet look. ``art`` is
    * that story's picture, where it has one.
    */
-  async feed(after: number): Promise<{ turns: Turn[]; last_seq: number; look?: Look | null; art?: string }> {
+  async feed(after: number): Promise<{
+    turns: Turn[];
+    last_seq: number;
+    look?: Look | null;
+    art?: string;
+    /** The faces of those the story has met, by the name it knows each by. */
+    faces?: Record<string, string>;
+  }> {
     type Feed = { turns: Turn[]; last_seq: number; look?: Look | null; art?: string };
     return (await this.call<Feed>('GET', `/v1/feed?after=${after}`)).body;
   }

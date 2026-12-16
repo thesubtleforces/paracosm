@@ -84,7 +84,8 @@ the repository. When the game asks something new of a plan, `PLAN_VERSION`
 again: about $1 with the top writer, about a cent with `--cheap`. An older plan still
 plays, and a story already begun keeps the copy it began with. `paracosm doctor` and
 `paracosm worlds` say when a plan is old, and `paracosm worlds build --stale` writes only
-those again.
+those again. It was raised to 2 on 14 Dec (a plan lists its people, and more) and to 3 on
+16 Dec (a plan says how each of them looks).
 
 ## The dice
 
@@ -508,6 +509,40 @@ with each hero's face. In a chat the owner chose this rule:
 A button that begins a story may name who is played (`start:<story>:<n>`). The story's
 own button names nobody, and "the first, chosen" is never taken for "nobody chosen":
 the app's button for the first hero says `:0`.
+
+### The people of a plan have a look, and the story keeps the order it met them in (16 Dec)
+
+The app shows the face of someone a story has introduced (`docs/design/MEDIA.md`). A face
+needs something to be drawn from, so a plan now gives each of its people a `look`: one
+phrase of what anyone sees on first meeting them. The narrator is given the same words in
+its hidden notes ("How the people of the story look"), so that a scene which shows
+someone and the face beside it are of the same person. `PLAN_VERSION` is 3.
+
+All six plans were written again by the top writer (68 cents): 23 people, each look a
+phrase that began "a" or "an" with an age, a build, hair, dress and one mark, naming
+nobody. Drawing them found two things to ask of the writer, which it is now asked: say
+what a thing is made of and of what kind, because whoever draws from a look knows nothing
+of the story ("an iron kettle-helm", never only "a helmet"); and call anyone of sixteen
+or more a man or a woman, with their age.
+
+Two things seen on the way:
+
+- **When a short story names its people varies, and in some it is late.** Four short
+  stories were played for real through the app with the new plans. In two (one telling
+  of The Silent Bell, and The Bridge at Karrow Ford) nobody was introduced by name until
+  the last chapter, turns 8 and 9 of about 10, where the finale brings everyone
+  together: their faces arrived with the ending. In the other two, people were named
+  from early on (Six Lights Below: three of its four by the fifth turn; a second telling
+  of The Silent Bell: one of its people on the second turn). The game counts someone as met only
+  when a scene names them, so that no button ever names a stranger, and it cannot tell
+  that someone unnamed has walked in. Nothing was changed for this: whether people
+  should be named sooner is a question about how stories are told, and would want the
+  six played through again.
+- **A story forgot people by the alphabet, not by age.** A story keeps the fourteen
+  people it can use, and when there is one too many "the earliest met goes". But what is
+  saved keeps names in the order of the alphabet, so it was the first by name who went.
+  The order someone was met in is now kept beside where they were met, and it is the
+  earliest who goes. Never one of the plan's own people, as before.
 
 ### Sagas (12 Dec)
 

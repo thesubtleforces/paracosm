@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -31,7 +31,10 @@ from paracosm.app import Services
 from paracosm.core.actions import Action
 from paracosm.core.jobs import MAX_ATTEMPTS, Job, RetryLater
 from paracosm.game.models import CampaignState, load_state
+from paracosm.game.narrator import planned
+from paracosm.game.spine import Spine
 from paracosm.llm.costs import BudgetExceeded
+from paracosm.media import faces
 from paracosm.media.config import MediaConfig, Piece, load_media
 from paracosm.media.fal import Fal, MediaError, MediaRefused
 from paracosm.media.prompts import (
@@ -50,10 +53,11 @@ from paracosm.store.tables import TableStore
 if TYPE_CHECKING:
     from paracosm.core.engine import Engine
 
-PICTURE_JOB, CLIP_JOB, VOICE_JOB = "picture", "clip", "voice"
+PICTURE_JOB, CLIP_JOB, VOICE_JOB, FACE_JOB = "picture", "clip", "voice", "face"
 STEERING = "steering"  # a clip's row while the longer kind is being made at the video vendor
 # Pictures go out ahead of clips and voices: they are quick, and they are what is missed.
-PRIORITY = {PICTURE_JOB: 3, VOICE_JOB: 6, CLIP_JOB: 7}
+# A face is looked for on another page, later: it waits behind a scene's own picture.
+PRIORITY = {PICTURE_JOB: 3, FACE_JOB: 5, VOICE_JOB: 6, CLIP_JOB: 7}
 OPENING_FILE = "opening.jpg"
 PORTRAIT_FRESH_SECONDS = 20 * 3600.0  # a portrait is drawn again before the vendor drops it
 NORMAL_GAP, FEWER_BEATS = 3, ("opening", "chapter", "ending")
@@ -107,9 +111,11 @@ class Studio:
 
     def install(self) -> Studio:
         self.engine.media = self.after_scene
+        self.engine.faces = self.after_meeting
         self.engine.extra_jobs.update(
-            {PICTURE_JOB: self.picture_job, CLIP_JOB: self.clip_job, VOICE_JOB: self.voice_job}
-        )
+            {PICTURE_JOB: self.picture_job, CLIP_JOB: self.clip_job, VOICE_JOB: self.voice_job,
+             FACE_JOB: self.face_job}
+        )  # fmt: skip
         return self
 
     # -- inside a turn: is this scene due anything? ------------------------------------------------
@@ -137,10 +143,12 @@ class Studio:
         beat: str,
         picture: str,
         narration: str = "",
+        looks: Mapping[str, str] | None = None,
     ) -> list[dict[str, Any]]:
         """Jobs to leave behind a scene. ``beat`` is "opening", "scene", "chapter" (one
         has just closed) or "ending". Remembers in the story's own notes when it last
-        asked for a picture, so the pace holds across restarts."""
+        asked for a picture, so the pace holds across restarts. ``looks`` is how those
+        the story has met look, by name: a picture of one is then of who their face is."""
         if self.svc.switches.get("media_paused"):
             return []
         table = self.svc.identities.get_table(action.table_id)
@@ -156,6 +164,8 @@ class Studio:
             state.notes[LAST] = state.turn
             state.notes[COUNT] = int(state.notes.get(COUNT, 0)) + 1
             payload = {**common, "kind": kind, "scene": picture, "world": state.world_id}
+            if looks and kind != "starter":
+                payload["looks"] = dict(looks)
             if kind != "starter" and self._left(payer, "cutscenes") > 0:
                 if beat == "ending":
                     payload["then_clip"] = True
@@ -175,6 +185,50 @@ class Studio:
         ):
             words = narration[:MAX_VOICE_CHARS]
             items.append(self._job(VOICE_JOB, {**common, "kind": "voice", "words": words}))
+        return items
+
+    def after_meeting(
+        self,
+        action: Action,
+        state: CampaignState,
+        campaign_id: str,
+        spine: Spine | None,
+        names: Sequence[str],
+    ) -> list[dict[str, Any]]:
+        """Jobs to leave behind a scene that introduced someone: their face, where it is
+        this story's to draw. That is for a player whose plan keeps characters
+        recognisable, of someone the plan gives a look, when no face of them was drawn
+        on this machine already. It counts as one of the plan's pictures."""
+        if not names or self.fal is None or self.svc.switches.get("media_paused"):
+            return []
+        if self.svc.config.people_faces == faces.OFF or state.settings.pictures == "off":
+            return []
+        table = self.svc.identities.get_table(action.table_id)
+        if table is None or table.platform not in self.shows:
+            return []
+        payer = self._payer(action)
+        player = self.svc.identities.get_player(payer)
+        standing = self.svc.entitlements.standing(player)
+        if standing.plan is None or not standing.plan.consistent_characters:
+            return []
+        left = standing.left("pictures")
+        spines_dir = self.svc.config.home / "worlds"
+        items: list[dict[str, Any]] = []
+        for name in names:
+            person = planned(name, spine)
+            if person is None or not person.look.strip():
+                continue  # someone the narrator brought in: nothing says how they look
+            file = faces.face_name(state.style, person.look)
+            if faces.find(spines_dir, state.world_id, file) is not None:
+                continue  # drawn here when the plan was written
+            if left <= len(items):
+                break
+            items.append(
+                self._job(FACE_JOB, {
+                    "campaign": campaign_id, "player": payer, "kind": "face",
+                    "look": person.look, "style": state.style, "file": file,
+                })
+            )  # fmt: skip
         return items
 
     def _job(self, job: str, payload: dict[str, Any]) -> dict[str, Any]:
@@ -511,9 +565,50 @@ class Studio:
                 payload={**job.payload, "kind": "clip", "still": url}, job_id=f"clip:{job.id}",
             )  # fmt: skip
 
+    def face_job(self, job: Job) -> None:
+        """The face of someone a story has just introduced: drawn once, counted once, and
+        kept beside the story. Nothing is sent anywhere: it is there for the page that
+        gathers the people of the story, the next time that page is opened."""
+        row = self._row(job.id)
+        if row is not None and row["status"] in ("sent", "skipped", "failed"):
+            return
+        payload = job.payload
+        campaign, file = str(payload.get("campaign") or ""), str(payload.get("file") or "")
+        look, style = str(payload.get("look") or ""), str(payload.get("style") or "")
+        piece = self.config.piece("portrait")
+        if not campaign or not faces.NAME_RE.fullmatch(file) or not look or piece is None:
+            self._write(job, "face", "skipped", detail="nothing to draw")
+            return
+        url = str(row["url"]) if row and row.get("url") else ""
+        if not url:
+            prompt = portrait_prompt(style, look, hero=False)
+            if classify(prompt, "world_prompt") is not None:
+                self._write(job, "face", "failed", detail="the look was not one to draw")
+                self.svc.events.log("media.refused", table_id=job.table_id, kind="face",
+                                    why="prompt")  # fmt: skip
+                return
+            try:
+                made = self._make(job, "portrait", self._image_payload(piece, prompt))
+            except (MediaError, BudgetExceeded) as exc:
+                self._gave_up(job, "face", exc)
+                return
+            url = made.url
+            self._write(job, "face", "made", url=url, cost=made.cost)
+            self.engine.record_use(str(payload.get("player") or ""), "pictures", 1,
+                                   f"media:{job.id}")  # fmt: skip
+        kept = self._copy(job, url, note=f"{faces.KEPT_KEY}{campaign}:{file}")
+        if kept is None:
+            self._write(job, "face", "failed", detail="it could not be kept")
+            return
+        self._write(job, "face", "sent")
+
     def _picture(self, job: Job, state: CampaignState, kind: str) -> Made | None:
         scene = str(job.payload.get("scene") or "")
         looks = {seat.name: seat.look for seat in state.seats if seat.look}
+        met = job.payload.get("looks")
+        if isinstance(met, dict):
+            # Those the story has met, as their faces show them. A hero's own look wins.
+            looks = {**{str(k): str(v) for k, v in met.items() if v}, **looks}
         prompt = picture_prompt(state.style, scene, looks, rating=state.settings.rating)
         if classify(prompt, "world_prompt") is not None:
             self._write(job, kind, "failed", detail="the prompt was not one to draw")

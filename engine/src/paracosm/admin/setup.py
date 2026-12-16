@@ -51,6 +51,7 @@ SERVICE = "paracosm"
 BACKUP_TIMER = "paracosm-backup.timer"
 UNIT_FILES = ("paracosm.service", "paracosm-backup.service", "paracosm-backup.timer")
 BOT_TOKEN, MODEL_KEY = "PARACOSM_BOT_TOKEN", "OPENROUTER_API_KEY"
+PICTURE_KEY = "FAL_KEY"  # there once `paracosm media on` has been given one
 TOKEN_RE = re.compile(r"^\d{5,}:[A-Za-z0-9_-]{30,}$")
 KEY_RE = re.compile(r"^[A-Za-z0-9_.:\-]{16,}$")
 ENV_LINE_RE = re.compile(r"^([A-Z][A-Z0-9_]*)=(.*)$")
@@ -250,6 +251,15 @@ def system_python_command(which: Callable[[str], str | None] = shutil.which) -> 
     return "sudo apt-get install -y python3   (or your system's own way of installing python3)"
 
 
+def _pictures(key: str) -> tuple[Any, Callable[[str], bytes]]:
+    """What draws a picture, given the key, and what fetches one that was drawn. Found
+    when wanted: most setups draw nothing."""
+    from paracosm.media.fal import Fal
+    from paracosm.tools.starterart import fetch
+
+    return Fal(key), fetch
+
+
 class Setup:
     def __init__(
         self,
@@ -268,6 +278,7 @@ class Setup:
         telegram: Callable[[str], TelegramClient] | None = None,
         http: Callable[..., tuple[int, dict[str, str], Any]] = request_json,
         clock: Clock | None = None,
+        pictures: Callable[[str], tuple[Any, Callable[[str], bytes]]] | None = None,
     ) -> None:
         self.layout = layout
         self.console = console or Console()
@@ -286,6 +297,9 @@ class Setup:
         )
         self.http = http
         self.clock = clock or SystemClock()
+        # What draws a picture, given the key, and what fetches it. Only ever set to stand
+        # in for the vendor.
+        self.pictures = pictures or _pictures
         self.me: dict[str, Any] = {}
         self.stopped_to_update = False
         self.first_time = True
@@ -339,6 +353,7 @@ class Setup:
             owner = self._step("finding out who you are", lambda: self.owner(keys))
             self._step("writing the settings", lambda: self.settings(owner))
             self._step("writing the starter stories", self.stories)
+            self.faces(keys)
             self._step("checking everything", lambda: self.checkup(keys))
             if self.test_payments:
                 self._step("switching the payment test on", self.payment_test)
@@ -941,6 +956,31 @@ class Setup:
                     "None of the starter stories could be written, so there is nothing to "
                     "play yet. The lines above say why. Run the same command again to retry."
                 )
+        finally:
+            svc.close()
+
+    def faces(self, keys: Mapping[str, str]) -> None:
+        """The faces of the people in the starter stories. Who they are is in the plans
+        just written, which are this machine's own, so they are drawn here: once, where
+        the game has a picture key. Nothing here can stop the setup: a face that is not
+        drawn today is drawn at the next update."""
+        from paracosm.admin.cli import load_library
+        from paracosm.tools.starterart import draw_people
+
+        key = keys.get(PICTURE_KEY) or os.environ.get(PICTURE_KEY, "")
+        if not key:
+            return  # no pictures on this machine: `paracosm media on` draws them when there are
+        try:
+            svc = self._services()
+        except Exception:
+            return
+        try:
+            fal, download = self.pictures(key)
+            draw_people(svc, load_library(svc), fal, svc.config.home / "worlds",
+                        say=self.say, download=download)  # fmt: skip
+        except Exception as exc:  # whatever it was, the game is no worse for it
+            self.say(f"  The faces could not be drawn just now ({type(exc).__name__}). "
+                     "The next update tries again.")  # fmt: skip
         finally:
             svc.close()
 

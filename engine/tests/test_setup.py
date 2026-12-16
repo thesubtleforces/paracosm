@@ -264,6 +264,7 @@ class Machine:
         # The site's own address: how many times it is asked before it answers (None: never).
         self.site_answers_after: int | None = 0
         self.health_asked: list[str] = []
+        self.pictures_asked: list[str] = []  # each time setup went for the picture vendor
 
     def http(self, method: str, url: str, **kwargs: Any) -> tuple[int, dict[str, str], Any]:
         """The network as setup sees it: the model vendor, and the site's own address."""
@@ -282,11 +283,18 @@ class Machine:
         options.setdefault("python", SYSTEM_PYTHON)
         options.setdefault("fake_llm", True)
         options.setdefault("source", self.source)
+        # No test ever reaches the real picture vendor: one that means to draw hands in
+        # its own stand-in, and any other that tries is found out.
+        options.setdefault("pictures", self._no_pictures)
         return Setup(
             self.layout, self.console, self.system,
             telegram=lambda token: self.public if token == PUBLIC_TOKEN else self.tg,
             http=self.http, clock=self.clock, **options,
         )  # fmt: skip
+
+    def _no_pictures(self, key: str) -> Any:
+        self.pictures_asked.append(key)
+        raise AssertionError("setup went to draw a picture that nobody asked for")
 
     def run(self, secrets: Sequence[str] = (), **options: Any) -> int:
         return self.setup(secrets, **options).go()
@@ -596,6 +604,81 @@ def test_an_update_writes_again_the_plans_an_older_version_of_the_game_wrote(
 
     assert machine.run([], cheap=True) == 0  # nothing is old now: nothing is written
     assert "starter stories" not in machine.console.text
+
+
+def test_an_update_draws_the_faces_of_the_people_in_the_stories_where_there_is_a_picture_key(
+    machine: Machine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Who is in a story is in its plan, and the plans are this machine's own. So the
+    faces of the people a hero meets are drawn here, once, by the same line pasted again:
+    nothing more to run, and nothing drawn where the game has no picture key."""
+    from paracosm.media.fal import Fal
+    from test_media import Vendor as PictureVendor
+
+    monkeypatch.delenv("FAL_KEY", raising=False)
+    face = b"\xff\xd8\xff\xe0 a face"
+    worlds = machine.layout.data / "worlds"
+
+    def drawn() -> list[Path]:
+        return sorted(worlds.glob("*/faces/*.jpg"))
+
+    assert machine.first_run() == 0
+    assert "Drawing the faces" not in machine.console.text and drawn() == []
+    assert machine.pictures_asked == []  # with no picture key, the vendor is not gone to
+
+    # As `paracosm media on` leaves it: the picture key, beside the other two.
+    write_env(machine.layout.keys, {**read_env(machine.layout.keys), "FAL_KEY": "fal-secret"})
+    vendor = PictureVendor()
+
+    def pictures(key: str) -> tuple[Any, Any]:
+        return Fal(key, http=vendor, clock=machine.clock), lambda url: face
+
+    assert machine.run([], pictures=pictures) == 0
+    said = machine.console.text
+    assert (
+        "Drawing the faces of the people in the stories (12 faces, about 10 cents). "
+        "Each is shown once a story has met them..." in said
+    )
+    assert "  12 drawn." in said and "fal-secret" not in said
+    assert len(drawn()) == 12 and len(vendor.asked_for()) == 12
+    assert {path.parent.parent.name for path in drawn()} == {
+        p.parent.name for p in worlds.glob("*/spine.json")
+    }
+    assert all(path.read_bytes() == face for path in drawn())
+    assert vendor.sent[0]["headers"]["Authorization"] == "Key fal-secret"
+    assert machine.console.asked == []  # and it asked nothing
+
+    # They are there now: the next update draws nothing, and says nothing of them.
+    assert machine.run([], pictures=pictures) == 0
+    assert "Drawing the faces" not in machine.console.text and len(vendor.asked_for()) == 12
+
+    # A picture service that is away does not stop an update: it says so, and the game runs.
+    for path in drawn()[:3]:
+        path.unlink()
+    vendor.down = HttpError(503, "busy")
+    assert machine.run([], pictures=pictures) == 0
+    assert (
+        "  0 drawn, 3 not: the picture service could not be reached. The next update tries "
+        "again; `paracosm worlds art --people` does it now." in machine.console.text
+    )
+
+    # Nor does anything else that goes wrong on the way to a picture.
+    def broken(key: str) -> tuple[Any, Any]:
+        raise RuntimeError("no such thing")
+
+    assert machine.run([], pictures=broken) == 0
+    assert (
+        "The faces could not be drawn just now (RuntimeError). The next update tries again."
+        in machine.console.text
+    )
+
+    # And where the maker has said faces are not drawn here, they are not.
+    vendor.down = None
+    config = machine.layout.config
+    config.write_text(config.read_text() + '\n[faces]\npeople = "plans"\n')
+    asked = len(vendor.asked_for())
+    assert machine.run([], pictures=pictures) == 0
+    assert "Drawing the faces" not in machine.console.text and len(vendor.asked_for()) == asked
 
 
 def test_a_saved_token_that_stopped_working_is_asked_for_again(machine: Machine) -> None:

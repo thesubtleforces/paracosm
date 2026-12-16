@@ -41,7 +41,8 @@ PLAN_META_FILE = "plan-meta.json"
 # that an update writes the starter stories' plans again (``plan_stale``). An older plan
 # still plays. 2: a plan lists the story's people, its labels give nothing away, its finale
 # is one scene with the decision in it, and five first chapters gained a third step.
-PLAN_VERSION = 2
+# 3: a plan says how each of its people looks, which is what their face is drawn from.
+PLAN_VERSION = 3
 MAX_HOOK = 160  # a hook is two short lines: longer, and it is a pitch
 BRIEF_STAMP = "brief3"  # where a plan's note keeps the fingerprint of the brief it was written for
 # A world a player described, and the button that asks for one: a pen, in a chat.

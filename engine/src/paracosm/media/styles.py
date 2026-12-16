@@ -48,6 +48,11 @@ NAMES: dict[str, str] = {
     "pulp": "Pulp cover",
 }
 DEFAULT = "gouache"  # the gentlest of them, where a writer names none
+# The three that paint in full colour. In those a face is told to keep the colour of skin:
+# "a limited palette" of gold and turquoise, taken at its word, painted a woman turquoise.
+# The two that print in two inks draw a face in their inks, which is what they are.
+PAINTED = ("gouache", "ink", "pulp")
+SKIN = "Natural skin tones."
 
 
 def settle(said: object) -> str:
@@ -55,6 +60,11 @@ def settle(said: object) -> str:
     in place of anything else. How a story is drawn is never what its opening is sent
     back for."""
     return said if isinstance(said, str) and said in HOUSE else DEFAULT
+
+
+def painted(style: str) -> bool:
+    """Whether a story's whole style is one of those that paint in full colour."""
+    return any(style.startswith(HOUSE[house]) for house in PAINTED)
 
 
 def styled(house: str, own: str) -> str:

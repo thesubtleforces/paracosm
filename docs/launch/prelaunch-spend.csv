@@ -2226,3 +2226,80 @@ utc,line,kind,role,model,tokens_in,tokens_out,tokens_cached,tokens_reasoning,cos
 2026-12-16T00:27:56Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: wither-hollow/hero-5.jpg
 2026-12-16T00:27:58Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: wither-hollow/hero-6.jpg
 2026-12-16T00:28:55Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: saffron-gate/hero-4.jpg
+2026-12-16T02:39:27Z,starter_content,llm,planner,anthropic/claude-fable-5.2,597,2432,3138,0,0.133436,1,
+2026-12-16T02:39:58Z,starter_content,llm,planner,anthropic/claude-fable-5.2,584,2695,3138,0,0.113100,1,
+2026-12-16T02:40:39Z,starter_content,llm,planner,anthropic/claude-fable-5.2,619,2585,3138,0,0.108980,1,
+2026-12-16T02:41:09Z,starter_content,llm,planner,anthropic/claude-fable-5.2,598,2611,3138,0,0.109852,1,
+2026-12-16T02:41:38Z,starter_content,llm,planner,anthropic/claude-fable-5.2,604,2554,3138,0,0.107620,1,
+2026-12-16T02:42:09Z,starter_content,llm,planner,anthropic/claude-fable-5.2,560,2623,3138,0,0.110028,1,
+2026-12-16T02:42:28Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: glass-ledger, person 1"
+2026-12-16T02:42:30Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: glass-ledger, person 2"
+2026-12-16T02:42:37Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: glass-ledger, person 3"
+2026-12-16T02:42:40Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: glass-ledger, person 4"
+2026-12-16T02:42:41Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: karrow-ford, person 1"
+2026-12-16T02:42:43Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: karrow-ford, person 2"
+2026-12-16T02:42:46Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: karrow-ford, person 3"
+2026-12-16T02:42:49Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: karrow-ford, person 4"
+2026-12-16T02:42:52Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: saffron-gate, person 1"
+2026-12-16T02:42:53Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: saffron-gate, person 2"
+2026-12-16T02:42:55Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: saffron-gate, person 3"
+2026-12-16T02:42:57Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: saffron-gate, person 4"
+2026-12-16T02:42:58Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: silent-bell, person 1"
+2026-12-16T02:43:00Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: silent-bell, person 2"
+2026-12-16T02:43:01Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: silent-bell, person 3"
+2026-12-16T02:43:03Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: silent-bell, person 4"
+2026-12-16T02:43:06Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: six-lights-below, person 1"
+2026-12-16T02:43:08Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: six-lights-below, person 2"
+2026-12-16T02:43:09Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: six-lights-below, person 3"
+2026-12-16T02:43:12Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: six-lights-below, person 4"
+2026-12-16T02:43:14Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: wither-hollow, person 1"
+2026-12-16T02:43:21Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: wither-hollow, person 2"
+2026-12-16T02:43:23Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: wither-hollow, person 3"
+2026-12-16T02:46:35Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: saffron-gate, person 1"
+2026-12-16T02:46:37Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: saffron-gate, person 2"
+2026-12-16T02:46:38Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: saffron-gate, person 3"
+2026-12-16T02:46:41Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: saffron-gate, person 4"
+2026-12-16T02:47:17Z,starter_content,llm,planner,anthropic/claude-fable-5.2,584,2419,3289,0,0.134322,1,
+2026-12-16T02:47:29Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: karrow-ford, person 1"
+2026-12-16T02:47:31Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: karrow-ford, person 2"
+2026-12-16T02:47:33Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: karrow-ford, person 3"
+2026-12-16T02:47:35Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: karrow-ford, person 4"
+2026-12-16T02:49:05Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,4393,438,0,0,0.000307,0,
+2026-12-16T02:50:37Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,2338,470,2304,0,0.000316,0,
+2026-12-16T02:52:08Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,930,540,3584,0,0.000342,0,
+2026-12-16T02:53:39Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,900,506,3584,0,0.000325,0,
+2026-12-16T02:55:10Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,2553,454,2304,0,0.000313,0,
+2026-12-16T02:55:13Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,714,445,3840,0,0.000294,0,
+2026-12-16T02:56:45Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,1271,528,3328,0,0.000339,0,
+2026-12-16T02:56:49Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,2199,720,2816,0,0.000446,0,
+2026-12-16T02:57:55Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,4380,585,0,0,0.000380,0,
+2026-12-16T02:59:26Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,853,479,3584,0,0.000310,0,
+2026-12-16T03:00:58Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,2709,586,2048,0,0.000378,0,
+2026-12-16T03:02:29Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,670,600,3840,0,0.000371,0,
+2026-12-16T03:04:00Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,763,429,3840,0,0.000287,0,
+2026-12-16T03:05:32Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,1006,635,3584,0,0.000391,0,
+2026-12-16T03:07:03Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,2460,576,2304,0,0.000372,0,
+2026-12-16T03:07:07Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,1240,664,3328,0,0.000407,0,
+2026-12-16T03:07:12Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,2245,622,2816,0,0.000398,0,
+2026-12-16T03:34:31Z,media_tests,image,picture,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,checking the key
+2026-12-16T03:34:33Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: wither-hollow, person 3"
+2026-12-16T03:50:08Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,297,471,4096,0,0.000303,0,
+2026-12-16T03:51:40Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,788,529,3840,0,0.000338,0,
+2026-12-16T03:53:12Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,924,439,3584,0,0.000292,0,
+2026-12-16T03:54:44Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,1238,558,3584,0,0.000358,0,
+2026-12-16T03:56:15Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,757,528,3840,0,0.000337,0,
+2026-12-16T03:57:46Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,2593,528,2048,0,0.000347,0,
+2026-12-16T03:59:18Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,1454,648,3584,0,0.000407,0,
+2026-12-16T03:59:29Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,2328,615,2048,0,0.000385,0,
+2026-12-16T04:01:03Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,2461,633,2304,0,0.000400,0,
+2026-12-16T04:02:37Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,2615,496,2048,0,0.000331,0,
+2026-12-16T04:04:06Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,1302,467,3328,0,0.000309,0,
+2026-12-16T04:05:37Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,1344,503,3328,0,0.000328,0,
+2026-12-16T04:06:05Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,4378,706,0,0,0.000441,0,
+2026-12-16T04:07:37Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,1118,425,3584,0,0.000289,0,
+2026-12-16T04:07:41Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,2303,538,2304,0,0.000350,0,
+2026-12-16T04:07:45Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,726,627,3840,0,0.000386,0,
+2026-12-16T04:09:18Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,1104,515,3584,0,0.000333,0,
+2026-12-16T04:10:49Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,2560,559,2304,0,0.000365,0,
+2026-12-16T04:12:21Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,819,629,3840,0,0.000388,0,
+2026-12-16T04:13:52Z,prompt_tuning,llm,narrator,deepseek/deepseek-v4.1-flash-1017,925,615,3840,0,0.000384,0,

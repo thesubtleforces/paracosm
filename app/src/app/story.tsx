@@ -60,6 +60,9 @@ export default function StoryScreen() {
   useWear(look);
   // The story's own picture, where it has one: an ending stands under it.
   const [art, setArt] = useState('');
+  // The faces of those the story has met, by name: one is shown under the scene that
+  // introduced its person.
+  const [faces, setFaces] = useState<Record<string, string>>({});
   const seen = useRef(0);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
 
@@ -70,6 +73,7 @@ export default function StoryScreen() {
     // An older game says nothing of them: the quiet look.
     setLook(more.look ?? null);
     setArt(more.art ?? '');
+    setFaces(more.faces ?? {});
     if (more.turns.length) {
       setTurns((old) => {
         const have = new Set(old.map((turn) => turn.seq));
@@ -171,6 +175,7 @@ export default function StoryScreen() {
                 token={api.token}
                 art={art}
                 look={look}
+                faces={faces}
                 busy={busy}
                 onChoose={
                   index >= live && !inTelegram

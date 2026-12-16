@@ -23,6 +23,24 @@ fi
 # commands, run by the test beside the game, read the same settings.
 printf '[access]\nmode = "open"\n[api]\nsite = "http://127.0.0.1:%s"\npages = "%s"\n' "$port" "$pages" \
   > "$work/paracosm.toml"
+# The face of one of the two people in the demonstration story's plan, as an update leaves
+# it on a machine with a picture key: beside the plan, named from what it was drawn from.
+# The other has none, so that both are seen: a face, and the arch that stands in for one.
+( cd "$here/../engine" && PYTHONPATH=src python3 - "$work/data" <<'PY'
+import shutil
+import sys
+from pathlib import Path
+
+from paracosm.game.demo import DEMO_ID, demo_spine, demo_world
+from paracosm.media import faces
+from paracosm.paths import WORLDS_DIR
+
+keeper = demo_spine().people[0]
+kept = faces.folder(Path(sys.argv[1]) / "worlds", DEMO_ID) / faces.face_name(demo_world().style, keeper.look)
+kept.parent.mkdir(parents=True, exist_ok=True)
+shutil.copyfile(WORLDS_DIR / "silent-bell" / "hero-1.jpg", kept)  # any drawn face will do
+PY
+)
 # `exec`, so that the process started here is the engine itself and stopping it stops it.
 ( cd "$here/../engine" && PYTHONPATH=src PARACOSM_BOT_TOKEN="$token" exec python3 -m paracosm \
     --config "$work/paracosm.toml" --home "$work/data" api --fake-llm --stand-in-video \

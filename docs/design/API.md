@@ -95,6 +95,7 @@ Everything is JSON. Every route but the first five needs `Authorization: Bearer 
 | `GET /v1/health` | Whether it is up, its version, and the oldest app it will talk to |
 | `GET /v1/site` | What the site's front page says to anyone: the bot's address, the App Store address, whether the app is open to new installs, and `words`: the page's own words from the game's catalogue (`opening`, two lines that have already begun a story; `welcome`, the Game Master's greeting; `word`; `promise`; `promise_more`; `plain`). A page and a chat begin the same way because they read the same file |
 | `GET /v1/art/<world>/opening.jpg`, `GET /v1/art/<world>/hero-<n>.jpg` | A starter world's own picture, and the face of the nth of its ready heroes, counted from one. Nothing else is served as a file, and no face for a hero the story does not have |
+| `GET /v1/face/<story>/<name>.jpg` | The face of someone a story's hero has met, drawn on this machine from the story's plan. It needs no sign-in: its name is made from the words it was drawn from, which no player is shown, and the address is sent only to someone whose story has introduced that person. Not found for any other name, and for every name while `faces.people` is `off` |
 | `POST /v1/session/device` `{install, source}` | Sign in as a device. `source` is the start code that brought them, as after `/start` |
 | `POST /v1/session/telegram` `{init_data}` | Sign in from inside Telegram |
 | `POST /v1/session/end` | Sign out |
@@ -106,7 +107,7 @@ Everything is JSON. Every route but the first five needs `Authorization: Bearer 
 | `GET /v1/table` | The story's standing: quest log, sheet, bag, places. Its clock comes as numbers and as the words the line under every scene says it in (`words`: "1 hour until the ship reaches the reef") |
 | `GET /v1/table?at=<table>` | The same for a group's table, for a Telegram player seated at it. Anyone else is told there is no such table, in the same words as when there is none |
 | `POST /v1/link` `{code}` | Join this app account to a Telegram account |
-| `GET /v1/kept/<story>/<name>` | A picture the game keeps beside one of the player's own stories: the one it opens on, the one it ends on, a chronicle's. Theirs alone, and marked so that nothing between the game and their app may hold a copy |
+| `GET /v1/kept/<story>/<name>` | A picture the game keeps beside one of the player's own stories: the one it opens on, the one it ends on, a chronicle's, and the face of someone met that was drawn for that story. Theirs alone, and marked so that nothing between the game and their app may hold a copy |
 | `GET /v1/push` | Whether the game tells phones anything, whether this phone has asked to be told, and whether its player asked for reminders |
 | `POST /v1/push` `{address, reminders}` | This phone may be told: the address its maker gave it for notifications. `reminders: true` asks for reminders in the same breath |
 | `POST /v1/push/off` | This phone is to be told nothing, and its address is deleted |
@@ -172,6 +173,27 @@ a blank for the app to fill: `{count}`, `{stat}`, `{name}`. A story with one rea
 and any story of a game too old to send `heroes`, begins at one tap in the app too.
 The hero's `face` and `look` are sent again with their sheet (`heroes` in
 `GET /v1/table`), where the hero is one of the story's ready ones.
+
+**The people a story has met** are sent with its table (`people` in `GET /v1/table`), in
+the order they were met, and nobody the story has not introduced is among them:
+
+```json
+"people": [{"name": "Aldous Brine",
+            "who": "the keeper of the light",
+            "where": "Met: The lamp room, chapter 1",
+            "face": "/v1/face/drowned-light/0123456789abcdef0123456789abcdef.jpg"}]
+```
+
+`name` and `who` are the story's own words for them, as the scene that introduced them
+said. `where` is empty for a story begun before that was kept. `face` is empty where
+there is none to show: someone the narrator brought in on the way, a plan written before
+looks were asked for, a face not drawn yet, or a player who is not shown faces
+(`faces.people`, in `docs/design/MEDIA.md`). It is a path under `/v1/face/` for a face
+drawn on this machine, or under `/v1/kept/` for one drawn for this story alone, which is
+asked for with the player's sign-in. The scene that introduces someone says so (`met` in
+its reply: each with `name` and `who`), and every answer to `GET /v1/feed` carries the
+faces there are of those met so far (`faces`: a name to a path), so that the story
+screen can show one under that scene.
 
 **A story's own colours** are sent as `look`: with the story on the shelf (`open` in
 `GET /v1/home`), with its table (`story` in `GET /v1/table`), and with every answer to
@@ -246,7 +268,10 @@ a picture that was drawn behind a scene, how the Daily went.
 ### What the app is never given
 
 The plan behind a story: its truth, its hidden objectives, its endings before they are
-reached. The table view is built from the same state the player's own commands read.
+reached, and the people in it whom no scene has named yet: not their names, not how they
+look, not what they want, not their faces. The table view is built from the same state
+the player's own commands read. The one thing of the plan's that reaches a player is the
+face of someone they have met, which is drawn from how the plan says that person looks.
 
 ## Limits
 

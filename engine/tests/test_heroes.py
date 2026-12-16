@@ -9,8 +9,8 @@ from paracosm.app import Services
 from paracosm.core.actions import make_callback, parse_callback, start_key, start_of
 from paracosm.game.demo import DEMO_ID, demo_spine, demo_world
 from paracosm.game.worlds import WorldLibrary
-from paracosm.media.prompts import FRAMED, NEVER, PORTRAIT, portrait_prompt
-from paracosm.media.styles import HOUSE, styled
+from paracosm.media.prompts import CLOSE, FRAMED, NEVER, PORTRAIT, portrait_prompt
+from paracosm.media.styles import HOUSE, PAINTED, SKIN, painted, styled
 from paracosm.paths import WORLDS_DIR
 from paracosm.tools.starterart import MAX_FACES, face_file
 from test_party import GROUP, seat_users, table_library
@@ -168,7 +168,25 @@ def test_a_face_is_asked_for_close_and_of_an_adult() -> None:
     asked = portrait_prompt(style, "a small, unhurried woman in rubber boots, keys at her belt")
     assert asked == (
         f"{HOUSE['gouache']}. Alpine blues and lantern gold. {PORTRAIT}: a small, unhurried "
-        f"woman in rubber boots, keys at her belt. {FRAMED} {NEVER}"
+        f"woman in rubber boots, keys at her belt. {FRAMED} {SKIN} {NEVER}"
     )
     assert "of an adult" in PORTRAIT and "head and shoulders only" in PORTRAIT
     assert "Nothing below the chest" in FRAMED and "Plain background" in FRAMED
+
+
+def test_a_face_painted_in_full_colour_keeps_the_colour_of_skin() -> None:
+    """ "A limited palette" of gold and turquoise, taken at its word, painted a woman's
+    face turquoise. The three styles that paint are told that skin is skin. The two that
+    print in two inks draw a face in their inks, which is what they are."""
+    for house in HOUSE:
+        style = styled(house, "bleached gold and turquoise, hard bright sunlight")
+        for hero in (True, False):
+            asked = portrait_prompt(style, "a broad woman of thirty with a shaved head", hero=hero)
+            assert (SKIN in asked) == (house in PAINTED), (house, hero)
+        assert painted(style) == (house in PAINTED)
+    assert PAINTED == ("gouache", "ink", "pulp") and SKIN == "Natural skin tones."
+    # A story with no house style keeps its own words, and nothing is added to them.
+    assert not painted("storybook gouache, alpine blues")
+    # Someone a hero meets is not said to be an adult: their look says how old they are.
+    met = portrait_prompt(styled("ink", "candle amber"), "a wiry boy of twelve", hero=False)
+    assert f"{CLOSE}: a wiry boy of twelve." in met and "of an adult" not in met

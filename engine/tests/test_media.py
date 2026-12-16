@@ -16,9 +16,10 @@ from paracosm.app import Services, build_services
 from paracosm.clock import FakeClock
 from paracosm.config import Config, load_config
 from paracosm.core.jobs import Job
-from paracosm.game.demo import DEMO_ID
+from paracosm.game.demo import DEMO_ID, demo_spine, demo_world
 from paracosm.game.models import dump_state, load_state
 from paracosm.llm.costs import BudgetExceeded
+from paracosm.media import faces
 from paracosm.media.config import load_media
 from paracosm.media.fal import Fal, MediaRefused, MediaUnavailable
 from paracosm.media.prompts import clip_prompt, picture_prompt, portrait_prompt, short_look
@@ -220,6 +221,14 @@ class Table:
         worlds = tmp_path / "worlds"
         (worlds / DEMO_ID).mkdir(parents=True)
         (worlds / DEMO_ID / "opening.jpg").write_bytes(STARTER_BYTES)
+        # The faces of the people in the story's plan, as an update leaves them on a
+        # machine with a picture key: so that what is counted here is a scene's own
+        # pictures. (tests/test_faces.py has the story that draws a face as its person
+        # is met.)
+        drawn = faces.folder(svc.config.home / "worlds", DEMO_ID)
+        drawn.mkdir(parents=True, exist_ok=True)
+        for person in demo_spine().people:
+            (drawn / faces.face_name(demo_world().style, person.look)).write_bytes(STARTER_BYTES)
         fal = Fal("k", http=self.vendor, clock=svc.clock) if key else None
         self.studio = Studio(self.bench.engine, fal, worlds_dir=worlds).install()
         send = self.bench.frontend.deliverer.media

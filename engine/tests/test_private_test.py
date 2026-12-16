@@ -70,7 +70,7 @@ main() {
   for world in glass-ledger karrow-ford saffron-gate silent-bell six-lights-below wither-hollow; do
     mkdir -p "$app/engine/worlds/$world" "$data/worlds/$world"
     echo '{}' > "$data/worlds/$world/spine.json"
-    echo '{"model": "stand-in", "version": 2}' > "$data/worlds/$world/plan-meta.json"
+    echo '{"model": "stand-in", "version": 3}' > "$data/worlds/$world/plan-meta.json"
   done
   [ -n "${VERSION_FETCHED:-}" ] && echo "$VERSION_FETCHED" > "$app/VERSION"
   printf 'PARACOSM_BOT_TOKEN=%s\n' "a-token-nobody-should-see" > "$keys"

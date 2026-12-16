@@ -61,11 +61,14 @@ class Ending:
 @dataclass
 class SpinePerson:
     """Someone who matters in a story. ``role`` is who they are in a phrase the narrator
-    can use before the player has learned the name ("the vault-keeper")."""
+    can use before the player has learned the name ("the vault-keeper"). ``look`` is what
+    anyone sees of them on meeting them: the narrator describes them by it, and their
+    face is drawn from it. A plan written before it was asked for has none."""
 
     name: str
     role: str = ""
     wants: str = ""
+    look: str = ""
 
 
 @dataclass

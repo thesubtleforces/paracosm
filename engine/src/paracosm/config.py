@@ -39,6 +39,8 @@ SEED_LINES: tuple[str, ...] = (
 )
 
 ACCESS_MODES = ("allowlist", "open")
+# Who is shown the face of someone their story has introduced (``media/faces.py``).
+PEOPLE_FACES = ("everyone", "plans", "off")
 # The most scenes to step into a month that the pilot's plan may give each player. A scene
 # costs the maker about three dollars, so the number is the maker's to set, and it has a ceiling.
 MAX_PILOT_WALKS = 30
@@ -65,6 +67,10 @@ class Config:
     # Which version of the terms a player accepts when they begin a story. Change it when
     # the terms change, and every player is asked again the next time they start one.
     terms_version: str = "draft-1"
+    # The faces of the people a story's hero meets. "everyone": drawn on this machine when
+    # its plans are written, and shown to whoever plays. "plans": drawn as each person is
+    # met, for players whose plan keeps characters recognisable. "off": none.
+    people_faces: str = "everyone"
     budgets: Mapping[str, float] = field(default_factory=lambda: dict(DEFAULT_BUDGETS))
     raw: Mapping[str, Any] = field(default_factory=dict)
 
@@ -138,6 +144,14 @@ def build_config(raw: Mapping[str, Any], *, home: Path | None = None) -> Config:
         if not isinstance(offered, bool):
             raise ConfigError(f"sell.{name} must be true or false")
 
+    people_faces = (raw.get("faces") or {}).get("people", "everyone")
+    if people_faces not in PEOPLE_FACES:
+        raise ConfigError(
+            'faces.people must be "everyone" (drawn on this machine, shown to whoever '
+            'plays), "plans" (drawn as someone is met, on plans that keep characters '
+            'recognisable) or "off"'
+        )
+
     cfg_home = home or Path(os.environ.get("PARACOSM_HOME") or raw.get("home", "data"))
 
     return Config(
@@ -145,6 +159,7 @@ def build_config(raw: Mapping[str, Any], *, home: Path | None = None) -> Config:
         home=Path(cfg_home),
         access_mode=access_mode,
         pilot_walks=pilot_walks,
+        people_faces=people_faces,
         owner_telegram_id=owner_id,
         maintenance=_as_bool(switches.get("maintenance", False), "switches.maintenance"),
         offers_enabled=_as_bool(switches.get("offers_enabled", False), "switches.offers_enabled"),

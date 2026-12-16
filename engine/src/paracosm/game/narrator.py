@@ -32,6 +32,7 @@ from paracosm.game.models import (
     THREAT_TIERS,
     CampaignState,
     Character,
+    Met,
     PendingChoice,
     Threat,
 )
@@ -263,6 +264,15 @@ def campaign_block(state: CampaignState, spine: Spine | None) -> SystemBlock:
             lines.extend(
                 f"- {p.name}" + (f", {p.role}" if p.role else "") + f": {p.wants}" for p in wanting
             )
+        seen = [p for p in spine.people if p.look]
+        if seen:
+            # Their faces are drawn from these same words: a scene that shows one of them
+            # and the face beside it are then of the same person.
+            lines.append(
+                "How the people of the story look (whenever a scene shows one of them, "
+                "this is who is seen, told in your own words):"
+            )
+            lines.extend(f"- {p.name}: {p.look}" for p in seen)
     return SystemBlock("\n".join(lines), cache=True)
 
 
@@ -531,6 +541,16 @@ def flag_lines(
     return lines
 
 
+def _next_stranger(state: CampaignState, spine: Spine | None) -> dict[str, str] | None:
+    """The first of the plan's people the story has not met. A real narrator reads who
+    they are in its notes; a stand-in reads no notes, and is told this much so that it
+    too can introduce someone."""
+    for person in spine.people if spine is not None else []:
+        if not met(person.name, state.people):
+            return {"name": person.name, "role": person.role}
+    return None
+
+
 def people_lines(state: CampaignState, spine: Spine | None) -> list[str]:
     """Who the player has met, so that each stays the same person; and who the plan holds
     that they have not, so that nobody is named before a scene has introduced them."""
@@ -701,6 +721,7 @@ def narrator_request(
         "turn": state.turn,
         "progressed": res.progressed,
         "intent": res.check.intent,
+        "stranger": _next_stranger(state, spine),
     }
     return LLMRequest(
         role="narrator",
@@ -896,6 +917,7 @@ def party_request(
         "location": state.scene.location,
         "turn": state.turn,
         "intent": "; ".join(f"{c.name}: {res.check.intent}" for c, res in acted),
+        "stranger": _next_stranger(state, spine),
     }
     return LLMRequest(
         role="narrator",
@@ -1270,12 +1292,51 @@ def remember_people(state: CampaignState, draft: SceneDraft, spine: Spine | None
     for name, who in draft.people:
         if not met(name, state.people):
             state.people[name] = who
+            state.met_at[name] = Met(
+                place=state.scene.location,
+                chapter=state.chapter + 1,
+                order=1 + max((m.order for m in state.met_at.values()), default=0),
+            )
     planned = [person.name for person in spine.people] if spine is not None else []
     spare = [
-        known for known in state.people if not any(same_person(known, name) for name in planned)
+        known
+        for known in in_order_met(state)
+        if not any(same_person(known, name) for name in planned)
     ]
     while len(state.people) > MAX_PEOPLE and spare:
-        del state.people[spare.pop(0)]
+        gone = spare.pop(0)
+        del state.people[gone]
+        state.met_at.pop(gone, None)
+
+
+def in_order_met(state: CampaignState) -> list[str]:
+    """Those a story has met, earliest first. What is saved keeps its names in the order
+    of the alphabet, so the order they were met in is kept beside each of them. Someone
+    met before that was kept counts as met first."""
+    return sorted(
+        state.people, key=lambda name: state.met_at[name].order if name in state.met_at else 0
+    )
+
+
+def planned(name: str, spine: Spine | None) -> SpinePerson | None:
+    """The person of a story's plan who goes by this name, if one does. Someone the
+    narrator brought in on the way is nobody's plan, and has no look of their own."""
+    for person in spine.people if spine is not None else []:
+        if same_person(person.name, name):
+            return person
+    return None
+
+
+def looks_of_met(people: Mapping[str, str], spine: Spine | None) -> dict[str, str]:
+    """How those a story has met look, by the name the story knows each by: so that a
+    scene's picture shows the same person their face does. Only people of the plan have a
+    look, and only those already met are ever given: a picture gives no stranger away."""
+    looks: dict[str, str] = {}
+    for name in people:
+        person = planned(name, spine)
+        if person is not None and person.look.strip():
+            looks[name] = person.look
+    return looks
 
 
 def stranger_in(

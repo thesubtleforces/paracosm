@@ -244,9 +244,31 @@ try {
   check(landed === 1, 'the bar marks the one face the die landed on');
   check(!(await page.locator('body').innerText()).includes('d20('), 'no tabletop notation is shown');
   check(await goal.isVisible(), 'the goal is still in view after a turn');
+
+  // That scene introduced someone. It says so under its words, with their face: the one
+  // this machine drew when the story's plan was written, fetched from the game.
+  const metRows = page.getByTestId('met');
+  await metRows.first().waitFor();
+  check((await metRows.first().innerText()).replace(/\s+/g, ' ').trim() === 'You have met Aldous Brine',
+    'a scene that introduces someone says so under its words');
+  const drawnFace = metRows.first().locator('img');
+  await page.waitForFunction(
+    (img) => img && img.complete && img.naturalWidth > 0, await drawnFace.elementHandle(), { timeout: 15000 },
+  );
+  check(/\/v1\/face\/drowned-light\/[0-9a-f]{32}\.jpg$/.test(await drawnFace.getAttribute('src')),
+    'with their face, from an address only someone who has met them is given');
+  check((await metRows.first().getAttribute('aria-label')) === 'You have met Aldous Brine, the keeper of the light',
+    'and a screen reader is told who they are');
+
   await page.getByTestId('say').fill('search the stair for the keeper’s lantern');
   await page.getByTestId('send').click();
   await page.waitForFunction(() => document.querySelectorAll('[data-testid="roll-bar"]').length > 1);
+  // The next scene introduces the other, whose face nobody has drawn: the arch holds the
+  // story's own light in its place.
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="met"]').length === 2);
+  check((await metRows.nth(1).innerText()).replace(/\s+/g, ' ').trim() === 'You have met Nell Harrow',
+    'the next scene introduces the next of them');
+  check((await metRows.nth(1).locator('img').count()) === 0, 'and someone with no face stands under the story’s own light');
   await shot(page, '4-after-typing');
   let ended = false;
   for (let turn = 0; turn < 30 && !ended; turn += 1) {
@@ -279,6 +301,19 @@ try {
   check(await page.getByText('Mira Voss').first().isVisible(), 'the table shows the hero');
   check(await page.getByText('Map').first().isVisible(), 'and the map');
   check(await wears(STORM), 'the story’s table wears the story’s colours too');
+  // Whoever the story introduced is gathered here, in the order they were met, and nobody else.
+  const gathered = page.getByTestId('person');
+  check(await page.getByText('People you have met').isVisible() && (await gathered.count()) === 2,
+    'the table gathers the people the story has introduced');
+  const keeperSaid = (await gathered.nth(0).innerText()).replace(/\s+/g, ' ').trim();
+  check(/^Aldous Brine the keeper of the light Met: .+, chapter 1$/.test(keeperSaid),
+    'each with who they are and where they were met');
+  check((await gathered.nth(0).locator('img').count()) === 1 && (await gathered.nth(1).locator('img').count()) === 0,
+    'and their face where this machine has drawn one');
+  check((await gathered.nth(1).innerText()).includes('Nell Harrow'), 'in the order they were met');
+  const [leftBox, rightBox] = [await gathered.nth(0).boundingBox(), await gathered.nth(1).boundingBox()];
+  check(leftBox && rightBox && Math.abs(leftBox.y - rightBox.y) < 2 && rightBox.x > leftBox.x + leftBox.width,
+    'two abreast on a phone');
   await shot(page, '6-table');
 
   await page.getByTestId('tab-passport').click();

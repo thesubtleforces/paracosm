@@ -78,6 +78,7 @@ from paracosm.game.narrator import (
     SceneDraft,
     SceneInvalid,
     dice_line,
+    looks_of_met,
     party_request,
     remember_people,
     validate_scene,
@@ -1324,6 +1325,8 @@ class Party:
                  "props": {"seats": len(state.players())}}
             )  # fmt: skip
         extra: dict[str, Any] = {"picture": draft.picture}
+        if draft.people:
+            extra["met"] = [{"name": name, "who": who} for name, who in draft.people]
         if ended:
             state.ended = True
             state.ending_id = direction.ending.id if direction.ending else None
@@ -1358,9 +1361,12 @@ class Party:
         outbox.extend(
             e.media(
                 action, state, campaign.id, state.pending_seq, moment, draft.picture,
-                draft.narration,
+                draft.narration, looks=looks_of_met(state.people, spine),
             )
         )  # fmt: skip
+        outbox.extend(
+            e.faces(action, state, campaign.id, spine, [name for name, _ in draft.people])
+        )
         reply = self._scene(
             state, draft.narration, dice="\n".join(lines),
             kind="ending" if ended else "scene", extra=extra,

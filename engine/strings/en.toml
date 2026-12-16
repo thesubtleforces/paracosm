@@ -126,6 +126,11 @@ title = "🎭 Who will you be?"
 story = "{title}"
 each = "• {name}, {concept}. Best at {stat}."
 
+[people]
+# Where someone was met, on the page that gathers the people of a story (the app's Table).
+where = "Met: {place}, chapter {n}"
+chapter = "Met in chapter {n}"
+
 [lobby]
 # The first thing on the shelf is two lines that have already begun a story: this one, the
 # game's own, on a first visit, and after that one from a story on the shelf (each story's

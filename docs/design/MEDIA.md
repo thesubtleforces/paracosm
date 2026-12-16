@@ -22,12 +22,15 @@ was called for real once and its exchange kept as a test fixture
 | Turn art | FLUX 3 Klein, 896×672 | $0.008 | 1 to 2 seconds |
 | The same hero in a new scene | Klein Edit, from the hero's portrait | $0.009 | 2 to 4 seconds |
 | A hero's portrait (never shown) | FLUX 3 Klein, 768×768 | $0.008, once a day per story | 2 seconds |
+| The face of someone a hero meets | FLUX 3 Klein, 768×768 | $0.008, once | 2 seconds (16 Dec) |
 | Key art | FLUX 3 | $0.048 | 5 to 10 seconds. It chooses its own size |
 | An ending clip, 5 seconds with sound | H3 Max Turbo, from the ending's picture | $0.20 | 7 seconds |
 | A scene read aloud | xAI TTS, an MP3 | $0.015 per 1,000 characters, about a cent a scene | 2 seconds |
 
-The vendor is told to delete each file after a day. Nothing is kept on the server: a
-picture goes from the vendor's address straight to Telegram.
+The vendor is told to delete each file after a day. Most pictures go from the vendor's
+address straight to the player and are let go with it. The game keeps a few for itself:
+the pictures a story opens and ends on and a chronicle's, for the app; a hero's portrait;
+and the faces of the people a hero meets (below).
 
 ## Who gets what
 
@@ -35,6 +38,8 @@ picture goes from the vendor's address straight to Telegram.
 | --- | --- | --- | --- | --- |
 | A starter world's own opening picture | Yes | Yes | Yes | Yes |
 | A title picture for a world they describe | Yes | Yes | Yes | Yes |
+| The faces of the people met in a starter story, where the machine has drawn them | Yes | Yes | Yes | Yes |
+| The faces of the people met in a story they describe | | | Out of the 120 | Out of the 140 |
 | Turn art | | 120 a month | 120, hero kept recognisable | 140, hero kept recognisable |
 | Key art at openings and endings | | | | 10 |
 | An ending clip | | | 3 | 10 |
@@ -81,6 +86,86 @@ What drawing the thirty-six showed (16 Dec, 58 cents with the redrawing):
 - **A look needs its period.** "A young officer" and "an oversized helmet" came back in
   a peaked cap and a steel helmet, in a story with swords. Those two looks now say
   "captain … over mail" and "iron helm".
+
+## The faces of the people a hero meets
+
+The app shows the face of someone a story has introduced: in a line under the scene that
+named them ("You have met"), and gathered on the Table tab with who they are and where
+they were met. The owner asked for this on the look's board, and on 16 Dec chose where
+the faces come from: **drawn on the machine that runs the game, with one setting to
+change it.**
+
+**Why not drawn once and shipped, as the heroes' faces are.** Who is in a story is
+written into its hidden plan, and every installation writes its own plans. There is no
+one cast to draw here: the people of The Silent Bell on one machine are not those on
+another.
+
+**So a plan says how each of its people looks, and the machine draws them.**
+
+- A plan's writer gives each person a `look`: one phrase that begins "a" or "an", with
+  about how old they are, their build, hair and dress, and one thing that marks them out.
+  Only what a first meeting shows: no name, nothing they want, nothing they hide. The
+  narrator is given the same words, so a scene that shows someone and the face beside it
+  are of the same person. Plans written before this have no looks: `PLAN_VERSION` is 3,
+  and an update writes the starter stories' plans again (about 70 cents with the top
+  writer, measured here on 16 Dec).
+- After it has written the plans, an update draws the faces that are missing
+  (`media/faces.py`, `tools/starterart.py`): 23 faces for the six starter stories here,
+  18 cents. It needs the picture key; on a machine without one nothing is drawn, and
+  `paracosm media on` draws them when the key arrives. `paracosm worlds art --people`
+  draws whatever is missing, and with `--force` all of them again.
+- A face is kept in the data folder beside the plan (`worlds/<story>/faces/`), as the
+  vendor made it. It is named from the words it was drawn from (the style and the look),
+  so a plan written again finds the faces it still has, and a story still being played on
+  the older plan keeps its own.
+- **A face is only ever shown once a scene has named its person.** The game sends its
+  address (`/v1/face/<story>/<name>.jpg`) to nobody whose story has not introduced them.
+  Nobody who has not been sent the address can work it out, so it is fetched without a
+  sign-in and may be kept by any cache. A picture must not give a stranger away.
+- In a story a player describes there is no plan until that story is begun, so a face is
+  drawn the first time its person is met, for a plan that keeps characters recognisable.
+  It counts as one of the plan's pictures and is kept beside that story, for that
+  player alone (`/v1/kept/`).
+- A scene's own picture is told how those already met look, in the name's place: whoever
+  stands in a scene's picture is who their face shows.
+
+**The setting** is one command, and takes effect when the game restarts:
+
+| To have | Run | What it means |
+| --- | --- | --- |
+| Faces for everyone (as shipped) | `paracosm set faces.people everyone` | Faces drawn on this machine are shown to whoever plays. In a described story they are drawn as met, on a plan that keeps characters recognisable |
+| Faces for plans that keep characters recognisable | `paracosm set faces.people plans` | Nobody else is shown a face. An update draws none; each is drawn as its person is met, as one of the plan's pictures (a face already on the machine is used, not drawn again) |
+| No faces | `paracosm set faces.people off` | None are drawn, shown or handed over. The people a story has met are still gathered, by name |
+
+A table of several plays on its host's plan, here as everywhere.
+
+What drawing the first 23 showed (16 Dec, 25 cents with the redrawing):
+
+- **The writer's looks were what was asked for.** All 23 began "a" or "an", gave an age,
+  a build, hair, dress and one mark, in 16 to 21 words, and named nobody.
+- **Two of the 23 are children**, as their stories have them (a boy of twelve, a girl of
+  about twelve). So someone a hero meets is not asked for as "an adult", as a hero is:
+  their look says how old they are.
+- **A palette taken at its word paints skin in it.** In the gouache story of gold and
+  turquoise, one woman came back turquoise and another tinted. The three styles that
+  paint in full colour (gouache, ink and wash, pulp cover) now end a face's prompt with
+  "Natural skin tones." All four were drawn again and came back with skin of their own
+  colour. The two styles that print in two inks draw a face in their inks, which is what
+  they are.
+- **A look needs its period, here too.** "A kettle helm" came back as a hard hat, "a
+  red-lacquered breastplate" as a sleeveless top, and "a youth of seventeen" as a child
+  of ten. The plan's writer is now told that whoever draws from a look knows nothing of
+  the story: say what a thing is made of and of what kind it is, and call anyone of
+  sixteen or more a man or a woman, with their age. That story's plan was written again
+  and its four people drawn: "an iron kettle-helm", "a dented steel breastplate" and "a
+  gangly young man of seventeen" came back as those things.
+- **A hand-made style draws its own margins**, as with the heroes. A machine that runs
+  the game may have nothing to trim a picture with, so a face is kept as it came and
+  whoever shows it enlarges it by 1.19 inside its arch: the margin falls outside.
+- **Nothing looks at these faces but the players.** The heroes' faces were looked at one
+  by one before they shipped. These are drawn on each machine, unseen. What was found
+  here is fixed at its source (the two instructions above), and one face in twenty may
+  still come back wrong. `paracosm worlds art --people --force` draws them all again.
 
 ## The house styles
 

@@ -33,7 +33,7 @@ RAW="${PARACOSM_RAW:-https://raw.githubusercontent.com/$REPO/$BRANCH}"
 NEEDED_MODULES="sqlite3, ssl, tomllib, json, hashlib, getpass"
 # What this version of the game asks of a starter story's plan: the same number as
 # PLAN_VERSION in engine/src/paracosm/game/worlds.py. A plan with a lower one is rewritten.
-PLAN_VERSION=2
+PLAN_VERSION=3
 SERVICE_USER="paracosm"
 SERVICE="paracosm"
 BACKUP_TIMER="paracosm-backup.timer"
