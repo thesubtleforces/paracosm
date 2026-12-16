@@ -7,6 +7,7 @@ import TableScreen from '@/app/table';
 import { Body, Button, Card } from '@/components/ui';
 import { Colors } from '@/constants/theme';
 import type { Home, Look, Reply, TableView } from '@/lib/api';
+import { WATCH } from '@/lib/later';
 import { LookProvider, toward, useColours, useQuiet, useWear, wear } from '@/lib/look';
 import { SessionProvider, useSession } from '@/lib/session';
 
@@ -187,6 +188,16 @@ async function open(shown: React.ReactNode, answers: Record<string, { status: nu
   return made;
 }
 
+// While a picture is owed the screen looks for it at three seconds, then every two and a
+// half. Here it looks sooner, so that these are not three-second tests.
+const realWatch = { ...WATCH };
+beforeAll(() => {
+  Object.assign(WATCH, { first: 400, every: 300 });
+});
+afterAll(() => {
+  Object.assign(WATCH, realWatch);
+});
+
 beforeEach(() => {
   mockKept.clear();
   mockKept.set('paracosm.agreed', '1');
@@ -314,8 +325,9 @@ test('a story just begun and still owed its picture is looked at again with no m
     'GET /v1/home': [HOME, HOME], 'GET /v1/feed?after=0': [first], 'GET /v1/feed?after=1': [later],
   });
   await screen.findByText('The ice sings underfoot.');
-  // Until the picture has come, the arch is there and holds the story's own light.
-  expect(screen.getByTestId('opening-arch')).toHaveStyle({ backgroundColor: '#0F1B2B' });
+  // Until the picture has come, the arch is there and holds the story's own light: a
+  // shade off the page, so that its shape is seen.
+  expect(screen.getByTestId('opening-arch')).toHaveStyle({ backgroundColor: BELL.surface });
   expect(screen.queryByTestId('opening-arch-picture')).toBeNull();
   await waitFor(
     () =>
@@ -385,6 +397,138 @@ test('an older game says nothing of a picture, and an ending stands without an a
   await screen.findByText('It ends.');
   expect(screen.queryByTestId('ending-arch')).toBeNull();
   expect(screen.getByText('9 turns')).toBeTruthy();
+});
+
+// -- a scene under its picture, its place kept from the start ---------------------------------------
+
+const ART = '/v1/art/silent-bell/opening.jpg';
+const begun: Reply = { ...scene('Snowmelt drips from the eaves.'), title: 'The Silent Bell', goal: '🎯 Goal: ring the bell' };
+const picture = (url: string, of: number): Reply => ({ ...scene(''), kind: 'media', media: 'photo', url, of });
+const done = (seq: number, reply: Reply) => ({ id: '', seq, status: 'done', reply });
+const flat = (testID: string) => {
+  const style = screen.getByTestId(testID).props.style;
+  const { width, height } = Object.assign({}, ...[style].flat(4).filter(Boolean)) as { width: number; height: number };
+  return { width, height };
+};
+
+test('a scene the game is making a picture for keeps its place from the start, and the picture comes into it with no move made', async () => {
+  const stair: Reply = { ...scene('The stair goes up.'), pictured: true };
+  const first = { status: 200, body: { last_seq: 2, turns: [done(1, begun), done(2, stair)], look: BELL, art: ART } };
+  const later = {
+    status: 200,
+    body: { last_seq: 3, turns: [done(3, picture('https://files.example/stair.jpg', 2))], look: BELL, art: ART },
+  };
+  const { calls } = await open(<StoryScreen />, {
+    'GET /v1/home': [HOME, HOME], 'GET /v1/feed?after=0': [first], 'GET /v1/feed?after=2': [later],
+  });
+  await screen.findByText('The stair goes up.');
+  // The picture is not made yet. Its arch is there, in the story's own colours, and empty.
+  expect(screen.getByTestId('scene-arch')).toHaveStyle({ backgroundColor: BELL.surface });
+  expect(screen.queryByTestId('scene-arch-picture')).toBeNull();
+  const kept = flat('scene-arch');
+  expect(kept.height).toBeGreaterThan(100);
+
+  // The screen looks again by itself, and the picture goes into the arch that waited.
+  await waitFor(
+    () => expect(screen.getByTestId('scene-arch-picture').props.source).toEqual({ uri: 'https://files.example/stair.jpg' }),
+    { timeout: 4000 },
+  );
+  expect(flat('scene-arch')).toEqual(kept); // the arch is the size it was: nothing under it moved
+  expect(screen.queryByTestId('picture')).toBeNull(); // and the picture is drawn once, not again as a card
+  expect(screen.getAllByTestId('scene-arch')).toHaveLength(1);
+  // The story's own picture is still the one it opened under.
+  expect(screen.getByTestId('opening-arch-picture').props.source).toEqual({ uri: `http://game${ART}` });
+  const asked = calls.filter((call) => call.url.includes('/v1/feed')).map((call) => call.url);
+  expect(asked).toEqual(['http://game/v1/feed?after=0', 'http://game/v1/feed?after=2']);
+});
+
+test('while a scene’s picture is owed the story screen looks for it sooner than its first usual look', async () => {
+  // The first of the usual looks is a second and a half after the screen opens. The close
+  // look (set to 400 ms for these tests) finds the picture well before that.
+  const stair: Reply = { ...scene('The stair goes up.'), pictured: true };
+  const now = 1_800_000_000;
+  await open(<StoryScreen />, {
+    'GET /v1/home': [HOME, HOME],
+    'GET /v1/feed?after=0': [
+      { status: 200, body: { last_seq: 2, turns: [done(1, begun), { ...done(2, stair), at: now - 3 }], look: BELL, art: ART, now } },
+    ],
+    'GET /v1/feed?after=2': [
+      { status: 200, body: { last_seq: 3, turns: [done(3, picture('https://files.example/stair.jpg', 2))], look: BELL, art: ART, now: now + 1 } },
+    ],
+  });
+  await screen.findByText('The stair goes up.');
+  // With only the usual looks nothing is asked for until a second and a half has passed.
+  await waitFor(() => expect(screen.getByTestId('scene-arch-picture')).toBeTruthy(), { timeout: 1350, interval: 25 });
+});
+
+test('after a move the new scene keeps a place for its picture, and the scene before gives up one never filled', async () => {
+  const up = { key: '1', label: 'Climb to the bell chamber', emoji: '', kind: '', url: '', data: 'c1:2:1', chance: null, risk: '' };
+  const stair: Reply = { ...scene('The stair goes up.'), pictured: true, choices: [up] };
+  const chamber: Reply = { ...scene('The bell hangs mute.'), pictured: true };
+  // The stair was told ten minutes ago by the game's own clock, and no picture of it ever
+  // came (the picture service was down, say). Its place is kept while it is the newest
+  // scene, and nobody goes on looking for a picture that long overdue.
+  const now = 1_800_000_000;
+  const { calls } = await open(<StoryScreen />, {
+    'GET /v1/home': [HOME, HOME],
+    'GET /v1/feed?after=0': [
+      {
+        status: 200,
+        body: { last_seq: 2, turns: [{ ...done(1, begun), at: now - 700 }, { ...done(2, stair), at: now - 600 }], look: BELL, art: ART, now },
+      },
+    ],
+    'POST /v1/turns': [{ status: 200, body: done(3, chamber) }],
+    'GET /v1/feed?after=2': [{ status: 200, body: { last_seq: 3, turns: [{ ...done(3, chamber), at: now }], look: BELL, art: ART, now } }],
+  });
+  await screen.findByText('The stair goes up.');
+  expect(screen.getAllByTestId('scene-arch')).toHaveLength(1);
+  expect(screen.queryByTestId('scene-arch-picture')).toBeNull();
+  await waitFor(() => expect(screen.getByTestId('choice-1')).toBeTruthy());
+  await new Promise((resolve) => setTimeout(resolve, 900)); // longer than two close looks would take
+  expect(calls.filter((call) => call.url.includes('/v1/feed'))).toHaveLength(1); // asked for once, as the screen opened
+  // The player moves on.
+  await fireEvent.press(screen.getByTestId('choice-1'));
+  await screen.findByText('The bell hangs mute.');
+  // One place is kept, and it is the new scene's: the page has turned on the other.
+  const arches = screen.getAllByTestId('scene-arch');
+  expect(arches).toHaveLength(1);
+  const drawn = JSON.stringify(screen.toJSON());
+  expect(drawn.indexOf('The stair goes up.')).toBeLessThan(drawn.indexOf('"testID":"scene-arch"'));
+  expect(drawn.indexOf('"testID":"scene-arch"')).toBeLessThan(drawn.indexOf('The bell hangs mute.'));
+});
+
+test('a picture that came once the story had moved on is shown nowhere on the page', async () => {
+  const stair: Reply = { ...scene('The stair goes up.'), pictured: true };
+  const chamber = scene('The bell hangs mute.');
+  const told = {
+    status: 200,
+    body: {
+      last_seq: 4,
+      turns: [done(1, begun), done(2, stair), done(3, chamber), done(4, picture('https://files.example/stair.jpg', 2))],
+      look: BELL, art: ART,
+    },
+  };
+  await open(<StoryScreen />, { 'GET /v1/home': [HOME, HOME], 'GET /v1/feed?after=0': [told] });
+  await screen.findByText('The bell hangs mute.');
+  expect(screen.queryByTestId('scene-arch')).toBeNull(); // not over the scene it is of, which was read without it
+  expect(screen.queryByTestId('picture')).toBeNull(); // nor under the scene after, as if it were that one's
+});
+
+test('a scene whose picture has come stands under it however long ago that was', async () => {
+  const stair: Reply = { ...scene('The stair goes up.'), pictured: true };
+  const chamber = scene('The bell hangs mute.');
+  const told = {
+    status: 200,
+    body: {
+      last_seq: 4,
+      turns: [done(1, begun), done(2, stair), done(3, picture('https://files.example/stair.jpg', 2)), done(4, chamber)],
+      look: BELL, art: ART,
+    },
+  };
+  await open(<StoryScreen />, { 'GET /v1/home': [HOME, HOME], 'GET /v1/feed?after=0': [told] });
+  await screen.findByText('The bell hangs mute.');
+  expect(screen.getByTestId('scene-arch-picture').props.source).toEqual({ uri: 'https://files.example/stair.jpg' });
+  expect(screen.queryByTestId('picture')).toBeNull();
 });
 
 test('choosing who to play is the first thing done inside a story: the app wears its colours, and the shelf is quiet again', async () => {

@@ -8,7 +8,7 @@
 //
 // Run through scripts/e2e.sh, which builds the pages and starts the engine.
 import { execFileSync } from 'node:child_process';
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -405,6 +405,187 @@ try {
   }
   check(Boolean(signIn) && gone === 401, 'and the game no longer knows the sign-in it had');
   await phone.close();
+
+  // -- a scene under its picture ------------------------------------------------------------------
+  // Someone on a plan is drawn a picture of a scene as it is played. The picture is made
+  // after the scene's words and comes some seconds later: here from a stand-in for the
+  // picture vendor, three seconds on. Its place over the scene is kept from the start, so
+  // nothing that is being read moves when it comes.
+  //
+  // This player comes from an address of their own, as the game sees every player who comes
+  // through the tunnel. The game answers one address only so often in a minute, and the
+  // people of this test have all come from the one machine.
+  const framed = await browser.newContext({
+    viewport: { width: 390, height: 844 }, deviceScaleFactor: 2,
+    extraHTTPHeaders: { 'CF-Connecting-IP': '203.0.113.7' },
+  });
+  const reader = await framed.newPage();
+  reader.on('pageerror', (error) => failures.push(`reader page error: ${error.message}`));
+  reader.on('console', (message) => message.type() === 'error' && failures.push(`reader console: ${message.text()}`));
+  const asked = { count: 0, since: Date.now() };
+  reader.on('request', (request) => {
+    if (request.url().includes('/v1/')) asked.count += 1;
+  });
+  reader.on('response', (answer) => answer.status() >= 400 && failures.push(`the reader was answered ${answer.status()} for ${answer.url()}`));
+  // Every answer of the game's that carries a picture of a scene can be held at the door,
+  // so that the page is seen before the picture and after it, however fast either is.
+  const door = { wait: null, open: () => undefined, held: 0 };
+  const shutTheDoor = () => {
+    door.held = 0;
+    door.wait = new Promise((resolve) => {
+      door.open = () => {
+        door.wait = null;
+        resolve();
+      };
+    });
+  };
+  await reader.route('**/v1/feed**', async (route) => {
+    const answer = await route.fetch();
+    const said = await answer.json().catch(() => ({}));
+    const pictured = (said.turns || []).some((turn) => turn.reply && turn.reply.kind === 'media' && turn.reply.of);
+    if (pictured && door.wait) {
+      door.held += 1;
+      await door.wait;
+    }
+    await route.fulfill({ response: answer });
+  });
+  await reader.goto(base + '/');
+  await reader.getByTestId('agree').click();
+  await reader.getByTestId('shelf').waitFor();
+  // The maker gives this player a plan. An install is known to the game by a name made
+  // from its own secret, which never leaves the device.
+  const secret = await reader.evaluate(() => window.localStorage.getItem('paracosm.install'));
+  const known = 'dev_' + createHash('sha256').update(`paracosm-device:${secret}`).digest('hex').slice(0, 32);
+  check(maker('grant', 'give', known, 'resident', '--platform', 'app').includes('has Resident'), 'the maker gives a player a plan');
+
+  const top = async (locator) => Math.round((await locator.boundingBox()).y);
+  // The page moves to a new scene over a moment. Where things are is asked once it has
+  // come to rest.
+  const atRest = async (locator) => {
+    let last = Number.NaN;
+    for (let tries = 0; tries < 40; tries += 1) {
+      const now = await top(locator);
+      if (now === last) return now;
+      last = now;
+      await reader.waitForTimeout(200);
+    }
+    throw new Error('FAILED: the page never came to rest');
+  };
+  const loaded = (testId) =>
+    reader.waitForFunction(
+      (id) => {
+        const all = document.querySelectorAll(`[data-testid="${id}"]`);
+        const img = all.length ? all[all.length - 1].querySelector('img') : null;
+        return Boolean(img && img.complete && img.naturalWidth > 0) && getComputedStyle(all[all.length - 1]).opacity === '1';
+      },
+      testId,
+      { timeout: 20000 },
+    );
+  const underGoal = async (locator) => {
+    const head = await reader.getByTestId('goal').boundingBox();
+    for (let tries = 0; tries < 40; tries += 1) {
+      const box = await locator.boundingBox();
+      if (box && head && box.y >= head.y + head.height - 1 && box.y < 844 / 2) return true;
+      await reader.waitForTimeout(100);
+    }
+    return false;
+  };
+
+  // The story opens, and its own picture has yet to be drawn.
+  shutTheDoor();
+  await reader.getByTestId('world-drowned-light').click();
+  await reader.getByTestId('begin-as').click();
+  const firstWords = reader.getByText('Rain comes sideways');
+  await firstWords.waitFor();
+  const doorway = reader.getByTestId('opening-arch');
+  check((await doorway.count()) === 1 && (await reader.getByTestId('opening-arch-picture').count()) === 0,
+    'a story whose picture is still being drawn opens under its arch, with the story’s own light in it');
+  const [archAt, wordsAt] = [await atRest(doorway), await top(firstWords)];
+  await until(() => door.held > 0);
+  check((await reader.getByTestId('opening-arch-picture').count()) === 0 && (await top(firstWords)) === wordsAt,
+    'the picture is drawn a while after the words, and the page waits as it was');
+  await shot(reader, '7a-opening-kept');
+  door.open();
+  await loaded('opening-arch-picture');
+  check((await top(doorway)) === archAt && (await top(firstWords)) === wordsAt,
+    'the picture comes up in the arch that waited for it, and the words under it stay where they were');
+  check((await reader.getByTestId('picture').count()) === 0, 'it is drawn once, over the opening, and not again as a card');
+  await shot(reader, '7b-opening-pictured');
+
+  // A picture for every scene, asked for in the player's own words. Then a move.
+  await reader.getByTestId('say').fill('ooc: more pictures');
+  await reader.getByTestId('send').click();
+  await reader.getByText('Pictures: more.').waitFor();
+  shutTheDoor();
+  await reader.getByTestId('say').fill('search the stair for the keeper’s lantern');
+  await reader.getByTestId('send').click();
+  const kept = reader.getByTestId('scene-arch');
+  await kept.waitFor();
+  const rolled = reader.getByTestId('roll-bar').last();
+  await rolled.waitFor();
+  check((await kept.count()) === 1 && (await reader.getByTestId('scene-arch-picture').count()) === 0,
+    'a scene the game is drawing a picture for has the picture’s place over it from the start');
+  check(await underGoal(kept), 'and is read from its top: the arch first');
+  const choices = reader.locator('[data-testid^="choice-"]').last();
+  const before = { arch: await atRest(kept), roll: await top(rolled), choice: await top(choices) };
+  check(before.arch < before.roll && before.roll < before.choice, 'the picture’s place, then how the dice fell, then the telling and what to do');
+  const box = await kept.boundingBox();
+  check(Math.round(box.width) === 358 && Math.abs(box.height - 161) <= 1, 'the place is the width of the page’s own column, and lower than the arch a story opens under');
+  await until(() => door.held > 0);
+  await reader.waitForTimeout(300);
+  check((await reader.getByTestId('scene-arch-picture').count()) === 0
+    && (await top(kept)) === before.arch && (await top(rolled)) === before.roll && (await top(choices)) === before.choice,
+    'while the picture is being made the scene stands as it did');
+  await shot(reader, '7c-scene-kept');
+  door.open();
+  await loaded('scene-arch-picture');
+  const after = { arch: await top(kept), roll: await top(rolled), choice: await top(choices) };
+  check(after.arch === before.arch && after.roll === before.roll && after.choice === before.choice,
+    'when the picture comes it comes into that place, and nothing under it moves');
+  check(/\/v1\/art\/[a-z-]+\/opening\.jpg$/.test(await reader.getByTestId('scene-arch-picture').locator('img').getAttribute('src')),
+    'the picture is the one the game sent for that scene');
+  check((await reader.getByTestId('picture').count()) === 0, 'and it is no card of its own under the scene');
+  check((await reader.getByTestId('scene-arch').getAttribute('aria-label')) === 'A picture of the scene', 'someone listening is told there is a picture');
+  await shot(reader, '7d-scene-pictured');
+
+  // Two moves, one straight after the other. The first of the two scenes is left before
+  // its picture could be made, and the game shows no picture of a scene once it has been
+  // left: the place kept for it is given up as the page turns, and the newest scene has one.
+  const move = async () => {
+    const answered = reader.waitForResponse((answer) => answer.url().includes('/v1/turns') && answer.request().method() === 'POST');
+    await reader.getByTestId('choice-1').last().click();
+    await answered;
+    await reader.getByText('The Game Master is writing').waitFor({ state: 'detached' });
+  };
+  shutTheDoor();
+  await move();
+  await move();
+  const places = await reader.getByTestId('scene-arch').count();
+  check(places === 2, `a scene left before its picture was made keeps no empty place (${places} places on the page, for 3 scenes)`);
+  check((await reader.getByTestId('scene-arch-picture').count()) === 1,
+    'the scene that has its picture keeps it, and the newest scene waits for its own');
+  check(await underGoal(reader.getByTestId('scene-arch').last()), 'the newest scene is read from its top, under its place');
+  await until(() => door.held > 0);
+  door.open();
+  await reader.waitForFunction(
+    () => document.querySelectorAll('[data-testid="scene-arch-picture"] img').length === 2, null, { timeout: 20000 },
+  );
+  check((await reader.getByTestId('scene-arch').count()) === 2 && (await reader.getByTestId('picture').count()) === 0,
+    'its picture comes into it, and no picture anywhere on the page is a card');
+
+  // Coming back to the story later, each scene stands under the picture it was given.
+  await reader.goto(base + '/');
+  await reader.getByTestId('shelf').waitFor();
+  await reader.getByTestId('tab-story').click();
+  await reader.getByTestId('goal').waitFor();
+  await reader.waitForFunction(() => document.querySelectorAll('[data-testid="scene-arch-picture"] img').length === 2);
+  check((await reader.getByTestId('scene-arch').count()) === 2 && (await reader.getByTestId('picture').count()) === 0
+    && (await reader.getByTestId('opening-arch-picture').count()) === 1,
+    'opened again, the story is as it was left: each scene under its own picture');
+  check(await underGoal(reader.getByTestId('scene-arch').last()), 'and the reader is put at the newest scene, under its picture');
+  await shot(reader, '7e-scene-reopened');
+  console.log(`  (the reader asked the game ${asked.count} times in ${Math.round((Date.now() - asked.since) / 1000)} seconds)`);
+  await framed.close();
 
   // -- the same build, opened by Telegram as a Mini App ----------------------------------------
   const inside = await browser.newContext({ viewport: { width: 390, height: 700 }, deviceScaleFactor: 2 });

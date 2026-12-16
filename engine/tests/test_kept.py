@@ -179,11 +179,14 @@ def test_what_was_of_the_moment_fades_with_the_vendor_and_what_was_kept_stays(
     shown = gallery.pictures()
     passing = [p for p in shown if p["url"].startswith("https://")]
     kept = [p for p in shown if p["url"].startswith("/v1/kept/")]
-    assert passing and len(kept) == 1  # scenes along the way, and the ending
+    # Scenes along the way, and the two the game keeps: the one the story opened on and
+    # the one it ended on. (This vendor answers every request with the same picture, so
+    # the two are kept under one name; each is still its own scene's.)
+    assert passing and len(kept) == 2 and kept[0]["of"] != kept[1]["of"]
     # A day on, the vendor has deleted its own. The feed lists what can still be shown.
     clock.advance(DAY)
     gallery.app.sign_in()
-    assert [p["url"] for p in gallery.pictures()] == [kept[0]["url"]]
+    assert [p["url"] for p in gallery.pictures()] == [kept[0]["url"], kept[1]["url"]]
     assert gallery.app.call("GET", kept[0]["url"], raw=True)[0] == 200
 
 

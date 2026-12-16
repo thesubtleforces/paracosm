@@ -445,7 +445,8 @@ class AppFrontend:
         player = self._player(session)
         table = self._table(session, player, create=False)
         if table is None or not TableStore.exists(self.svc.config.home, table.id):
-            return {"turns": [], "last_seq": 0, "look": None, "art": "", "faces": {}}
+            return {"turns": [], "last_seq": 0, "look": None, "art": "", "faces": {},
+                    "now": self.svc.clock.now()}  # fmt: skip
         with TableStore(self.svc.config.home, table.id, self.svc.clock) as store:
             turns = store.turns_after(max(0, after), max(1, min(100, limit)))
             campaign = store.campaign()
@@ -461,6 +462,10 @@ class AppFrontend:
             client_id = turn.action_id[len(mine) :] if turn.action_id.startswith(mine) else ""
             made = record(turn, client_id)
             said = made["reply"]
+            if table.platform != PLATFORM:
+                # In a chat a picture follows its scene as a message of its own, and is no
+                # turn of this feed: a place kept for it here would never be filled.
+                said["pictured"] = False
             if said["kind"] == "media" and self._faded(table.id, turn, said["url"]):
                 if not said["text"]:
                     continue  # the vendor has deleted it: nothing is left to show
@@ -474,16 +479,19 @@ class AppFrontend:
         # place would ask only for what comes after it: the scene itself would never be
         # shown, and every button under the scene before it would be a moment too old.
         # With the colours, the story's picture where it has one: an ending stands under it.
+        # And the time by the game's own clock, which each turn's ``at`` was read from: how
+        # long ago a scene was told is then the same on every device, whatever its clock.
         return {"turns": shown, "last_seq": turns[-1].seq if turns else max(0, after),
                 "look": look_of(state),
                 "art": self._dress(state.world_id)["art"] if state is not None else "",
-                "faces": met}  # fmt: skip
+                "faces": met, "now": self.svc.clock.now()}  # fmt: skip
 
     # -- pictures, clips and voice, as items in the feed ----------------------------------------
 
     def _show_media(
-        self, chat: str, kind: str, source: str | Path, caption: str = "", story: str = ""
-    ) -> str | None:
+        self, chat: str, kind: str, source: str | Path, caption: str = "", story: str = "",
+        of: int = 0,
+    ) -> str | None:  # fmt: skip
         table = self.svc.identities.find_table(PLATFORM, chat)
         if table is None:
             return None
@@ -492,10 +500,13 @@ class AppFrontend:
             url = f"/v1/art/{source.parent.name}/{source.name}"
         else:
             url = str(source)
-        key = hashlib.sha256(f"{kind}:{url}:{caption}".encode()).hexdigest()[:24]
+        # One occasion is one piece shown for one scene: shown twice by a job that ran
+        # twice, it is one item. The same picture for another scene is another item.
+        key = hashlib.sha256(f"{kind}:{url}:{caption}:{of}".encode()).hexdigest()[:24]
         self.engine.system_action(
             table.id, MEDIA, key=f"media:{key}",
-            data={"media": kind, "url": url, "caption": caption[:1024], "story": story},
+            data={"media": kind, "url": url, "caption": caption[:1024], "story": story,
+                  "of": of},
         )  # fmt: skip
         return url
 
@@ -1116,6 +1127,11 @@ def shape(reply: Reply) -> dict[str, Any]:
         "placeholder": str(extra.get("placeholder") or ""),
         "media": str(extra.get("media") or ""),
         "url": str(extra.get("url") or ""),
+        # A scene that is to have a picture of its own says so, and the picture says which
+        # scene it is of (that scene's ``seq``): the app keeps the picture's place over the
+        # scene from the start. 0: a piece that is of no one scene, or an older turn.
+        "pictured": bool(extra.get("pictured")),
+        "of": int(extra.get("of") or 0),
         # One of the app's own screens that says this better than a card can ("plans").
         "open": str(extra.get("open") or ""),
         "choices": choices,

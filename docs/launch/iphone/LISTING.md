@@ -123,8 +123,11 @@ the same eight. A search in the App Store shows the first three side by side.
 | 7 | `7-ending.jpg` | An ending, under the story's picture |
 | 8 | `8-passport.jpg` | The passport: the ending found, the two still to find, and what the hero kept |
 
-They are numbered in the order a player comes to them. The order is yours to change: the
-numbers in the files' names are the only place it is kept.
+They are numbered in the order a player comes to them. That is the order you chose on
+16 December 2026 ("as a player meets them"), so the three a search shows are the shelf,
+who to play, and a story opening. You chose the same day to keep this set as the kit's
+draft. The order is still yours to change: the numbers in the files' names are the only
+place it is kept.
 
 They are not mock-ups. They were taken on 16 December 2026 from the app's own screens,
 with one real story played to its ending on the models and the picture service the game
@@ -138,6 +141,14 @@ screens.
 `app/scripts/store-shots.sh` takes all eight again whenever the app's look changes: one
 story, about 45 cents. With `SHOTS_UNTIL=story` it takes only the first three, which
 cost nothing.
+
+One thing has changed in the app since this set was taken. A scene in the middle of a
+story now stands under its own picture, where the game draws it one (you chose "above,
+place kept" on 16 December). None of these eight shows such a scene, so each is still a
+true picture of the app. Taken again, the fourth would show the roll under its scene's
+picture where that scene was drawn one: the script now waits for a scene's picture
+before it takes a moment inside a story. `SHOTS_DRY=1` tries the script itself on
+stand-in models and pictures, for nothing, and writes somewhere other than the kit.
 
 Apple's rule for them (2.3.8) is that they suit every age even though the app does not,
 so the story in them is the mildest of the six, and no picture in them shows a weapon or

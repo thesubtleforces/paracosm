@@ -29,7 +29,7 @@ from urllib.parse import urlparse
 
 from paracosm.app import Services
 from paracosm.core.actions import Action
-from paracosm.core.jobs import MAX_ATTEMPTS, Job, RetryLater
+from paracosm.core.jobs import MAX_ATTEMPTS, PICTURE, Job, RetryLater
 from paracosm.game.models import CampaignState, load_state
 from paracosm.game.narrator import planned
 from paracosm.game.spine import Spine
@@ -53,7 +53,7 @@ from paracosm.store.tables import TableStore
 if TYPE_CHECKING:
     from paracosm.core.engine import Engine
 
-PICTURE_JOB, CLIP_JOB, VOICE_JOB, FACE_JOB = "picture", "clip", "voice", "face"
+PICTURE_JOB, CLIP_JOB, VOICE_JOB, FACE_JOB = PICTURE, "clip", "voice", "face"
 STEERING = "steering"  # a clip's row while the longer kind is being made at the video vendor
 # Pictures go out ahead of clips and voices: they are quick, and they are what is missed.
 # A face is looked for on another page, later: it waits behind a scene's own picture.
@@ -66,11 +66,13 @@ LAST, COUNT = "art_last", "art_count"
 KEPT_BEATS = ("opening", "ending")  # the pictures of a story that are kept with it
 PORTRAIT_KEY = "portrait:"  # a table's note of the portrait kept for a story
 
-# What a deliverer does with a finished piece: (chat, kind, source, caption, story). It
-# returns the platform's own name for what it sent (a Telegram file id), "" if it sent it
-# but has no name for it, or None if it could not be sent. ``story`` is the story the
-# piece belongs to, for a platform that keeps what it shows beside that story.
-Show = Callable[[str, str, str | Path, str, str], str | None]
+# What a deliverer does with a finished piece: (chat, kind, source, caption, story, of=...).
+# It returns the platform's own name for what it sent (a Telegram file id), "" if it sent
+# it but has no name for it, or None if it could not be sent. ``story`` is the story the
+# piece belongs to, for a platform that keeps what it shows beside that story. ``of`` is
+# the scene it was made for, by that scene's place in the table's order, for a platform
+# that sets a picture over its scene; 0 for a piece that is of no one scene.
+Show = Callable[..., str | None]
 
 
 class MovedOn(Exception):
@@ -337,7 +339,10 @@ class Studio:
         def send() -> str | None:
             if self._still_current(job) is None:
                 raise MovedOn()
-            return show(external, kind, source, caption, str(job.payload.get("campaign") or ""))
+            return show(
+                external, kind, source, caption, str(job.payload.get("campaign") or ""),
+                of=int(job.payload.get("seq") or 0),
+            )  # fmt: skip
 
         return self.svc.queues.submit(table.id, send).result(timeout=90)
 

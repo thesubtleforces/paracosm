@@ -129,6 +129,7 @@ A command is anything the game answers in Telegram: `passport`, `saves`, `board`
            "goal": "", "hero": "", "hint": "", "say": "…or tell me what you'd rather do.",
            "title": "", "epigraph": "", "stats": "", "endings": null, "pin": "",
            "aside": false, "toast": "", "media": "", "url": "",
+           "pictured": false, "of": 0,
            "choices": [{"key": "1", "label": "Climb to the lamp room", "emoji": "🧗",
                         "kind": "climb", "url": "", "data": "c1:7:1", "chance": 70,
                         "risk": "harm"}]}}
@@ -264,12 +265,28 @@ ending's hidden id is sent.
   an old scene is told from a tap on this one, as in Telegram.
 - **`kind: "media"`** is a picture, a clip or a voice note: `media` says which and `url`
   where. They arrive as items in the feed.
+- **A scene says when a picture of it is being made, and the picture says which scene it
+  is of.** `pictured` is true on a scene, an opening or an ending that the game has asked
+  for a picture of. `of` on a picture is the `seq` of the scene it was made for (0 for a
+  piece that is of no one scene, such as a chronicle's chapter, and for a turn written
+  down before the game said). With the two, the app sets a picture over its scene and
+  keeps the picture's place from the moment the scene arrives, so that nothing moves when
+  the picture does ([APP.md](APP.md), "A scene under its picture"). Two things the app
+  relies on: the game shows a picture only while its scene is still the one on screen, so
+  a scene that said `pictured` and is no longer the newest will get none; and a picture's
+  turn always comes after its scene's. `pictured` is said only at a table of the app's
+  own. Inside Telegram a picture is a message in the chat and no turn of the feed, so no
+  scene in that feed says one is coming.
 
 ### The feed
 
 A table's turns in order. The app keeps the `seq` of the last one it has and asks for what
 came after. That is how it picks up what the game says unasked: the card after an ending,
 a picture that was drawn behind a scene, how the Daily went.
+
+With them, `now`: the time by the game's own clock, the clock each turn's `at` was read
+from. How long ago a scene was told is then the same on every device, whatever its own
+clock says. The app uses it to stop looking for a picture that is long overdue.
 
 ### What the app is never given
 

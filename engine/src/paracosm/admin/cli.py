@@ -77,12 +77,15 @@ from paracosm.llm.costs import BudgetLine
 from paracosm.llm.registry import build_router, load_router_config
 from paracosm.media.fal import KEY_ENV as FAL_KEY_ENV
 from paracosm.media.fal import Fal
+from paracosm.media.fal_standin import KEY as STANDIN_PICTURES_KEY
+from paracosm.media.fal_standin import WAIT_SECONDS as STANDIN_PICTURES_WAIT
+from paracosm.media.fal_standin import StandinPictures
 from paracosm.media.keepsake import Illustrator
 from paracosm.media.reactor import KEY_ENV as VIDEO_KEY_ENV
 from paracosm.media.reactor import Reactor, VendorError, VendorRefused
 from paracosm.media.reactor_standin import KEY as STANDIN_VIDEO_KEY
 from paracosm.media.steered import Steered
-from paracosm.media.studio import Studio
+from paracosm.media.studio import OPENING_FILE, Studio
 from paracosm.media.walk import SWITCH as WALKS_SWITCH
 from paracosm.media.walk import Walks, drift_words
 from paracosm.notify.push import Push
@@ -624,16 +627,29 @@ def cmd_api(args: argparse.Namespace, svc: Services) -> int:
             return 2
         svc.db.kv_set(BOT_NAME_KEY, args.bot)  # the running bot writes this down itself
     engine = build_engine(svc, fake=args.fake_llm, plans=not args.fake_llm)
-    if args.stand_in_video:
-        # For trying the page of a scene with no video vendor: a stand-in answers as the
-        # vendor's API does, spends nothing and reaches nobody. Never part of a running game.
+    if args.stand_in_video or args.stand_in_pictures is not None:
+        # For trying the page of a scene with no video vendor, or a story's screen with no
+        # picture vendor: a stand-in answers as the vendor's API does, spends nothing and
+        # reaches nobody. Never part of a running game.
         if not args.fake_llm:
-            print("--stand-in-video goes with --fake-llm", file=sys.stderr)
+            print("a stand-in vendor goes with --fake-llm", file=sys.stderr)
             return 2
-        from paracosm.media.reactor_standin import standin_reactor
+        fal = None
+        if args.stand_in_pictures is not None:
+            # Its pictures are ones the game already serves: the starter worlds' own. Each
+            # is ready the given number of seconds after it was asked for.
+            art = [
+                f"/v1/art/{world.id}/{OPENING_FILE}"
+                for world in engine.worlds.all()
+                if (WORLDS_DIR / world.id / OPENING_FILE).is_file()
+            ]
+            drawing = StandinPictures(svc.clock, art, wait_seconds=args.stand_in_pictures)
+            fal = Fal(STANDIN_PICTURES_KEY, http=drawing, clock=svc.clock)
+        engine.studio = Studio(engine, fal).install()
+        if args.stand_in_video:
+            from paracosm.media.reactor_standin import standin_reactor
 
-        engine.studio = Studio(engine, None).install()
-        Walks(engine.studio, standin_reactor(svc.clock)[0]).install()
+            Walks(engine.studio, standin_reactor(svc.clock)[0]).install()
     front = AppFrontend(svc, engine, worlds_dir=WORLDS_DIR)
     section = svc.config.section("api")
     port = int(args.port or section.get("port") or 8787)
@@ -2601,6 +2617,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     api.add_argument("--pages", default="", help="a web build to serve, if not the one that ships")
     api.add_argument("--stand-in-video", action="store_true", help=argparse.SUPPRESS)
+    api.add_argument(
+        "--stand-in-pictures", nargs="?", type=float, const=STANDIN_PICTURES_WAIT, default=None,
+        metavar="SECONDS", help=argparse.SUPPRESS,
+    )  # fmt: skip
     api.set_defaults(func=cmd_api)
 
     stats = sub.add_parser("stats", help="players, stories, speed, money: counts only")

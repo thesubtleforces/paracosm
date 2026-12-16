@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Play the web build end to end in a real browser, against the real engine on stand-in
 # models, with the engine serving the pages itself as it does on a server. Scenes to step
-# into are started at a stand-in for the video vendor. Starts what it needs, and stops
-# only what it started.
+# into are started at a stand-in for the video vendor, and a scene's picture comes from a
+# stand-in for the picture vendor, three seconds after it is asked for. Starts what it
+# needs, and stops only what it started.
 #
 #   scripts/e2e.sh             build the pages afresh, then test them
 #   SKIP_EXPORT=1 scripts/e2e.sh   test the pages that are committed in ../site
@@ -44,6 +45,7 @@ PY
 # `exec`, so that the process started here is the engine itself and stopping it stops it.
 ( cd "$here/../engine" && PYTHONPATH=src PARACOSM_BOT_TOKEN="$token" exec python3 -m paracosm \
     --config "$work/paracosm.toml" --home "$work/data" api --fake-llm --stand-in-video \
+    --stand-in-pictures 3 \
     --port "$port" --pages "$pages" --bot paracosm_test_bot > "$work/api.log" 2>&1 ) &
 api_pid=$!
 trap 'kill "$api_pid" 2>/dev/null || true; wait "$api_pid" 2>/dev/null || true; rm -rf "$work"' EXIT

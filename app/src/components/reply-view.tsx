@@ -34,6 +34,13 @@ type Props = {
    * that picture, or under the story's own.
    */
   opening?: string;
+  /**
+   * Given for a scene in the middle of a story that stands under a picture of its own:
+   * the picture's address, or nothing in it while the picture is still being made. The
+   * arch is there from the start either way, so the words under it do not move when the
+   * picture comes.
+   */
+  picture?: string;
   /** The faces of those the story has met, by the name it knows each by. */
   faces?: Record<string, string>;
 };
@@ -169,6 +176,8 @@ function ChoiceRow({ choice, disabled, onPress }: RowProps) {
 
 /** How the wide arch a story opens and ends under stands for its width: a low one, the width of the page. */
 const WIDE_RISE = 0.58;
+/** A scene in the middle of a story stands under a lower one: the picture leads, and the words are near. */
+export const SCENE_RISE = 0.45;
 
 /** A row of small arches, one for each ending the story has: the ones found are lit. */
 function Pips({ found, of }: { found: number; of: number }) {
@@ -266,6 +275,7 @@ export function ReplyView({
   look,
   faces = {},
   opening,
+  picture,
 }: Props) {
   const styles = useStyles();
   const colours = useColours();
@@ -295,6 +305,21 @@ export function ReplyView({
   const column = Math.min(width, MaxContentWidth) - Spacing.three * 2; // the story's own column
   const inner = (
     <>
+      {reply.kind === 'scene' && !opens && picture !== undefined ? (
+        // A scene stands under its picture: the picture first, then how the dice fell,
+        // then the telling. The arch is drawn before the picture is, holding the story's
+        // own light, and the picture comes up in it: nothing under it moves.
+        <Arch
+          width={column}
+          rise={SCENE_RISE}
+          uri={picture ? absolute(picture) : ''}
+          look={look}
+          token={token}
+          label={picture ? 'A picture of the scene' : undefined}
+          rises
+          testID="scene-arch"
+        />
+      ) : null}
       {reply.roll ? (
         <Card>
           <RollBar roll={reply.roll} />
@@ -311,6 +336,8 @@ export function ReplyView({
           uri={over ? absolute(over) : ''}
           look={look}
           token={token}
+          // A story a player described opens before its picture is drawn.
+          rises={opens}
           testID={ending ? 'ending-arch' : 'opening-arch'}
         />
       ) : null}

@@ -4,12 +4,14 @@
  * not found yet is the arch's outline and nothing in it.
  */
 
-import { Image, StyleSheet, View } from 'react-native';
+import { useRef } from 'react';
+import { Animated, Image, type ImageSourcePropType, Platform, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { Colors } from '@/constants/theme';
 import type { Look } from '@/lib/api';
 import { wear } from '@/lib/look';
+import { useLessMotion } from '@/lib/motion';
 import { usePictureSource } from '@/lib/picture';
 
 type Props = {
@@ -31,11 +33,48 @@ type Props = {
    * large, the margin falls outside the arch.
    */
   zoom?: number;
+  /**
+   * Set where the arch stands before its picture does: over a scene whose picture is
+   * still being made. The arch holds the story's light until the picture has loaded, and
+   * the picture then comes up through it; at once, where the device asks for less
+   * movement. A picture that never loads leaves the light.
+   */
+  rises?: boolean;
   testID?: string;
 };
 
 /** How tall an arch stands for its width: a little less than square, as on the board. */
 export const ARCH_RISE = 0.94;
+
+/** How long a picture takes to come up in an arch that stood waiting for it. */
+export const RISE_MS = 500;
+
+type RisingProps = { source: ImageSourcePropType; zoom?: number; testID?: string };
+
+/** A picture that comes up over the light already in its arch, once it has loaded. */
+function Rising({ source, zoom, testID }: RisingProps) {
+  const less = useLessMotion();
+  const shown = useRef(new Animated.Value(0)).current;
+  return (
+    <Animated.Image
+      source={source}
+      style={[StyleSheet.absoluteFill, styles.fill, { opacity: shown }, zoom ? { transform: [{ scale: zoom }] } : null]}
+      resizeMode="cover"
+      accessibilityLabel=""
+      testID={testID}
+      onLoad={() => {
+        if (less) shown.setValue(1);
+        else {
+          Animated.timing(shown, {
+            toValue: 1,
+            duration: RISE_MS,
+            useNativeDriver: Platform.OS !== 'web', // a browser has no native driver to hand it to
+          }).start();
+        }
+      }}
+    />
+  );
+}
 
 export function Arch({
   width,
@@ -46,6 +85,7 @@ export function Arch({
   rise = ARCH_RISE,
   token = '',
   zoom,
+  rises = false,
   testID,
 }: Props) {
   // Null while a browser is still fetching a picture that is the player's own: until it
@@ -66,14 +106,18 @@ export function Arch({
   }
   const own = wear(look);
   const frame = { width, height, borderTopLeftRadius: half, borderTopRightRadius: half };
+  // An arch that waits for its picture stands on the page itself, where the page's own
+  // colour would leave no arch to see: it is a shade off the page, so that its shape is
+  // there before the picture is.
+  const ground = !look ? Colors.raised : rises ? own.surface : own.background;
   return (
     <View
-      style={[styles.arch, frame, { backgroundColor: look ? own.background : Colors.raised }]}
+      style={[styles.arch, frame, { backgroundColor: ground }]}
       accessible={Boolean(label)}
       accessibilityRole={label ? 'image' : undefined}
       accessibilityLabel={label}
       testID={testID}>
-      {uri && source ? (
+      {uri && source && !rises ? (
         <Image
           source={source}
           style={[styles.fill, zoom ? { transform: [{ scale: zoom }] } : null]}
@@ -82,12 +126,15 @@ export function Arch({
           testID={testID ? `${testID}-picture` : undefined}
         />
       ) : (
-        // No picture: the story's own light, as the mark draws it.
+        // No picture, or none yet: the story's own light, as the mark draws it.
         <Svg width={width} height={height} viewBox="0 0 100 94">
           <Path d="M22,94 V50 A28,28 0 0 1 78,50 V94 Z" fill={own.accent} fillOpacity={0.2} />
           <Path d="M34,94 V54 A16,16 0 0 1 66,54 V94 Z" fill={own.accent} fillOpacity={0.85} />
         </Svg>
       )}
+      {uri && source && rises ? (
+        <Rising source={source} zoom={zoom} testID={testID ? `${testID}-picture` : undefined} />
+      ) : null}
     </View>
   );
 }

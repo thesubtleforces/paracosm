@@ -41,7 +41,7 @@ from paracosm.core.counter import DESK_NOTIFY_JOB, FORGET_JOB, LEGAL_JOB, Counte
 from paracosm.core.daily import DAILY, DailyRoom
 from paracosm.core.deadline import Deadline
 from paracosm.core.guard import Guard
-from paracosm.core.jobs import Job, Jobs
+from paracosm.core.jobs import Job, Jobs, owed_a_picture
 from paracosm.core.nudges import NUDGE, Nudges
 from paracosm.core.outcome import (
     HELD_ROLL,
@@ -632,7 +632,9 @@ class Engine:
             if action.data.get("name") == MEDIA:
                 # A picture, a clip or a voice note, as an item in a table's feed.
                 shown = {"media": str(action.data.get("media") or ""),
-                         "url": str(action.data.get("url") or ""), "aside": True}  # fmt: skip
+                         "url": str(action.data.get("url") or ""), "aside": True,
+                         # The scene it is a picture of, by that scene's place in the order.
+                         "of": int(action.data.get("of") or 0)}  # fmt: skip
                 return TurnOutcome(
                     Reply(kind="media", text=str(action.data.get("caption") or ""), extra=shown)
                 )
@@ -936,6 +938,8 @@ class Engine:
         art = self.media(
             action, state, campaign_id, state.pending_seq, "opening", world.opening.picture
         )
+        if owed_a_picture(art):
+            reply = _with(reply, extra={**reply.extra, "pictured": True})
         return TurnOutcome(
             reply,
             campaign_id=campaign_id,
@@ -1131,12 +1135,12 @@ class Engine:
             outbox.extend(self._use(action, "host_build" if group else "build"))
         if not group:
             # At a table the opening picture waits for the players to take their seats.
-            outbox.extend(
-                self.media(
-                    action, state, campaign_id, state.pending_seq, "opening",
-                    world.opening.picture,
-                )
-            )  # fmt: skip
+            art = self.media(
+                action, state, campaign_id, state.pending_seq, "opening", world.opening.picture
+            )
+            outbox.extend(art)
+            if owed_a_picture(art):
+                reply = _with(reply, extra={**reply.extra, "pictured": True})
         return TurnOutcome(
             reply,
             campaign_id=campaign_id,
@@ -1610,12 +1614,15 @@ class Engine:
         if "truncated" in draft.repairs:
             self._event("turn.truncated", action)
         beat = "ending" if ended else ("chapter" if direction.chapter_closed else "scene")
-        outbox.extend(
-            self.media(
-                action, state, campaign.id, state.pending_seq, beat, draft.picture,
-                draft.narration, looks=looks_of_met(state.people, spine),
-            )
+        art = self.media(
+            action, state, campaign.id, state.pending_seq, beat, draft.picture,
+            draft.narration, looks=looks_of_met(state.people, spine),
         )  # fmt: skip
+        outbox.extend(art)
+        if owed_a_picture(art):
+            # A picture of this scene is being made: said with the scene, so that a screen
+            # can keep its place over the words until it comes.
+            extra["pictured"] = True
         outbox.extend(
             self.faces(action, state, campaign.id, spine, [name for name, _ in draft.people])
         )

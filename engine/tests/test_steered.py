@@ -54,10 +54,12 @@ class Stage(Table):
         self.files: list[bytes] = []  # what was handed to the chat as a file, as it was then
         send = self.studio.shows["telegram"]
 
-        def show(chat: str, kind: str, source: Any, caption: str, story: str = "") -> str | None:
+        def show(
+            chat: str, kind: str, source: Any, caption: str, story: str = "", of: int = 0
+        ) -> str | None:
             if isinstance(source, Path) and source.suffix == ".mp4":
                 self.files.append(source.read_bytes())
-            return send(chat, kind, source, caption, story)
+            return send(chat, kind, source, caption, story, of=of)
 
         self.studio.shows["telegram"] = show
 

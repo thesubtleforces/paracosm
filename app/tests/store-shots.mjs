@@ -13,6 +13,9 @@
 // of its rolls: one that worked cleanly if there was one, else a near miss that worked at
 // a cost, else a failure. The table is taken at the end, when it holds everyone the story
 // introduced.
+//
+// A scene the game draws a picture for stands under that picture, which comes some seconds
+// after the scene's words. A moment inside the story is taken once the picture has come.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -22,7 +25,8 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 
 const base = process.env.SITE_URL;
 const OUT = process.env.SHOTS_DIR;
-const WORLD = process.env.SHOTS_WORLD || 'silent-bell';
+const DRY = process.env.SHOTS_DRY === '1'; // the script tried on stand-in models: see store-shots.sh
+const WORLD = process.env.SHOTS_WORLD || (DRY ? 'drowned-light' : 'silent-bell');
 // What a current iPhone keeps clear, in points: under the island, and above the home bar.
 const TOP = 59;
 const BOTTOM = 34;
@@ -50,10 +54,43 @@ try {
   const page = await phone.newPage();
   page.on('pageerror', (error) => console.log(`  page error: ${error.message}`));
 
-  /** Every picture on the screen has arrived. */
+  /**
+   * Every picture on the screen has arrived, and one that comes up in an arch that waited
+   * for it has finished coming up.
+   */
   const pictures = () =>
-    page.waitForFunction(() => [...document.images].every((one) => one.complete && one.naturalWidth > 0), null, {
-      timeout: 60000,
+    page.waitForFunction(
+      () =>
+        [...document.images].every((one) => one.complete && one.naturalWidth > 0)
+        && [...document.querySelectorAll('[data-testid$="-arch-picture"]')].every((one) => getComputedStyle(one).opacity === '1'),
+      null,
+      { timeout: 60000 },
+    );
+  /**
+   * A scene the game is drawing a picture for stands under an empty arch until the picture
+   * comes, some seconds after its words, and so does the opening of a story with no
+   * picture on the shelf. A store's picture shows a scene as it is read, not as it waits:
+   * so the picture is waited for. One that never comes is waited for once, and no longer.
+   */
+  const drawn = () =>
+    page
+      .waitForFunction(
+        () =>
+          [...document.querySelectorAll('[data-testid="scene-arch"], [data-testid="opening-arch"]')].every((arch) =>
+            arch.querySelector('img'),
+          ),
+        null,
+        { timeout: 45000 },
+      )
+      .then(() => true, () => false);
+  /** Whether the newest roll's scene stands under its picture: the arch is right over the roll. */
+  const rollUnderPicture = () =>
+    page.evaluate(() => {
+      const last = (testId) => [...document.querySelectorAll(`[data-testid="${testId}"]`)].pop();
+      const [arch, bar] = [last('scene-arch'), last('roll-bar')];
+      if (!arch || !bar || !arch.querySelector('img')) return false;
+      const gap = bar.getBoundingClientRect().top - arch.getBoundingClientRect().bottom;
+      return gap > 0 && gap < 80;
     });
   const writing = () =>
     page.waitForFunction(
@@ -144,18 +181,13 @@ try {
   await choices().first().waitFor({ timeout: 120000 });
   await page.waitForTimeout(1500);
   // A story opens under its own picture and its name.
+  await drawn();
   await shot('3-story', toTop);
 
   // The shelf, the choice of a hero and a story's opening ask nothing of any model: a
   // starter story's opening is written already and its picture drawn. SHOTS_UNTIL=story
   // stops here, so these three can be taken again for nothing when only the look changed.
   const toItsEnding = async () => {
-    /** The seq-free way to know a move has been answered: the newest scene's buttons changed. */
-    const newest = () =>
-      page.evaluate(() => {
-        const all = [...document.querySelectorAll('[data-testid^="choice-"]')];
-        return all.map((one) => one.textContent).join('|');
-      });
     const over = async () => (await page.getByText('Tell another story').count()) > 0;
     /** How the newest roll on the screen came out: where its bar draws the die landing. */
     const lastRoll = () =>
@@ -175,18 +207,22 @@ try {
     let ended = false;
     for (let turn = 0; turn < 45 && !ended; turn += 1) {
       await choices().first().waitFor({ timeout: 120000 });
-      const before = await newest();
       // The first choice of the newest scene: the one that goes after the goal.
+      const heard = page.waitForResponse(
+        (answer) => answer.url().includes('/v1/turns') && answer.request().method() === 'POST',
+        { timeout: 180000 },
+      );
       await page.getByTestId('choice-1').last().click();
-      // A scene takes some seconds to write. Wait for its own buttons, not for a clock.
+      await heard;
+      // A scene takes some seconds to write. The game has the move; wait for the buttons
+      // of the scene that answers it, not for a clock. (Two scenes may offer the same
+      // choices in the same words, so what the buttons say is no sign of a new scene.)
       await page.waitForFunction(
-        (was) => {
+        () => {
           const all = [...document.querySelectorAll('[data-testid^="choice-"]')];
-          const now = all.map((one) => one.textContent).join('|');
-          const busy = all.some((one) => one.getAttribute('aria-disabled') === 'true');
-          return !busy && now !== was;
+          return all.length > 0 && !all.some((one) => one.getAttribute('aria-disabled') === 'true');
         },
-        before,
+        null,
         { timeout: 180000 },
       );
       await page.waitForTimeout(800);
@@ -199,13 +235,18 @@ try {
         const how = await lastRoll();
         if ((WORTH[how] ?? 0) > (WORTH[best] ?? 0)) {
           best = how;
-          await shot('4-roll', () => bringUp('roll-bar', 'start', 30));
-          console.log(`    (the roll: ${SAID[how]})`);
+          // A scene with a picture is read from its picture: the arch, then the roll under
+          // it. One with none is read from its roll.
+          await drawn();
+          const pictured = await rollUnderPicture();
+          await shot('4-roll', () => (pictured ? bringUp('scene-arch', 'start', 14) : bringUp('roll-bar', 'start', 26)));
+          console.log(`    (the roll: ${SAID[how]}${pictured ? ', under the scene’s picture' : ''})`);
         }
       }
       // The first scene that introduces someone.
       if ((await count('met')) > 0 && !met && !ended) {
         met = true;
+        await drawn();
         await shot('5-met', () => bringUp('met'));
       }
       console.log(`  move ${turn + 1}${ended ? ' (the ending)' : ''}`);

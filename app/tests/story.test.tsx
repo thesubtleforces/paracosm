@@ -1,13 +1,15 @@
-import { fireEvent, render, screen, within } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { AccessibilityInfo, Animated, StyleSheet } from 'react-native';
 
 import {
-  firstSaid, isOpening, liveFrom, newestScene, openingOf, owedItsPicture, prompting, standing,
+  OWED_FOR, firstSaid, hang, isOpening, liveFrom, newestScene, openingOf, owedItsPicture, prompting, standing,
+  standsUnder,
 } from '@/app/story';
-import { ReplyView, cardBlocks, choiceIcon, choiceOdds, unmarked } from '@/components/reply-view';
+import { Arch, RISE_MS } from '@/components/arch';
+import { ReplyView, SCENE_RISE, cardBlocks, choiceIcon, choiceOdds, unmarked } from '@/components/reply-view';
 import { zones } from '@/components/roll-bar';
 import type { Reply, Roll, Turn } from '@/lib/api';
-import { AFTER_A_MOVE, follower } from '@/lib/later';
+import { AFTER_A_MOVE, WATCH, follower } from '@/lib/later';
 
 function reply(over: Partial<Reply>): Reply {
   return {
@@ -291,7 +293,8 @@ test('a story opens under its own picture and its name, as it ends under them', 
 
   // Until one has come, the arch holds the story's own light, and nothing moves when it does.
   await view.rerender(<ReplyView reply={opening} opening="" look={lamp} />);
-  expect(screen.getByTestId('opening-arch')).toHaveStyle({ backgroundColor: '#0F1B2B' });
+  // On the page itself the waiting arch is a shade off the page: its shape is there to see.
+  expect(screen.getByTestId('opening-arch')).toHaveStyle({ backgroundColor: lamp.surface });
   expect(screen.queryByTestId('opening-arch-picture')).toBeNull();
 
   // With neither a picture nor colours there is nothing to stand under: the name, then the words.
@@ -481,6 +484,97 @@ test('a new move starts the looking again, and leaving the screen ends it', asyn
   expect(looks).toBe(4);
 });
 
+// The three that follow are about when a look is made, to the millisecond, so they are run
+// on a clock that is moved by hand: a real one is late whenever the machine is busy.
+
+test('while a picture is owed the screen looks closely for it, and goes back to its usual looks once it has come', async () => {
+  // What the real picture service was seen to take, on 16 December 2026, was 2.2 to 9.5
+  // seconds: the first close look comes just after the quickest, and the rest keep within
+  // two and a half seconds of whenever it does come.
+  expect(WATCH).toEqual({ first: 3000, every: 2500, for: 30000 });
+  jest.useFakeTimers();
+  try {
+    const at: number[] = [];
+    const began = Date.now();
+    let owed = true;
+    const following = follower(
+      async () => {
+        at.push(Date.now() - began);
+        if (at.length === 3) owed = false; // the third look brings the picture
+      },
+      AFTER_A_MOVE,
+      () => owed,
+    );
+    following.start();
+    await jest.advanceTimersByTimeAsync(2999);
+    expect(at).toEqual([]); // not at the first of the usual looks, a second and a half in
+    await jest.advanceTimersByTimeAsync(1);
+    expect(at).toEqual([3000]);
+    await jest.advanceTimersByTimeAsync(5000);
+    expect(at).toEqual([3000, 5500, 8000]);
+    // The picture has come. What follows is the usual looks, from their first: the close
+    // looks used none of them up, and none comes after the picture.
+    await jest.advanceTimersByTimeAsync(200_000);
+    expect(at).toEqual([3000, 5500, 8000, 9500, 14_000, 23_000, 38_000, 68_000, 108_000]);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('a picture that never comes is looked closely for only so long, and then the usual looks run out', async () => {
+  jest.useFakeTimers();
+  try {
+    const at: number[] = [];
+    const began = Date.now();
+    const following = follower(
+      async () => {
+        at.push(Date.now() - began);
+      },
+      AFTER_A_MOVE,
+      () => true, // owed for ever
+    );
+    following.start();
+    await jest.advanceTimersByTimeAsync(31_000);
+    // Every two and a half seconds from the third, until half a minute has gone.
+    const close = [3000, 5500, 8000, 10_500, 13_000, 15_500, 18_000, 20_500, 23_000, 25_500, 28_000, 30_500];
+    expect(at).toEqual(close);
+    // Then the usual six, and nothing after them.
+    await jest.advanceTimersByTimeAsync(600_000);
+    expect(at).toEqual([...close, 32_000, 36_500, 45_500, 60_500, 90_500, 130_500]);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('with nothing owed the looks are the usual ones and no others', async () => {
+  jest.useFakeTimers();
+  try {
+    const at: number[] = [];
+    const began = Date.now();
+    const following = follower(
+      async () => {
+        at.push(Date.now() - began);
+      },
+      AFTER_A_MOVE,
+      () => false,
+    );
+    following.start();
+    await jest.advanceTimersByTimeAsync(600_000);
+    expect(at).toEqual([1500, 6000, 15_000, 30_000, 60_000, 100_000]);
+    // A follower that is told nothing of watching looks the same way.
+    at.length = 0;
+    const plain = follower(async () => {
+      at.push(Date.now() - began);
+    });
+    const from = Date.now() - began;
+    plain.start();
+    await jest.advanceTimersByTimeAsync(600_000);
+    expect(at.map((when) => when - from)).toEqual([1500, 6000, 15_000, 30_000, 60_000, 100_000]);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
 test('a look that is still in the air when the screen goes starts nothing after it', async () => {
   let looks = 0;
   let finish = () => {};
@@ -558,4 +652,227 @@ test('a scene that introduces nobody, a game too old to say, and a card say noth
   await screen.unmount();
   await render(<ReplyView reply={reply({ kind: 'card', text: 'A card', met: [{ name: 'Orla Venn', who: 'x' }] })} />);
   nothingSaid();
+});
+
+// -- a scene under its picture, its place kept from the start ---------------------------------------
+
+const photo = (seq: number, url: string, of?: number, text = '') => turn(seq, { kind: 'media', media: 'photo', url, of, text });
+
+test('a picture stands over the scene the game says it is of, and is no card of its own', () => {
+  const turns = [
+    turn(1, { text: 'Rain.', goal: '🎯 Goal: relight the lamp', pictured: true }),
+    photo(2, '/v1/kept/c_1/title.jpg', 1),
+    turn(3, { text: 'The stair.', pictured: true }),
+    turn(4, { kind: 'card', aside: true, text: 'How to play' }),
+    photo(5, 'https://files.example/stair.jpg', 3),
+    turn(6, { text: 'The gallery.' }),
+    turn(7, { text: 'The lamp room.', pictured: true }),
+  ];
+  const hung = hang(turns);
+  expect([...hung.over]).toEqual([[1, '/v1/kept/c_1/title.jpg'], [3, 'https://files.example/stair.jpg']]);
+  expect([...hung.taken]).toEqual([1, 4]); // where the two pictures are in the list: drawn over, not again below
+  // The picture a story opens on is found the same way.
+  expect(openingOf(turns)).toEqual({ scene: 0, picture: 1, url: '/v1/kept/c_1/title.jpg' });
+  // What each scene stands under. A scene whose picture has come stands under it for good.
+  expect(standsUnder(turns[2], hung, 7)).toBe('https://files.example/stair.jpg');
+  // The newest scene, its picture still being made: the place is kept, with nothing in it yet.
+  expect(standsUnder(turns[6], hung, 7)).toBe('');
+  // A scene the game is making no picture for has no arch.
+  expect(standsUnder(turns[5], hung, 7)).toBeUndefined();
+  // Nor has anything that is not a scene.
+  expect(standsUnder(turns[3], hung, 7)).toBeUndefined();
+  expect(standsUnder(turn(9, { kind: 'ending', pictured: true }), hung, 9)).toBeUndefined();
+});
+
+test('a place kept for a picture is given up once the story has moved on, and a picture that comes then is not shown', () => {
+  const left = turn(3, { text: 'The stair.', pictured: true });
+  const newer = turn(4, { text: 'The lamp room.' });
+  // While it is the newest scene its place is kept.
+  expect(standsUnder(left, hang([left]), 3)).toBe('');
+  // The page has turned: no arch stands empty over a scene already read.
+  expect(standsUnder(left, hang([left, newer]), 4)).toBeUndefined();
+  // The game shows a picture only while its scene is the one on screen. Should one slip
+  // through after, it is neither set over the scene it is of (the words being read would
+  // move) nor left under the scene after it (it would pass for that scene's).
+  const late = [left, newer, photo(5, 'https://files.example/stair.jpg', 3)];
+  const hung = hang(late);
+  expect(hung.over.size).toBe(0);
+  expect([...hung.taken]).toEqual([2]);
+  expect(standsUnder(left, hung, 4)).toBeUndefined();
+  expect(standsUnder(newer, hung, 4)).toBeUndefined();
+  // The same with the opening: one that came after the story moved on is not the opening's.
+  const opened = [turn(1, { text: 'Rain.', goal: '🎯 Goal: relight the lamp', pictured: true }), newer, photo(5, '/v1/kept/c_1/title.jpg', 1)];
+  expect(openingOf(opened)).toEqual({ scene: 0, picture: -1, url: '' });
+  expect([...hang(opened).taken]).toEqual([2]);
+});
+
+test('an ending’s picture stays a card, and so does one whose scene is further back than the page goes', () => {
+  // An ending stands under the story’s own picture: the one drawn of the ending follows it.
+  const ended = [turn(8, { kind: 'ending', title: 'The light returns', pictured: true }), photo(9, '/v1/kept/c_1/ending.jpg', 8)];
+  expect(hang(ended).over.size).toBe(0);
+  expect(hang(ended).taken.size).toBe(0);
+  // The screen opened part-way: the picture is on the page and its scene is not.
+  const joined = [photo(12, 'https://files.example/a.jpg', 11), turn(13, { text: 'Next.' })];
+  expect(hang(joined).over.size).toBe(0);
+  expect(hang(joined).taken.size).toBe(0);
+  // One scene, one picture: anything more of the same scene is left as it came.
+  const twice = [turn(3, { text: 'The stair.', pictured: true }), photo(4, 'https://files.example/a.jpg', 3), photo(5, 'https://files.example/b.jpg', 3)];
+  expect([...hang(twice).over]).toEqual([[3, 'https://files.example/a.jpg']]);
+  expect([...hang(twice).taken]).toEqual([1]);
+});
+
+test('a picture from an older game names no scene: only the one a story opens on is placed, by where it comes', () => {
+  const opening = turn(1, { text: 'Rain.', goal: '🎯 Goal: relight the lamp' });
+  const turns = [opening, photo(2, '/v1/art/drowned-light/opening.jpg'), turn(3, { text: 'The stair.' }), photo(4, 'https://files.example/stair.jpg')];
+  const hung = hang(turns);
+  expect([...hung.over]).toEqual([[1, '/v1/art/drowned-light/opening.jpg']]);
+  expect([...hung.taken]).toEqual([1]); // the scene's own stays a card under it, as it always was
+  expect(standsUnder(turns[2], hung, 3)).toBeUndefined();
+  // A chapter of a chronicle that arrives as a new story opens has its words under it: it
+  // is a card, and is not taken for that story's picture.
+  const chapter = photo(2, '/v1/kept/c_0/chapter-1.jpg', undefined, 'Chapter one. The lamp had been dark a week.');
+  expect(hang([opening, chapter]).over.size).toBe(0);
+  expect(hang([opening, chapter, photo(3, '/v1/art/drowned-light/opening.jpg')]).over.get(1)).toBe('/v1/art/drowned-light/opening.jpg');
+  // An opening that says its own picture is coming waits for that one.
+  const promised = turn(1, { text: 'Rain.', goal: '🎯 Goal: relight the lamp', pictured: true });
+  const stray = [promised, photo(2, '/v1/kept/c_0/loose.jpg'), photo(3, '/v1/kept/c_1/title.jpg', 1)];
+  expect([...hang(stray).over]).toEqual([[1, '/v1/kept/c_1/title.jpg']]);
+  expect([...hang(stray).taken]).toEqual([2]);
+});
+
+test('the screen looks again for the newest scene’s picture when the game says one is being made', () => {
+  const scene = turn(5, { text: 'The stair.', pictured: true });
+  // In the middle of a story the picture on the shelf is the story’s, not this scene’s.
+  expect(owedItsPicture([scene], '/v1/art/silent-bell/opening.jpg')).toBe(true);
+  expect(owedItsPicture([scene, turn(6, { kind: 'sheet', text: 'HP 9 of 9' })], '')).toBe(true); // something asked for meanwhile
+  // It has come; or none was promised; or the story has moved on to a scene owed none.
+  expect(owedItsPicture([scene, photo(6, 'https://files.example/stair.jpg', 5)], '')).toBe(false);
+  expect(owedItsPicture([turn(5, { text: 'The stair.' })], '')).toBe(false);
+  expect(owedItsPicture([scene, turn(6, { text: 'The lamp room.' })], '')).toBe(false);
+  // An ending stands under the story’s own picture: there is nothing to keep a place for.
+  expect(owedItsPicture([scene, turn(6, { kind: 'ending', pictured: true })], '')).toBe(false);
+});
+
+test('a picture long overdue by the game’s own clock is not looked for, and one from a game that tells no time is', () => {
+  const told = (at: number, over: Partial<Reply> = {}) => [{ ...turn(5, { text: 'The stair.', pictured: true, ...over }), at }];
+  const now = 1_800_000_000;
+  expect(owedItsPicture(told(now - 4), '', undefined, now)).toBe(true); // told four seconds ago: its picture is on its way
+  expect(owedItsPicture(told(now - OWED_FOR), '', undefined, now)).toBe(true);
+  expect(owedItsPicture(told(now - OWED_FOR - 1), '', undefined, now)).toBe(false); // it is not coming now
+  // The game gives the picture service three quarters of a minute, so this is twice that.
+  expect(OWED_FOR).toBe(90);
+  // The same for a story that has just begun and has no picture on the shelf.
+  const opened = (at: number) => told(at, { goal: '🎯 Goal: relight the lamp', pictured: false });
+  expect(owedItsPicture(opened(now - 4), '', undefined, now)).toBe(true);
+  expect(owedItsPicture(opened(now - 3600), '', undefined, now)).toBe(false);
+  // An older game says nothing of the time, and a turn may say nothing of when: looked for, as before.
+  // The device's own clock is never asked: it may be wrong, and this scene is years old by any clock.
+  expect(owedItsPicture(told(1_000_000_000), '')).toBe(true);
+  expect(owedItsPicture([turn(5, { text: 'The stair.', pictured: true })], '', undefined, now)).toBe(true);
+});
+
+test('a scene in the middle of a story stands under an arch that is there before its picture', async () => {
+  const told = reply({ text: 'The stair goes up.', roll: rolled({}), pictured: true, choices: [climb] });
+  const view = await render(
+    <ReplyView reply={told} picture="" look={lamp} absolute={(url) => `http://game${url}`} onChoose={() => undefined} />,
+  );
+  // The place is kept: an arch in the story's own colours, with no picture in it yet.
+  const kept = screen.getByTestId('scene-arch');
+  const size = { width: StyleSheet.flatten(kept.props.style).width, height: StyleSheet.flatten(kept.props.style).height };
+  expect(size.height).toBe(Math.round(size.width * SCENE_RISE));
+  expect(kept).toHaveStyle({ backgroundColor: lamp.surface }); // a shade off the page: its shape is there to see
+  expect(screen.queryByTestId('scene-arch-picture')).toBeNull();
+  expect(screen.queryByLabelText('A picture of the scene')).toBeNull(); // nothing to say of it yet
+
+  // The picture comes into the arch already there: the arch is the size it was.
+  await view.rerender(
+    <ReplyView reply={told} picture="/v1/media/stair.jpg" look={lamp} absolute={(url) => `http://game${url}`} onChoose={() => undefined} />,
+  );
+  expect(screen.getByTestId('scene-arch-picture').props.source).toEqual({ uri: 'http://game/v1/media/stair.jpg' });
+  expect(screen.getByTestId('scene-arch')).toHaveStyle(size);
+  expect(screen.getByLabelText('A picture of the scene')).toBeTruthy();
+  expect(screen.queryByTestId('picture')).toBeNull(); // and it is no card of its own
+
+  // As the board drew it: the picture, then how the dice fell, then the telling.
+  const drawn = JSON.stringify(screen.toJSON());
+  const at = (mark: string) => drawn.indexOf(mark);
+  expect(at('"testID":"scene-arch"')).toBeGreaterThan(-1);
+  expect(at('"testID":"scene-arch"')).toBeLessThan(at('"testID":"roll-bar"'));
+  expect(at('"testID":"roll-bar"')).toBeLessThan(at('The stair goes up.'));
+
+  // No picture and no place kept: the scene is its dice and its words, as before.
+  await view.rerender(<ReplyView reply={told} look={lamp} onChoose={() => undefined} />);
+  expect(screen.queryByTestId('scene-arch')).toBeNull();
+  // An ending is not given a scene's arch, whatever it is handed.
+  await view.rerender(<ReplyView reply={reply({ kind: 'ending', text: 'The lamp burns.' })} picture="/v1/media/stair.jpg" />);
+  expect(screen.queryByTestId('scene-arch')).toBeNull();
+});
+
+test('the scene a story opens on stands under one arch, whatever it is handed', async () => {
+  const opening = reply({ text: 'Rain.', title: 'The Drowned Light', goal: '🎯 Goal: relight the lamp', pictured: true });
+  await render(<ReplyView reply={opening} opening="" picture="" look={lamp} />);
+  expect(screen.getAllByTestId('opening-arch')).toHaveLength(1);
+  expect(screen.queryByTestId('scene-arch')).toBeNull();
+});
+
+test('a scene stands under a lower arch than the one a story opens under', async () => {
+  // The board drew a scene's picture from 132 to 200 high on a page 358 wide: the picture
+  // leads, and the words are near. The arch a story opens and ends under is the tall one.
+  expect(SCENE_RISE).toBe(0.45);
+  const high = (testID: string) => StyleSheet.flatten(screen.getByTestId(testID).props.style).height as number;
+  const view = await render(<ReplyView reply={reply({ text: 'The stair.', pictured: true })} picture="" look={lamp} />);
+  const scene = high('scene-arch');
+  await view.rerender(
+    <ReplyView reply={reply({ text: 'Rain.', title: 'The Drowned Light', goal: '🎯 Goal: relight the lamp' })} opening="" look={lamp} />,
+  );
+  expect(scene).toBeLessThan(high('opening-arch'));
+  expect(scene / high('opening-arch')).toBeCloseTo(0.45 / 0.58, 1);
+});
+
+test('a kept place needs no colours of the story’s to be kept', async () => {
+  // An older story has none. The arch is still there before the picture, in the quiet look.
+  await render(<ReplyView reply={reply({ text: 'The stair goes up.', pictured: true })} picture="" />);
+  expect(screen.getByTestId('scene-arch')).toBeTruthy();
+});
+
+test('a picture comes up in the arch that waited for it, and is simply there for someone who asked for less movement', async () => {
+  const less = jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled');
+  const timing = jest.spyOn(Animated, 'timing');
+  try {
+    less.mockResolvedValue(false);
+    const view = await render(<Arch width={300} rise={SCENE_RISE} uri="http://game/a.jpg" look={lamp} rises testID="scene-arch" />);
+    // Until it has loaded, the picture is not seen: the arch still holds the story's light.
+    expect(screen.getByTestId('scene-arch-picture')).toHaveStyle({ opacity: 0 });
+    expect(timing).not.toHaveBeenCalled();
+    await fireEvent(screen.getByTestId('scene-arch-picture'), 'load');
+    // Loaded: it is brought up, over half a second. (The phone itself moves it; under the
+    // test runner there is no phone, so what is checked is what it was asked to do.)
+    expect(timing).toHaveBeenCalledTimes(1);
+    expect(timing.mock.calls[0][1]).toMatchObject({ toValue: 1, duration: RISE_MS });
+    expect(RISE_MS).toBeGreaterThanOrEqual(300);
+    expect(RISE_MS).toBeLessThanOrEqual(800);
+    await view.unmount();
+
+    // Asked for less movement: no rising. It is there as soon as it has loaded.
+    timing.mockClear();
+    less.mockResolvedValue(true);
+    await render(<Arch width={300} rise={SCENE_RISE} uri="http://game/b.jpg" look={lamp} rises testID="scene-arch" />);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0)); // the phone has answered what it was asked
+    });
+    expect(screen.getByTestId('scene-arch-picture')).toHaveStyle({ opacity: 0 });
+    await fireEvent(screen.getByTestId('scene-arch-picture'), 'load');
+    expect(screen.getByTestId('scene-arch-picture')).toHaveStyle({ opacity: 1 });
+    expect(timing).not.toHaveBeenCalled();
+  } finally {
+    less.mockRestore();
+    timing.mockRestore();
+  }
+});
+
+test('an arch that does not wait for its picture draws it as it always did', async () => {
+  await render(<Arch width={120} uri="http://game/a.jpg" look={lamp} testID="shelf-arch" />);
+  const picture = screen.getByTestId('shelf-arch-picture');
+  expect(StyleSheet.flatten(picture.props.style).opacity).toBeUndefined();
+  await waitFor(() => expect(picture.props.source).toEqual({ uri: 'http://game/a.jpg' }));
 });

@@ -36,7 +36,7 @@ from paracosm.core.commons import MEDIA, SAY, SHARE, WALK
 from paracosm.core.counter import RATINGS
 from paracosm.core.daily import DAILY
 from paracosm.core.deadline import Deadline
-from paracosm.core.jobs import Job
+from paracosm.core.jobs import Job, owed_a_picture
 from paracosm.core.nudges import NUDGE
 from paracosm.core.outcome import (
     HELD_ROLL,
@@ -689,6 +689,8 @@ class Party:
             action, state, campaign.id, state.pending_seq, "opening",
             world.opening.picture if world else "",
         )  # fmt: skip
+        if owed_a_picture(art):
+            reply = amend(reply, extra={**reply.extra, "pictured": True})
         return TurnOutcome(
             reply,
             campaign_id=campaign.id,
@@ -1358,12 +1360,13 @@ class Party:
         if "echo_ignored" in draft.repairs:
             e._event("turn.invalid_output", action, role="narrator", why="echo, let through")
         moment = "ending" if ended else ("chapter" if direction.chapter_closed else "scene")
-        outbox.extend(
-            e.media(
-                action, state, campaign.id, state.pending_seq, moment, draft.picture,
-                draft.narration, looks=looks_of_met(state.people, spine),
-            )
+        art = e.media(
+            action, state, campaign.id, state.pending_seq, moment, draft.picture,
+            draft.narration, looks=looks_of_met(state.people, spine),
         )  # fmt: skip
+        outbox.extend(art)
+        if owed_a_picture(art):
+            extra["pictured"] = True  # as at a table of one: the scene says a picture is coming
         outbox.extend(
             e.faces(action, state, campaign.id, spine, [name for name, _ in draft.people])
         )

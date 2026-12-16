@@ -10,7 +10,7 @@ import { Body, Busy, Button, Muted } from '@/components/ui';
 import { Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
 import { ApiError, type Choice, type Look, type Move, type Reply, type Turn } from '@/lib/api';
 import { diceLanded } from '@/lib/feel';
-import { follower } from '@/lib/later';
+import { AFTER_A_MOVE, follower } from '@/lib/later';
 import { makeStyles, useColours, useWear } from '@/lib/look';
 import { useSession } from '@/lib/session';
 
@@ -55,25 +55,94 @@ export function isOpening(reply: Reply | undefined): boolean {
   return reply?.kind === 'scene' && Boolean(reply.goal);
 }
 
+/** Which pictures stand over which scenes, and which turns are therefore no cards of their own. */
+export type Hung = {
+  /** By a scene's place in the order: the address of the picture that stands over it. */
+  over: Map<number, string>;
+  /** By a scene's place in the order: where in the list its picture's own turn is. */
+  from: Map<number, number>;
+  /** Where in the list the turns are that are not drawn by themselves. */
+  taken: Set<number>;
+};
+
+/**
+ * Hang each picture over its scene.
+ *
+ * In a chat a picture follows its scene as a message of its own. Here a scene stands under
+ * its picture, so the picture is drawn once, over the scene, and not a second time as a
+ * card beneath it. The game says which scene a picture is of. One from an older game says
+ * nothing: then only the picture a story opens on is known, by where it comes.
+ *
+ * A picture that came after the story had moved on is not shown at all. Set over a scene
+ * already passed it would push down the words being read; left under the scene after, it
+ * would pass for that scene's. The picture an ending is given stays a card: an ending
+ * stands under the story's own.
+ */
+export function hang(turns: Turn[]): Hung {
+  const over = new Map<number, string>();
+  const from = new Map<number, number>();
+  const taken = new Set<number>();
+  let now: Turn | undefined; // the newest scene or ending so far, reading down the page
+  turns.forEach((turn, index) => {
+    const reply = turn.reply;
+    if (!reply) return;
+    if (reply.kind === 'scene' || reply.kind === 'ending') {
+      now = turn;
+      return;
+    }
+    if (reply.kind !== 'media' || reply.media !== 'photo') return;
+    const under = now?.reply;
+    const seq = now?.seq;
+    if (reply.of) {
+      if (!under || seq === undefined) return; // its scene is further back than the page goes
+      if (seq !== reply.of) taken.add(index); // too late: the story had moved on
+      else if (under.kind === 'scene' && !over.has(seq)) {
+        over.set(seq, reply.url);
+        from.set(seq, index);
+        taken.add(index);
+      }
+      return;
+    }
+    // From an older game. A picture with words under it is a card (a chronicle's chapter),
+    // and an opening that says its picture is coming waits for that one.
+    if (seq !== undefined && isOpening(under) && !under?.pictured && !reply.text && !over.has(seq)) {
+      over.set(seq, reply.url);
+      from.set(seq, index);
+      taken.add(index);
+    }
+  });
+  return { over, from, taken };
+}
+
 /**
  * Where the story at this table opens, among the turns the screen holds, and the picture
- * the game sent after that opening. In a chat the picture follows the scene as a message
- * of its own. Here the opening stands under it, so it is drawn once, over the scene, and
- * not a second time beneath it. A picture that comes after the story has moved on is the
- * next scene's, not the opening's.
+ * the game sent for that opening: the opening stands under it. A picture that comes after
+ * the story has moved on is not the opening's.
  */
-export function openingOf(turns: Turn[]): { scene: number; picture: number; url: string } | null {
+export function openingOf(turns: Turn[], hung: Hung = hang(turns)): { scene: number; picture: number; url: string } | null {
   let scene = -1;
   for (let index = turns.length - 1; index >= 0 && scene < 0; index -= 1) {
     if (isOpening(turns[index].reply)) scene = index;
   }
   if (scene < 0) return null;
-  for (let index = scene + 1; index < turns.length; index += 1) {
-    const reply = turns[index].reply;
-    if (reply?.kind === 'scene' || reply?.kind === 'ending') break;
-    if (reply?.kind === 'media' && reply.media === 'photo') return { scene, picture: index, url: reply.url };
-  }
-  return { scene, picture: -1, url: '' };
+  const seq = turns[scene].seq;
+  if (seq === undefined) return { scene, picture: -1, url: '' };
+  return { scene, picture: hung.from.get(seq) ?? -1, url: hung.over.get(seq) ?? '' };
+}
+
+/**
+ * What a scene in the middle of a story stands under: its picture's address, nothing in
+ * the arch yet where the game says a picture of it is being made, or no arch at all.
+ *
+ * A place is kept only over the newest scene. A picture is shown while its scene is the
+ * one on screen and never after, so once the story has moved on a place still empty is
+ * given up: the page is turning anyway, and nothing being read moves.
+ */
+export function standsUnder(turn: Turn, hung: Hung, newest: number | undefined): string | undefined {
+  if (turn.reply?.kind !== 'scene' || turn.seq === undefined) return undefined;
+  const url = hung.over.get(turn.seq);
+  if (url !== undefined) return url;
+  return turn.reply.pictured && turn.seq === newest ? '' : undefined;
 }
 
 /**
@@ -94,15 +163,26 @@ export function newestScene(turns: Turn[]): number | undefined {
   return undefined;
 }
 
+/** For how many seconds after a scene was told its picture may still come. */
+export const OWED_FOR = 90;
+
 /**
- * Whether a story has only just begun and is still owed the picture it opens under: its
- * opening is the newest scene there is, no picture has followed it, and it has none of
- * its own on the shelf. The game draws that picture after the opening's words, so a
- * screen that opened in between has to look again for it.
+ * Whether the newest scene is still owed its picture: the game draws a picture after the
+ * scene's words, so a screen has to look again for it. That is a scene the game says a
+ * picture is being made for, and a story that has only just begun and has no picture of
+ * its own on the shelf to open under (an older game does not say that one is coming).
+ *
+ * `now` is the time by the game's own clock, where the game says it. A picture that has
+ * not come a minute and a half after its scene is not coming: the game gives the picture
+ * service half that long. Its place is kept all the same, and nobody goes on looking.
  */
-export function owedItsPicture(turns: Turn[], art: string): boolean {
-  const begun = openingOf(turns);
-  return begun !== null && begun.picture < 0 && !art && turns[begun.scene].seq === newestScene(turns);
+export function owedItsPicture(turns: Turn[], art: string, hung: Hung = hang(turns), now?: number): boolean {
+  const seq = newestScene(turns);
+  const turn = turns.find((one) => one.seq === seq);
+  const reply = turn?.reply;
+  if (seq === undefined || reply?.kind !== 'scene' || hung.over.has(seq)) return false;
+  if (now !== undefined && turn?.at !== undefined && now - turn.at > OWED_FOR) return false;
+  return isOpening(reply) ? !art : Boolean(reply.pictured);
 }
 
 /** How near the foot of the page still counts as being at it. */
@@ -133,6 +213,12 @@ export default function StoryScreen() {
   // introduced its person.
   const [faces, setFaces] = useState<Record<string, string>>({});
   const seen = useRef(0);
+  // Every turn the screen has been given, as of the last answer: what `turns` is, known
+  // the moment the answer comes and not a drawing of the screen later.
+  const held = useRef<Turn[]>([]);
+  // Whether the newest scene is still owed its picture. While it is, the screen looks for
+  // the picture closely (`src/lib/later.ts`).
+  const owed = useRef(false);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   // Where each turn begins on the page, by its place in the story's order.
   const tops = useRef(new Map<number, number>());
@@ -179,17 +265,18 @@ export default function StoryScreen() {
     setArt(more.art ?? '');
     setFaces(more.faces ?? {});
     if (more.turns.length) {
-      setTurns((old) => {
-        const have = new Set(old.map((turn) => turn.seq));
-        return [...old, ...more.turns.filter((turn) => !have.has(turn.seq))];
-      });
+      const have = new Set(held.current.map((turn) => turn.seq));
+      held.current = [...held.current, ...more.turns.filter((turn) => !have.has(turn.seq))];
+      setTurns(held.current);
     }
+    owed.current = owedItsPicture(held.current, more.art ?? '', undefined, more.now);
     return more;
   }, [api]);
 
   // What the game says unasked comes after a move: a card after an ending, a picture, a
   // scene that was being built. The screen looks for it a few more times, then stops.
-  const following = useMemo(() => follower(refresh), [refresh]);
+  // While a scene's picture is owed it looks more closely, until the picture has come.
+  const following = useMemo(() => follower(refresh, AFTER_A_MOVE, () => owed.current), [refresh]);
   useEffect(() => () => following.cancel(), [following]); // nothing is asked for after the screen is gone
 
   useEffect(() => {
@@ -200,10 +287,10 @@ export default function StoryScreen() {
         if (!live) return;
         setFallback({ goal: home.open?.goal ?? '', status: home.open?.status ?? '' });
         seen.current = Math.max(0, home.last_seq - RECENT);
-        const found = await refresh('open');
-        // A story that has only just begun may still be owed its picture: the game draws
-        // it after the words. Then the screen looks again, as it does after a move.
-        if (live && owedItsPicture(found.turns, found.art ?? '')) following.start();
+        await refresh('open');
+        // The newest scene may still be owed its picture: the game draws it after the
+        // words. Then the screen looks again, as it does after a move.
+        if (live && owed.current) following.start();
       } catch (error) {
         if (live) setProblem(error instanceof Error ? error.message : 'Something went wrong.');
       } finally {
@@ -256,7 +343,9 @@ export default function StoryScreen() {
   }, [busy, aside, problem]);
 
   const now = useMemo(() => standing(turns, fallback), [turns, fallback]);
-  const opens = useMemo(() => openingOf(turns), [turns]);
+  const hung = useMemo(() => hang(turns), [turns]);
+  const opens = useMemo(() => openingOf(turns, hung), [turns, hung]);
+  const newest = useMemo(() => newestScene(turns), [turns]);
   const live = liveFrom(turns);
   // A scene stays reportable after it: when a card or a picture follows it, and at an ending.
   const hasScene = turns.some((turn) => turn.reply?.kind === 'scene' || turn.reply?.kind === 'ending');
@@ -288,8 +377,8 @@ export default function StoryScreen() {
             <Body>No story is open yet. Choose one on the Home tab, or describe a world of your own.</Body>
           ) : null}
           {turns.map((turn, index) =>
-            // The picture a story opens on is drawn over its opening, and not again here.
-            turn.reply && index !== opens?.picture ? (
+            // A picture that stands over its scene is drawn there, and not again here.
+            turn.reply && !hung.taken.has(index) ? (
               <View
                 key={turn.seq ?? index}
                 onLayout={(event) => {
@@ -306,6 +395,7 @@ export default function StoryScreen() {
                   look={look}
                   faces={faces}
                   opening={index === opens?.scene ? opens.url : undefined}
+                  picture={index === opens?.scene ? undefined : standsUnder(turn, hung, newest)}
                   busy={busy}
                   onChoose={
                     index >= live && !inTelegram

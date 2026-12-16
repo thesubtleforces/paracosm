@@ -232,7 +232,7 @@ class Table:
         fal = Fal("k", http=self.vendor, clock=svc.clock) if key else None
         self.studio = Studio(self.bench.engine, fal, worlds_dir=worlds).install()
         send = self.bench.frontend.deliverer.media
-        self.studio.shows["telegram"] = lambda chat, kind, source, caption, story="": send(
+        self.studio.shows["telegram"] = lambda chat, kind, source, caption, story="", of=0: send(
             chat, kind, source, caption
         )
 

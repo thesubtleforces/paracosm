@@ -20,7 +20,7 @@ Five places are always one tap away, in a bar at the bottom.
 | Place | What is there |
 | --- | --- |
 | Shelf | The story in progress, with its goal. Today's Daily. The starter worlds, each with its picture. Tapping one asks "Who will you be?": its ready heroes, each with their face in an arch, the first chosen already, and one lamplight button that confirms the player is an adult and begins Scene 1. A story with one hero begins at the first tap. (In a chat a first story begins in one tap and later ones ask: `docs/design/STORY-STRUCTURE.md`.) A box to describe a world of your own |
-| Story | The goal and where the story stands, fixed at the top and never scrolled away. A story opens under its own picture, in one wide arch, with its name under it. Scenes with their dice. Choices as buttons. A box to say what you do instead. Only the newest scene's choices can be taken. A scene that introduces someone says so under its words ("You have met", their name, and their face in a small arch where the game has one). An ending stands under the same picture in the same arch, with a small arch for each ending the story has and the ones found lit. A scene is read from its top (see "Where the reader is put") |
+| Story | The goal and where the story stands, fixed at the top and never scrolled away. A story opens under its own picture, in one wide arch, with its name under it. A scene the game draws a picture for stands under that picture too, in a lower arch that is there from the moment the scene is: the picture comes up in it some seconds later, and nothing under it moves. Scenes with their dice. Choices as buttons. A box to say what you do instead. Only the newest scene's choices can be taken. A scene that introduces someone says so under its words ("You have met", their name, and their face in a small arch where the game has one). An ending stands under the same picture in the same arch, with a small arch for each ending the story has and the ones found lit. A scene is read from its top (see "Where the reader is put") |
 | Table | The quest log (goal, stakes, chapter, objectives, the clock), the map (every place the story has been, and where it is now), each hero's sheet and bag, the people the story has introduced, and the story so far. The people stand two abreast on a phone and three where there is room, each with their face in an arch, who they are in the story's own words, and where they were met. Someone with no face stands under the story's own light; where nobody has one they are a plain list. Nobody the story has not introduced is there (`docs/design/MEDIA.md` has where the faces come from) |
 | Passport | Every ending found, each in the arch of its story; the ones not found yet as empty arches, which begin the story again; what each hero kept |
 | More | Community (who makes this, the board, the news, and a note to the maker), Plans, Settings (you, your stories, joining a Telegram account, deleting your account, signing out) |
@@ -172,8 +172,9 @@ listed there.
 | Icons | `src/components/icon.tsx` draws `icon-paths.ts`: the app's places, the goal, the hero, the clock, the roll, and the twenty kinds of thing a hero does, with a plain mark, a decision and a refusal | A name the app has no drawing for draws nothing, and is never an error. An engine test (`test_kinds.py`) holds the drawings to the game's list |
 | What the Game Master tells | `Told` in `src/components/ui.tsx`: the book face, on the page itself and not in a card | |
 | A card of the game's | `cardBlocks` in `src/components/reply-view.tsx`: a short line that a chat leads with an emoji is set as a heading, and the emoji is left to the chat | `tests/story.test.tsx` |
-| The arch | `src/components/arch.tsx`, the one shape a picture is ever cut to: a story on the passport, and the wide one a story opens and ends under (`rise` says how tall it stands for its width). With no picture it is filled with the story's own colours | `tests/passport.test.tsx`, `tests/story.test.tsx` |
+| The arch | `src/components/arch.tsx`, the one shape a picture is ever cut to: a story on the passport, the wide one a story opens and ends under, and the lower one over a scene (`rise` says how tall it stands for its width). With no picture it is filled with the story's own colours. An arch that stands before its picture does (`rises`) is a shade off the page, so that its shape is seen while it waits, and its picture comes up over the story's light in half a second once it has loaded: at once where the device asks for less movement (`src/lib/motion.ts`). A picture that never loads leaves the light | `tests/passport.test.tsx`, `tests/story.test.tsx` |
 | A story's opening | `ReplyView`, for the one scene the story screen says is the story's opening (`openingOf` in `src/app/story.tsx`: the newest scene that says the goal). It stands under the story's picture in the wide arch, with the story's name under that, as the board drew it. The picture is the one the game sent after the opening, which in a chat is a message of its own; here it is drawn once, over the scene, and its own place in the story is left empty. A story from the shelf has its picture from the first moment (the feed's `art`). A story someone described is drawn one as it begins: until it comes the arch holds the story's own light, and nothing moves when it does | `tests/story.test.tsx`; the browser test finds the arch and the name under the goal |
+| A scene under its picture | `hang` in `src/app/story.tsx` sets each picture over the scene the game says it is of (`of`, in [API.md](API.md)), and that picture's own turn is then no card. `standsUnder` says what a scene in the middle of a story stands under: its picture; an arch with nothing in it yet, where the game says a picture of it is being made (`pictured`) and it is the newest scene; or nothing. `ReplyView` draws the arch first, then how the dice fell, then the telling, as the board drew it. **A place is kept only over the newest scene.** The game shows a picture only while its scene is the one on screen, so a place still empty when the story moves on is given up as the page turns, and a picture that slips through after that is shown nowhere: over a scene already read it would push down the words being read, and under the next scene it would pass for that one's. An ending's own picture stays a card under it, since an ending stands under the story's picture. A picture from a game too old to say what it is of is placed only where a story opens, by where it comes. One case is left as it falls: a scene shown again (the player typed LOOK, or a number that is on no button) is a newer scene to the page, so a picture still on its way to the scene it repeats is not shown | `tests/story.test.tsx`, `tests/look.test.tsx`; the browser test holds a picture back at the door, measures the page, lets it in and measures again |
 | Who will you be? | `src/components/hero-choice.tsx`, shown by the shelf (`src/app/index.tsx`) in place of itself, in the story's own colours. Up to four heroes stand two abreast, as drawn; more stand three abreast, so that all are seen at once. The button is pinned under them. The one chosen is said to a screen reader as a choice among several | `tests/home.test.tsx`, `tests/look.test.tsx`; the browser test chooses, goes back, and begins |
 | An ending | `ReplyView` in `src/components/reply-view.tsx`: the arch from the feed's `art` and `look`, the count of endings as small arches (`endings`, in [API.md](API.md)), and its buttons laid out by what each does (`EndingChoices`): going on is the one lamplight button, the scene and the chronicle share a row, the three ratings share a row, telling another story is a line. A button it does not know keeps a row of its own, so nothing the game offers is ever dropped | `tests/story.test.tsx`; the browser test counts the arches at a real ending |
 | The app's own pictures | `scripts/icons.mjs` draws the icon, the splash and the page's icon from the mark | |
@@ -194,8 +195,8 @@ the app shows what the game says it is doing ("rolling", "the Game Master is wri
 
 A scene is read from its top. So:
 
-- **The game's answer to a move is shown from where it begins**: the roll, then the
-  words. After a story's last move that is its ending, with the card to pass on under
+- **The game's answer to a move is shown from where it begins**: the place of its
+  picture where it is to have one, then the roll, then the words. After a story's last move that is its ending, with the card to pass on under
   it. If what was said is shorter than the screen, the page rests at its foot, which is
   the same place.
 - **Opening the screen**, the reader is put where the newest scene begins, with whatever
@@ -203,9 +204,10 @@ A scene is read from its top. So:
 - **While the game is writing**, and when it says something that is not a turn of the
   story (a limit reached, something gone wrong), the page goes to its foot, where that
   is said.
-- **Anything else that arrives** (a picture, a card, "your scene is ready") is followed
-  only by a reader who is already at the foot of the page. Anyone else is reading, and
-  is left where they are.
+- **Anything else that arrives** (a card, "your scene is ready", a picture that is a
+  card) is followed only by a reader who is already at the foot of the page. Anyone else
+  is reading, and is left where they are. A scene's own picture adds nothing to the page
+  when it arrives: its place was there already ("A scene under its picture", above).
 
 As first built the page went to its foot whenever anything was added. Played for real on
 16 December, that entered an ending at the card under it and a long scene at its
@@ -215,11 +217,28 @@ meant is `firstSaid` and `newestScene`, which are tested by themselves, and the 
 test measures where the page comes to rest at an opening, after a move, at an ending,
 when the card arrives under it, and on coming back from the table.
 
-A story that has only just begun may still be owed the picture it opens under: the game
-draws it after the opening's words. So where the opening is the newest scene, has no
-picture yet and has none of its own on the shelf (`owedItsPicture`), the screen looks
-again for a minute and a half as it opens, as it does after every move
-(`src/lib/later.ts`). It does not look again on opening at any other time.
+The newest scene may still be owed its picture: the game draws a picture after the
+scene's words. That is so where the game says a picture of the newest scene is being made
+and none has come, or a story has only just begun with no picture of its own on the shelf
+(`owedItsPicture`). Then two things follow.
+
+- **The screen looks again as it opens**, as it does after every move
+  (`src/lib/later.ts`). It does not look again on opening at any other time.
+- **It looks closely.** The picture's place stands empty until the screen has looked, so
+  while a picture is owed the looks come at three seconds and then every two and a half,
+  for half a minute at most; then, or as soon as the picture has come, they are the usual
+  ones (`WATCH`). Played on the real picture service on 16 December 2026 with only the
+  usual looks, a picture that took 2.3 seconds to draw was seen at 5.4, and the first of
+  a story, which waits for the hero's portrait to be drawn first, at 21. Played again
+  with the close looks: 3.9 seconds for a picture drawn in 2.2, about 9 for one drawn in
+  6.6, and 11.5 for the first. In both, each of the seven scenes kept its place, and
+  nothing on the page moved when its picture came. A quick picture is caught by the first
+  close look, so such a move asks the game for no more than a move without a picture.
+
+A picture that has not come a minute and a half after its scene is not coming (the game
+gives the picture service half that), and nobody goes on looking for it. That is judged
+by the game's own clock, which the feed sends as `now`, and not by the device's. Its
+place is kept all the same, while its scene is the newest.
 
 ## Where things are
 
@@ -243,9 +262,9 @@ From `app/`, after `npm install`:
 
 | Command | What it shows |
 | --- | --- |
-| `npm test` | 150 component tests: the client (a move by id, asking again, refusals), the first screen and every way of getting in, the front page, beginning a story from the shelf and what is shown when the game says no or asks something first, the story screen's goal header, the table screen for a private chat and for a group, the terms and notices, the Plans screen with the store stood in, deleting an account and reporting a scene, Sign in with Apple and the age signal, notifications, and pictures, clips, voice and the dice |
+| `npm test` | 203 component tests: the client (a move by id, asking again, refusals), the first screen and every way of getting in, the front page, beginning a story from the shelf and what is shown when the game says no or asks something first, the story screen's goal header, the table screen for a private chat and for a group, the terms and notices, the Plans screen with the store stood in, deleting an account and reporting a scene, Sign in with Apple and the age signal, notifications, and pictures, clips, voice and the dice |
 | `npm run typecheck` | The TypeScript compiles |
-| `npm run e2e` | Builds the pages, starts the engine on stand-in models (no keys, nothing spent) serving them from its own address as a server does, and drives them in a real browser at phone size: 136 checks |
+| `npm run e2e` | Builds the pages, starts the engine on stand-in models (no keys, nothing spent) serving them from its own address as a server does, and drives them in a real browser at phone size: 174 checks. A scene's picture comes from a stand-in for the picture vendor, three seconds after it is asked for (`paracosm api --fake-llm --stand-in-pictures 3`, which answers with pictures the game already serves) |
 | `npm run site:check` | The pages committed in `site/` are what the app builds now. The build names each module by its path, so the same source gives the same files on every run and every machine |
 | `bash ios.sh --check` | The types, the component tests, and what the iPhone build will declare to Apple (15 lines), on any machine and with no account |
 

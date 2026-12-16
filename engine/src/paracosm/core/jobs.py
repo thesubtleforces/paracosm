@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import threading
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -20,6 +20,14 @@ from paracosm.store.db import MainDB
 
 MAX_ATTEMPTS = 3
 STUCK_AFTER_SECONDS = 300.0
+PICTURE = "picture"  # the job that makes a scene's own picture (media/studio.py)
+
+
+def owed_a_picture(items: Iterable[Mapping[str, Any]]) -> bool:
+    """Whether what a scene leaves behind it includes a picture of that scene. The scene
+    then says so, and a screen that sets a picture over its scene keeps the place for it
+    from the start: nothing moves when the picture comes."""
+    return any(item.get("kind") == "job" and item.get("job") == PICTURE for item in items)
 
 
 @dataclass(frozen=True)

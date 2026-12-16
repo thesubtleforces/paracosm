@@ -53,6 +53,14 @@ At the normal pace a picture is due at an opening, when a chapter closes, at an 
 otherwise every third scene. A full-length story is about ten pictures, so 120 a month is
 about a dozen stories.
 
+A scene that is due a picture says so as it is told (`pictured`), and the picture says
+which scene it is of (`of`). In a chat neither is needed: the picture follows its scene as
+a message of its own. The app sets the picture over its scene, in an arch that is there
+from the moment the scene is, so that the words under it do not move when the picture
+comes some seconds later (`docs/design/APP.md`, "A scene under its picture"). A picture is
+shown only while its scene is still the one on screen. One made after the player has
+moved on is paid for and never shown, as before; the app gives up the place it kept.
+
 ## The starter worlds' own pictures
 
 A stranger's first scene should have a picture, and showing it should cost nothing however

@@ -80,6 +80,13 @@ export type Reply = {
   placeholder: string;
   media: string;
   url: string;
+  /** A scene: a picture of it is being made. Absent from an older game. */
+  pictured?: boolean;
+  /**
+   * A picture: the scene it is a picture of, by that scene's place in the order. 0 or
+   * absent: a piece that is of no one scene, or one from an older game.
+   */
+  of?: number;
   /** One of the app's own screens that says this better than a card can: "plans". */
   open: string;
   choices: Choice[];
@@ -418,8 +425,13 @@ export class Api {
     art?: string;
     /** The faces of those the story has met, by the name it knows each by. */
     faces?: Record<string, string>;
+    /**
+     * The time by the game's own clock, which each turn's `at` was read from: how long
+     * ago a scene was told, whatever this device's clock says. Absent from an older game.
+     */
+    now?: number;
   }> {
-    type Feed = { turns: Turn[]; last_seq: number; look?: Look | null; art?: string };
+    type Feed = { turns: Turn[]; last_seq: number; look?: Look | null; art?: string; now?: number };
     return (await this.call<Feed>('GET', `/v1/feed?after=${after}`)).body;
   }
 
