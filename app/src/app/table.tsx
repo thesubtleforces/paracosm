@@ -86,9 +86,7 @@ export default function TableScreen() {
         {story.clock ? (
           <View style={styles.place}>
             <Icon name="clock" size={16} colour={colours.muted} />
-            <Muted>
-              {story.clock.left} {story.clock.unit} until {story.clock.until}
-            </Muted>
+            <Muted>{clockWords(story.clock)}</Muted>
           </View>
         ) : null}
         {story.ended ? <Muted>This story has ended.</Muted> : null}
@@ -151,6 +149,17 @@ export default function TableScreen() {
       ) : null}
     </Screen>
   );
+}
+
+/**
+ * The clock in words. The game says them, as it does under every scene; for a game too
+ * old to, the app says them by the same rule: one hour, never "1 hours".
+ */
+export function clockWords(clock: { left: number; unit: string; until: string; words?: string }): string {
+  if (clock.words) return clock.words;
+  if (clock.left <= 0) return `no ${clock.unit} left until ${clock.until}`;
+  const unit = clock.left === 1 && clock.unit.endsWith('s') ? clock.unit.slice(0, -1) : clock.unit;
+  return `${clock.left} ${unit} until ${clock.until}`;
 }
 
 const useStyles = makeStyles((colours) => ({

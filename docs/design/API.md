@@ -103,7 +103,7 @@ Everything is JSON. Every route but the first five needs `Authorization: Bearer 
 | `GET /v1/turns/<id>` | The same turn again, by the id the app gave it |
 | `GET /v1/feed?after=<seq>` | The table's turns in order after the last one the app has |
 | `GET /v1/passport` | Every ending this player has found, the ones still to find in stories finished once, and what was kept |
-| `GET /v1/table` | The story's standing: quest log, sheet, bag, places |
+| `GET /v1/table` | The story's standing: quest log, sheet, bag, places. Its clock comes as numbers and as the words the line under every scene says it in (`words`: "1 hour until the ship reaches the reef") |
 | `GET /v1/table?at=<table>` | The same for a group's table, for a Telegram player seated at it. Anyone else is told there is no such table, in the same words as when there is none |
 | `POST /v1/link` `{code}` | Join this app account to a Telegram account |
 | `GET /v1/kept/<story>/<name>` | A picture the game keeps beside one of the player's own stories: the one it opens on, the one it ends on, a chronicle's. Theirs alone, and marked so that nothing between the game and their app may hold a copy |

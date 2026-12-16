@@ -530,8 +530,14 @@ def test_the_shelf_says_who_can_be_played_and_a_story_begins_as_the_one_chosen(r
     played = rig.state(app).seats
     assert [seat.name for seat in played] == ["Tobias Kell"] and played[0].stats["might"] == 2
     # The table's sheet shows the hero's own face, and says how they look.
-    (sheet,) = app.call("GET", "/v1/table")[1]["heroes"]
+    table = app.call("GET", "/v1/table")[1]
+    (sheet,) = table["heroes"]
     assert sheet["face"] == tobias["face"] and sheet["look"] == demo_world().cast[1].look
+    # And the clock in the words the line under every scene says it in.
+    assert table["story"]["clock"] == {
+        "left": 3, "unit": "hours", "until": "the ship reaches the reef",
+        "words": "3 hours until the ship reaches the reef",
+    }  # fmt: skip
 
     # The shelf's own button, and anyone the story does not have, is the first of them.
     for data in (f"c1:0:start:{DEMO_ID}", f"c1:0:start:{DEMO_ID}:7", f"c1:0:start:{DEMO_ID}:x"):

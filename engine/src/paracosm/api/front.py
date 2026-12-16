@@ -29,7 +29,7 @@ from paracosm.core.actions import Action, Reply, make_callback, start_key
 from paracosm.core.commons import MEDIA
 from paracosm.core.engine import Engine, shelf_line
 from paracosm.game.models import STATS, CampaignState, dump_state, load_state
-from paracosm.game.pacing import chapter_count, status_line
+from paracosm.game.pacing import chapter_count, clock_text, status_line
 from paracosm.game.saga import place
 from paracosm.game.worlds import World
 from paracosm.ids import TABLE, is_id
@@ -871,7 +871,10 @@ class AppFrontend:
                 },
                 "clock": (
                     {"left": state.clock.left, "unit": state.clock.unit,
-                     "until": state.clock.until}
+                     "until": state.clock.until,
+                     # As the line under every scene says it: "1 hour until", never
+                     # "1 hours", and "no hours left until" at the end.
+                     "words": clock_text(state)}
                     if state.clock is not None else None
                 ),
                 "here": state.scene.location,

@@ -224,7 +224,8 @@ export type TableView = {
           title: string;
           objectives: { label: string; done: number; total: number }[];
         };
-        clock: { left: number; unit: string; until: string } | null;
+        /** ``words`` is the clock as the game says it. Absent from an older game. */
+        clock: { left: number; unit: string; until: string; words?: string } | null;
         here: string;
         places: string[];
         recap: string[];

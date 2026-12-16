@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react-native';
 
-import TableScreen from '@/app/table';
+import TableScreen, { clockWords } from '@/app/table';
 import type { TableView } from '@/lib/api';
 import { SessionProvider, useSession } from '@/lib/session';
 
@@ -47,6 +47,15 @@ function Opened() {
   const { state } = useSession();
   return state === 'ready' ? <TableScreen /> : null;
 }
+
+test('the clock is said as the game says it, and by the same rule for a game too old to', () => {
+  const clock = { left: 1, unit: 'hours', until: 'the ship reaches the reef' };
+  expect(clockWords({ ...clock, words: '1 hour until the ship reaches the reef' })).toBe('1 hour until the ship reaches the reef');
+  expect(clockWords(clock)).toBe('1 hour until the ship reaches the reef'); // never "1 hours"
+  expect(clockWords({ ...clock, left: 3 })).toBe('3 hours until the ship reaches the reef');
+  expect(clockWords({ ...clock, left: 0 })).toBe('no hours left until the ship reaches the reef');
+  expect(clockWords({ left: 1, unit: 'watch', until: 'dawn' })).toBe('1 watch until dawn');
+});
 
 test("opened from a group's chat, the table shown is that group's: its quest log, its map, every hero", async () => {
   mockTelegram.startParam = 'tb_0123456789abcdef';
