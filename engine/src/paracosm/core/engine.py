@@ -33,6 +33,7 @@ from paracosm.core.actions import (
     Reply,
     amend,
     parse_callback,
+    start_of,
 )
 from paracosm.core.commons import ANSWER, MEDIA, SAY, SHARE, UNASKED_JOB, WALK, Commons
 from paracosm.core.counter import DESK_NOTIFY_JOB, FORGET_JOB, LEGAL_JOB, Counter
@@ -890,7 +891,10 @@ class Engine:
         action: Action,
         world_id: str | None,
         lead: str = "",
+        who: int = 0,
     ) -> TurnOutcome:
+        """Begin a story from the shelf. ``who`` is which of its ready heroes is played:
+        the first, unless the button said another (the app asks; a chat does not)."""
         open_story = self._open_story(store)
         # A story this very turn began before a restart is not "already in progress":
         # the turn is finishing what it started, and shows its opening scene.
@@ -912,7 +916,11 @@ class Engine:
             if refused is not None:
                 return refused
         form = self.story_form(self.svc.identities.get_player(action.player_id))
-        campaign_id, state = self.stories.create(store, turn, action, world, spine, form=form)
+        campaign_id, state = self.stories.create(
+            store, turn, action, world, spine, form=form,
+            # Somebody the story does not have is nobody: the first of them is played.
+            character_index=who if 0 <= who < len(world.cast) else 0,
+        )  # fmt: skip
         store.meta_set("awaiting", None)
         reply = self._opening_reply(state, world, action)
         art = self.media(
@@ -1310,7 +1318,8 @@ class Engine:
         if key == DAILY:
             return self.daily.open(store, turn, action)
         if key.startswith("start:"):
-            return self._start(store, turn, action, world_id=key.split(":", 1)[1])
+            world_id, who = start_of(key)
+            return self._start(store, turn, action, world_id=world_id, who=who)
         if key == "new":
             return self._lobby()
         if key == "build":

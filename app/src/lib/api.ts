@@ -102,14 +102,53 @@ export type Home = {
     linked: string[];
   };
   open: Summary | null;
-  worlds: { id: string; title: string; pitch: string; genre?: string; emoji: string; art: string; data: string }[];
+  worlds: World[];
   daily: { serial: string; chapter: number; title: string; begun: boolean; finished: boolean } | null;
   news: { title: string; kind: string; at: number }[];
   last_seq: number;
   /** `shelf` is the line before the stories: what they are, and that one is chosen. */
   /** What the shelf says, in order: two lines of a story, the greeting, what the stories
    *  are, the age line. ``opening`` and ``word`` are absent from an older game. */
-  words: { welcome: string; adults: string; shelf?: string; opening?: string; word?: string };
+  words: {
+    welcome: string;
+    adults: string;
+    shelf?: string;
+    opening?: string;
+    word?: string;
+    /** Choosing who to play. ``line``, ``best`` and ``begin`` have a blank each for the
+     *  app to fill: ``{count}``, ``{stat}``, ``{name}``. Absent from an older game. */
+    hero?: { ask: string; line: string; best: string; begin: string };
+  };
+};
+
+/** A story on the shelf. */
+export type World = {
+  id: string;
+  title: string;
+  pitch: string;
+  genre?: string;
+  emoji: string;
+  art: string;
+  /** What the shelf's own button for it sends: the story begins as the first of its heroes. */
+  data: string;
+  /** Who can be played in it. Absent from an older game: the story begins at one tap. */
+  heroes?: Playable[];
+  /** The story's own colours, worn while a hero is chosen. */
+  look?: Look | null;
+};
+
+/** One of a story's ready heroes, to choose between before it begins. */
+export type Playable = {
+  name: string;
+  concept: string;
+  /** How they look, in a sentence: read out in place of the face. */
+  look: string;
+  /** The one thing they do best, as it is written: "Wits". */
+  best: string;
+  /** Where their face is, or an empty string for a hero whose face was never drawn. */
+  face: string;
+  /** What choosing them sends: the story begins with them in it. */
+  data: string;
 };
 
 export type Summary = {
@@ -168,6 +207,10 @@ export type Hero = {
   stats: Record<string, number>;
   inventory: string[];
   mine: boolean;
+  /** Their face, where they are one of the story's ready heroes and it was drawn; and
+   *  how they look, in a sentence. Both absent from an older game. */
+  face?: string;
+  look?: string;
 };
 
 export type TableView = {

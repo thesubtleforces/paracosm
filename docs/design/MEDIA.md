@@ -57,6 +57,31 @@ many strangers there are. So each starter world's opening picture was made once
 first time it is needed and uses Telegram's own file id ever after. A game with no key at
 all still opens every starter story with its picture.
 
+So is the face of each of a starter world's ready heroes (`hero-1.jpg` to `hero-6.jpg`
+beside it, 2.4 MB for the thirty-six, a cent each): the app shows them where a player
+chooses who to play, and on the hero's sheet. `paracosm worlds art` makes whatever
+picture a world has not got yet; `--faces` or `--openings` names one kind, and `--force`
+makes them again. A face is asked for from the hero's look in the world's file, in the
+story's house style.
+
+What drawing the thirty-six showed (16 Dec, 58 cents with the redrawing):
+
+- **A look that names boots or a belt gets the whole figure drawn, small.** Two of the
+  first thirty-six came back full length, and one of them, "a small, unhurried woman",
+  looked like a child. Everyone in the game is an adult. A face is now asked for as "a
+  close portrait of an adult, head and shoulders only, the face filling most of the
+  frame", with "nothing below the chest is in the picture" after the look. All
+  thirty-six were drawn again that way, and all came back close and adult.
+- **A hand-made style draws its own margins.** A paperback's edge, a torn sheet of
+  paper: cut to an arch they showed as bands down the sides. A face is trimmed by 8% on
+  each side before it is kept.
+- **A limited palette can paint a face in it.** One man came back turquoise, in the
+  story's own two colours. He was drawn once more. Nothing in the code prevents it:
+  whoever draws faces again should look at them.
+- **A look needs its period.** "A young officer" and "an oversized helmet" came back in
+  a peaked cap and a steel helmet, in a story with swords. Those two looks now say
+  "captain … over mail" and "iron helm".
+
 ## The house styles
 
 A picture asked of a model with no direction comes back with the glossy rendered look

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 from collections import deque
 from collections.abc import Iterator
@@ -744,19 +745,90 @@ def test_the_starter_pictures_are_made_once_and_kept(table: Table, tmp_path: Pat
     said: list[str] = []
     args = (table.svc, demo_library(), fal, load_media(), worlds)
     made = make_starter_art(*args, download=lambda url: STARTER_BYTES, say=said.append)
-    assert [(a.world_id, a.status) for a in made] == [(DEMO_ID, "made")]
-    assert (worlds / DEMO_ID / "opening.jpg").read_bytes() == STARTER_BYTES
-    assert table.vendor.asked_for() == ["blackforestlabs/flux-3/text-to-image"]
-    assert "No text, no lettering" in table.vendor.prompts()[0]
-    assert table.svc.ledger.line("starter_content").used == 0.048
+    # The story's opening picture, and the face of each of its two ready heroes.
+    assert [(a.world_id, a.file, a.status) for a in made] == [
+        (DEMO_ID, "opening.jpg", "made"), (DEMO_ID, "hero-1.jpg", "made"),
+        (DEMO_ID, "hero-2.jpg", "made"),
+    ]  # fmt: skip
+    for file in ("opening.jpg", "hero-1.jpg", "hero-2.jpg"):
+        assert (worlds / DEMO_ID / file).read_bytes() == STARTER_BYTES
+    portrait = "blackforestlabs/flux-3/klein/text-to-image"
+    assert table.vendor.asked_for() == ["blackforestlabs/flux-3/text-to-image", portrait, portrait]
+    opening, mira, tobias = table.vendor.prompts()
+    assert "No text, no lettering" in opening
+    # A face is asked for in the story's own style, close, and from the hero's own look.
+    cast = demo_library().all()[0].cast
+    for asked, hero in ((mira, cast[0]), (tobias, cast[1])):
+        assert asked.startswith("Pen and ink drawing with watercolour wash")
+        assert "A close portrait of an adult, head and shoulders only" in asked
+        assert hero.look in asked and hero.name not in asked  # a look, never a name
+    assert table.svc.ledger.line("starter_content").used == pytest.approx(0.048 + 2 * 0.008)
+    assert said == [f"{DEMO_ID}/opening.jpg: made (0 KB)", f"{DEMO_ID}/hero-1.jpg: made (0 KB)",
+                    f"{DEMO_ID}/hero-2.jpg: made (0 KB)"]  # fmt: skip
 
     again = make_starter_art(*args, download=lambda url: b"x", say=said.append)
-    assert [a.status for a in again] == ["kept"] and len(table.vendor.asked_for()) == 1
+    assert [a.status for a in again] == ["kept"] * 3 and len(table.vendor.asked_for()) == 3
+
+    # Either kind alone, when that is what is asked for.
+    (worlds / DEMO_ID / "hero-2.jpg").unlink()
+    only = make_starter_art(*args, openings=False, download=lambda url: b"again", say=said.append)
+    assert [(a.file, a.status) for a in only] == [("hero-1.jpg", "kept"), ("hero-2.jpg", "made")]
+    assert (worlds / DEMO_ID / "hero-2.jpg").read_bytes() == b"again"
+    only = make_starter_art(*args, faces=False, download=lambda url: b"x", say=said.append)
+    assert [(a.file, a.status) for a in only] == [("opening.jpg", "kept")]
 
     table.vendor.down = HttpError(503, "busy")
     failed = make_starter_art(*args, force=True, download=lambda url: b"x", say=said.append)
-    assert [a.status for a in failed] == ["failed"]
+    assert [a.status for a in failed] == ["failed"] * 3
     assert (worlds / DEMO_ID / "opening.jpg").read_bytes() == STARTER_BYTES  # the old one stands
+    assert (worlds / DEMO_ID / "hero-1.jpg").read_bytes() == STARTER_BYTES
+
+
+def test_a_face_is_trimmed_of_its_paper_edge_and_kept_small() -> None:
+    """A hand-made style draws its own margins: the edge of the paper, the border of a
+    print. A face is shown in an arch, cut to the arch's edge, so they are trimmed away."""
+    pillow = pytest.importorskip("PIL.Image")
+    from paracosm.tools.starterart import FACE_QUALITY, FACE_TRIM, FACE_WIDTH, lighter
+
+    # A white sheet with a face-sized block of ink well inside its margins.
+    sheet = pillow.new("RGB", (768, 768), (255, 255, 255))
+    sheet.paste((20, 30, 60), (62, 62, 706, 706))
+    raw = io.BytesIO()
+    sheet.save(raw, "JPEG", quality=95)
+    kept = pillow.open(io.BytesIO(lighter(raw.getvalue(), FACE_WIDTH, FACE_QUALITY, FACE_TRIM)))
+    assert kept.size == (FACE_WIDTH, FACE_WIDTH)
+    # Nothing of the white margin is left at any edge.
+    for corner in (
+        (2, 2),
+        (FACE_WIDTH - 3, 2),
+        (2, FACE_WIDTH - 3),
+        (FACE_WIDTH - 3, FACE_WIDTH - 3),
+    ):
+        assert sum(kept.getpixel(corner)) < 200, corner
+    # An opening is kept whole.
+    whole = pillow.open(io.BytesIO(lighter(raw.getvalue())))
+    assert whole.size == (768, 768) and sum(whole.getpixel((2, 2))) > 700
+
+
+def test_the_tool_trims_the_faces_it_keeps_and_not_the_openings(
+    table: Table, tmp_path: Path
+) -> None:
+    pillow = pytest.importorskip("PIL.Image")
+    from paracosm.game.demo import demo_library
+    from paracosm.tools.starterart import FACE_WIDTH, make_starter_art
+
+    sheet = pillow.new("RGB", (768, 768), (255, 255, 255))
+    sheet.paste((20, 30, 60), (62, 62, 706, 706))
+    raw = io.BytesIO()
+    sheet.save(raw, "JPEG", quality=95)
+    worlds = tmp_path / "made"
+    fal = Fal("k", http=table.vendor, clock=table.svc.clock)
+    make_starter_art(table.svc, demo_library(), fal, load_media(), worlds,
+                     download=lambda url: raw.getvalue(), say=lambda line: None)  # fmt: skip
+    face = pillow.open(worlds / DEMO_ID / "hero-1.jpg")
+    assert face.size == (FACE_WIDTH, FACE_WIDTH) and sum(face.getpixel((2, 2))) < 200
+    opening = pillow.open(worlds / DEMO_ID / "opening.jpg")
+    assert opening.size == (768, 768) and sum(opening.getpixel((2, 2))) > 700
 
 
 def test_every_starter_world_ships_with_its_opening_picture() -> None:

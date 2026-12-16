@@ -84,7 +84,7 @@ stats = { might = 2, presence = 1, spirit = 1, wits = 0, agility = -1 }
 [[cast]]
 name = "Quill"
 concept = "the garrison's clerk and reluctant engineer"
-look = "a thin, ink-stained man in an oversized helmet, a surveyor's chain looped at his belt"
+look = "a thin, ink-stained man in an oversized iron helm, a surveyor's chain looped at his belt"
 hp = 9
 inventory = ["surveyor's chain", "pot of pitch"]
 stats = { wits = 2, agility = 1, spirit = 1, presence = 0, might = -1 }
@@ -108,7 +108,7 @@ stats = { agility = 2, wits = 1, might = 1, spirit = 0, presence = -1 }
 [[cast]]
 name = "Hale Corbin"
 concept = "a herald with a banner and nobody left to carry it for"
-look = "a straight-backed young officer in a mud-spattered tabard, a furled banner over one shoulder"
+look = "a straight-backed young captain in a mud-spattered tabard over mail, a furled banner over one shoulder"
 hp = 9
 inventory = ["company banner", "pouch of sealed orders"]
 stats = { presence = 2, agility = 1, spirit = 1, wits = 0, might = -1 }

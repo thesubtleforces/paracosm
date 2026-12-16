@@ -25,12 +25,13 @@ from paracosm.billing.appstore import MANAGE_URL, STORE_SYNC_JOB, NotHeard, Stor
 from paracosm.billing.entitlements import day_of
 from paracosm.billing.sales import IN_THE_WAY, MAX_REFUNDS_FOR_ONE_OFFS, REFUNDS_FLAG, STORES
 from paracosm.community import legal
-from paracosm.core.actions import Action, Reply, make_callback
+from paracosm.core.actions import Action, Reply, make_callback, start_key
 from paracosm.core.commons import MEDIA
 from paracosm.core.engine import Engine, shelf_line
-from paracosm.game.models import CampaignState, dump_state, load_state
+from paracosm.game.models import STATS, CampaignState, dump_state, load_state
 from paracosm.game.pacing import chapter_count, status_line
 from paracosm.game.saga import place
+from paracosm.game.worlds import World
 from paracosm.ids import TABLE, is_id
 from paracosm.media.palette import checked, is_light
 from paracosm.media.walk import WalkRefused
@@ -49,6 +50,9 @@ KINDS = {"start": "start", "tap": "tap", "text": "typed", "command": "command"}
 TOOL_KEYS = ("t:say", "t:x")
 MAX_TEXT = 1000
 ART_FILE = "opening.jpg"
+# A ready hero's face, drawn once and kept beside the story: hero-1.jpg is the first of
+# the story's cast.
+HERO_FACE = re.compile(r"hero-([1-9])\.jpg")
 KEPT_AT = "/v1/kept/"  # where a picture kept beside a story is fetched from, by its owner
 FADE_MARGIN = 600.0  # a vendor's file is not listed in its last few minutes
 
@@ -563,13 +567,32 @@ class AppFrontend:
         return self.svc.clock.now() - turn.created_at > lasts - FADE_MARGIN
 
     def art(self, world_id: str, name: str) -> Path | None:
-        """A starter world's own picture, if it has one. Nothing else is ever served."""
-        if self.worlds_dir is None or name != ART_FILE:
+        """A starter world's own picture, or the face of one of its ready heroes, if it
+        has one. Nothing else is ever served."""
+        world = self.engine.worlds.get(world_id)
+        if self.worlds_dir is None or world is None:
             return None
-        if self.engine.worlds.get(world_id) is None:
+        face = HERO_FACE.fullmatch(name)
+        if name != ART_FILE and (face is None or int(face.group(1)) > len(world.cast)):
             return None
-        found = self.worlds_dir / world_id / ART_FILE
+        found = self.worlds_dir / world_id / name
         return found if found.is_file() else None
+
+    def heroes(self, world: World) -> list[dict[str, Any]]:
+        """Who can be played in a story on the shelf, in the story's own order: the first
+        is who a chat's one tap begins as. Each with what they are best at, their face
+        where one is drawn, and what choosing them sends."""
+        told = []
+        for n, hero in enumerate(world.cast):
+            best = max(STATS, key=lambda stat: hero.stats.get(stat, 0))  # the first, on a tie
+            file = f"hero-{n + 1}.jpg"
+            told.append({
+                "name": hero.name, "concept": hero.concept, "look": hero.look,
+                "best": best.capitalize(),
+                "face": f"/v1/art/{world.id}/{file}" if self.art(world.id, file) else "",
+                "data": make_callback(RULES_VERSION, 0, start_key(world.id, n)),
+            })  # fmt: skip
+        return told
 
     # -- what the app's own screens show --------------------------------------------------------
 
@@ -585,10 +608,14 @@ class AppFrontend:
             has_art = self.art(world.id, ART_FILE) is not None
             # ``data`` is what the shelf's own button for this world sends: tapping it is
             # the player's confirmation of their age, as it is in Telegram.
-            begin = make_callback(RULES_VERSION, 0, f"start:{world.id}")
+            begin = make_callback(RULES_VERSION, 0, start_key(world.id))
             worlds.append({"id": world.id, "title": world.title, "pitch": world.pitch,
                            "genre": world.genre, "emoji": world.emoji, "data": begin,
-                           "art": f"/v1/art/{world.id}/{ART_FILE}" if has_art else ""})  # fmt: skip
+                           "art": f"/v1/art/{world.id}/{ART_FILE}" if has_art else "",
+                           # Who can be played, and the colours the app wears while it
+                           # asks: choosing one is the first thing done inside a story.
+                           "heroes": self.heroes(world),
+                           "look": self._dress(world.id)["look"]})  # fmt: skip
         daily = None
         if self.engine.daily.on():
             today = svc.daily.today()
@@ -619,7 +646,13 @@ class AppFrontend:
                       "adults": self._t("lobby.adults"),
                       "shelf": shelf_line(svc.strings, len(worlds), "lobby",
                                           self.engine.branching()),
-                      "word": self._t("about.word")},
+                      "word": self._t("about.word"),
+                      # Choosing who to play. The blanks are the app's to fill: how many
+                      # there are to choose from, what one is best at, the one chosen.
+                      "hero": {"ask": self._t("hero.ask"),
+                               "line": self._t("hero.line", count="{count}"),
+                               "best": self._t("hero.best", stat="{stat}"),
+                               "begin": self._t("hero.begin", name="{name}")}},
         }  # fmt: skip
 
     # -- plans, and what was bought in the app ---------------------------------------------------
@@ -850,10 +883,20 @@ class AppFrontend:
             "heroes": [
                 {"name": s.name, "concept": s.concept, "hp": s.hp, "hp_max": s.hp_max,
                  "conditions": list(s.conditions), "stats": dict(s.stats),
-                 "inventory": list(s.inventory), "mine": s in mine}
+                 "inventory": list(s.inventory), "mine": s in mine,
+                 "look": s.look, "face": self._face(state.world_id, s.name)}
                 for s in state.seats if s.player_id or not state.party
             ],
         }  # fmt: skip
+
+    def _face(self, world_id: str, name: str) -> str:
+        """Where the face of a story's hero is, when they are one of its ready heroes and
+        their face was drawn. A hero a player described has none here."""
+        world = self.engine.worlds.get(world_id)
+        for told in self.heroes(world) if world is not None else []:
+            if told["name"] == name:
+                return str(told["face"])
+        return ""
 
     # -- joining an app account to a Telegram one -----------------------------------------------
 

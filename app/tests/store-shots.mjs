@@ -112,6 +112,8 @@ try {
 
   // -- a story ---------------------------------------------------------------------------------
   await page.getByTestId(`world-${WORLD}`).click();
+  // A story asks who will be played before it begins: the first of them, here.
+  await page.getByTestId('begin-as').click({ timeout: 60000 });
   await page.getByTestId('goal').waitFor({ timeout: 120000 });
   await writing();
   await choices().first().waitFor({ timeout: 120000 });

@@ -22,7 +22,15 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-from paracosm.core.actions import Action, Choice, Deliverer, Reply, amend, parse_callback
+from paracosm.core.actions import (
+    Action,
+    Choice,
+    Deliverer,
+    Reply,
+    amend,
+    parse_callback,
+    start_of,
+)
 from paracosm.core.commons import COMMANDS as COMMONS_COMMANDS
 from paracosm.core.commons import MEDIA, SAY, SHARE, WALK
 from paracosm.core.counter import RATINGS
@@ -366,7 +374,8 @@ class Party:
             # These buttons sit under the line that says who may play.
             e._confirm(action)
         if key.startswith("start:"):
-            return self._open_world(store, turn, action, table, key.split(":", 1)[1])
+            # At a table each player takes a seat: who is played is never the button's.
+            return self._open_world(store, turn, action, table, start_of(key)[0])
         if key == "build":
             return e._ask_for_idea(store)
         if key == "surprise":

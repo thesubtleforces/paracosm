@@ -114,6 +114,14 @@ hero = "🎭 You are {name}, {concept}."
 hero_plain = "🎭 You are {name}."
 chosen = "▶ {label}"
 
+# Choosing who to play, in the app, before a story from the shelf begins. A chat begins
+# as the first of them, in one tap.
+[hero]
+ask = "Who will you be?"
+line = "{count} people it could happen to. The story is the same; what comes easily is not."
+best = "Best at {stat}"
+begin = "Begin as {name}"
+
 [lobby]
 # The first thing on the shelf is two lines that have already begun a story: this one, the
 # game's own, on a first visit, and after that one from a story on the shelf (each story's

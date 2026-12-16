@@ -19,7 +19,7 @@ Five places are always one tap away, in a bar at the bottom.
 
 | Place | What is there |
 | --- | --- |
-| Shelf | The story in progress, with its goal. Today's Daily. The starter worlds, each with its picture: one tap confirms the player is an adult and begins Scene 1. A box to describe a world of your own |
+| Shelf | The story in progress, with its goal. Today's Daily. The starter worlds, each with its picture. Tapping one asks "Who will you be?": its ready heroes, each with their face in an arch, the first chosen already, and one lamplight button that confirms the player is an adult and begins Scene 1. A story with one hero begins at the first tap. A box to describe a world of your own |
 | Story | The goal and where the story stands, fixed at the top and never scrolled away. Scenes with their dice. Choices as buttons. A box to say what you do instead. Only the newest scene's choices can be taken. An ending stands under its story's picture, in one wide arch, with a small arch for each ending the story has and the ones found lit |
 | Table | The quest log (goal, stakes, chapter, objectives, the clock), the map (every place the story has been, and where it is now), each hero's sheet and bag, and the story so far |
 | Passport | Every ending found, each in the arch of its story; the ones not found yet as empty arches, which begin the story again; what each hero kept |
@@ -173,6 +173,7 @@ listed there.
 | What the Game Master tells | `Told` in `src/components/ui.tsx`: the book face, on the page itself and not in a card | |
 | A card of the game's | `cardBlocks` in `src/components/reply-view.tsx`: a short line that a chat leads with an emoji is set as a heading, and the emoji is left to the chat | `tests/story.test.tsx` |
 | The arch | `src/components/arch.tsx`, the one shape a picture is ever cut to: a story on the passport, and the wide one over an ending (`rise` says how tall it stands for its width). With no picture it is filled with the story's own colours | `tests/passport.test.tsx`, `tests/story.test.tsx` |
+| Who will you be? | `src/components/hero-choice.tsx`, shown by the shelf (`src/app/index.tsx`) in place of itself, in the story's own colours. Up to four heroes stand two abreast, as drawn; more stand three abreast, so that all are seen at once. The button is pinned under them. The one chosen is said to a screen reader as a choice among several | `tests/home.test.tsx`, `tests/look.test.tsx`; the browser test chooses, goes back, and begins |
 | An ending | `ReplyView` in `src/components/reply-view.tsx`: the arch from the feed's `art` and `look`, the count of endings as small arches (`endings`, in [API.md](API.md)), and its buttons laid out by what each does (`EndingChoices`): going on is the one lamplight button, the scene and the chronicle share a row, the three ratings share a row, telling another story is a line. A button it does not know keeps a row of its own, so nothing the game offers is ever dropped | `tests/story.test.tsx`; the browser test counts the arches at a real ending |
 | The app's own pictures | `scripts/icons.mjs` draws the icon, the splash and the page's icon from the mark | |
 
@@ -212,7 +213,7 @@ From `app/`, after `npm install`:
 | --- | --- |
 | `npm test` | 150 component tests: the client (a move by id, asking again, refusals), the first screen and every way of getting in, the front page, beginning a story from the shelf and what is shown when the game says no or asks something first, the story screen's goal header, the table screen for a private chat and for a group, the terms and notices, the Plans screen with the store stood in, deleting an account and reporting a scene, Sign in with Apple and the age signal, notifications, and pictures, clips, voice and the dice |
 | `npm run typecheck` | The TypeScript compiles |
-| `npm run e2e` | Builds the pages, starts the engine on stand-in models (no keys, nothing spent) serving them from its own address as a server does, and drives them in a real browser at phone size: 125 checks |
+| `npm run e2e` | Builds the pages, starts the engine on stand-in models (no keys, nothing spent) serving them from its own address as a server does, and drives them in a real browser at phone size: 136 checks |
 | `npm run site:check` | The pages committed in `site/` are what the app builds now. The build names each module by its path, so the same source gives the same files on every run and every machine |
 | `bash ios.sh --check` | The types, the component tests, and what the iPhone build will declare to Apple (15 lines), on any machine and with no account |
 

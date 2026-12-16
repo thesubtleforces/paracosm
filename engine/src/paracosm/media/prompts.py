@@ -109,12 +109,23 @@ def picture_prompt(
     return " ".join(part for part in parts if part)[:MAX_PROMPT]
 
 
+# A look often says what someone wears on their feet or carries at their belt, and a
+# model shown that draws the whole figure, small. Everyone in the game is an adult, and
+# a "small woman" drawn whole came back looking like a child: so both are said outright.
+PORTRAIT = (
+    "A close portrait of an adult, head and shoulders only, the face filling most of the frame"
+)
+FRAMED = "Nothing below the chest is in the picture. Plain background, even light."
+
+
 def portrait_prompt(style: str, look: str) -> str:
-    """A character alone, plainly lit, to draw their later scenes from."""
+    """A character alone, plainly lit, to draw their later scenes from, and to show as
+    their face."""
     return " ".join(
         part for part in (
             _sentence(style),
-            _sentence(f"A portrait, head and shoulders, of {look}, plain background, even light"),
+            _sentence(f"{PORTRAIT}: {look}"),
+            FRAMED,
             NEVER,
         ) if part
     )[:MAX_PROMPT]  # fmt: skip

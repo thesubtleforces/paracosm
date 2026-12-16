@@ -1,6 +1,7 @@
-import { render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Text } from 'react-native';
 
+import HomeScreen from '@/app/index';
 import StoryScreen from '@/app/story';
 import TableScreen from '@/app/table';
 import { Body, Button, Card } from '@/components/ui';
@@ -251,6 +252,35 @@ test('an older game says nothing of a picture, and an ending stands without an a
   await screen.findByText('It ends.');
   expect(screen.queryByTestId('ending-arch')).toBeNull();
   expect(screen.getByText('9 turns')).toBeTruthy();
+});
+
+test('choosing who to play is the first thing done inside a story: the app wears its colours, and the shelf is quiet again', async () => {
+  const shelf: Home = {
+    ...home,
+    open: null,
+    worlds: [
+      {
+        id: 'silent-bell', title: 'The Silent Bell', pitch: 'Ring the bell.', emoji: '', art: '', look: BELL,
+        data: 'c1:0:start:silent-bell',
+        heroes: [
+          { name: 'Ilse Brandt', concept: 'the ringer’s apprentice', look: 'a slight young woman', best: 'Wits', face: '', data: 'c1:0:start:silent-bell' },
+          { name: 'Per Aldane', concept: 'the constable', look: 'a broad, tidy man', best: 'Presence', face: '', data: 'c1:0:start:silent-bell:1' },
+        ],
+      },
+    ],
+  };
+  await open(<HomeScreen />, { 'GET /v1/home': [HOME, { status: 200, body: shelf }] });
+  await screen.findByTestId('world-silent-bell');
+  expect(worn()).toBe(`${Colors.background} ${Colors.accent} dark`); // the shelf is by itself
+  await fireEvent.press(screen.getByTestId('world-silent-bell'));
+  await waitFor(() => expect(worn()).toBe('#0F1B2B #F2C879 dark'));
+  // The one chosen stands in a ring of the story's own light, and the button is that light.
+  expect(screen.getByRole('button', { name: 'Begin as Ilse' })).toHaveStyle({ backgroundColor: '#F2C879' });
+  expect(screen.getByText('Best at Wits')).toHaveStyle({ color: '#F2C879' });
+  // A hero with no face drawn stands in an arch of the story's own ground.
+  expect(screen.getByTestId('hero-face-0')).toHaveStyle({ backgroundColor: '#0F1B2B' });
+  await fireEvent.press(screen.getByRole('button', { name: 'Back to the shelf' }));
+  await waitFor(() => expect(worn()).toBe(`${Colors.background} ${Colors.accent} dark`));
 });
 
 const table = (look?: Look | null): TableView => ({

@@ -477,8 +477,13 @@ def cmd_worlds(args: argparse.Namespace, svc: Services) -> int:
             return 2
         made = make_starter_art(
             svc, library, Fal(key), load_media(), WORLDS_DIR, only=args.ids, force=args.force,
+            # Either word alone names the one kind; neither, and both are made.
+            openings=args.openings or not args.faces, faces=args.faces or not args.openings,
             line=args.line,
         )  # fmt: skip
+        kept = sum(art.status == "kept" for art in made)
+        if kept:
+            print(f"{kept} already there and kept (--force makes them again)")
         return 1 if any(art.status == "failed" for art in made) else 0
     if args.action == "build":
         router = build_router(svc.ledger, svc.events, fake=args.fake_llm)
@@ -2464,6 +2469,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="also replace plans written for an older version of the game",
     )  # fmt: skip
     worlds.add_argument("--fake-llm", action="store_true", help="scripted plans, no network")
+    worlds.add_argument("--faces", action="store_true", help="art: only the heroes' faces")
+    worlds.add_argument("--openings", action="store_true", help="art: only the opening pictures")
     worlds.add_argument("--line", default="starter_content", help="budget line to charge")
     worlds.add_argument("--tier", default="top", help="which planner models to use")
     worlds.set_defaults(func=cmd_worlds)

@@ -389,7 +389,9 @@ def test_a_story_is_played_through_the_api_from_the_shelf_to_its_ending(rig: Rig
     app.sign_in()
     status, home = app.call("GET", "/v1/home")
     assert status == 200 and home["player"]["new"] is True and home["open"] is None
-    assert home["worlds"] == [{
+    (world,) = home["worlds"]
+    heroes, worn = world.pop("heroes"), world.pop("look")
+    assert world == {
         "id": DEMO_ID, "title": "The Drowned Light", "emoji": "🗼",
         "pitch": (
             "You are the lighthouse keeper's apprentice on the night the lamp goes dark. "
@@ -398,7 +400,10 @@ def test_a_story_is_played_through_the_api_from_the_shelf_to_its_ending(rig: Rig
         ),
         "genre": "storm-night mystery",
         "art": f"/v1/art/{DEMO_ID}/opening.jpg", "data": f"c1:0:start:{DEMO_ID}",
-    }]  # fmt: skip
+    }  # fmt: skip
+    # Who can be played, and the colours worn while one is chosen (more of both below).
+    assert [hero["name"] for hero in heroes] == ["Mira Voss", "Tobias Kell"]
+    assert worn == {**DEMO_LOOK, "light": False}
     assert app.call("GET", home["worlds"][0]["art"], raw=True) == (200, ART)
     # The app's first screen says what the stories are before it shows them, as the chat does.
     assert home["words"]["shelf"].startswith("One story is ready, and it has more than one ending.")
@@ -477,6 +482,65 @@ def two_stories() -> WorldLibrary:
     plain.look = {}
     library.add(plain, demo_spine())
     return library
+
+
+def test_the_shelf_says_who_can_be_played_and_a_story_begins_as_the_one_chosen(rig: Rig) -> None:
+    """In the app a story from the shelf asks who will be played before it begins. A chat
+    begins as the first of them, in one tap."""
+    folder = rig.front.worlds_dir / DEMO_ID
+    (folder / "hero-2.jpg").write_bytes(b"\xff\xd8\xff the pilot's face")
+    (folder / "hero-3.jpg").write_bytes(b"\xff\xd8\xff nobody's face")  # the story has two
+    app = rig.client()
+    app.sign_in()
+    home = app.call("GET", "/v1/home")[1]
+    mira, tobias = home["worlds"][0]["heroes"]
+    assert mira == {
+        "name": "Mira Voss", "concept": "the keeper's apprentice", "best": "Wits",
+        "look": demo_world().cast[0].look, "face": "",  # hers was never drawn
+        "data": f"c1:0:start:{DEMO_ID}",  # the first: what the shelf's own button sends
+    }  # fmt: skip
+    assert (tobias["name"], tobias["best"]) == ("Tobias Kell", "Might")
+    assert tobias["face"] == f"/v1/art/{DEMO_ID}/hero-2.jpg"
+    assert tobias["data"] == f"c1:0:start:{DEMO_ID}:1"
+    # The words the screen says are the game's own, each with a blank for the app to fill.
+    assert home["words"]["hero"] == {
+        "ask": "Who will you be?",
+        "line": "{count} people it could happen to. The story is the same; "
+                "what comes easily is not.",
+        "best": "Best at {stat}", "begin": "Begin as {name}",
+    }  # fmt: skip
+
+    # A face is the story's own picture, served as its opening is: to anyone, and nothing
+    # beside it. A file for a hero the story does not have is not served.
+    stranger = rig.client()
+    assert stranger.call("GET", tobias["face"], raw=True) == (200, b"\xff\xd8\xff the pilot's face")
+    for name in (
+        "hero-1.jpg",
+        "hero-3.jpg",
+        "hero-0.jpg",
+        "hero-2.png",
+        "hero-22.jpg",
+        "world.toml",
+    ):
+        assert stranger.call("GET", f"/v1/art/{DEMO_ID}/{name}")[0] == 404, name
+
+    scene = app.turn("tap", data=tobias["data"])["reply"]
+    assert scene["kind"] == "scene" and scene["text"].startswith("Rain comes sideways")
+    assert scene["hero"] == "🎭 You are Tobias Kell, a pilot off the harbour boats."
+    played = rig.state(app).seats
+    assert [seat.name for seat in played] == ["Tobias Kell"] and played[0].stats["might"] == 2
+    # The table's sheet shows the hero's own face, and says how they look.
+    (sheet,) = app.call("GET", "/v1/table")[1]["heroes"]
+    assert sheet["face"] == tobias["face"] and sheet["look"] == demo_world().cast[1].look
+
+    # The shelf's own button, and anyone the story does not have, is the first of them.
+    for data in (f"c1:0:start:{DEMO_ID}", f"c1:0:start:{DEMO_ID}:7", f"c1:0:start:{DEMO_ID}:x"):
+        other = rig.client()
+        other.sign_in()
+        opened = other.turn("tap", data=data)["reply"]
+        assert opened["hero"] == "🎭 You are Mira Voss, the keeper's apprentice.", data
+        (sheet,) = other.call("GET", "/v1/table")[1]["heroes"]
+        assert sheet["face"] == ""  # no face was drawn for her
 
 
 def test_the_app_is_told_a_storys_colours_and_told_again_when_another_story_begins(

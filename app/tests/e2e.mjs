@@ -166,14 +166,8 @@ try {
   check(await page.getByText('The Drowned Light').first().isVisible(), 'the shelf shows the starter story');
   await shot(page, '2-home');
 
-  await page.getByTestId('world-drowned-light').click();
-  await page.getByText('Rain comes sideways').waitFor();
-  const goal = page.getByTestId('goal');
-  check((await goal.innerText()).includes('Relight the lamp'), 'the goal is at the top of the story screen');
-  check((await goal.innerText()).includes('Chapter 1 of 3'), 'and so is where the story stands');
-  await shot(page, '3-scene-one');
   // Inside a story the app wears the story's own colours: the page itself, and the
-  // words on it. By itself, on the shelf, it was the quiet look.
+  // words on it. By itself, on the shelf, it is the quiet look.
   const ground = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   const QUIET = 'rgb(18, 20, 27)';
   const STORM = 'rgb(13, 23, 26)'; // the demonstration story's own ground
@@ -184,6 +178,35 @@ try {
     }
     return false;
   };
+  check(await wears(QUIET), 'the shelf is the app by itself, in the quiet look');
+
+  // A story from the shelf asks who will be played before it begins.
+  await page.getByTestId('world-drowned-light').click();
+  await page.getByText('Who will you be?').waitFor();
+  check(await wears(STORM), 'choosing who to play is already inside the story: the app wears its colours');
+  const told = await page.locator('body').innerText();
+  check(told.includes('Two people it could happen to.'), 'it says how many there are to choose from');
+  check(told.includes('Mira Voss') && told.includes('Tobias Kell'), 'and who they are');
+  check(told.includes('Best at Wits') && told.includes('Best at Might'), 'each with the one thing they do best');
+  check((await page.getByTestId('begin-as').innerText()).trim() === 'Begin as Mira', 'the first of them is chosen already');
+  check(told.includes('By choosing one you confirm you are 18 or older'), 'someone new is told there what beginning confirms');
+  await page.getByTestId('hero-1').click();
+  check((await page.getByTestId('begin-as').innerText()).trim() === 'Begin as Tobias', 'choosing another changes who the story begins as');
+  check((await page.getByTestId('hero-1').getAttribute('aria-checked')) === 'true', 'and says so to someone who is listening');
+  await shot(page, '2b-who-will-you-be');
+  await page.getByTestId('hero-back').click();
+  await page.getByTestId('shelf').waitFor();
+  check(await wears(QUIET), 'going back is the shelf again, quiet, with nothing begun');
+  await page.getByTestId('world-drowned-light').click();
+  await page.getByText('Who will you be?').waitFor();
+  check((await page.getByTestId('begin-as').innerText()).trim() === 'Begin as Mira', 'asked again, the first is chosen again');
+
+  await page.getByTestId('begin-as').click();
+  await page.getByText('Rain comes sideways').waitFor();
+  const goal = page.getByTestId('goal');
+  check((await goal.innerText()).includes('Relight the lamp'), 'the goal is at the top of the story screen');
+  check((await goal.innerText()).includes('Chapter 1 of 3'), 'and so is where the story stands');
+  await shot(page, '3-scene-one');
   check(await wears(STORM), 'the story screen takes the story’s own colours');
   check(
     (await page.getByText('Rain comes sideways').evaluate((words) => getComputedStyle(words).color)) === 'rgb(231, 240, 238)',

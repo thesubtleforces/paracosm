@@ -94,7 +94,7 @@ Everything is JSON. Every route but the first five needs `Authorization: Bearer 
 | --- | --- |
 | `GET /v1/health` | Whether it is up, its version, and the oldest app it will talk to |
 | `GET /v1/site` | What the site's front page says to anyone: the bot's address, the App Store address, whether the app is open to new installs, and `words`: the page's own words from the game's catalogue (`opening`, two lines that have already begun a story; `welcome`, the Game Master's greeting; `word`; `promise`; `promise_more`; `plain`). A page and a chat begin the same way because they read the same file |
-| `GET /v1/art/<world>/opening.jpg` | A starter world's own picture. Nothing else is served as a file |
+| `GET /v1/art/<world>/opening.jpg`, `GET /v1/art/<world>/hero-<n>.jpg` | A starter world's own picture, and the face of the nth of its ready heroes, counted from one. Nothing else is served as a file, and no face for a hero the story does not have |
 | `POST /v1/session/device` `{install, source}` | Sign in as a device. `source` is the start code that brought them, as after `/start` |
 | `POST /v1/session/telegram` `{init_data}` | Sign in from inside Telegram |
 | `POST /v1/session/end` | Sign out |
@@ -147,6 +147,28 @@ not on the shelf or has one ending: there `hint` is the Game Master's plain line
 shown. Only the endings the story's own plan has are counted. A plan is written again
 now and then, and an ending found under an earlier plan stays in the passport without
 being counted toward the ones there are to find today.
+
+**Who can be played.** Each story on the shelf (`worlds` in `GET /v1/home`) comes with
+its ready `heroes`, in the story's own order, and with its `look`, which the app wears
+while it asks who will be played:
+
+```json
+"heroes": [{"name": "Ilse Brandt", "concept": "the bell-ringer's apprentice", "best": "Wits",
+            "look": "a slight young woman in a wool coat too big for her, …",
+            "face": "/v1/art/silent-bell/hero-1.jpg", "data": "c1:0:start:silent-bell"},
+           {"name": "Matthias Roth", "…": "…", "data": "c1:0:start:silent-bell:1"}]
+```
+
+`data` is what choosing that hero sends as a tap: the story begins with them in it. The
+first hero's is the story's own `data`, which is all a chat's button ever sends, so a
+chat begins a story in one tap as its first hero. A number after the story that names
+nobody in its cast is read as the first. `best` is the one thing they do best, as it is
+written; `face` is empty for a hero whose face was never drawn; `look` is what a screen
+reader is given in place of the face. `words.hero` holds what the screen says, each with
+a blank for the app to fill: `{count}`, `{stat}`, `{name}`. A story with one ready hero,
+and any story of a game too old to send `heroes`, begins at one tap in the app too.
+The hero's `face` and `look` are sent again with their sheet (`heroes` in
+`GET /v1/table`), where the hero is one of the story's ready ones.
 
 **A story's own colours** are sent as `look`: with the story on the shelf (`open` in
 `GET /v1/home`), with its table (`story` in `GET /v1/table`), and with every answer to

@@ -107,4 +107,28 @@ test("opened from the player's own chat, the table is their own and says nothing
   expect(calls[1].url).toBe('http://game/v1/table');
   expect(screen.queryByTestId('group-note')).toBeNull();
   expect(screen.queryByText(/another player/)).toBeNull();
+  // A hero whose face was never drawn, and any hero of an older game, has none here.
+  expect(screen.queryByTestId('hero-face')).toBeNull();
+});
+
+test('the sheet shows the hero’s own face where one was drawn, and says how they look', async () => {
+  mockTelegram.startParam = '';
+  const drawn = {
+    ...view,
+    story: view.story && { ...view.story, party: false },
+    heroes: [{ ...view.heroes![0], face: '/v1/art/drowned-light/hero-1.jpg', look: 'a wiry woman in oilskins, salt in her hair' }],
+  };
+  const { api } = game({
+    'POST /v1/session/telegram': [SIGNED_IN],
+    'GET /v1/table': [{ status: 200, body: drawn }],
+  });
+  await render(
+    <SessionProvider api={api}>
+      <Opened />
+    </SessionProvider>,
+  );
+  await waitFor(() => screen.getByText('Mira Voss'));
+  // In the one shape, from the game's own address, and read out as the look it is a picture of.
+  expect(screen.getByTestId('hero-face-picture').props.source).toEqual({ uri: 'http://game/v1/art/drowned-light/hero-1.jpg' });
+  expect(screen.getByLabelText('a wiry woman in oilskins, salt in her hair')).toBeTruthy();
 });

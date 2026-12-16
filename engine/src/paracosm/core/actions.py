@@ -180,6 +180,22 @@ def make_callback(rules_version: int, seq: int, key: str) -> str:
     return data
 
 
+START = "start:"
+
+
+def start_key(world_id: str, who: int = 0) -> str:
+    """The key of a button that begins a story from the shelf. ``who`` is which of its
+    ready heroes is played: left out for the first of them, as a chat's buttons are."""
+    return f"{START}{world_id}:{who}" if who else f"{START}{world_id}"
+
+
+def start_of(key: str) -> tuple[str, int]:
+    """Which story a start button begins, and who is played in it. Anything that is not
+    a number after the story's name is the first hero."""
+    world_id, _, who = key[len(START) :].partition(":")
+    return world_id, int(who) if who.isdigit() and len(who) < 3 else 0
+
+
 def parse_callback(data: str) -> tuple[int, int, str] | None:
     """Read button data back. Returns (rules version, issuing turn, key) or None."""
     if not data.startswith(CALLBACK_PREFIX):

@@ -3,11 +3,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { useAsk } from '@/components/card-screen';
+import { HeroChoice } from '@/components/hero-choice';
 import { ReplyView } from '@/components/reply-view';
 import { Icon } from '@/components/icon';
 import { Body, Busy, Button, Card, Epigraph, Muted, Name, Said, Screen } from '@/components/ui';
 import { Colors, Fonts, Spacing } from '@/constants/theme';
-import type { Choice, Home } from '@/lib/api';
+import type { Choice, Home, World } from '@/lib/api';
+import { useWear } from '@/lib/look';
 import { useSession } from '@/lib/session';
 
 export default function HomeScreen() {
@@ -15,6 +17,10 @@ export default function HomeScreen() {
   const [home, setHome] = useState<Home | null>(null);
   const [failed, setFailed] = useState('');
   const [idea, setIdea] = useState('');
+  // A story from the shelf whose hero is being chosen. From there on the app is inside
+  // that story and wears its colours; on the shelf it is by itself.
+  const [choosing, setChoosing] = useState<World | null>(null);
+  useWear(choosing ? (choosing.look ?? null) : null);
   // Beginning a story is a question put to the game. If a story begins, the story screen
   // takes over. Anything else the game says (the doors are closed, a place in the line, a
   // choice of length, an allowance used up) is its answer, and is shown here.
@@ -64,10 +70,26 @@ export default function HomeScreen() {
           label="Back to the shelf"
           onPress={() => {
             clear();
+            setChoosing(null);
             void load().catch(() => undefined);
           }}
         />
       </Screen>
+    );
+  }
+  if (choosing) {
+    return (
+      <HeroChoice
+        world={choosing}
+        words={home.words}
+        // Beginning is a new player's word that they are an adult: said where they tap.
+        adults={home.player.new ? home.words.adults : undefined}
+        absolute={(url) => api.absolute(url)}
+        busy={busy}
+        problem={problem}
+        onBegin={(hero) => void begin({ kind: 'tap', data: hero.data })}
+        onBack={() => setChoosing(null)}
+      />
     );
   }
   return (
@@ -117,7 +139,11 @@ export default function HomeScreen() {
               accessibilityLabel={`Begin ${world.title}`}
               testID={`world-${world.id}`}
               disabled={busy}
-              onPress={() => void begin({ kind: 'tap', data: world.data })}>
+              // A story with several to play asks who first. One with a single hero, and
+              // any story of an older game, begins at this tap.
+              onPress={() =>
+                (world.heroes?.length ?? 0) > 1 ? setChoosing(world) : void begin({ kind: 'tap', data: world.data })
+              }>
               <Card style={styles.world}>
                 {world.art ? (
                   <Image source={{ uri: api.absolute(world.art) }} style={styles.art} accessibilityLabel="" />

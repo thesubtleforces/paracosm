@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { Arch } from '@/components/arch';
 import { Icon } from '@/components/icon';
 import { Body, Busy, Card, Muted, Screen, Title } from '@/components/ui';
 import { Fonts, Spacing } from '@/constants/theme';
@@ -108,11 +109,19 @@ export default function TableScreen() {
 
       {(view.heroes ?? []).map((hero) => (
         <Card key={hero.name}>
-          <Text style={styles.heading} accessibilityRole="header">
-            {hero.name}
-            {hero.mine ? '' : ' (another player)'}
-          </Text>
-          {hero.concept ? <Muted>{hero.concept}</Muted> : null}
+          <View style={styles.who}>
+            {hero.face ? (
+              // The hero's own face, in the one shape: drawn once, when the story was made.
+              <Arch width={64} rise={0.9} uri={api.absolute(hero.face)} label={hero.look} testID="hero-face" />
+            ) : null}
+            <View style={styles.fill}>
+              <Text style={styles.heading} accessibilityRole="header">
+                {hero.name}
+                {hero.mine ? '' : ' (another player)'}
+              </Text>
+              {hero.concept ? <Muted>{hero.concept}</Muted> : null}
+            </View>
+          </View>
           <Body>
             HP {hero.hp} of {hero.hp_max}
             {hero.conditions.length ? ` · ${hero.conditions.join(', ')}` : ''}
@@ -149,6 +158,7 @@ const useStyles = makeStyles((colours) => ({
   goal: { flex: 1, color: colours.accent, fontFamily: Fonts.sansBold },
   place: { flexDirection: 'row', gap: Spacing.two, alignItems: 'center' },
   top: { flexDirection: 'row', gap: Spacing.two, alignItems: 'flex-start' },
+  who: { flexDirection: 'row', gap: Spacing.three - 4, alignItems: 'center' },
   fill: { flex: 1 },
   box: { width: 14, height: 14, margin: 2, borderRadius: 3, borderWidth: 1.5, borderColor: colours.muted },
   dot: { width: 8, height: 8, borderRadius: 4, marginHorizontal: 6, backgroundColor: colours.line },
