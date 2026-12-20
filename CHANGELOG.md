@@ -10,6 +10,11 @@ the main changes are listed.
 
 ## 20 December 2026
 
+- `3dbbfa8` At a table in a group chat: asking for a world of your own now opens a reply box
+  for whoever asked and says to reply to it (before, the description never reached the
+  game); a seat is taken with a button that reads "Join as" and the hero's name; a choice
+  somebody has taken says so; and how a table plays is the first thing a group is told.
+  Group privacy stays on. (Test log 5, 7, 13, 21)
 - `212472b` This list. `paracosm changes` prints it on the machine the game runs on, and
   `paracosm update` now ends by saying what is new since the version that machine had.
 - `58d49e1` The checks owed on the two fixes below were run, and both hold. The browser
