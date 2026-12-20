@@ -492,25 +492,87 @@ def test_a_plan_with_consistent_characters_draws_scenes_from_the_heros_portrait(
     assert table.spent() == round(0.008 + 0.009 * 2, 4)
 
 
-def test_an_ending_gets_a_picture_and_then_a_clip_when_the_plan_has_one(table: Table) -> None:
-    table.plan(ALICE, "worldbuilder")
-    table.begin(ALICE)
-    table.bench.say(ALICE, ALICE, "ooc: fewer pictures")
-    before = table.left(ALICE, "cutscenes")
-    for _ in range(12):
-        if table.bench.state(ALICE).ended:
+def to_the_ending(table: Table, user: int = ALICE) -> int:
+    """Play to the ending with nothing made on the way. Returns how many pieces the chat
+    had been sent by then, so that what the ending adds can be told apart."""
+    table.begin(user)
+    for _ in range(14):
+        if table.bench.state(user).ended:
             break
-        table.bench.tap(ALICE, ALICE, 0)
-    assert table.bench.state(ALICE).ended
+        tap_only(table, user)
+    assert table.bench.state(user).ended
+    return len(table.media(user))
+
+
+def pieces(table: Table, since: int, user: int = ALICE) -> list[str]:
+    return [m.split(":", 1)[0] for m in table.media(user)[since:]]
+
+
+def test_in_a_chat_an_ending_is_shown_by_its_clip_and_not_by_its_picture_as_well(
+    table: Table,
+) -> None:
+    """From the private test: the ending came with a picture and then a clip of the same
+    scene. A clip begins on its picture, so in a chat that was the scene twice over."""
+    table.plan(ALICE, "worldbuilder")
+    before = table.left(ALICE, "cutscenes")
+    shown = to_the_ending(table)
+
     table.bench.run_jobs()
-    kinds = [m.split(":", 1)[0] for m in table.media(ALICE)]
-    assert kinds[0] == "photo" and kinds[-2:] == ["photo", "video"]
+
+    assert pieces(table, shown) == ["video"]
     assert table.left(ALICE, "cutscenes") == before - 1
     assert table.spent("video") == 0.20
+    # The picture was made all the same: the clip begins from it, and an ending's is kept.
     clip = next(s["body"] for s in table.vendor.sent
                 if s["method"] == "POST" and "image-to-video" in s["url"])  # fmt: skip
     assert clip["image_url"].startswith("https://v3b.fal.media/")
     assert clip["prompt_expansion_mode"] == "disabled" and clip["duration"] == 5
+    statuses = [status for _, status in table.rows()]
+    assert statuses.count("held") == 1 and ("clip", "sent") in table.rows()
+
+
+def test_a_clip_that_cannot_be_made_gives_the_place_back_to_its_picture(table: Table) -> None:
+    table.plan(ALICE, "worldbuilder")
+    shown = to_the_ending(table)
+    until_a_clip_is_asked_for(table)
+    assert pieces(table, shown) == []  # the picture is made, and waits with the clip's job
+    table.vendor.down = HttpError(503, "busy")
+
+    table.bench.run_jobs()
+
+    assert pieces(table, shown) == ["photo"]
+    assert ("clip", "failed") in table.rows()
+    assert table.spent("video") == 0.0
+
+
+def test_a_clip_nobody_has_left_gives_the_place_back_to_its_picture(table: Table) -> None:
+    table.plan(ALICE, "worldbuilder")
+    shown = to_the_ending(table)
+    until_a_clip_is_asked_for(table)
+    player = table.svc.identities.player_for("telegram", ALICE)
+    table.svc.entitlements.record(player.id, "cutscenes", table.left(ALICE, "cutscenes"), "spent")
+
+    table.bench.run_jobs()
+
+    assert pieces(table, shown) == ["photo"]
+    assert ("clip", "skipped") in table.rows()
+
+
+def test_where_a_scene_is_drawn_under_its_picture_the_picture_is_shown_and_then_the_clip(
+    table: Table, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only a chat shows a scene by one piece. Anywhere else the picture is part of the
+    page, and the clip comes under it."""
+    from paracosm.media import studio
+
+    monkeypatch.setattr(studio, "ONE_PIECE", ())
+    table.plan(ALICE, "worldbuilder")
+    shown = to_the_ending(table)
+
+    table.bench.run_jobs()
+
+    assert pieces(table, shown) == ["photo", "video"]
+    assert "held" not in [status for _, status in table.rows()]
 
 
 def tap_only(table: Table, user: int = ALICE) -> None:

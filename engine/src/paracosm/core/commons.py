@@ -17,7 +17,7 @@ from paracosm.core.actions import Action, Choice, Reply
 from paracosm.core.outcome import TurnOutcome
 from paracosm.game.models import CampaignState
 from paracosm.game.spine import Ending, Spine
-from paracosm.game.text import number_word
+from paracosm.game.text import number_word, shorten
 from paracosm.safety.classifier import classify
 from paracosm.store.identities import Player
 from paracosm.store.tables import TableStore
@@ -324,9 +324,10 @@ class Commons:
             lines.append(self._t("passport.carried"))
         unfound = [s for s in shelves if self.e.worlds.get(s.world_id) and s.found < s.total]
         choices = [
-            Choice(key=f"start:{shelf.world_id}", label=shelf.title[:44], emoji="🔁")
+            Choice(key=f"start:{shelf.world_id}", emoji="🔁",
+                   label=shorten(self._t("passport.replay", title=shelf.title), 56))
             for shelf in unfound[:3]
-        ]
+        ]  # fmt: skip
         if unfound:
             lines.extend(["", self._t("passport.again")])
         return self._card(lines, choices)

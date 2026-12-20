@@ -204,7 +204,11 @@ def test_what_a_hero_picked_up_is_kept_and_goes_into_the_next_story(svc: Service
 
     start(bench)
     opening = bench.scenes(ALICE)[-1]
-    assert "You still carry the keeper's brass key, kept from The Drowned Light." in opening.text
+    # Said as what it is: a thing in the new hero's pack, and where it is from.
+    assert (
+        "In your pack: the keeper's brass key, your keepsake from The Drowned Light."
+        in opening.text
+    )
     hero = bench.state(ALICE).seats[0]
     assert hero.inventory[-1] == "the keeper's brass key"
     # Choosing a different hero does not leave it behind.
@@ -240,9 +244,12 @@ def test_the_passport_lists_endings_found_and_what_was_kept(svc: Services) -> No
     total = bench.services.passport.stamps(pid(bench, ALICE))[0].endings_total
     assert page.text.startswith("🛂 Your passport")
     assert f"  • The Drowned Light: 1 of {total}" in page.text
+    assert "What you kept, one thing from each story you finish:" in page.text
     assert "  • a storm glass, from The Drowned Light" in page.text
-    assert "There are endings here you have not found:" in page.text
-    assert [b["text"] for b in page.buttons()] == ["🔁 The Drowned Light"]
+    # The card ends on a whole sentence: a screen that shows it without its buttons used
+    # to end on a colon with nothing after it. Which endings are left is said nowhere.
+    assert page.text.endswith("A story told again can end another way.")
+    assert [b["text"] for b in page.buttons()] == ["🔁 Tell The Drowned Light again"]
     bench.tap(ALICE, ALICE, 0)
     # Going back for another ending, they are asked who they will be this time...
     assert bench.last(ALICE).text.startswith("🎭 Who will you be?")
@@ -284,8 +291,8 @@ def test_a_story_told_anew_counts_only_the_endings_it_has_today(svc: Services) -
     anew = f"told anew since you finished it, with {len(has)} endings to find"
     assert f"  • The Drowned Light: {anew}" in page.text
     # It is offered again: there are endings here that were never reached.
-    assert "There are endings here you have not found:" in page.text
-    assert [b["text"] for b in page.buttons()] == ["🔁 The Drowned Light"]
+    assert page.text.endswith("A story told again can end another way.")
+    assert [b["text"] for b in page.buttons()] == ["🔁 Tell The Drowned Light again"]
 
     # One of today's found, and then all of them, however many of last year's there are.
     stamp(has[0])

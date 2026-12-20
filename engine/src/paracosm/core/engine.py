@@ -112,7 +112,7 @@ from paracosm.game.referee import RefereeInvalid, check_from_ruling, referee_req
 from paracosm.game.saga import INFINITE, SAGAS, first_frame, goes_on, is_last, next_arc, place
 from paracosm.game.saga import begin as begin_saga
 from paracosm.game.saga import frame as saga_frame
-from paracosm.game.spine import Spine
+from paracosm.game.spine import Ending, Spine
 from paracosm.game.text import number_word
 from paracosm.game.verbs import (
     CODE_VERBS,
@@ -1585,9 +1585,14 @@ class Engine:
             state.ended = True
             state.ending_id = direction.ending.id if direction.ending else None
             extra["title"] = direction.ending.title if direction.ending else self._t("ending.title")
+            extra.update(self.end_marks(direction.ending))
             if state.saga is not None:
                 key = "saga.ends" if is_last(state.saga) else "saga.arc_ends"
                 extra["title"] = self._t(key, place=place(state.saga), title=extra["title"])
+                # An arc that closes is not the end of its story: the mark under it says
+                # which arc ended, and how, and "THE END" is left for the last.
+                extra["mark"] = extra["title"]
+                extra.pop("yours", None)
             extra["stats"] = self._ending_stats(state, store.roll_log(campaign.id))
             outbox.append(
                 {
@@ -1683,6 +1688,7 @@ class Engine:
                 choices=(
                     *onward,
                     Choice(key="new", label=self._t("ending.again"), emoji="📖"),
+                    *self.replay_choice(action.player_id, state, spine),
                     *keep,
                     *self.counter.rating_choices(),
                 ),
@@ -1910,6 +1916,25 @@ class Engine:
         has = {ending.id for ending in spine.endings}
         before = self.svc.passport.found(player_id, state.world_id)
         return min(total, len((before & has) | {state.ending_id})), total
+
+    def end_marks(self, ending: Ending | None) -> dict[str, str]:
+        """What a chat is shown under a story's last scene, so that nobody has to work out
+        from the telling that it was the last: the end said outright, and which ending
+        this was. A screen that draws an ending says both in its own way."""
+        marks = {"mark": self._t("ending.title")}
+        if ending is not None and ending.title:
+            marks["yours"] = self._t("ending.yours", title=ending.title)
+        return marks
+
+    def replay_choice(
+        self, player_id: str, state: CampaignState, spine: Spine | None
+    ) -> tuple[Choice, ...]:
+        """The same story from its start, offered where it has just ended: that is how
+        another of its endings is found. Only for a story from the shelf with more than
+        one: a story of a player's own, and the Daily, are on no shelf to be taken from."""
+        if self.endings_found(player_id, state, spine) is None:
+            return ()
+        return (Choice(key=start_key(state.world_id), label=self._t("ending.replay"), emoji="🔁"),)
 
     def ending_aside(self, player_id: str, state: CampaignState, spine: Spine | None) -> str:
         """The line under an ending. For a story from the shelf it says how many of its

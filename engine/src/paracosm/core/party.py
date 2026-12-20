@@ -92,7 +92,7 @@ from paracosm.game.pacing import (
     update_recap,
 )
 from paracosm.game.spine import Spine
-from paracosm.game.text import shorten
+from paracosm.game.text import number_word, shorten
 from paracosm.game.verbs import (
     CODE_VERBS,
     fourth_wall_reply,
@@ -1386,6 +1386,7 @@ class Party:
             state.ended = True
             state.ending_id = direction.ending.id if direction.ending else None
             extra["title"] = direction.ending.title if direction.ending else self._t("ending.title")
+            extra.update(e.end_marks(direction.ending))
             extra["stats"] = e._ending_stats(state, store.roll_log(campaign.id))
             outbox.append(
                 {
@@ -1428,10 +1429,22 @@ class Party:
             kind="ending" if ended else "scene", extra=extra,
         )  # fmt: skip
         if ended:
+            # The same story again is how another of its endings is found. Whoever taps
+            # it hosts the next telling, as whoever chooses a story from the shelf does.
+            someone = next((seat.player_id for seat in state.seats if seat.player_id), "")
+            again = e.replay_choice(someone, state, spine)
             reply = amend(
                 reply,
+                # The host's word on it. Each player's own count of endings differs, so
+                # the story's is said: how many it has.
+                hint=(
+                    self._t("ending.table_of", total=number_word(len(spine.endings)))
+                    if again and spine is not None
+                    else self._t("ending.table")
+                ),
                 choices=(
                     Choice(key="new", label=self._t("ending.again"), emoji="📖"),
+                    *again,
                     *e.counter.rating_choices(),
                 ),
             )

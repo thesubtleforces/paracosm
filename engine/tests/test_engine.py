@@ -299,6 +299,56 @@ def test_a_number_that_is_not_on_the_menu_costs_nothing(bench: Bench) -> None:
     assert bench.state(ALICE).turn == 1
 
 
+def play_to_the_end(bench: Bench) -> Any:
+    begin_story(bench)
+    for _ in range(40):
+        if bench.state_or_none(ALICE) is None:
+            break
+        bench.tap(ALICE, ALICE, 0)
+    return bench.scenes(ALICE)[-1]
+
+
+def test_an_ending_says_it_is_the_end_and_which_ending_it_was(bench: Bench) -> None:
+    """From the private test: two players reached an ending and worked out that the story
+    was over only by reading the telling. Its name stood in bold above the last scene, and
+    read as one more chapter's heading."""
+    ending = play_to_the_end(bench)
+    told, _, after = ending.text.partition("</blockquote>")
+
+    assert "<b>" not in told  # nothing stands over the last scene as a heading would
+    lines = [line for line in after.splitlines() if line.strip()]
+    title = bench.services.passport.stamps(
+        bench.services.identities.find_player("telegram", ALICE).id  # type: ignore[union-attr]
+    )[0].ending_title
+    assert lines[0] == "<b>THE END</b>"
+    assert lines[1] == f"Your ending: {title}" and title
+    assert "turns" in lines[2] and "rolls" in lines[2]
+    assert lines[3].startswith("<i>Well played. That is one of this story's")
+
+
+def test_the_story_just_ended_can_be_told_again_from_its_ending(bench: Bench) -> None:
+    ending = play_to_the_end(bench)
+    assert bench.state_or_none(ALICE) is None
+
+    bench.tap_label(ALICE, ALICE, "Tell this one again")
+
+    # A second story asks who is played; the first hero's button begins it.
+    assert bench.last(ALICE).text.startswith("🎭 Who will you be?")
+    bench.tap(ALICE, ALICE, 0)
+    again = bench.state(ALICE)
+    assert again.world_id == "drowned-light" and again.turn == 0
+    assert ending.message_id != bench.scenes(ALICE)[-1].message_id
+
+
+def test_an_ending_written_before_the_end_was_marked_still_shows_its_name() -> None:
+    from paracosm.core.actions import Reply
+    from paracosm.telegram.render import render_text
+
+    old = Reply(kind="ending", text="It is done.", extra={"title": "The Light Returns"})
+
+    assert render_text(old).startswith("<b>The Light Returns</b>\n\n<blockquote>It is done.")
+
+
 def test_a_whole_story_reaches_its_ending(bench: Bench) -> None:
     begin_story(bench)
     for _ in range(40):
@@ -306,12 +356,13 @@ def test_a_whole_story_reaches_its_ending(bench: Bench) -> None:
             break
         bench.tap(ALICE, ALICE, 0)
     ending = bench.scenes(ALICE)[-1]
-    assert "<b>" in ending.text and "turns" in ending.text
+    assert "turns" in ending.text
     assert [b["text"] for b in ending.buttons()] == [
-        "➡️ Continue this story", "📖 Tell another story", "👍", "👌", "👎",
+        "➡️ Continue this story", "📖 Tell another story", "🔁 Tell this one again",
+        "👍", "👌", "👎",
     ]  # fmt: skip
     rows = ending.reply_markup["inline_keyboard"]
-    assert [len(row) for row in rows] == [1, 1, 3]  # the three ratings share one row
+    assert [len(row) for row in rows] == [1, 1, 1, 3]  # the three ratings share one row
     player = bench.services.identities.find_player("telegram", ALICE)
     assert player is not None and player.stories_finished == 1
     assert bench.services.events.count("story.ended") == 1

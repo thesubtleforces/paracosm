@@ -320,6 +320,17 @@ cost $0.19 and took about 70 seconds: the retelling kept to the record, and the 
 recognisably the same person in all three pictures. The cost model still carries the
 plan's assumption of $0.40 a chronicle until play measures it.
 
+## One piece for one scene, in a chat
+
+A clip begins on the picture of its scene. In a chat each is a message of its own, so an
+ending with both was the same scene twice over, which is how the private test saw it
+(15 December 2026). In a chat a clip now stands in for its picture: the picture is still
+made, because the clip is made from it and an ending's is kept with the story, but it is
+not sent. It waits with the clip's job, and is shown after all if the clip cannot be made
+or nobody has one left. Where a scene is drawn under its picture (the app), the picture is
+part of the page and the clip comes under it, as before. Which platforms show one piece is
+`ONE_PIECE` in `media/studio.py`.
+
 ## Not done here
 
 - **The longer cutscene is built, and switched off.** The plan named a second way to

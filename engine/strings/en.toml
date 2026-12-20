@@ -230,6 +230,8 @@ lines = [
 
 [ending]
 title = "THE END"
+# In a chat, under the last scene: which ending this was, by its own name.
+yours = "Your ending: {title}"
 stats = "{turns} turns · {won} of {rolls} rolls went your way"
 stats_no_rolls = "{turns} turns, and not one roll of the dice"
 # The line under an ending: the host's, and how many of the story's endings are now found.
@@ -237,9 +239,14 @@ aside = "Well played. Another?"
 found_first = "Well played. That is one of this story's {total} endings."
 found_more = "Well played. That makes {found} of its {total} endings."
 found_all = "Well played. You have now found all {total} of its endings."
+# The same at a table, where each player's own count differs: the story's is said.
+table = "Well played, all of you."
+table_of = "Well played, all of you. That is one of this story's {total} endings."
 # The same count, beside a row of small arches in the app.
 count = "{found} of {total} endings"
 again = "Tell another story"
+# The same story from its start: how another of its endings is found.
+replay = "Tell this one again"
 continue = "Continue this story"
 continue_locked = "Continuing a story is not open yet."
 
@@ -624,18 +631,25 @@ shelf = "  • {title}: {found} of {total}"
 shelf_anew = "  • {title}: told anew since you finished it, with {total} endings to find"
 shelf_one = "  • {title}"
 more = "  … and {n} more"
-keepsakes = "What you kept:"
+keepsakes = "What you kept, one thing from each story you finish:"
 keepsake = "  • {item}, from {title}"
 carried = "The newest one goes with your hero into the next story."
-again = "There are endings here you have not found:"
+# Above the buttons that tell a story again. It is a whole sentence, for a screen that shows
+# the card without its buttons, and it says nothing of which endings are left: the count
+# beside each story is all that is told.
+again = "A story told again can end another way."
+replay = "Tell {title} again"
 # The same, as the app draws it: arches, one for each ending found.
 line = "Every ending you have found, and what you carried out of it."
 count = "Endings found · {found} of {of}"
 not_yet = "Not found yet"
 kept = "What you kept"
+# Under that heading in the app, and a place for each story on the shelf not yet finished.
+kept_how = "One thing from each story you finish. The newest goes with your hero into the next."
+kept_none = "Nothing kept yet"
 kept_from = "Kept from {title}"
 founder = "Founder No. {n}"
-brought = "You still carry {item}, kept from {title}."
+brought = "In your pack: {item}, your keepsake from {title}."
 
 [saves]
 title = "📚 Your stories"

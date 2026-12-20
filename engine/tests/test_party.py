@@ -992,6 +992,34 @@ def test_a_reply_box_after_a_tap_with_nobody_to_name_opens_for_everyone(
     assert ask.reply_markup == {"force_reply": True} and ask.reply_to is None
 
 
+# -- the end of a table's story --------------------------------------------------------------------
+
+
+def test_a_tables_ending_says_it_is_the_end_and_offers_the_story_again(bench: Bench) -> None:
+    begin(bench, BOB)
+    for _ in range(14):
+        if bench.state_or_none(GROUP) is None:
+            break
+        for user in (ALICE, BOB):
+            buttons = [b for b in scene(bench).buttons() if b["text"][:1].isdigit()]
+            if buttons:
+                press(bench, user, buttons[0]["text"])
+    ending = scene(bench)
+    told, _, after = ending.text.partition("</blockquote>")
+
+    assert "comes to its end" in told and "<b>" not in told
+    lines = [line for line in after.splitlines() if line.strip()]
+    assert lines[0] == "<b>THE END</b>" and lines[1].startswith("Your ending: ")
+    # Each player's own count differs, so the story's is said, to all of them.
+    assert lines[-1] == "<i>Well played, all of you. That is one of this story's two endings.</i>"
+    labels = [b["text"] for b in ending.buttons()]
+    assert labels[:2] == ["📖 Tell another story", "🔁 Tell this one again"]
+
+    press(bench, BOB, "Tell this one again")  # whoever taps it hosts the next telling
+    card = bench.last(GROUP)
+    assert "The Drowned Light" in card.text and "Bob (host)" in card.text
+
+
 # -- a choice somebody has taken ------------------------------------------------------------------
 
 

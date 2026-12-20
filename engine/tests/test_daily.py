@@ -161,6 +161,7 @@ def test_a_player_gets_one_go_at_the_days_chapter_and_then_sees_how_it_ended(ben
     ending = bench.scenes(ALICE)[-1]
     labels = [b["text"] for b in ending.buttons()]
     assert "📖 Tell another story" in labels and not any("Continue" in text for text in labels)
+    assert not any("again" in text for text in labels)  # the Daily is told once
     card = bench.last(ALICE)
     assert card.text.startswith(
         "🗓 The Daily · The Lamp Road, chapter 1.\nYou reached “The Light Returns”."

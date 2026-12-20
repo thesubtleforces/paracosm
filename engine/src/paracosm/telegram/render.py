@@ -25,9 +25,15 @@ def render_text(reply: Reply) -> str:
     if reply.kind in ("scene", "ending"):
         if reply.dice_line:
             parts.append(f"<i>{esc(reply.dice_line)}</i>")
-        if reply.kind == "ending" and extra.get("title"):
-            parts.append(f"<b>{esc(extra['title'])}</b>")
+        closes = reply.kind == "ending" and bool(extra.get("mark"))
+        if reply.kind == "ending" and extra.get("title") and not closes:
+            parts.append(f"<b>{esc(extra['title'])}</b>")  # an ending written by an older version
         parts.append(f"<blockquote>{esc(reply.text)}</blockquote>")
+        if closes:
+            # The end, said outright and after the telling, with which ending this was:
+            # a name in bold above a last scene read as one more chapter's heading.
+            mark = f"<b>{esc(extra['mark'])}</b>"
+            parts.append(f"{mark}\n{esc(extra['yours'])}" if extra.get("yours") else mark)
         if extra.get("hero_line"):
             parts.append(esc(extra["hero_line"]))
         if extra.get("goal_line"):

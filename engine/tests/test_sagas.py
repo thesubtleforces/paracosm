@@ -158,7 +158,10 @@ def test_an_epic_is_five_arcs_each_with_its_own_ending_and_a_goal_always_in_view
         ending = bench.scenes(ALICE)[-1]
         labels = [b["text"] for b in ending.buttons()]
         if arc < 5:
-            assert f"Arc {arc} of 5 ends: " in ending.text
+            # Said under the arc's last scene, and it is not called the end of the story.
+            told, _, after = ending.text.partition("</blockquote>")
+            assert f"<b>Arc {arc} of 5 ends: " in after and "THE END" not in ending.text
+            assert "<b>" not in told
             assert labels[0] == f"➡️ On to Arc {arc + 1} of 5"
             bench.tap_label(ALICE, ALICE, f"On to Arc {arc + 1}")
             bench.run_jobs()

@@ -778,6 +778,21 @@ def test_when_an_owner_objects_players_of_a_story_built_on_the_work_are_told_onc
     assert "its owner has asked that it not be used here" in bench.last(222).text
 
 
+def test_a_story_of_a_players_own_is_not_offered_again_at_its_ending(bench: Bench) -> None:
+    """ "Tell this one again" begins a story from the shelf. One a player described is on
+    no shelf: its ending is marked like any other, and offers what can be done."""
+    bench.say(ALICE, ALICE, "/build a lighthouse keeper who has stopped trusting the sea")
+    for _ in range(60):
+        if bench.state(ALICE).ended:
+            break
+        bench.tap(ALICE, ALICE, 0)
+    ending = bench.scenes(ALICE)[-1]
+
+    assert "<b>THE END</b>" in ending.text
+    labels = [b["text"] for b in ending.buttons()]
+    assert "📖 Tell another story" in labels and not any("again" in text for text in labels)
+
+
 def test_a_story_built_on_a_work_since_objected_to_ends_where_it_ended(bench: Bench) -> None:
     bench.say(ALICE, ALICE, "/emulate something like Moonbase Zebra but with dragons")
     for _ in range(60):

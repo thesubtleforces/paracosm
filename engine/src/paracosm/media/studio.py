@@ -64,6 +64,12 @@ NORMAL_GAP, FEWER_BEATS = 3, ("opening", "chapter", "ending")
 MAX_VOICE_CHARS = 900
 LAST, COUNT = "art_last", "art_count"
 KEPT_BEATS = ("opening", "ending")  # the pictures of a story that are kept with it
+# Where a scene is shown by one piece and never two. In a chat a picture and a clip are a
+# message each, and the clip begins on the picture: the same scene twice over. So there a
+# clip stands in for its picture, which is shown only if the clip does not come. On a
+# screen that draws a scene under its picture, the picture is part of the page.
+ONE_PIECE = ("telegram",)
+HELD = "held"  # a picture made and not shown: its clip is to be shown in its place
 PORTRAIT_KEY = "portrait:"  # a table's note of the portrait kept for a story
 
 # What a deliverer does with a finished piece: (chat, kind, source, caption, story, of=...).
@@ -563,11 +569,20 @@ class Studio:
             self.engine.record_use(payer, "key_art" if kind == "key_art" else "pictures", 1,
                                    f"media:{job.id}")  # fmt: skip
         shown = self.kept(job, url) if job.payload.get("beat") in KEPT_BEATS else url
-        self._deliver(job, kind, "photo", shown)
-        if job.payload.get("then_clip"):
+        clip = (
+            {**job.payload, "kind": "clip", "still": url} if job.payload.get("then_clip") else None
+        )
+        table = self.svc.identities.get_table(job.table_id or "")
+        if clip is not None and table is not None and table.platform in ONE_PIECE:
+            # The picture waits with the clip's job, which shows it if the clip does not come.
+            clip["instead"] = shown
+            self._write(job, kind, HELD, detail="its clip is shown in its place")
+        else:
+            self._deliver(job, kind, "photo", shown)
+        if clip is not None:
             self.engine.jobs.add(
                 CLIP_JOB, table_id=job.table_id, priority=PRIORITY[CLIP_JOB],
-                payload={**job.payload, "kind": "clip", "still": url}, job_id=f"clip:{job.id}",
+                payload=clip, job_id=f"clip:{job.id}",
             )  # fmt: skip
 
     def face_job(self, job: Job) -> None:
@@ -708,6 +723,7 @@ class Studio:
             piece = self.config.piece("cutscene")
             if piece is None or self._left(payer, "cutscenes") <= 0:
                 self._write(job, "clip", "skipped", detail="no cutscenes left")
+                self._picture_instead(job)
                 return
             # The longer kind is tried once for a clip. A job picked up again after the
             # game stopped in the middle of one goes straight to the short kind: what the
@@ -729,11 +745,19 @@ class Studio:
                 made = self._make(job, "cutscene", payload, low_priority=True)
             except (MediaError, BudgetExceeded) as exc:
                 self._gave_up(job, "clip", exc)
+                self._picture_instead(job)
                 return
             url = made.url
             self._write(job, "clip", "made", url=url, cost=made.cost)
             self.engine.record_use(payer, "cutscenes", 1, f"media:{job.id}")
         self._deliver(job, "clip", "video", url)
+
+    def _picture_instead(self, job: Job) -> None:
+        """A clip that was to stand in for its picture, and did not come, gives the place
+        back: the picture is shown, late but once. Nothing is said if that cannot be done."""
+        held = str(job.payload.get("instead") or "")
+        if held:
+            self._show_safely(job, "photo", held)
 
     def _steer(self, job: Job, looks: dict[str, str]) -> bool:
         """Try the longer kind of clip. True if one was made and is waiting to be sent.
