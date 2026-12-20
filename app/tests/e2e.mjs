@@ -366,8 +366,12 @@ try {
   check(await atTheTop(page.getByTestId('ending-arch')), 'coming back to a story, the reader is put where its newest scene begins');
 
   await page.getByTestId('tab-passport').click();
-  await page.getByText('Endings found').waitFor();
-  check(await page.getByText('The Drowned Light', { exact: false }).first().isVisible(), 'the passport holds the ending just reached');
+  // The passport's own count is waited for, and not the words "Endings found": the ending
+  // on the screen just left says them too, and is still there for a moment.
+  await page.getByTestId('passport-count').waitFor();
+  const stamped = page.getByTestId('ending-found').first();
+  await stamped.waitFor();
+  check((await stamped.innerText()).includes('The Drowned Light'), 'the passport holds the ending just reached');
   check(await wears(QUIET), 'away from the story the app is by itself again, in the quiet look');
   await shot(page, '7-passport');
 
@@ -411,14 +415,7 @@ try {
   // after the scene's words and comes some seconds later: here from a stand-in for the
   // picture vendor, three seconds on. Its place over the scene is kept from the start, so
   // nothing that is being read moves when it comes.
-  //
-  // This player comes from an address of their own, as the game sees every player who comes
-  // through the tunnel. The game answers one address only so often in a minute, and the
-  // people of this test have all come from the one machine.
-  const framed = await browser.newContext({
-    viewport: { width: 390, height: 844 }, deviceScaleFactor: 2,
-    extraHTTPHeaders: { 'CF-Connecting-IP': '203.0.113.7' },
-  });
+  const framed = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
   const reader = await framed.newPage();
   reader.on('pageerror', (error) => failures.push(`reader page error: ${error.message}`));
   reader.on('console', (message) => message.type() === 'error' && failures.push(`reader console: ${message.text()}`));
@@ -512,13 +509,21 @@ try {
   check((await reader.getByTestId('picture').count()) === 0, 'it is drawn once, over the opening, and not again as a card');
   await shot(reader, '7b-opening-pictured');
 
-  // A picture for every scene, asked for in the player's own words. Then a move.
+  // A picture for every scene, asked for in the player's own words. The game says it is
+  // so, and the scene still waits for its answer: its buttons are where they were.
+  const offered = () => reader.locator('[data-testid^="choice-"]').evaluateAll((all) => all
+    .map((button) => `${button.dataset.testid}:${button.getAttribute('aria-disabled') === 'true' ? 'off' : 'on'}`).join(' '));
+  const asOffered = await offered();
   await reader.getByTestId('say').fill('ooc: more pictures');
   await reader.getByTestId('send').click();
   await reader.getByText('Pictures: more.').waitFor();
+  check(asOffered.includes('choice-1:on') && asOffered.includes('choice-2:on') && (await offered()) === asOffered,
+    'a setting typed in the player’s own words leaves the scene’s buttons where they were');
+  check((await reader.getByTestId('say').getAttribute('placeholder')) === '\u2026or tell me what you\'d rather do.',
+    'and the box to type in still says what the scene said');
+  // Then a move, by one of those buttons.
   shutTheDoor();
-  await reader.getByTestId('say').fill('search the stair for the keeper’s lantern');
-  await reader.getByTestId('send').click();
+  await reader.getByTestId('choice-2').last().click();
   const kept = reader.getByTestId('scene-arch');
   await kept.waitFor();
   const rolled = reader.getByTestId('roll-bar').last();
