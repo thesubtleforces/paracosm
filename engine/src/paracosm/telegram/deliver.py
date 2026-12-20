@@ -186,7 +186,21 @@ class TelegramDeliverer:
     def _ask_with_reply_box(
         self, action: Action, chat_id: int, text: str, reply: Reply, delivery: dict[str, Any]
     ) -> dict[str, Any]:
-        markup: dict[str, Any] = {"force_reply": True, "selective": True}
+        # Telegram opens a reply box only for the people a message names, and for whoever
+        # wrote the message it answers. So the one who asked is named. A question that
+        # answers their own message (a command) reaches them that way too; one that
+        # follows a button they tapped must not be sent as an answer to the message the
+        # button was on, which is the game's own: the box would then open for nobody,
+        # and a message that is not a reply never reaches a bot in a group.
+        name = esc(str(reply.extra.get("mention") or ""))
+        user_id = action.origin.get("user_id")
+        tapped = bool(action.origin.get("callback_id"))
+        named = bool(name) and user_id is not None
+        if name and user_id is not None:
+            text = f'<a href="tg://user?id={int(user_id)}">{name}</a>, {text}'
+        markup: dict[str, Any] = {"force_reply": True}
+        if named or not tapped:
+            markup["selective"] = True  # otherwise the box opens for everyone: nobody is shut out
         if reply.extra.get("placeholder"):
             markup["input_field_placeholder"] = str(reply.extra["placeholder"])[:64]
         params: dict[str, Any] = {
@@ -195,7 +209,7 @@ class TelegramDeliverer:
             "parse_mode": "HTML",
             "reply_markup": markup,
         }
-        if action.origin.get("message_id"):
+        if action.origin.get("message_id") and not tapped:
             params["reply_parameters"] = {
                 "message_id": action.origin["message_id"],
                 "allow_sending_without_reply": True,

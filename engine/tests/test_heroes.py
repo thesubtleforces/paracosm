@@ -138,8 +138,8 @@ def test_at_a_table_a_button_that_names_a_hero_still_opens_the_story(services: S
     lobby = bench.last(GROUP)
     assert lobby.text.startswith("🗼 The Drowned Light") and "By taking a seat" in lobby.text
     # The host sits as the first hero, as ever, and the one the button named is still free.
-    seats = [b["text"].split(",")[0] for b in lobby.buttons() if b["text"].startswith("🎭")]
-    assert seats == ["🎭 Tobias Kell", "🎭 Ilse Brandt", "🎭 Dova Kesh"]
+    seats = [b["text"] for b in lobby.buttons() if b["text"].startswith("🎭")]
+    assert seats == ["🎭 Join as Tobias Kell", "🎭 Join as Ilse Brandt", "🎭 Join as Dova Kesh"]
     assert bench.state(GROUP).seats[0].name == "Mira Voss"
 
 

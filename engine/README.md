@@ -107,11 +107,15 @@ model in the chain. The whole turn has one time budget, 20 seconds by default.
 
 In a group chat the same engine runs a table of several players.
 
-1. **Gather.** Whoever picks the story hosts it. The others take a seat by tapping a hero, and
-   that tap is the one that confirms they are 18 or over. The host begins.
+1. **Gather.** The first thing a group is told, when the game arrives or is let in, is how
+   a table plays. Whoever picks the story hosts it. The others take a seat by tapping a
+   hero's button, which reads "Join as" and the hero's name, and that tap is the one that
+   confirms they are 18 or over. The host begins.
 2. **Declare.** Each round every seated player makes one move: a tap on a choice, or a reply
    in their own words. A typed move gets its referee call at once, so its test is committed
-   when it is declared. A move can be changed until the round closes.
+   when it is declared. A move can be changed until the round closes. A choice somebody has
+   taken says so on its button, with that hero's first name, and can still be taken: two
+   heroes may try the same thing.
 3. **Close.** The round closes when everyone present has moved, or when its window runs out:
    90 seconds, 15 minutes (the default) or a day after the round's first move. Whoever did not
    move hangs back and nothing happens to them. After two rounds away, a seat is no longer
@@ -125,6 +129,13 @@ story or deletes the table. A table plays at PG-13 at most. Anyone in the chat c
 to take the last beat off the page, and who tapped is not recorded. In a group the engine
 handles only commands, button taps and replies to its own messages; anything else is dropped
 before it is stored.
+
+So whatever a table must answer in words is asked in a way the answer can come back: a
+message with a reply box, which Telegram opens only for the people the message names, or for
+whoever wrote the message it answers. The question therefore names who it is for, says to
+reply to it, and is never sent as an answer to one of the game's own messages. A world of the
+table's own was once asked for without any of the three, after a tap on the shelf: the box
+opened for nobody, the description was typed as an ordinary message, and it never arrived.
 
 ## Where things live
 

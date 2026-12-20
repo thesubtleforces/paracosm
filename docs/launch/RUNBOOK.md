@@ -56,7 +56,7 @@ with the full pilot plan, so you see the real costs.
 | See what is missing | `paracosm gates pilot` |
 | Prove a backup can be restored | `paracosm backup drill` |
 | Let one person in | `/invite` in your own chat with the bot. It answers with a link for them |
-| Let a group in | Add the bot to the group, then send `/allowhere` there yourself |
+| Let a group in | Add the bot to the group, then send `/allowhere` there yourself. The group is then told how a table plays: choosing a story, taking a seat by tapping a hero, and that the game reads only commands, taps and replies to its own messages. Leave the bot's group privacy on in @BotFather: the game is built for it, and `paracosm doctor` fails without it |
 | Say you have played a short and a full-length story to the end | `paracosm gates say played_both yes` |
 | See what it is costing | `paracosm budget` |
 | Read what players tell you | `/desk` in your chat with the bot |

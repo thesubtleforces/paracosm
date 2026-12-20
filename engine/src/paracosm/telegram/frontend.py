@@ -228,7 +228,13 @@ class TelegramFrontend:
                 return False  # in a group the maker is a player like any other
             # The quickest way to let a group in: the maker says so, in the group.
             self.svc.identities.allow(PLATFORM, chat_id, note="allowed by the maker, in the chat")
-            self.deliverer.notice(chat_id, "This chat is on the list now. /start opens the shelf.")
+            self.deliverer.notice(chat_id, "This chat is on the list now.")
+            # A group that was not on the list when the game arrived was told nothing then.
+            if not self.svc.db.kv_get(f"hello:{chat_id}"):
+                self.svc.db.kv_set(f"hello:{chat_id}", "1")
+                self.deliverer.notice(chat_id, self._table_hello())
+            else:
+                self.deliverer.notice(chat_id, strings.t("table.help"))
             self.inbox.done(update_id)
             return True
         if name == "desk":
@@ -602,10 +608,15 @@ class TelegramFrontend:
         table = svc.identities.table_for(PLATFORM, chat_id, "group")
 
         def hello() -> bool:
-            self.deliverer.notice(int(chat_id), svc.strings.t("table.hello"))
+            self.deliverer.notice(int(chat_id), self._table_hello())
             return True
 
         svc.queues.submit(table.id, hello)
+
+    def _table_hello(self) -> str:
+        """What a group is told first: who is speaking, and how a table plays."""
+        strings = self.svc.strings
+        return f"{strings.t('table.hello')}\n\n{strings.t('table.help')}"
 
     def _fast(self, routed: Routed) -> None:
         """Updates that must be answered at once and never wait behind a turn: everything

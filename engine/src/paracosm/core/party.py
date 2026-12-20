@@ -156,6 +156,30 @@ class Party:
         """A word shown on the button that was tapped, and nothing else."""
         return TurnOutcome(Reply(kind="none", text="", extra={"toast": self._t(key, **values)}))
 
+    def _asking(self, store: TableStore, action: Action, outcome: TurnOutcome) -> TurnOutcome:
+        """While a table is being asked for its world, whatever is said about that is a
+        question its asker can answer. A group's bot is sent only replies to its own
+        messages, so the question comes with a reply box, names who it is for (the box
+        opens for the people a message names) and says to reply to it."""
+        reply = outcome.reply
+        if store.meta_get("awaiting") != "world_prompt" or reply.kind == "none" or reply.choices:
+            return outcome
+        if reply.text == self._t("build.ask"):
+            text = self._t("build.ask_table")
+        else:
+            text = f"{reply.text} {self._t('table.reply_here')}"
+        outcome.reply = amend(
+            reply,
+            text=text,
+            extra={
+                **reply.extra,
+                "force_reply": True,
+                "mention": self._name(action.player_id),
+                "placeholder": reply.extra.get("placeholder") or self._t("build.placeholder"),
+            },
+        )
+        return outcome
+
     def _name(self, player_id: str | None) -> str:
         """A player's own name, for the table to read. Never shown to a model."""
         player = self.svc.identities.get_player(player_id) if player_id else None
@@ -312,7 +336,10 @@ class Party:
             if e._open_story(store) is not None:
                 return self._where(store, table, self._t("table.already_open"))
             idea = action.text.strip()
-            return e._build(store, turn, action, idea) if idea else e._ask_for_idea(store)
+            return self._asking(
+                store, action,
+                e._build(store, turn, action, idea) if idea else e._ask_for_idea(store),
+            )  # fmt: skip
         if name == "join":
             return self._join_card(store, table)
         if name == "leave":
@@ -378,7 +405,7 @@ class Party:
             # At a table each player takes a seat: who is played is never the button's.
             return self._open_world(store, turn, action, table, start_of(key)[0])
         if key == "build":
-            return e._ask_for_idea(store)
+            return self._asking(store, action, e._ask_for_idea(store))
         if key == "surprise":
             return e._surprise(store, turn, action)
         if key == "begin":
@@ -396,7 +423,7 @@ class Party:
         found = e._open_story(store)
         if found is None:
             if store.meta_get("awaiting") == "world_prompt" and is_ooc(text) is None:
-                return e._build(store, turn, action, text)
+                return self._asking(store, action, e._build(store, turn, action, text))
             return self._where(store, table)
         campaign, state = found
         ooc = is_ooc(text)
@@ -546,10 +573,18 @@ class Party:
         return [
             Choice(
                 key=f"t:seat:{index}",
-                label=shorten(hero.name + (f", {hero.concept}" if hero.concept else ""), 56),
+                label=shorten(self._t("table.seat_button", hero=hero.name), 56),
                 emoji="🎭",
             )
             for index, hero in free
+        ]
+
+    @staticmethod
+    def _open_lines(free: list[tuple[int, Character]]) -> list[str]:
+        """The heroes nobody plays yet, each with who they are: the buttons under the card
+        have room for a name only."""
+        return [
+            "• " + hero.name + (f", {hero.concept}" if hero.concept else "") for _, hero in free
         ]
 
     def _gather(self, state: CampaignState, world: World, table: TableRef, lead: str = "") -> Reply:
@@ -568,9 +603,8 @@ class Party:
         )
         if free:
             lines.append(self._t("table.open_seats"))
-            lines.extend(
-                "• " + hero.name + (f", {hero.concept}" if hero.concept else "") for _, hero in free
-            )
+            lines.extend(self._open_lines(free))
+            lines.append(self._t("table.join_ask"))
         lines.extend(["", self._pace_line(state), self._t("table.adults")])
         pace = state.settings.pace if state.settings.pace in PACES else DEFAULT_PACE
         choices = [
@@ -586,7 +620,8 @@ class Party:
         free = self._open_seats(state, world, table)
         lines = [self._t("table.seated"), *self._seat_lines(state, table)]
         if free:
-            lines.extend(["", self._t("table.join_ask"), self._t("table.adults")])
+            lines.extend(["", self._t("table.open_seats"), *self._open_lines(free),
+                          self._t("table.join_ask"), self._t("table.adults")])  # fmt: skip
         else:
             lines.extend(["", self._t("table.full")])
         return Reply(
@@ -756,12 +791,30 @@ class Party:
             Choice(key="t:say", label=self._t("table.say_button"), emoji="✍️"),
             Choice(key="t:x", label=self._t("table.x_button"), emoji="✖️"),
         )
+        taken = self._taken(state)
+        offered = tuple(
+            replace(c, label=self._t("table.taken", label=c.label, who=", ".join(taken[c.label])))
+            if c.label in taken
+            else c
+            for c in reply.choices
+        )
         return amend(
             reply,
-            choices=(*reply.choices, *tools),
+            choices=(*offered, *tools),
             free_text_hint="",
             extra={**reply.extra, "round_line": self._round_line(state)},
         )
+
+    @staticmethod
+    def _taken(state: CampaignState) -> dict[str, list[str]]:
+        """Which of the scene's choices have been taken this round, and by which heroes
+        (their first names: a button is one short line)."""
+        taken: dict[str, list[str]] = {}
+        for declared in state.round.declared if state.round is not None else ():
+            hero = state.seat(declared.seat)
+            if hero is not None:
+                taken.setdefault(declared.label, []).append(hero.name.split()[0])
+        return taken
 
     def _scene_again(self, store: TableStore, state: CampaignState, lead: str = "") -> Reply:
         """The scene on the table, as it stands now: the same dice, today's round line."""

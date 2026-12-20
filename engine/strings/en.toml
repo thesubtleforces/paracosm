@@ -256,6 +256,8 @@ no_more = "This story was inspired by a work whose owner has asked that it not b
 button = "Build your own world"
 surprise = "Surprise me"
 ask = "Tell me about the world you want, in a sentence or two. Your own idea, or something in the spirit of a film, a show, a book or a game you love."
+# The same at a table, after the name of whoever asked: there only a reply reaches me.
+ask_table = "tell me about the world you want, in a sentence or two, as a reply to this message. Your own idea, or something in the spirit of a film, a show, a book or a game you love."
 blocked = "I can't build on that one: its owner has asked that it not be used here. Describe a world of your own, or one in the spirit of something else, and I'll build it."
 placeholder = "A heist on a floating casino…"
 too_short = "Give me a little more to go on: a place, a person, a problem."
@@ -280,7 +282,9 @@ too_late = "The story has begun, and it is {name}'s to finish."
 
 [table]
 resting = "The table is resting until tomorrow. Its story is saved exactly where it is."
-hello = "There you are, all of you. I'm the Game Master: an AI, here to tell a story you play together. Send /start to choose one. I read only what is addressed to me: commands, button taps and replies to my own messages."
+# The first thing a group is told, when the game arrives or is let in. How a table plays
+# (``help``, below) is said with it: found only by asking for /help, it was found too late.
+hello = "There you are, all of you. I'm the Game Master: an AI, here to tell a story you play together."
 welcome = "There you are, all of you. I'm the Game Master: an AI, which you should know. I tell one story and each of you is a hero in it: you say what you do, the dice have their say, and we all find out what happens."
 welcome_back = "There you are, all of you. I kept a light on."
 another = "Another, then."
@@ -295,7 +299,8 @@ seated = "At the table:"
 seat = "• {hero}: {player}"
 seat_host = "• {hero}: {player} (host)"
 open_seats = "Open seats:"
-join_ask = "Tap a hero to take their seat."
+join_ask = "To take a seat, tap a hero below."
+seat_button = "Join as {hero}"
 full = "Every seat at this table is taken."
 seat_taken = "That seat is taken."
 you_are = "You are {hero}."
@@ -313,7 +318,7 @@ host_begins = "{player} hosts this table and begins the story."
 host_only = "Only the host can do that at this table."
 host_deletes = "Only {player}, who hosts this table, can delete it."
 not_begun = "The story has not begun yet."
-no_seat = "You are not at this table yet. Send /join to take a seat."
+no_seat = "You are not at this table yet. Tap a hero under the story to take a seat, or send /join."
 fallen = "Your hero has fallen. You can still read along."
 dice_cast = "The dice for this round are already cast. Tap Try again under the last message."
 party_line = "🎭 At the table: {who}"
@@ -323,6 +328,10 @@ round_closing = "Round {n}. Moved: {moved}. The dice are rolling."
 locked_in = "{name}: {label}. You can change your move until the round closes."
 locked_in_chance = "{name}: {label}. Your chance that it works: {chance}%. You can change your move until the round closes."
 declared = "✍️ {name}: {label}"
+# A choice somebody has already taken this round, on its button: it can still be taken.
+taken = "{label} · {who}"
+# Said after anything a table must answer in words: only a reply reaches me in a group.
+reply_here = "Reply to this message with it."
 say_button = "Say it your way"
 x_button = "Soften"
 say_ask = "what does {hero} do? Reply to this message in your own words."
@@ -348,8 +357,10 @@ wipe_yes = "Delete this table's stories"
 wipe_no = "Keep them"
 wipe_done = "This table's stories are being deleted now."
 help = """How we play at a table:
-• Send /join to take a seat. Each of you plays one hero.
-• Each round, everyone picks one move: tap a choice, or reply to the scene with what your hero does.
+• Send /start and choose a story. Whoever chooses it hosts the table.
+• To take a seat, tap a hero under the story, or send /join. Each of you plays one hero.
+• Each round, everyone picks one move: tap a choice, or tap Say it your way and answer in your own words.
+• I read only what is addressed to me: commands, button taps and replies to my own messages. So to tell me something in your own words, reply to one of my messages. The rest of your chat is yours.
 • The round resolves when everyone has moved, or when its time runs out. If you miss a round, your hero just hangs back.
 • Soften takes the last moment off the page. Anyone can tap it, and nobody is asked why.
 • /sheet, /quests, /recap and /rolls work at any time and cost no time.

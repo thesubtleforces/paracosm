@@ -147,11 +147,13 @@ def test_a_host_opens_a_table_and_the_others_take_their_seats(bench: Bench) -> N
     assert "Pace: relaxed. A round closes 15 minutes after its first move" in card.text
     assert "By taking a seat you confirm you are 18 or older" in card.text
     labels = [b["text"] for b in card.buttons()]
+    # A button says what tapping it does. Who each hero is stands in the card above.
     assert labels[:3] == [
-        "🎭 Tobias Kell, a pilot off the harbour boats",
-        "🎭 Ilse Brandt, a lamp-trimmer's daughter",
-        "🎭 Dova Kesh, a travelling tinker",
+        "🎭 Join as Tobias Kell",
+        "🎭 Join as Ilse Brandt",
+        "🎭 Join as Dova Kesh",
     ]
+    assert "• Dova Kesh, a travelling tinker\nTo take a seat, tap a hero below." in card.text
     assert labels[3:] == ["⏱ Pace: relaxed", "▶️ Begin the story"]
     table = bench.services.identities.find_table("telegram", GROUP)
     assert table is not None and table.host_player_id == player_id(bench, ALICE)
@@ -310,7 +312,9 @@ def test_a_move_can_be_changed_until_the_round_closes(bench: Bench) -> None:
 def test_a_move_counts_only_for_the_seat_of_whoever_made_it(bench: Bench) -> None:
     begin(bench, BOB)
     word = press(bench, CARA, "Climb to the lamp room")  # in the chat, but not at the table
-    assert word == "You are not at this table yet. Send /join to take a seat."
+    assert word == (
+        "You are not at this table yet. Tap a hero under the story to take a seat, or send /join."
+    )
     state = bench.state(GROUP)
     assert state.round is not None and state.round.declared == []
     reply(bench, CARA, "I kick the door in")
@@ -546,7 +550,9 @@ def test_a_latecomer_joins_a_story_already_under_way(bench: Bench, clock: FakeCl
     bench.say(GROUP, BOB, "/join")
     card = bench.last(GROUP)
     assert "• Mira Voss, the keeper's apprentice: Alice (host)" in card.text
-    assert "Tap a hero to take their seat." in card.text and "18 or older" in card.text
+    assert "Open seats:\n• Tobias Kell, a pilot off the harbour boats" in card.text
+    assert "To take a seat, tap a hero below." in card.text and "18 or older" in card.text
+    assert [b["text"] for b in card.buttons()][0] == "🎭 Join as Tobias Kell"
     assert press(bench, BOB, "Dova Kesh") == "You are Dova Kesh, a travelling tinker."
     assert "• Dova Kesh, a travelling tinker: Bob" in bench.last(GROUP).text
     assert press(bench, BOB, "Ilse Brandt") == "You are already playing Dova Kesh."
@@ -857,6 +863,167 @@ def test_a_table_builds_its_own_world_with_a_hero_for_every_seat(bench: Bench) -
     assert "comes to its end" in scene(bench).text
 
 
+# -- a world of the table's own, asked for where only a reply is heard ----------------------------
+
+
+def worlds_asked(bench: Bench) -> list[FakeMessage]:
+    return [m for m in bench.tg.bot_messages(GROUP) if "tell me about the world you want" in m.text]
+
+
+def test_a_world_asked_for_by_its_button_is_a_question_the_asker_can_answer(bench: Bench) -> None:
+    bench.say(GROUP, ALICE, "/start")
+    shelf = bench.last(GROUP)
+    press(bench, ALICE, "Build your own world")
+
+    ask = bench.last(GROUP)
+    # Telegram opens a reply box for the people a message names: the one who asked is named.
+    assert ask.text.startswith(
+        '<a href="tg://user?id=111">Alice</a>, tell me about the world you want'
+    )
+    assert "as a reply to this message" in ask.text
+    assert ask.reply_markup == {
+        "force_reply": True, "selective": True,
+        "input_field_placeholder": "A heist on a floating casino…",
+    }  # fmt: skip
+    # It is not sent as an answer to the shelf, which is the game's own message: a box
+    # that opens for whoever wrote the message answered would then open for nobody.
+    assert ask.reply_to is None and ask.message_id != shelf.message_id
+
+    # Privacy mode is on: words that are no reply never arrive, and nothing is built of them.
+    assert bench.tg.user_says(GROUP, ALICE, "a haunted lighthouse on a frozen sea") is None
+    bench.pump()
+    assert bench.state_or_none(GROUP) is None
+    reply(bench, ALICE, "a haunted lighthouse on a frozen sea", to=ask)
+    assert "Alice (host)" in bench.last(GROUP).text and bench.state(GROUP).party
+
+
+def test_a_world_asked_for_by_a_bare_command_answers_that_message(bench: Bench) -> None:
+    bench.say(GROUP, BOB, "/emulate")
+
+    ask = bench.last(GROUP)
+    asked = bench.tg.chats[GROUP].messages[ask.reply_to]
+    assert asked.text == "/emulate" and asked.user_id == BOB
+    assert ask.text.startswith('<a href="tg://user?id=222">Bob</a>, tell me about the world')
+    assert ask.reply_markup is not None and ask.reply_markup["selective"] is True
+
+
+def test_an_idea_too_thin_is_asked_for_again_with_a_box_to_answer_in(bench: Bench) -> None:
+    bench.say(GROUP, ALICE, "/start")
+    press(bench, ALICE, "Build your own world")
+    reply(bench, ALICE, "pirates", to=bench.last(GROUP))
+
+    again = bench.last(GROUP)
+    assert again.text == (
+        '<a href="tg://user?id=111">Alice</a>, Give me a little more to go on: a place, a '
+        "person, a problem. Reply to this message with it."
+    )
+    assert again.reply_markup is not None and again.reply_markup["force_reply"] is True
+    reply(bench, ALICE, "pirates who have lost the only map to their own island", to=again)
+    assert "Alice (host)" in bench.last(GROUP).text and bench.state(GROUP).party
+
+
+def test_a_table_is_told_when_its_host_has_no_worlds_left_and_nothing_is_left_waiting(
+    services: Services,
+) -> None:
+    bench = make_bench(services, allow=[GROUP], worlds=table_library(), plans=True)
+    seat_users(bench)
+    bench.say(GROUP, ALICE, "/start")
+    alice = player_id(bench, ALICE)
+    # While the doors are closed, everyone let in plays on the pilot's plan: its worlds are used up.
+    allowed = services.entitlements.standing(services.identities.get_player(alice)).allowance(
+        "builds"
+    )
+    for n in range(allowed):
+        services.entitlements.record(alice, "builds", 1, f"used-{n}")
+    press(bench, ALICE, "Build your own world")
+    reply(bench, ALICE, "a haunted lighthouse on a frozen sea", to=bench.last(GROUP))
+
+    said = bench.last(GROUP)
+    assert allowed > 0
+    assert f"You have built all {allowed} worlds your plan allows in this period." in said.text
+    assert said.reply_markup is None  # said to the table, and no answer is asked for
+    assert services.events.count("allowance.reached") == 1
+    # The table is not left waiting for a description it would refuse again.
+    reply(bench, ALICE, "a drowned city under a second moon", to=said)
+    assert "whoever chooses it is the host" in bench.last(GROUP).text
+    assert bench.state_or_none(GROUP) is None
+
+
+def test_a_card_with_buttons_is_never_turned_into_a_question(bench: Bench) -> None:
+    from paracosm.core.actions import Action, Choice, Reply
+    from paracosm.core.outcome import TurnOutcome
+
+    bench.say(GROUP, ALICE, "/start")
+    press(bench, ALICE, "Build your own world")  # the table is being asked for its world
+    asker = Action(
+        id="a1", platform="telegram", player_id=player_id(bench, ALICE), table_id="tb", kind="tap"
+    )
+    card = Reply(kind="card", text="Choose.", choices=(Choice(key="1", label="This one"),))
+    with bench.store(GROUP) as store:
+        assert store.meta_get("awaiting") == "world_prompt"
+        # A reply box carries no buttons: a card sent as one would lose its own.
+        assert bench.engine.party._asking(store, asker, TurnOutcome(card)).reply == card
+        plain = bench.engine.party._asking(
+            store, asker, TurnOutcome(Reply(kind="notice", text="Hm."))
+        )
+        assert plain.reply.extra["force_reply"] is True and plain.reply.extra["mention"] == "Alice"
+
+
+def test_a_reply_box_after_a_tap_with_nobody_to_name_opens_for_everyone(
+    services: Services,
+) -> None:
+    from paracosm.core.actions import Action, Reply
+    from paracosm.telegram.deliver import TelegramDeliverer
+    from paracosm.telegram.sender import PacedSender
+
+    tg = FakeTelegram(services.clock)
+    tg.add_group(GROUP, "The Table")
+    deliverer = TelegramDeliverer(PacedSender(tg, services.clock), services.strings)
+    tapped = Action(
+        id="a1", platform="telegram", player_id="pl_1", table_id="tb_1", kind="tap",
+        origin={"chat_id": GROUP, "message_id": 5, "callback_id": "cb1", "user_id": ALICE},
+    )  # fmt: skip
+    asking = Reply(kind="notice", text="Say more.", extra={"force_reply": True})
+
+    deliverer.finish(tapped, 1, {"chat_id": GROUP}, asking)
+
+    ask = tg.bot_messages(GROUP)[-1]
+    # Named nobody, and it follows a tap: marked for some, it would be for none.
+    assert ask.reply_markup == {"force_reply": True} and ask.reply_to is None
+
+
+# -- a choice somebody has taken ------------------------------------------------------------------
+
+
+def test_a_choice_somebody_has_taken_says_so_and_can_still_be_taken(bench: Bench) -> None:
+    begin(bench, BOB)
+    press(bench, BOB, "Search the keeper's quarters")
+
+    def offered() -> list[str]:
+        return [b["text"] for b in scene(bench).buttons() if b["text"][:1].isdigit()]
+
+    taken = [label for label in offered() if "Search the keeper's quarters" in label]
+    assert len(taken) == 1 and taken[0].endswith("Search the keeper's quarters · Tobias")
+    assert sum("·" in label for label in offered()) == 1  # the others are as they were
+
+    press(bench, ALICE, "Search the keeper's quarters")  # two heroes may try the same thing
+    state = bench.state(GROUP)
+    assert len(bench.scenes(GROUP)) == 2 and state.turn == 1  # everyone moved: the round ran
+    assert not any("·" in label for label in offered())  # a new scene: nothing is taken yet
+
+
+def test_a_move_changed_moves_its_mark_with_it(bench: Bench) -> None:
+    begin(bench, BOB)
+    press(bench, BOB, "Search the keeper's quarters")
+    press(bench, BOB, "Climb to the lamp room")
+
+    labels = [b["text"] for b in scene(bench).buttons() if b["text"][:1].isdigit()]
+    assert [label for label in labels if "·" in label] == [
+        next(label for label in labels if "Climb to the lamp room" in label)
+    ]
+    assert next(label for label in labels if "Climb" in label).endswith("· Tobias")
+
+
 # -- what a group's own talk never reaches -------------------------------------------------------
 
 
@@ -907,8 +1074,13 @@ def test_the_bot_says_hello_once_where_it_is_welcome_and_nothing_where_it_is_not
         bench.pump()
 
     added(GROUP, ALICE)
-    assert "Send /start to choose one." in bench.last(GROUP).text
-    assert "I read only what is addressed to me" in bench.last(GROUP).text
+    hello = bench.last(GROUP).text
+    assert hello.startswith("There you are, all of you. I'm the Game Master: an AI")
+    # How a table plays is the first thing a group reads, not something found under /help.
+    assert "How we play at a table:" in hello
+    assert "• Send /start and choose a story." in hello
+    assert "• To take a seat, tap a hero under the story, or send /join." in hello
+    assert "I read only what is addressed to me" in hello and "reply to one of my messages" in hello
     added(GROUP, ALICE)
     assert len(bench.tg.bot_messages(GROUP)) == 1
     stranger = -7007

@@ -309,7 +309,7 @@ While the doors are closed (`access.mode = "allowlist"`), three ways:
 | Whom | How |
 | --- | --- |
 | One person, or a few | `/invite` in your own chat with the bot gives a link for one person; `/invite 5 the Tuesday group` gives one for five. Whoever opens it is in. `paracosm invite` lists them; `invite revoke <code>` stops one |
-| A whole group chat | Add the bot to the group and send `/allowhere` there yourself |
+| A whole group chat | Add the bot to the group and send `/allowhere` there yourself. The group is then told how a table plays |
 | Someone who has already tried | `paracosm allow pending` shows who was turned away; `paracosm allow add <id>` lets one in |
 
 ## The load drill
