@@ -10,6 +10,8 @@ the main changes are listed.
 
 ## 20 December 2026
 
+- `212472b` This list. `paracosm changes` prints it on the machine the game runs on, and
+  `paracosm update` now ends by saying what is new since the version that machine had.
 - `58d49e1` The checks owed on the two fixes below were run, and both hold. The browser
   play-through now checks that a scene keeps its buttons after a typed setting.
 
