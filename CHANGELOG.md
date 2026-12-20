@@ -10,6 +10,10 @@ the main changes are listed.
 
 ## 20 December 2026
 
+- `a054b9d` In a chat, an ending now says THE END under its last scene, with the name of the
+  ending you found, and offers "Tell this one again". An ending is shown by its clip or its
+  picture, not both. The passport card no longer ends on a colon with nothing after it, says
+  nothing of which endings are left, and says what a keepsake is. (Test log 14, 15, 18, 19)
 - `3dbbfa8` At a table in a group chat: asking for a world of your own now opens a reply box
   for whoever asked and says to reply to it (before, the description never reached the
   game); a seat is taken with a button that reads "Join as" and the hero's name; a choice
