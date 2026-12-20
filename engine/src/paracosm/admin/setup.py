@@ -35,8 +35,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, TextIO
 
+from paracosm.admin import changes
 from paracosm.clock import Clock, SystemClock
 from paracosm.net import HttpError, HttpTimeout, HttpUnreachable, port_state, request_json
+from paracosm.paths import code_version
 from paracosm.telegram.client import (
     Bot,
     BotAPI,
@@ -63,9 +65,10 @@ START_WAIT_SECONDS = 40.0
 PROBE_SECONDS = 4
 TRIES = 3
 LOW_CREDIT_USD = 2.0
-# What is copied onto the machine: the game, its service files, this script, and the
-# documents (the terms and notices are sent to players from there; the runbook is for you).
-APP_PARTS = ("engine", "deploy", "docs", "site", "start.sh")
+# What is copied onto the machine: the game, its service files, this script, the
+# documents (the terms and notices are sent to players from there; the runbook is for
+# you), and the list of what changed, which an update reads to say what is new.
+APP_PARTS = ("engine", "deploy", "docs", "site", "start.sh", "CHANGELOG.md")
 # Which version the copy is: start.sh writes it into a copy it fetches. A working copy has
 # none, and then none is kept, so that an old one is never left to speak for new code.
 VERSION_FILE = "VERSION"
@@ -302,6 +305,10 @@ class Setup:
         self.pictures = pictures or _pictures
         self.me: dict[str, Any] = {}
         self.stopped_to_update = False
+        # After an update: the last change the replaced copy knew of, and whether a copy
+        # was replaced at all.
+        self.knew = ""
+        self.replaced = False
         self.first_time = True
 
     # -- small helpers -------------------------------------------------------------------------
@@ -357,6 +364,7 @@ class Setup:
             self._step("checking everything", lambda: self.checkup(keys))
             if self.test_payments:
                 self._step("switching the payment test on", self.payment_test)
+            self.whats_new()  # said before the game starts: in a terminal, starting it is last
             return int(self._step("starting the game", lambda: self.launch(keys)) or 0)
         except SetupStopped as stop:
             self.say(str(stop))
@@ -633,6 +641,13 @@ class Setup:
             if folder in (lay.data, lay.backups):
                 os.chmod(folder, mode)
         if self.source is not None and self.source != lay.app.resolve():
+            # Which change the copy that is here knew of last, before it is replaced: its
+            # own log says, and a copy from before there was a log has its version.
+            self.knew = (
+                changes.newest(lay.app / changes.LOG_NAME)
+                or code_version(lay.app / VERSION_FILE)[:7]
+            )
+            self.replaced = (lay.app / "engine" / "src" / "paracosm").is_dir()
             self._pause_for_update()
             self._copy_app()
         if not (lay.app / "engine" / "src" / "paracosm").is_dir():
@@ -644,6 +659,15 @@ class Setup:
         self._check_python()
         # Compiled once, here: the service cannot write beside its own code.
         self.system.run([str(link), "-m", "compileall", "-q", str(lay.app / "engine" / "src")])
+
+    def whats_new(self) -> None:
+        """After an update, what changed since the version this machine had, from the log
+        that came with the new code. A first setup has nothing to compare with."""
+        if not self.replaced:
+            return
+        lines = changes.new_to(self.layout.app / changes.LOG_NAME, self.knew)
+        if lines:
+            self.say("\n".join(["", *lines, ""]))
 
     def _pause_for_update(self) -> None:
         """New code under a running game would mix two versions for a moment. A game that

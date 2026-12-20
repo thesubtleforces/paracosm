@@ -1,0 +1,104 @@
+# What changed
+
+The newest is first. Each line is one change, in the words of someone playing or testing
+the game, with the short id of the commit that made it. "Test log" numbers are the items of
+the private test's log. On the machine the game runs on, `paracosm changes` prints this
+list, and `paracosm update` says what is new since the version that machine had.
+
+The private test began on 12 December 2026. Before the first line with today's date, only
+the main changes are listed.
+
+## 20 December 2026
+
+- `58d49e1` The checks owed on the two fixes below were run, and both hold. The browser
+  play-through now checks that a scene keeps its buttons after a typed setting.
+
+## 16 December 2026
+
+- `76fee14` Written up: what players of comparable games ask for, and what was chosen from
+  it for the first version. Nothing in the game changes.
+- `8466996` Several people behind one connection, such as a family's wifi, are no longer
+  slowed down: the game answers one address 600 times a minute, up from 60.
+- `b96e9b1` In the app, a scene keeps its buttons after you change a setting by typing or
+  look at your rolls.
+- `4183344` In the app, a scene's picture stands above its words, in a place kept for it
+  from the start, so nothing on the page jumps when the picture arrives.
+- `b5dd0e4` In the app, a story opens under its own picture, and a new scene is read from
+  its top.
+- `55834d1` The App Store's screenshots, taken again in the new look.
+- `3f57850` `25e531e` The people you meet have faces in the app, shown once a scene has
+  named them. Who each of them is stays the same from scene to scene.
+- `cdae858` In a chat, the game asks who you will be from your second story on. A first
+  story still begins in one tap.
+- `b992ee0` Each ready hero of the six stories has a face, and the app asks who you will
+  play before a story begins.
+- `bc089e4` Five house styles for pictures: every picture of a story is drawn in that
+  story's one hand.
+- `5bd92be` A table's clock reads "one hour", never "1 hours".
+
+## 15 December 2026
+
+- `a179844` `c028634` `82479f0` The passport and the ending as drawn: every ending found
+  stands in the arch of its story, and the count is of the endings the story has today.
+- `5134be6` `paracosm look` sets the bot's own picture and the words a newcomer reads, in
+  one command.
+- `280aa0f` Inside a story, the app wears that story's own colours.
+- `9726a71` `2a9dc4f` The new look, first pieces: the mark, the lantern, the book typeface
+  and drawn icons. Each choice says what kind of thing it is.
+- `396885a` New words throughout: a story begins before the game explains itself, and the
+  Game Master speaks in its own voice. (Test log 2)
+- `0b2be7d` The card you pass on says "one of the three endings".
+- `1386758` A scene that closes a chapter always offers its choices.
+- `c202b6c` A story is no longer stopped by ordinary words such as "engine", and a turn
+  that fails is written to the log with its cause. (Test log 4)
+- `7d5745b` The dice: a near miss works at a cost, each choice shows your chance before
+  you tap, and a roll is told in plain words.
+- `97051e3` Ten faults a second reviewer found in the stories change, each put right.
+- `8b51be4` The game says when a newer version has been pushed than the one installed.
+- `384c65e` `08be9bb` `192233d` Scenes to step into now run on the world model chosen on
+  15 December, for sixty seconds. A link opened in Telegram's own preview says to open it
+  in the phone's browser.
+- `6062120` The daily check of scenes is made once a day, and a scene that does not play
+  says how far it got.
+- `69c1dde` Pilot players can be offered scenes while payments are off. A port that another
+  program holds no longer stops the game from starting.
+- `43996be` A story's last decision is played as a scene of its own, each choice is the
+  player's to make or refuse, and people keep the names they were given. (Test log 3)
+
+## 14 December 2026
+
+- `d7eb8f6` The welcome says what the six stories are and asks you to pick one, and each
+  story says who you play and what is at stake. (Test log 2, 3)
+- `b3e6b4e` `abc5a3f` In the app, what the game says late is no longer lost, and a scene is
+  never missed while it is being written.
+- `7e30375` Setting up: Debian and Raspberry Pi are handled, Ctrl+C is not reported as a
+  failure, and an update is downloaded whole or not at all.
+- `fe0a621` `private-test.sh` sets the private test up one step at a time, looking first.
+- `0a0c5c5` `afd53d3` `dc2e18d` `36fd133` Scenes to step into at the end of a story: built
+  and switched off. A cutscene where a chapter closes, for the top plan.
+- `73c49b5` The App Store kit: the listing's words, the products, the age and privacy
+  answers, and the steps for an iPhone.
+
+## 13 December 2026
+
+- `c6d60ad` `305d268` Plans can be bought in the iPhone app, behind a switch that is off.
+- `9f57ccd` `98bea97` `75fe194` Account safety in the app: Sign in with Apple, deleting an
+  account, reporting a scene, and an invitation that works on an iPhone.
+- `6f6f872` Notifications on a phone, and the maker's answers reaching players in the app.
+- `daf5fa1` Pictures that last, clips and voice inside the story, and dice you can feel.
+- `7e1345d` A model host that reasons when told not to is noticed, skipped and reported, so
+  scenes no longer come back cut off.
+- `476f6d1` `902c199` One pasted line builds the iPhone app and sends it to TestFlight.
+
+## 12 December 2026
+
+- `ff25a9c` One command sets the game up on a server and starts it.
+- `c2a6f55` `5862c27` `e1e51a8` The new game: dice thrown by code, six starter stories
+  planned before play, and an ending every time.
+- `f5ba4fd` Group tables: seats, rounds that resolve once, and what only a host may do.
+- `ab20f5f` Plans, allowances and Telegram Stars payments, behind switches that are off.
+- `2a742f7` Pictures, clips and voice, always behind the scene and never in its way.
+- `65dfc33` `c5668bc` `c27033a` `2329da7` The maker's page and the board, keepsakes and the
+  passport, the shelf of stories, and the Daily.
+- `6fe2913` Long stories: a Feature, an Epic in five arcs, and a world without end.
+- `a0ec9a3` `1f96ba0` The app and its web pages, and a button to them from Telegram.

@@ -77,7 +77,8 @@ path or a key typed by hand.
 | See whether it is running | `paracosm status` |
 | Read what it has been doing | `paracosm logs` (add `-f` to follow). A turn that failed is there with its reason; `-p warning` shows only what went wrong |
 | Stop it, start it | `paracosm stop`, `paracosm start`, `paracosm restart` |
-| Fetch the newest version | `paracosm update` |
+| Fetch the newest version | `paracosm update`. It ends by saying what is new since the version this machine had |
+| See what changed in the game | `paracosm changes` (the newest twelve), `paracosm changes --all` |
 | Check everything that should be true | `paracosm doctor --live` |
 | See what has been spent, and the limits | `paracosm budget` |
 | A report that is safe to paste to whoever builds the game | `paracosm report` |

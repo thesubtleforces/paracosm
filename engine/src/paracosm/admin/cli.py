@@ -2781,6 +2781,11 @@ def build_parser() -> argparse.ArgumentParser:
     drilling.add_argument("--line", default="nightly", help="budget line for --real")
     drilling.add_argument("--keep", action="store_true", help="keep the drill's data folder")
 
+    changed = sub.add_parser("changes", help="what changed in the game, newest first")
+    changed.add_argument("count", nargs="?", type=int, default=0, help="how many to show")
+    changed.add_argument("--all", action="store_true", help="every change the log lists")
+    changed.add_argument("--since", default="", help="only what came after this commit")
+
     gating = sub.add_parser("gates", help="the launch, step by step, and which gates hold")
     gating.add_argument("step", nargs="?", help="one step in full, or: say")
     gating.add_argument("words", nargs="*")
@@ -2795,6 +2800,36 @@ def build_parser() -> argparse.ArgumentParser:
     version = sub.add_parser("version", help="print the engine and schema version")
     version.set_defaults(func=cmd_version)
     return parser
+
+
+def show_changes(args: argparse.Namespace) -> int:
+    """`paracosm changes`: what changed in the game, newest first, from the log that came
+    with this copy of it. `paracosm changes 30` shows that many, `--all` every one, and
+    `--since <commit>` only what came after that commit. Nothing is asked of the network."""
+    from paracosm.admin import changes
+
+    listed = changes.read()
+    if not listed:
+        print("This copy of the game has no change log beside it.", file=sys.stderr)
+        return 1
+    if args.since:
+        found = changes.since(listed, args.since)
+        if found is None:
+            print(f"The change log names no commit {args.since}.", file=sys.stderr)
+            return 1
+        if not found:
+            print("Nothing has changed since then.")
+            return 0
+        shown = found
+    elif args.all:
+        shown = listed
+    else:
+        shown = listed[: args.count if args.count > 0 else changes.USUAL]
+    print("\n".join(changes.tell(shown)))
+    left = len(listed) - len(shown)
+    if left > 0 and not args.since:
+        print(f"\n...and {left} before those: paracosm changes --all")
+    return 0
 
 
 def cmd_gates(args: argparse.Namespace, svc: Services) -> int:
@@ -2876,6 +2911,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return setup(args)  # before there is a config to load
     if args.command == "set":
         return change_setting(args)  # the settings file only: no database is opened
+    if args.command == "changes":
+        return show_changes(args)  # the log beside the code only: no settings are read
     try:
         config = load_config(args.config, home=args.home)
         if args.command == "restore":

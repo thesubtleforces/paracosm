@@ -19,6 +19,7 @@ paracosm stop       stop it
 paracosm start      start it again
 paracosm restart    stop and start
 paracosm update     fetch the newest version and restart
+paracosm changes    what changed in the game, newest first (an update says what is new to this machine)
 paracosm takeover   move the game to another bot: the one your players already know
 paracosm site <address>   put the game's site at an address of your own (one tunnel)
 paracosm report     a short report to paste back to Claude: no keys, ids or anyone's words

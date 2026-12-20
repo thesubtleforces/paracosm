@@ -745,6 +745,79 @@ def test_an_update_stops_the_game_changes_the_code_and_starts_it_again(server: M
     assert not system.ran("useradd")  # the user is already there
 
 
+OLD_LOG = """# What changed
+
+## 19 December 2026
+
+- `aaaaaaa` An older thing.
+"""
+NEW_LOG = """# What changed
+
+## 20 December 2026
+
+- `bbbbbbb` A newer thing.
+
+## 19 December 2026
+
+- `aaaaaaa` An older thing.
+"""
+
+
+def test_an_update_says_what_is_new_since_the_version_this_machine_had(server: Machine) -> None:
+    (server.source / "CHANGELOG.md").write_text(OLD_LOG)
+    assert server.first_run() == 0
+    # A first setup has nothing to compare with, and the log is put beside the game.
+    assert "An older thing" not in server.console.text
+    assert (server.layout.app / "CHANGELOG.md").read_text() == OLD_LOG
+
+    (server.source / "CHANGELOG.md").write_text(NEW_LOG)
+    assert server.run([]) == 0
+
+    said = server.console.text
+    assert "New since the version this machine had:" in said
+    assert "A newer thing. (bbbbbbb)" in said
+    assert "An older thing" not in said
+    # It is said before the last step, which in a terminal does not come back.
+    assert said.index("A newer thing") < said.index("up to date and running")
+
+
+def test_an_update_to_the_same_version_says_nothing_of_changes(server: Machine) -> None:
+    (server.source / "CHANGELOG.md").write_text(NEW_LOG)
+    assert server.first_run() == 0
+
+    assert server.run([]) == 0
+
+    assert "A newer thing" not in server.console.text
+    assert "New since" not in server.console.text
+
+
+def test_a_copy_from_before_there_was_a_log_is_placed_by_its_version(server: Machine) -> None:
+    (server.source / "VERSION").write_text("aaaaaaa" + "0" * 33 + "\n")
+    assert server.first_run() == 0
+    assert not (server.layout.app / "CHANGELOG.md").exists()
+
+    (server.source / "VERSION").write_text("bbbbbbb" + "0" * 33 + "\n")
+    (server.source / "CHANGELOG.md").write_text(NEW_LOG)
+    assert server.run([]) == 0
+
+    said = server.console.text
+    assert "New since the version this machine had:" in said
+    assert "A newer thing" in said and "An older thing" not in said
+
+
+def test_a_copy_whose_version_the_log_does_not_name_is_not_told_what_is_new(
+    server: Machine,
+) -> None:
+    assert server.first_run() == 0  # no log and no version: a copy put there by hand
+
+    (server.source / "CHANGELOG.md").write_text(NEW_LOG)
+    assert server.run([]) == 0
+
+    said = server.console.text
+    assert "New since" not in said
+    assert "may not be new" in said and "A newer thing" in said and "An older thing" in said
+
+
 def test_an_update_that_falls_over_brings_the_game_back(server: Machine) -> None:
     assert server.first_run() == 0
     server.system.commands.clear()
