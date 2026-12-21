@@ -7,12 +7,14 @@ acting, asks the gate, and queues the work behind the table's other turns.
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextlib import suppress
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import quote
 
 from paracosm.admin.health import check_health
 from paracosm.app import Services
+from paracosm.billing.entitlements import PLAY_AS_DAYS, day_of
 from paracosm.billing.sales import BILL_TELL_JOB
 from paracosm.community.board import BoardError
 from paracosm.community.desk import DESK_DELIVER_JOB, DeskItem
@@ -251,6 +253,8 @@ class TelegramFrontend:
             self.deliverer.notice(
                 chat_id, f"Closed {item.id}." if item else strings.t("desk.unknown")
             )
+        elif name == "playas":
+            self.deliverer.notice(chat_id, *self._play_as(routed.text.strip()))
         elif name in OWNER_COMMANDS:
             self.deliverer.notice(chat_id, self._owner_command(name, routed.text.strip()))
         elif routed.action_kind == "typed" and routed.data.get("reply_to_message_id"):
@@ -270,6 +274,9 @@ class TelegramFrontend:
         callback_id = routed.data.get("callback_id")
         verb, _, item_id = what.partition(":")
         said = "That button does nothing any more."
+        markup: dict[str, Any] | None = None
+        if verb == "as":
+            said, markup = self._play_as(item_id)
         if verb == "board":
             try:
                 item = to_board(self.svc, item_id)
@@ -281,7 +288,7 @@ class TelegramFrontend:
                 self.bot.answer_callback(str(callback_id))
             except (TelegramError, TelegramTimeout, TelegramUnreachable):
                 pass
-        self.deliverer.notice(int(routed.chat_id or 0), said)
+        self.deliverer.notice(int(routed.chat_id or 0), said, markup)
 
     def _maker_command(self, name: str, arg: str) -> str:
         """The board and the notes, from the maker's own chat. Each of these is said to
@@ -370,6 +377,38 @@ class TelegramFrontend:
             self._guarded(lambda: test.command(routed.text.strip()))
         else:
             self._guarded(lambda: test.tapped(tapped[len(TAP_PREFIX) :]))
+
+    def _play_as(self, arg: str) -> tuple[str, dict[str, Any] | None]:
+        """The maker stands as one plan exactly, to see it as its holder does: a Visitor, or
+        any plan there is, on sale or not. Asked plainly, it offers each as a button. It is
+        their own account that changes, and it puts itself back after a few days."""
+        svc, strings = self.svc, self.svc.strings
+        # Only the maker's own private chat leads here, so the maker is who is asking.
+        me = svc.identities.player_for(PLATFORM, str(svc.config.owner_telegram_id))
+        which = arg.split()[0].lower() if arg.split() else ""
+        if which == "off":
+            svc.entitlements.play_as(me.id, "")
+            return strings.t("playas.off"), None
+        test = None
+        if which:
+            # A name that is no plan changes nothing: the buttons say which there are.
+            with suppress(ValueError):
+                test = svc.entitlements.play_as(me.id, which)
+        free = svc.catalogue.free.name
+        held = svc.entitlements.standing(me).held
+        name = held.name if held is not None else free
+        if test is not None and test.expires_at is not None:
+            return strings.t("playas.on", name=name, date=day_of(test.expires_at)), None
+        lines = [strings.t("playas.ask", days=f"{PLAY_AS_DAYS:g}")]
+        running = svc.entitlements.playing_as(me.id)
+        if running is not None and running.expires_at is not None:
+            lines.append(strings.t("playas.now", name=name, date=day_of(running.expires_at)))
+        plans = sorted(svc.catalogue.plans.values(), key=lambda plan: plan.rank)
+        rows = [[button(free, f"{DESK_TAP}as:visitor")]]
+        rows += [[button(plan.name, f"{DESK_TAP}as:{plan.key}")] for plan in plans]
+        if running is not None:
+            rows.append([button(strings.t("playas.back"), f"{DESK_TAP}as:off")])
+        return "\n".join(lines), inline_keyboard(rows)
 
     def _owner_command(self, name: str, arg: str) -> str:
         """What the maker can do from their own chat. None of it deletes anything: deleting

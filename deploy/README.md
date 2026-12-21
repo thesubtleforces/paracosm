@@ -242,6 +242,7 @@ On the server itself, systemd restarts the bot if it exits or if it stops answer
 | See what came in, and who is paying | `paracosm plans`, `paracosm payments` |
 | Give a payment back | `paracosm refund <charge id> --yes --reason "..."` (the plan it paid for ends) |
 | Give someone a plan | `paracosm grant give <id> worldbuilder --days 30 --source gift` |
+| Play as a Visitor or as any plan yourself, to see what its holder sees | `/playas` in your own chat with the bot, then tap one; or `paracosm playas resident`. `paracosm playas off` goes back |
 | A month's charges and refunds for the books | `paracosm statement <file.csv> --month 2027-01` |
 
 Anything that deletes is command-line only, asks for `--yes`, and is carried out by the

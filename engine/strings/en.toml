@@ -428,6 +428,16 @@ turns_low = "{left} turns are left in this plan period. It starts afresh on {dat
 turns_spent = "That was the last of your plan's {n} turns for this period. Until it starts afresh on {date} you play as a Visitor: this story carries on, and new ones are short."
 premium_spent = "That was the last of this period's {n} turns with the premium Game Master. The everyday one carries the story on until {date}."
 
+[playas]
+# The maker's own switch: stand as one plan exactly for a few days, to see what its
+# holder sees. Nobody else is ever shown these.
+ask = "Play as which? You get that plan exactly, with everything counted from now, for {days} days or until you go back."
+now = "Just now you are playing as {name}, until {date}."
+on = "You are playing as {name} until {date}, with everything counted from now. /plans shows what that gives. To go back sooner: /playas off."
+off = "Back to your own standing."
+back = "↩️ Back to my own"
+testing = "This is a test the maker set: {name} exactly, with nothing on top, until {date}."
+
 [plans]
 visitor = "You are playing as a Visitor: complete short stories, {stories} new ones a week ({builds} of them a world you describe), and {tables} table a week to host."
 yours = "Your plan: {name}."

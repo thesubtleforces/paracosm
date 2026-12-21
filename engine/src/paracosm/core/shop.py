@@ -132,6 +132,14 @@ class Shop:
     def _standing_lines(self, player: Player, standing: Standing) -> list[str]:
         free = self.svc.catalogue.free
         held = standing.held
+        # The maker, standing as a plan to test it, is told so and when it ends.
+        test = self.svc.entitlements.playing_as(player.id)
+        ends = test.expires_at if test is not None else None
+        testing = (
+            [self._t("playas.testing", name=held.name if held else free.name, date=day_of(ends))]
+            if ends is not None
+            else []
+        )
         if held is None:
             return [
                 self._t(
@@ -139,8 +147,9 @@ class Shop:
                     stories=free.new_stories_per_week,
                     builds=free.builds_per_week,
                     tables=free.host_tables_per_week,
-                )  # fmt: skip
-            ]
+                ),
+                *testing,
+            ]  # fmt: skip
         date = day_of(standing.period_end) if standing.period_end else ""
         lines = [self._t("plans.yours", name=held.name)]
         used = self._t(
@@ -155,7 +164,10 @@ class Shop:
         if standing.plan is None:
             lines.append(self._t("plans.turns_spent", date=date))
         sub = self.svc.sales.current(player.id)
-        if sub is not None and sub.platform in STORES:
+        if testing:
+            # In place of where the plan came from: this one came from nowhere but them.
+            lines.extend(testing)
+        elif sub is not None and sub.platform in STORES:
             # Bought in the app: the store renews it, and is where it is changed or stopped.
             key = "plans.renews_store" if sub.status == "active" else "plans.runs_to"
             lines.append(self._t(key, date=day_of(sub.expires_at)))

@@ -54,6 +54,36 @@ the single purchase opens when its product is switched on.
 three things each time it is asked: the grants a player holds, the price list, and what
 they have used. There is no "tier" field to fall out of step.
 
+## Trying each plan yourself
+
+While the doors are closed the maker plays on the pilot's plan like everyone else, and a
+plan given by hand only ever raises someone. Neither shows what a Visitor meets, or a
+Resident. So the maker can stand as one plan exactly.
+
+| To | Do |
+| --- | --- |
+| Choose a plan to play as | `/playas` in your own chat with the bot, then tap one. On the server: `paracosm playas resident` |
+| Go back to your own standing | `/playas off`, or the last button under `/playas`. On the server: `paracosm playas off` |
+| See where you stand | `/plans` in the chat. On the server: `paracosm playas` |
+
+- **That plan and nothing on top.** The pilot's plan, the scenes it carries and any bigger
+  plan held are set aside for as long as it runs. `visitor` is no plan at all. A plan that
+  is not on sale (Architect) can be tried all the same.
+- **Counted from the moment it begins.** A plan's turns, worlds and pictures start with
+  nothing used. A Visitor's two stories a week are both still to come.
+- **It ends by itself after seven days**, so a test that was forgotten cannot leave the
+  account smaller than it was. Choosing another plan ends the one before.
+- **It is the maker's own play.** It is booked to the budget line their play was booked to
+  before, and is never counted as a sale or a gift.
+- **One account, one standing.** The app shows the same when it is opened inside Telegram,
+  or once its account is joined to the maker's Telegram one (`/link`).
+- **What is switched off stays off.** Trying Architect offers a scene to step into only
+  where `paracosm walks on` has opened scenes.
+
+Only the maker's own private chat answers `/playas`. On the server the command also takes
+someone else, by their id, for a tester who is to meet what a Visitor meets:
+`paracosm playas visitor <id> --days 30`.
+
 ## Which budget pays
 
 | Who is playing | Budget line | Limit |

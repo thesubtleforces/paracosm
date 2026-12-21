@@ -257,6 +257,24 @@ def test_the_plans_screen_is_told_what_there_is_and_the_name_to_buy_under(shop: 
     assert "Plans have a screen of their own here" in made["text"]
 
 
+def test_a_plan_the_maker_is_trying_shows_in_the_app_as_it_does_in_a_chat(shop: Shop) -> None:
+    """One account has one standing, and the app is told it by the same rules as a chat:
+    whoever opens the app as the maker's account sees the plan being tried."""
+    rules = shop.svc.entitlements
+    rules.play_as(shop.player, "architect")
+    told = shop.plans()
+    assert (told["held"]["plan"], told["held"]["source"]) == ("architect", "test")
+    assert [line for line in told["lines"] if line.startswith("This is a test the maker set")] == [
+        "This is a test the maker set: Architect exactly, with nothing on top, until "
+        f"{told['held']['date']}."
+    ]
+    assert shop.app.call("GET", "/v1/home")[1]["player"]["plan"] == "Architect"
+    rules.play_as(shop.player, "")
+    told = shop.plans()
+    assert told["held"] is None and not [line for line in told["lines"] if "a test" in line]
+    assert shop.app.call("GET", "/v1/home")[1]["player"]["plan"] == "Visitor"
+
+
 def test_nothing_is_sold_in_the_app_until_its_own_switch_and_key_say_so(
     svc: Services, tmp_path: Path, clock: FakeClock
 ) -> None:

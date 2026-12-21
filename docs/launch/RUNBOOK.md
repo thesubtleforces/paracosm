@@ -58,6 +58,7 @@ with the full pilot plan, so you see the real costs.
 | Let one person in | `/invite` in your own chat with the bot. It answers with a link for them |
 | Let a group in | Add the bot to the group, then send `/allowhere` there yourself. The group is then told how a table plays: choosing a story, taking a seat by tapping a hero, and that the game reads only commands, taps and replies to its own messages. Leave the bot's group privacy on in @BotFather: the game is built for it, and `paracosm doctor` fails without it |
 | Say you have played a short and a full-length story to the end | `paracosm gates say played_both yes` |
+| Play as a Visitor, or as any plan, to see what its holder sees | `/playas` in your own chat with the bot, then tap one. You get that plan exactly, counted from then, for seven days or until `/playas off` |
 | See what it is costing | `paracosm budget` |
 | Read what players tell you | `/desk` in your chat with the bot |
 | Give the people in the stories their faces | Nothing to run. `paracosm update` draws them after it has written the stories' plans, where the game has a picture key (about 20 cents for the six starter stories; `paracosm media on` gives it the key, and draws them then). They show in the app once a story has met each person. To keep them for plans that keep characters recognisable: `paracosm set faces.people plans`. To have none: `paracosm set faces.people off`. To draw them all again: `paracosm worlds art --people --force` |

@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from paracosm.billing.allowances import Allowances
-from paracosm.billing.grants import Grant, Grants
+from paracosm.billing.grants import AS_VISITOR, TEST, Grant, Grants
 from paracosm.billing.plans import PERIOD_SECONDS, PLAN_PREFIX, Catalogue, FreeTier, Plan
 from paracosm.clock import Clock
 from paracosm.config import Config
@@ -35,6 +35,7 @@ if TYPE_CHECKING:
 
 WEEK_SECONDS = 7 * 86_400.0
 DAY_SECONDS = 86_400.0
+PLAY_AS_DAYS = 7.0  # how long the maker's test of a plan runs before it ends by itself
 PAID_SOURCES = ("stars", "apple", "google")
 PAID_LINE = "paid_play"  # what paying players' stories cost: covered by what they paid
 COMP_LINE = "comp_play"  # plans given away: the maker's own gift
@@ -145,6 +146,36 @@ class Entitlements:
     def free(self) -> FreeTier:
         return self.catalogue.free
 
+    def playing_as(self, player_id: str, at: float | None = None) -> Grant | None:
+        """The test the maker has set for this player, if one is running."""
+        active = self.grants.active(player_id, at)
+        return next((grant for grant in reversed(active) if grant.source == TEST), None)
+
+    def play_as(self, player_id: str, plan_id: str, days: float = PLAY_AS_DAYS) -> Grant | None:
+        """Have a player stand as one plan exactly, from now, for a few days: ``visitor``
+        for no plan at all, and an empty name to stop. Whatever was set before is ended.
+
+        It is the maker's way of seeing each plan as its holder does. While the doors are
+        closed everyone plays on the pilot's plan, and a plan given by hand only ever
+        raises someone: neither shows what a Visitor meets, or a Resident. It ends by
+        itself, so that it cannot be forgotten and leave an account smaller than it was.
+        """
+        kind = AS_VISITOR if plan_id == "visitor" else ""
+        if plan_id and not kind:
+            # Looked up before anything is ended: a mistyped name changes nothing.
+            plan = self.catalogue.plan(plan_id)
+            if plan is None:
+                raise ValueError(f"no such plan: {plan_id}")
+            kind = plan.id
+        for old in self.grants.active(player_id):
+            if old.source == TEST:
+                self.grants.revoke(old.id)
+        if not kind:
+            return None
+        now = self.clock.now()
+        return self.grants.give(player_id, kind, TEST, starts_at=now,
+                                expires_at=now + days * DAY_SECONDS)  # fmt: skip
+
     def pilot_plan(self) -> Plan | None:
         """While the doors are closed, everyone let in plays with the pilot's plan."""
         if self.config.access_mode != "allowlist":
@@ -174,6 +205,14 @@ class Entitlements:
         now = self.clock.now() if at is None else at
         if player is None:
             return Standing(self.allowances, None, None, None, "", now - WEEK_SECONDS, None)
+        testing = self.playing_as(player.id, now)
+        if testing is not None:
+            # The maker is playing as one plan exactly, to see it as its holder does: that
+            # plan and nothing on top of it, whatever else they hold, with everything
+            # counted from the moment they began. As a Visitor, no plan at all.
+            trial = self.catalogue.plan(testing.kind)
+            return Standing(self.allowances, player.id, trial, testing, TEST if trial else "",
+                            testing.starts_at, testing.expires_at if trial else None)  # fmt: skip
         best: tuple[int, float, Grant, Plan, Mapping[str, int] | None] | None = None
         for grant in self.grants.active(player.id, now):
             plan: Plan | None = None
@@ -267,13 +306,19 @@ class Entitlements:
     def line_for(self, player: Player | None, free_line: str) -> str:
         """Which budget line a player's play is booked to."""
         standing = self.standing(player)
-        if standing.plan is None or standing.source == "pilot":
+        if standing.plan is None or standing.source in ("pilot", TEST):
+            # A plan the maker is only trying is their own play, under the same limit.
             return free_line
         return PAID_LINE if standing.source in PAID_SOURCES else COMP_LINE
 
     def _weekly(self, player: Player, what: str, limit: int, key: str) -> Refusal | None:
         now = self.clock.now()
         since = now - WEEK_SECONDS
+        testing = self.playing_as(player.id, now)
+        if testing is not None:
+            # A test counts from when it began: what the maker did before it, on another
+            # plan, is not held against the Visitor they are now.
+            since = max(since, testing.starts_at)
         if self.allowances.used(player.id, what, since) < limit:
             return None
         oldest = self.allowances.oldest(player.id, what, since) or now

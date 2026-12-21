@@ -10,8 +10,9 @@ from pathlib import Path
 import pytest
 
 from helpers import Bench, make_bench, make_router
+from paracosm.admin.cli import main
 from paracosm.app import OPENED_KEY, Services, build_services
-from paracosm.billing.entitlements import COMP_LINE, PAID_LINE, in_words
+from paracosm.billing.entitlements import COMP_LINE, PAID_LINE, PLAY_AS_DAYS, day_of, in_words
 from paracosm.billing.plans import CatalogueError, load_catalogue
 from paracosm.clock import FakeClock
 from paracosm.config import Config, load_config
@@ -25,6 +26,7 @@ from paracosm.store.identities import Player
 from test_party import GROUP, press, seat_users, table_library
 
 ALICE, BOB, CARA, DAN = 111, 222, 333, 444
+MAKER = 999
 DAY = 86_400.0
 IDEA = "A lighthouse at the edge of a desert of glass, where travellers trade memories for water"
 
@@ -403,6 +405,247 @@ def test_while_the_doors_are_closed_everyone_let_in_plays_on_the_pilots_plan(
     said = bench.last(ALICE).text
     assert "Your plan: Worldbuilder" in said and "yours for the pilot" in said
     assert "Paid plans are not open yet" in said and "Stars" not in said
+
+
+# -- the maker plays as each plan ----------------------------------------------------------------
+
+
+@pytest.fixture
+def pilot(tmp_path: Path, home: Path, clock: FakeClock) -> Iterator[Bench]:
+    """The doors closed, as on the maker's own machine: the maker and one friend are in,
+    everyone plays on the pilot's plan, and that plan carries two scenes a month."""
+    path = tmp_path / "paracosm.toml"
+    path.write_text(f'[access]\nmode = "allowlist"\nowner_telegram_id = {MAKER}\npilot_walks = 2\n')
+    services = build_services(load_config(path, home=home), clock)
+    bench = make_bench(services, allow=[ALICE], confirmed=[MAKER, ALICE], plans=True)
+    bench.tg.add_user(MAKER, "Maker")
+    bench.tg.add_user(ALICE, "Alice")
+    yield bench
+    services.close()
+
+
+def test_the_maker_can_stand_as_any_plan_exactly_whatever_else_they_hold(pilot: Bench) -> None:
+    """While the doors are closed everyone plays on the pilot's plan, and a plan given by
+    hand only ever raises someone. Neither shows what a Visitor meets, or a Resident."""
+    rules, me = pilot.services.entitlements, player(pilot, MAKER)
+    own = rules.standing(me)
+    assert own.held is not None and (own.held.key, own.source) == ("worldbuilder", "pilot")
+    assert own.allowance("walks") == 2  # what the pilot's plan carries on top
+    give(pilot, MAKER, "architect", source="gift")  # and a bigger plan, given by hand
+    assert rules.standing(me).held.key == "architect"  # type: ignore[union-attr]
+
+    test = rules.play_as(me.id, "resident")
+    assert test is not None and (test.kind, test.source) == ("plan:resident", "test")
+    stood = rules.standing(me)
+    assert stood.held is not None and stood.held.key == "resident" and stood.source == "test"
+    # That plan and nothing on top: not the pilot's scenes, not the bigger plan's writer.
+    assert (stood.allowance("walks"), stood.allowance("premium_turns")) == (0, 0)
+    assert rules.tier_for(me, "narrator", "scene") == "default"
+    assert rules.table_size(me) == 4 and rules.saves(me) == 10
+    assert not stood.paid  # nobody paid for it, and nothing counts it as a sale
+
+    rules.play_as(me.id, "architect")  # a plan that is not on sale can be tried all the same
+    stood = rules.standing(me)
+    assert stood.held is not None and stood.held.key == "architect" and stood.source == "test"
+    assert stood.allowance("walks") == 2 and rules.tier_for(me, "narrator", "scene") == "premium"
+
+    rules.play_as(me.id, "visitor")
+    stood = rules.standing(me)
+    assert stood.held is None and stood.plan is None and stood.source == ""
+    assert rules.story_form(me) == "short" and rules.forms(me) == ("short",)
+    assert not rules.is_paying(me) and not rules.may_continue(me) and rules.saves(me) == 1
+
+    assert rules.play_as(me.id, "") is None  # and back
+    assert rules.standing(me).held.key == "architect"  # type: ignore[union-attr]
+    # Each choice ended the one before it: one test at a time, and none left running.
+    tests = [g for g in pilot.services.grants.all(me.id) if g.source == "test"]
+    assert len(tests) == 3 and all(g.revoked_at is not None for g in tests)
+    # Nobody else was touched.
+    assert rules.standing(player(pilot, ALICE)).source == "pilot"
+
+
+def test_a_plan_being_tried_is_counted_from_the_moment_it_began(
+    pilot: Bench, clock: FakeClock
+) -> None:
+    """What the maker did before, on another plan, is not held against the one they try."""
+    svc = pilot.services
+    rules, me = svc.entitlements, player(pilot, MAKER)
+    for _ in range(3):  # three stories this week, on the pilot's plan
+        start_story(pilot, MAKER)
+        assert pilot.state(MAKER).form == "full"
+        play_out(pilot, MAKER)
+    assert svc.allowances.used(me.id, "stories") == 3
+    turns = rules.standing(me).used("turns")
+    assert turns > 0
+    clock.advance(60)
+
+    rules.play_as(me.id, "resident")
+    assert rules.standing(me).used("turns") == 0  # a fresh plan, as its holder first has it
+    rules.play_as(me.id, "visitor")
+    for _ in range(2):  # a Visitor's two new stories a week, both still to come
+        start_story(pilot, MAKER)
+        assert pilot.state(MAKER).form == "short"
+        play_out(pilot, MAKER)
+    start_story(pilot, MAKER)
+    assert "Visitors begin 2 a week" in pilot.last(MAKER).text
+    assert pilot.state_or_none(MAKER) is None
+    # Back on their own standing, the month's count is the whole month's again.
+    rules.play_as(me.id, "")
+    assert rules.standing(me).used("turns") > turns
+
+
+def test_a_plan_being_tried_ends_by_itself_and_a_mistyped_name_changes_nothing(
+    pilot: Bench, clock: FakeClock
+) -> None:
+    rules, me = pilot.services.entitlements, player(pilot, MAKER)
+    began = clock.now()
+    test = rules.play_as(me.id, "visitor")
+    assert test is not None and test.expires_at == began + PLAY_AS_DAYS * DAY
+    with pytest.raises(ValueError, match="no such plan: residnt"):
+        rules.play_as(me.id, "residnt")
+    assert rules.playing_as(me.id) == test and rules.standing(me).held is None
+    clock.advance(PLAY_AS_DAYS * DAY - 60)
+    assert rules.standing(me).held is None
+    clock.advance(120)  # forgotten, it cannot leave an account smaller than it was
+    assert rules.playing_as(me.id) is None
+    assert rules.standing(me).source == "pilot"
+    short = rules.play_as(me.id, "resident", days=1)
+    assert short is not None and short.expires_at == clock.now() + DAY
+
+
+def test_trying_a_plan_is_the_makers_own_play_and_is_paid_for_as_such(pilot: Bench) -> None:
+    rules, me = pilot.services.entitlements, player(pilot, MAKER)
+    assert pilot.engine.line_for(me) == "pilot"
+    rules.play_as(me.id, "architect")
+    assert pilot.engine.line_for(me) == "pilot"  # under the same limit, not a gift's line
+    rules.play_as(me.id, "visitor")
+    assert pilot.engine.line_for(me) == "pilot"
+
+
+def test_the_maker_picks_a_plan_to_play_as_from_their_own_chat(
+    pilot: Bench, clock: FakeClock
+) -> None:
+    svc = pilot.services
+    until = day_of(clock.now() + PLAY_AS_DAYS * DAY)
+    pilot.say(MAKER, MAKER, "/playas")
+    asked = pilot.last(MAKER)
+    assert asked.text == (
+        "Play as which? You get that plan exactly, with everything counted from now, "
+        "for 7 days or until you go back."
+    )
+    # Every plan there is, on sale or not, smallest first; and no way back with nothing set.
+    assert [b["text"] for b in asked.buttons()] == [
+        "Visitor", "Resident", "Worldbuilder", "Architect",
+    ]  # fmt: skip
+
+    pilot.tap_label(MAKER, MAKER, "Resident")
+    said = pilot.last(MAKER)
+    assert said.text == (
+        f"You are playing as Resident until {until}, with everything counted from now. "
+        "/plans shows what that gives. To go back sooner: /playas off."
+    )
+    assert said.buttons() == []
+    pilot.say(MAKER, MAKER, "/plans")
+    card = pilot.last(MAKER).text
+    assert "Your plan: Resident." in card and "0 of 800 turns used, 6 worlds left" in card
+    assert (
+        f"This is a test the maker set: Resident exactly, with nothing on top, until {until}."
+        in card
+    )
+    # Said in place of where a plan came from: this one came from nowhere but the maker.
+    assert "yours for the pilot" not in card and "It was given to you" not in card
+
+    pilot.say(MAKER, MAKER, "/playas")
+    asked = pilot.last(MAKER)
+    assert f"Just now you are playing as Resident, until {until}." in asked.text
+    assert [b["text"] for b in asked.buttons()][-1] == "↩️ Back to my own"
+    pilot.tap_label(MAKER, MAKER, "Back to my own")
+    assert pilot.last(MAKER).text == "Back to your own standing."
+    pilot.say(MAKER, MAKER, "/plans")
+    assert "Your plan: Worldbuilder." in pilot.last(MAKER).text
+    assert "yours for the pilot" in pilot.last(MAKER).text
+    assert "This is a test" not in pilot.last(MAKER).text
+
+    # Typed, for anyone who would sooner type; and a name there is not changes nothing.
+    pilot.say(MAKER, MAKER, "/playas Visitor")
+    assert pilot.last(MAKER).text.startswith(f"You are playing as Visitor until {until}")
+    pilot.say(MAKER, MAKER, "/playas residnt")
+    asked = pilot.last(MAKER)
+    assert asked.text.startswith("Play as which?") and "playing as Visitor" in asked.text
+    assert svc.entitlements.standing(player(pilot, MAKER)).held is None
+    pilot.say(MAKER, MAKER, "/plans")
+    card = pilot.last(MAKER).text
+    assert "You are playing as a Visitor" in card
+    assert (
+        f"This is a test the maker set: Visitor exactly, with nothing on top, until {until}."
+        in card
+    )
+    pilot.say(MAKER, MAKER, "/playas off")
+    assert pilot.last(MAKER).text == "Back to your own standing."
+    assert svc.entitlements.playing_as(player(pilot, MAKER).id) is None
+
+
+def test_nobody_but_the_maker_can_play_as_a_plan(pilot: Bench) -> None:
+    svc = pilot.services
+    pilot.say(ALICE, ALICE, "/playas visitor")
+    assert "I do not know that command" in pilot.last(ALICE).text
+    # A button of the maker's, sent on to someone else or made up, does nothing for them.
+    asked = pilot.last(ALICE)
+    pilot.tg.user_taps(ALICE, ALICE, asked.message_id, "dk:as:visitor")
+    pilot.pump()
+    alice = player(pilot, ALICE)
+    assert svc.entitlements.playing_as(alice.id) is None
+    assert svc.entitlements.standing(alice).source == "pilot"
+    assert not [g for g in svc.grants.all(alice.id) if g.source == "test"]
+    assert svc.entitlements.playing_as(player(pilot, MAKER).id) is None
+
+
+def test_playing_as_a_plan_from_the_command_line(
+    tmp_path: Path, home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "paracosm.toml"
+    path.write_text(f'[access]\nmode = "allowlist"\nowner_telegram_id = {MAKER}\n')
+    config = load_config(path, home=home)
+    run = ["--config", str(path), "--home", str(home), "playas"]
+    assert main([*run, "visitor"]) == 1  # before the maker has ever pressed Start
+    assert "does not know its maker yet" in capsys.readouterr().err
+
+    svc = build_services(config)
+    try:
+        me = svc.identities.player_for("telegram", MAKER)
+        friend = svc.identities.player_for("telegram", ALICE)
+        assert main(run) == 0
+        said = capsys.readouterr().out
+        assert f"{me.id} is on their own standing: Worldbuilder (from pilot)" in said
+        assert "paracosm playas <visitor | resident | worldbuilder | architect>" in said
+
+        assert main([*run, "resident"]) == 0
+        said = capsys.readouterr().out
+        assert f"{me.id} is playing as Resident, exactly, until " in said
+        assert "to go back sooner: paracosm playas off" in said
+        test = svc.entitlements.playing_as(me.id)
+        assert test is not None and test.kind == "plan:resident"
+        assert round((test.expires_at or 0) - test.starts_at) == PLAY_AS_DAYS * DAY
+
+        assert main([*run, "residnt"]) == 2
+        assert "no such plan: residnt. There are: visitor, resident" in capsys.readouterr().err
+        assert svc.entitlements.playing_as(me.id) == test  # and nothing was changed
+
+        assert main([*run, "off"]) == 0
+        assert "is on their own standing: Worldbuilder" in capsys.readouterr().out
+        assert svc.entitlements.playing_as(me.id) is None
+
+        # Someone else, by their id, for a tester who is to meet what a Visitor meets.
+        assert main([*run, "visitor", str(ALICE), "--days", "30"]) == 0
+        assert f"{friend.id} is playing as Visitor, exactly, until " in capsys.readouterr().out
+        theirs = svc.entitlements.playing_as(friend.id)
+        assert theirs is not None and round((theirs.expires_at or 0) - theirs.starts_at) == 30 * DAY
+        assert svc.entitlements.standing(friend).held is None
+        assert svc.entitlements.playing_as(me.id) is None
+        assert main([*run, "visitor", "12345"]) == 1
+        assert "no such player" in capsys.readouterr().err
+    finally:
+        svc.close()
 
 
 # -- which budget pays -------------------------------------------------------------------------

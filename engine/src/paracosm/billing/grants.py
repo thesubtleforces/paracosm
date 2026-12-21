@@ -17,7 +17,10 @@ from paracosm.clock import Clock, SystemClock
 from paracosm.ids import GRANT, new_id
 from paracosm.store.db import MainDB
 
-SOURCES = ("stars", "apple", "google", "founder", "gift", "comp", "pilot")
+SOURCES = ("stars", "apple", "google", "founder", "gift", "comp", "pilot", "test")
+# The maker playing as one plan exactly, to see it as its holder does (``paracosm playas``).
+TEST = "test"
+AS_VISITOR = "as:visitor"  # the kind of a test grant that is no plan at all
 
 
 @dataclass(frozen=True)

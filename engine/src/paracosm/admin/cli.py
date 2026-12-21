@@ -55,6 +55,7 @@ from paracosm.billing.appstore import KEY_ENV as STORE_KEY_ENV
 from paracosm.billing.appstore import PLATFORM as STORE
 from paracosm.billing.appstore import SIGNING_ENV as STORE_SIGNING_ENV
 from paracosm.billing.appstore import SWITCH as STORE_SWITCH
+from paracosm.billing.entitlements import PLAY_AS_DAYS
 from paracosm.billing.plans import CatalogueError
 from paracosm.billing.sales import outage_days
 from paracosm.config import SEED_LINES, ConfigError, load_config
@@ -1197,6 +1198,45 @@ def cmd_grant(args: argparse.Namespace, svc: Services) -> int:
                                                     else "ended")  # fmt: skip
         print(f"  {grant.id}  {grant.kind:<18} {grant.source:<8} to {_when(grant.expires_at)}  "
               f"{state}")  # fmt: skip
+    return 0
+
+
+def cmd_playas(args: argparse.Namespace, svc: Services) -> int:
+    """Stand as one plan exactly for a few days, to see it as its holder does.
+
+    The maker by default. While the doors are closed everyone plays on the pilot's plan,
+    so this is the only way to meet what a Visitor meets, or a Resident. It ends by itself.
+    """
+    owner = svc.config.owner_telegram_id
+    who = args.who or ("" if owner is None else str(owner))
+    player_id = _find_player(svc, who, args.platform) if who else None
+    player = svc.identities.get_player(player_id) if player_id else None
+    if player is None:
+        print("no such player" if args.who else
+              "the game does not know its maker yet: press Start on the bot first",
+              file=sys.stderr)  # fmt: skip
+        return 1
+    names = ["visitor", *(p.key for p in sorted(svc.catalogue.plans.values(),
+                                               key=lambda p: p.rank))]  # fmt: skip
+    which = (args.plan or "").lower()
+    if which == "off":
+        svc.entitlements.play_as(player.id, "")
+    elif which:
+        try:
+            svc.entitlements.play_as(player.id, which, days=float(args.days))
+        except ValueError:
+            print(f"no such plan: {args.plan}. There are: {', '.join(names)}", file=sys.stderr)
+            return 2
+    standing = svc.entitlements.standing(player)
+    name = standing.held.name if standing.held else svc.catalogue.free.name
+    running = svc.entitlements.playing_as(player.id)
+    if running is not None:
+        print(f"{player.id} is playing as {name}, exactly, until {_when(running.expires_at)}.")
+        print("  to go back sooner: paracosm playas off")
+    else:
+        came = f" (from {standing.source})" if standing.source else ""
+        print(f"{player.id} is on their own standing: {name}{came}")
+        print(f"  to play as another: paracosm playas <{' | '.join(names)}>")
     return 0
 
 
@@ -2725,6 +2765,17 @@ def build_parser() -> argparse.ArgumentParser:
     grant.add_argument("--source", choices=("comp", "gift", "pilot"), default="comp")
     grant.add_argument("--platform", default="telegram")
     grant.set_defaults(func=cmd_grant)
+
+    playas = sub.add_parser(
+        "playas", help="play as one plan exactly for a few days, to see it as its holder does"
+    )
+    playas.add_argument("plan", nargs="?", default=None,
+                        help="visitor, resident, worldbuilder, architect, or off")  # fmt: skip
+    playas.add_argument("who", nargs="?", default=None,
+                        help="a player id or a Telegram id; the maker if left out")  # fmt: skip
+    playas.add_argument("--days", type=float, default=PLAY_AS_DAYS)
+    playas.add_argument("--platform", default="telegram")
+    playas.set_defaults(func=cmd_playas)
 
     founder = sub.add_parser("founder", help="the Founders, and adding the pilot players")
     founder.add_argument("action", choices=("list", "add", "pilots"))

@@ -40,6 +40,7 @@ paracosm walks on      scenes to step into: asks for the video vendor's key, onc
 paracosm walks try     see a scene yourself: checks the game's half, then sends you one link to tap
 paracosm walks pilot 2 offer everyone you have let in two scenes a month (0 for none)
 paracosm walks         how scenes stand, beside the vendor's own count
+paracosm playas resident   play as one plan exactly for a week (visitor, any plan, off)
 paracosm paytest on    every price 1 Star, for you alone; then /paytest in Telegram
 paracosm paytest off   the real prices back
 paracosm help       every other command
