@@ -10,6 +10,13 @@ the main changes are listed.
 
 ## 21 December 2026
 
+- `3a35d9f` Above a scene's buttons in a chat, the risks now name each choice and say what
+  it would cost ("If it goes wrong: choice 2 costs you time · choice 3 brings trouble"): "At
+  risk: 2 time" was read as an amount. A hero's strengths are said in plain words wherever
+  one is first named: who you are in Scene 1 ("Best at Wits: sharp eyes, quick thinking"),
+  where you choose who to play, and on the sheet, which gives each a line. The first time
+  something you type is done with no roll, the Game Master says why: only what is risky is
+  rolled. (Test log 8 in part, 9, 12)
 - `915b90d` The Shelf opens on the Game Master now, with nothing above the welcome: the two
   lines of a story that stood there are gone from the head of the page, and each story's own
   two lines are on its card, under its name. The stories have a heading, and the welcome
