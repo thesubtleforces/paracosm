@@ -125,11 +125,27 @@ export default function TableScreen() {
             HP {hero.hp} of {hero.hp_max}
             {hero.conditions.length ? ` · ${hero.conditions.join(', ')}` : ''}
           </Body>
-          <Muted>
-            {Object.entries(hero.stats)
-              .map(([stat, value]) => `${stat[0].toUpperCase()}${stat.slice(1)} ${signed(value)}`)
-              .join(' · ')}
-          </Muted>
+          {hero.strengths?.length ? (
+            // The five strengths, a line each, what comes most easily first, with what
+            // each is in plain words. They stood in one row of names and numbers.
+            <View testID="strengths" style={styles.strengths}>
+              <Muted>{view.words?.strengths ?? 'What each strength adds to a roll:'}</Muted>
+              {hero.strengths.map((each) => (
+                <View key={each.stat} testID="strength" style={styles.strength}>
+                  <Body style={styles.stat}>
+                    {each.stat} {signed(each.value)}
+                  </Body>
+                  <Muted style={styles.fill}>{each.what}</Muted>
+                </View>
+              ))}
+            </View>
+          ) : (
+            <Muted>
+              {Object.entries(hero.stats)
+                .map(([stat, value]) => `${stat[0].toUpperCase()}${stat.slice(1)} ${signed(value)}`)
+                .join(' · ')}
+            </Muted>
+          )}
           <Body>{hero.inventory.length ? `Carries: ${hero.inventory.join(', ')}` : 'Carries nothing'}</Body>
         </Card>
       ))}
@@ -177,6 +193,9 @@ const useStyles = makeStyles((colours) => ({
   top: { flexDirection: 'row', gap: Spacing.two, alignItems: 'flex-start' },
   who: { flexDirection: 'row', gap: Spacing.three - 4, alignItems: 'center' },
   fill: { flex: 1 },
+  strengths: { gap: Spacing.half },
+  strength: { flexDirection: 'row', alignItems: 'baseline', gap: Spacing.two },
+  stat: { width: 112, fontFamily: Fonts.sansBold, fontSize: 15, lineHeight: 21 },
   box: { width: 14, height: 14, margin: 2, borderRadius: 3, borderWidth: 1.5, borderColor: colours.muted },
   dot: { width: 8, height: 8, borderRadius: 4, marginHorizontal: 6, backgroundColor: colours.line },
   dotHere: { backgroundColor: colours.accent },

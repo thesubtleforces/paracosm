@@ -10,7 +10,7 @@ from helpers import Bench, FixedDice, make_bench
 from paracosm.app import Services
 from paracosm.clock import FakeClock
 from paracosm.core.actions import Choice, Reply, parse_callback
-from paracosm.game.models import SUCCESSES, load_state
+from paracosm.game.models import RISKS, STATS, SUCCESSES, load_state
 from paracosm.llm.base import FakeLLM, LLMError, LLMRequest, LLMResult
 from paracosm.llm.costs import Usage
 from paracosm.llm.fakes import fake_narrator, fake_referee, scripted_models
@@ -54,7 +54,12 @@ def test_one_tap_from_the_card_to_scene_one_with_the_goal_in_view(bench: Bench) 
     assert "the lighthouse stands over you" in scene.text
     assert "Chapter 1 of 3 · 0 of 2 lamp faults found · 3 hours until" in scene.text
     assert "🎯 Goal: Relight the lamp before the supply ship reaches the reef." in scene.text
-    assert "🎭 You are Mira Voss, the keeper's apprentice." in scene.text  # who, then what for
+    # Who, and what comes easily to them in plain words (a roll will name "Wits" before
+    # long, and nobody should have to know a tabletop to know what that is); then what for.
+    assert (
+        "🎭 You are Mira Voss, the keeper's apprentice. Best at Wits: sharp eyes, quick thinking."
+        in scene.text
+    )
     assert scene.text.index("You are Mira Voss") < scene.text.index("🎯 Goal")
     # A first story teaches by playing.
     assert "Tap one. Or tell me what you'd rather do." in scene.text
@@ -823,7 +828,7 @@ def test_code_rendered_commands_cost_nothing_and_change_nothing(bench: Bench) ->
 def test_a_choice_says_its_chance_and_a_scene_says_what_is_at_risk(services: Services) -> None:
     """A risky choice used to look like any other, and its odds were a surprise. Now each
     button says the chance that it works, worked out from the hero's own sheet, and one
-    line above the buttons says what they risk."""
+    line above the buttons says what they could cost, naming each by its button's number."""
     bench = make_bench(services, allow=[ALICE], dice=FixedDice([8, 5, 15, 2]))
     bench.tg.add_user(ALICE, "Alice")
     begin_story(bench)
@@ -835,7 +840,11 @@ def test_a_choice_says_its_chance_and_a_scene_says_what_is_at_risk(services: Ser
     ]
     # Under where the story stands, as one block, and never on a button.
     assert "<i>Chapter 1 of 3 · 0 of 2 lamp faults found · " in opening.text
-    assert "</i>\nAt risk: 1 harm · 2 time\n\n" in opening.text
+    # "At risk: 1 harm · 2 time" was read as two of something. Each is named as a choice.
+    assert (
+        "</i>\nIf it goes wrong: choice 1 gets you hurt · choice 2 costs you time\n\n"
+        in opening.text
+    )
 
     # A near miss: the climb works, and the harm it risked is paid all the same.
     bench.tap(ALICE, ALICE, 0)
@@ -855,7 +864,7 @@ def test_a_choice_says_its_chance_and_a_scene_says_what_is_at_risk(services: Ser
         "3  💤 Wait and watch a moment",
         "4  🤝 Settle the matter of spared brine · 65%",
     ]
-    assert "At risk: 2 harm · 4 trouble" in climbed.text
+    assert "If it goes wrong: choice 2 gets you hurt · choice 4 brings trouble" in climbed.text
 
     # The log says the same in the same words, and then the sum in full.
     bench.say(ALICE, ALICE, "rolls")
@@ -871,7 +880,40 @@ def test_a_choice_says_its_chance_and_a_scene_says_what_is_at_risk(services: Ser
     bench.say(ALICE, ALICE, "look")
     quiet = bench.scenes(ALICE)[-1]
     assert not any("%" in found["text"] for found in quiet.buttons())
-    assert "At risk" not in quiet.text and "🎲" not in quiet.text
+    assert "If it goes wrong" not in quiet.text and "🎲" not in quiet.text
+
+
+def test_the_sheet_says_what_each_strength_is_with_what_comes_easily_first(bench: Bench) -> None:
+    """The sheet gave a row of five names and numbers: "Agility +1 · Might +0 · Presence +0".
+    In the private test nobody who had not played at a tabletop knew what Presence was.
+    Each strength has a line of its own now, the best first, with what it is."""
+    begin_story(bench)
+    bench.say(ALICE, ALICE, "sheet")
+    text = bench.last(ALICE).text
+    assert text.removeprefix("<pre>").removesuffix("</pre>").splitlines() == [
+        "Mira Voss, the keeper's apprentice",
+        "HP 10 of 10",
+        "What each strength adds to a roll:",
+        "Wits +2  sharp eyes, quick thinking",
+        "Agility +1  speed and balance",
+        "Spirit +1  nerve and will",
+        "Might +0  strength and force",
+        "Presence +0  winning people over",
+        "Carries: oilskin coat, tinderbox",
+    ]
+    # Every line fits a phone's width where a sheet is set in a typewriter's face.
+    assert max(len(line) for line in text.splitlines()) <= 40
+
+
+def test_every_strength_has_plain_words_and_they_are_short(services: Services) -> None:
+    strings = services.strings
+    for stat in STATS:
+        what = strings.t(f"stats.{stat}")
+        assert what and what[0].islower() and not what.endswith("."), stat
+        assert len(f"{stat.capitalize()} +2  {what}") <= 40, stat
+    for risk in RISKS:
+        if risk != "none":
+            assert strings.t(f"risk.cost.{risk}"), risk  # each kind of risk has its sentence
 
 
 def test_a_long_choice_keeps_its_chance_on_the_button() -> None:
@@ -883,14 +925,14 @@ def test_a_long_choice_keeps_its_chance_on_the_button() -> None:
             Choice(key="1", label=long, emoji="🧭", chance=45, risk="harm"),
             Choice(key="2", label="Wait", emoji="⏳"),
         ),
-        extra={"choice_seq": 4, "risk_line": "At risk: 1 harm"},
+        extra={"choice_seq": 4, "risk_line": "If it goes wrong: choice 1 gets you hurt"},
     )  # fmt: skip
     text, markup = render_reply(reply)
     assert markup is not None
     first, second = (row[0]["text"] for row in markup["inline_keyboard"])
     assert len(first) <= 64 and first.endswith("… · 45%") and first.startswith("1  🧭 Thread the")
     assert second == "2  ⏳ Wait"
-    assert text.endswith("<i>Chapter 1 of 3</i>\nAt risk: 1 harm")
+    assert text.endswith("<i>Chapter 1 of 3</i>\nIf it goes wrong: choice 1 gets you hurt")
     # A reply saved before choices carried a chance reads back with none.
     old = reply.to_json()
     for choice in old["choices"]:

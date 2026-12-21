@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
 import TableScreen, { clockWords } from '@/app/table';
@@ -119,6 +119,61 @@ test("opened from the player's own chat, the table is their own and says nothing
   expect(screen.queryByText(/another player/)).toBeNull();
   // A hero whose face was never drawn, and any hero of an older game, has none here.
   expect(screen.queryByTestId('hero-face')).toBeNull();
+});
+
+test('the sheet says what each strength is, a line each, as the game orders them', async () => {
+  // They stood in one row: "Might +0 · Agility +1". Nobody who had not played at a tabletop
+  // knew what the words meant. The game now sends each with what it is, the best first.
+  mockTelegram.startParam = '';
+  const strengths = [
+    { stat: 'Wits', value: 2, what: 'sharp eyes, quick thinking' },
+    { stat: 'Agility', value: 1, what: 'speed and balance' },
+    { stat: 'Might', value: -1, what: 'strength and force' },
+  ];
+  const told = {
+    ...view,
+    story: view.story && { ...view.story, party: false },
+    heroes: [{ ...view.heroes![0], strengths }],
+    words: { strengths: 'What each strength adds to a roll:' },
+  };
+  const { api } = game({
+    'POST /v1/session/telegram': [SIGNED_IN],
+    'GET /v1/table': [{ status: 200, body: told }],
+  });
+  await render(
+    <SessionProvider api={api}>
+      <Opened />
+    </SessionProvider>,
+  );
+  await waitFor(() => screen.getByText('Mira Voss'));
+  const list = within(screen.getByTestId('strengths'));
+  expect(list.getByText('What each strength adds to a roll:')).toBeTruthy();
+  const rows = list.getAllByTestId('strength');
+  expect(rows).toHaveLength(3);
+  expect(within(rows[0]).getByText('Wits +2')).toBeTruthy();
+  expect(within(rows[0]).getByText('sharp eyes, quick thinking')).toBeTruthy();
+  expect(within(rows[1]).getByText('Agility +1')).toBeTruthy();
+  expect(within(rows[2]).getByText('Might -1')).toBeTruthy();
+  expect(within(rows[2]).getByText('strength and force')).toBeTruthy();
+  // The row of bare numbers is not said as well.
+  expect(screen.queryByText(/Might \+0 · Agility \+1/)).toBeNull();
+});
+
+test('a game that sends the numbers alone has them in a row, as before', async () => {
+  mockTelegram.startParam = '';
+  const own = { ...view, story: view.story && { ...view.story, party: false }, heroes: view.heroes?.slice(0, 1) };
+  const { api } = game({
+    'POST /v1/session/telegram': [SIGNED_IN],
+    'GET /v1/table': [{ status: 200, body: own }],
+  });
+  await render(
+    <SessionProvider api={api}>
+      <Opened />
+    </SessionProvider>,
+  );
+  await waitFor(() => screen.getByText('Mira Voss'));
+  expect(screen.getByText('Might +0 · Agility +1')).toBeTruthy();
+  expect(screen.queryByTestId('strengths')).toBeNull();
 });
 
 test('the sheet shows the hero’s own face where one was drawn, and says how they look', async () => {

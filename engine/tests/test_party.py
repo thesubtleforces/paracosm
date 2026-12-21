@@ -239,7 +239,7 @@ def test_a_round_resolves_once_when_everyone_has_moved(services: Services) -> No
     # same for everyone, and stands above the buttons.
     words = [found["text"] for found in scene(bench).buttons()]
     assert "1  🧗 Climb to the lamp room" in words and not any("%" in word for word in words)
-    assert "At risk: 1 harm · 2 time" in scene(bench).text
+    assert "If it goes wrong: choice 1 gets you hurt · choice 2 costs you time" in scene(bench).text
     word = press(bench, ALICE, "Climb to the lamp room")
     assert word == (
         "Mira Voss: Climb to the lamp room. Your chance that it works: 70%. "

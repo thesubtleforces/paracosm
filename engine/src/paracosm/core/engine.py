@@ -78,7 +78,6 @@ from paracosm.game.mechanics import (
     roll_record,
 )
 from paracosm.game.models import (
-    STATS,
     SUCCESSES,
     TABLE_MAX_RATING,
     CampaignState,
@@ -116,6 +115,7 @@ from paracosm.game.spine import Ending, Spine
 from paracosm.game.text import number_word
 from paracosm.game.verbs import (
     CODE_VERBS,
+    best_at,
     fourth_wall_reply,
     help_reply,
     inventory_reply,
@@ -871,9 +871,11 @@ class Engine:
         hero = state.seats[0] if state.seats else None
         if hero is None:
             return ""
+        # And what comes easily to them, in plain words: a roll will name it before long.
+        stat, what = best_at(self.svc.strings, hero.stats)
         if hero.concept:
-            return self._t("scene.hero", name=hero.name, concept=hero.concept)
-        return self._t("scene.hero_plain", name=hero.name)
+            return self._t("scene.hero", name=hero.name, concept=hero.concept, stat=stat, what=what)
+        return self._t("scene.hero_plain", name=hero.name, stat=stat, what=what)
 
     # -- starting a story ------------------------------------------------------------------------
 
@@ -964,9 +966,9 @@ class Engine:
         ]
         choices = []
         for n, hero in enumerate(world.cast):
-            best = max(STATS, key=lambda stat: hero.stats.get(stat, 0))  # noqa: B023
+            stat, what = best_at(self.svc.strings, hero.stats)
             lines.append(self._t("hero.each", name=hero.name, concept=hero.concept,
-                                 stat=best.capitalize()))  # fmt: skip
+                                 stat=stat, what=what))  # fmt: skip
             choices.append(Choice(key=start_key(world.id, n), label=hero.name, emoji="🎭"))
         return TurnOutcome(Reply(kind="card", text="\n".join(lines), choices=tuple(choices)))
 
@@ -1236,11 +1238,16 @@ class Engine:
         lines = [self._t("cast.title")]
         choices = []
         for index, hero in enumerate(world.cast):
-            stats = ", ".join(
-                f"{s.capitalize()} {hero.modifier(s):+d}" for s in STATS if hero.modifier(s)
-            )
+            stat, what = best_at(self.svc.strings, hero.stats)
             lines.append(
-                self._t("cast.line", n=index + 1, name=hero.name, concept=hero.concept, stats=stats)
+                self._t(
+                    "cast.line",
+                    n=index + 1,
+                    name=hero.name,
+                    concept=hero.concept,
+                    stat=stat,
+                    what=what,
+                )  # fmt: skip
             )
             choices.append(Choice(key=f"cast:{index}", label=hero.name, emoji="🎭"))
         return TurnOutcome(Reply(kind="card", text="\n".join(lines), choices=tuple(choices)))
@@ -1770,12 +1777,22 @@ class Engine:
         """Teach by playing, in a player's first story only: one line, one idea at a time.
 
         Scene 1 says a tap acts. The next scene invites a typed action and suggests one.
-        The first scene after that with a visible roll says the die was real.
+        The first scene after that with a visible roll says the die was real. And the
+        first time something typed is done with no roll at all, that is said to be meant:
+        a tester who typed three moves and saw no dice asked whether the game had
+        forgotten them.
         """
         if not first_story:
             return ""
         stage = state.notes.get("hints", 0)
         strings = self.svc.strings
+        typed = res.check.source == "referee" and res.check.kind == "action"
+        unrolled = typed and res.roll is None and not res.check.impossible
+        if unrolled and not state.notes.get("no_roll"):
+            state.notes["no_roll"] = 1
+            if stage == 1:
+                state.notes["hints"] = 2  # they have typed: nobody need suggest it now
+            return strings.t("hint.no_roll")
         if stage == 1:
             state.notes["hints"] = 2
             objective = next(iter(state.open_objectives()), None)

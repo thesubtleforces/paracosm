@@ -542,15 +542,21 @@ def test_the_hero_can_be_swapped_before_the_first_move_only(bench: Bench) -> Non
     bench.tap(ALICE, ALICE, 0)
     bench.tap(ALICE, ALICE, 3)  # "Play someone else"
     card = bench.last(ALICE)
-    assert (
-        "Who will you be?" in card.text
-        and "2. Tobias Kell, a pilot off the harbour boats" in card.text
+    assert "Who will you be?" in card.text
+    assert "1. Mira Voss, the keeper's apprentice. Best at Wits: sharp eyes, quick thinking." in (
+        card.text
+    )
+    assert "2. Tobias Kell, a pilot off the harbour boats. Best at Might: strength and force." in (
+        card.text
     )
     assert [b["text"] for b in card.buttons()] == ["🎭 Mira Voss", "🎭 Tobias Kell"]
     stale = card.buttons()[0]["callback_data"]  # kept by a client that never refreshed
     bench.tap(ALICE, ALICE, 1)
     scene = bench.scenes(ALICE)[-1]
-    assert "You are Tobias Kell, a pilot off the harbour boats." in scene.text
+    assert (
+        "You are Tobias Kell, a pilot off the harbour boats. Best at Might: strength and force."
+        in scene.text
+    )
     hero = bench.state(ALICE).seats[0]
     assert (hero.name, hero.hp_max, hero.inventory) == (
         "Tobias Kell",
@@ -597,6 +603,50 @@ def test_a_first_story_teaches_one_thing_at_a_time_and_a_second_does_not(
     assert bench.answer_who(ALICE, ALICE)  # a second story asks who they will be
     again = bench.scenes(ALICE)[-1].text
     assert "the lighthouse stands over you" in again and "Tap one. Or tell me" not in again
+    # Nor is a second story told why something typed was not rolled: that was the first's.
+    bench.say(ALICE, ALICE, "I certainly pick up the lantern")
+    assert "No dice for that one" not in bench.scenes(ALICE)[-1].text
+
+
+def test_the_first_typed_move_that_needs_no_roll_says_that_none_was_owed(
+    services: Services,
+) -> None:
+    """From the private test: typed moves went through with no dice, and the player asked
+    whether that was meant. It is: only what is risky is rolled. That is said, once."""
+    bob = 222
+    bench = make_bench(
+        services, allow=[ALICE, bob], confirmed=[ALICE, bob], dice=FixedDice([15, 15, 15, 15])
+    )
+    bench.tg.add_user(ALICE, "Alice")
+    bench.tg.add_user(bob, "Bob")
+    bench.say(ALICE, ALICE, "/start")
+    bench.tap(ALICE, ALICE, 0)
+    bench.say(ALICE, ALICE, "I certainly pick up the lantern")  # done, with nothing at risk
+    told = bench.scenes(ALICE)[-1].text
+    assert "No dice for that one. I only roll when something is at risk." in told
+    assert "🎲" not in told
+    assert "Try typing" not in told  # having typed, they are not then told that they can
+    bench.say(ALICE, ALICE, "I certainly set it on the sill")
+    again = bench.scenes(ALICE)[-1].text
+    assert "No dice for that one" not in again and "Try typing" not in again  # said once
+    # The first roll they see still says that the die was real.
+    bench.say(ALICE, ALICE, "examine the lamp mechanism")
+    assert "The die is real" in bench.scenes(ALICE)[-1].text
+
+    # It is about what was typed. A choice that is tapped and not rolled for said so on
+    # its button, by carrying no chance. A question is not a move. Nor is something
+    # that cannot be done at all.
+    bench.say(bob, bob, "/start")
+    bench.tap(bob, bob, 0)
+    assert bench.scenes(bob)[-1].buttons()[2]["text"] == "3  🎒 Pick up the keeper's lantern"
+    bench.tap(bob, bob, 2)
+    assert "No dice for that one" not in bench.scenes(bob)[-1].text
+    bench.say(bob, bob, "what is in the room?")
+    assert "No dice for that one" not in bench.last(bob).text
+    bench.say(bob, bob, "I fly to the moon")
+    assert "No dice for that one" not in bench.last(bob).text
+    bench.say(bob, bob, "I certainly sit down on the stair")
+    assert "No dice for that one." in bench.scenes(bob)[-1].text  # and then it is said
 
 
 def test_continuing_a_finished_story_keeps_the_hero_and_plans_from_how_it_ended(

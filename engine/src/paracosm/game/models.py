@@ -9,12 +9,24 @@ from __future__ import annotations
 import dataclasses
 import types
 import typing
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, TypeVar, get_args, get_origin, get_type_hints
 
 STATE_VERSION = 1
 
 STATS: tuple[str, ...] = ("might", "agility", "wits", "presence", "spirit")
+
+
+def best_stat(stats: Mapping[str, int]) -> str:
+    """What someone does best: the highest of their strengths, the first named on a tie."""
+    return max(STATS, key=lambda stat: int(stats.get(stat, 0)))
+
+
+def strongest_first(stats: Mapping[str, int]) -> list[str]:
+    """The five strengths, what comes most easily first. Equal ones keep their order."""
+    return sorted(STATS, key=lambda stat: -int(stats.get(stat, 0)))
+
 
 # The fixed difficulty scale. A model picks a step by name; only code turns it into a
 # number, so difficulty does not drift when the model behind the narrator changes.

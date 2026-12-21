@@ -84,8 +84,9 @@ def test_from_a_second_story_on_a_chat_asks_who_will_be_played(services: Service
         "",
         "Two people it could happen to. The story is the same; what comes easily is not.",
         "",
-        "• Mira Voss, the keeper's apprentice. Best at Wits.",
-        "• Tobias Kell, a pilot off the harbour boats. Best at Might.",
+        # What each is best at, and what that is in plain words.
+        "• Mira Voss, the keeper's apprentice. Best at Wits: sharp eyes, quick thinking.",
+        "• Tobias Kell, a pilot off the harbour boats. Best at Might: strength and force.",
     ]
     names = [(b["text"], parse_callback(b["callback_data"])) for b in asked.buttons()]
     assert names == [

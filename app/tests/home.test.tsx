@@ -285,6 +285,9 @@ test('a story with several to play asks who first, and begins as the one chosen'
   expect(screen.getByTestId('hero-1')).not.toBeSelected();
   expect(screen.getByRole('button', { name: 'Begin as Mira' })).toBeTruthy();
 
+  // A game that does not yet say what a strength is says nothing more: no line is made up.
+  expect(screen.queryByTestId('best-means')).toBeNull();
+
   await fireEvent.press(screen.getByTestId('hero-1'));
   expect(screen.getByTestId('hero-1')).toBeSelected();
   expect(screen.getByTestId('hero-0')).not.toBeSelected();
@@ -292,6 +295,22 @@ test('a story with several to play asks who first, and begins as the one chosen'
   await waitFor(() => expect(router.navigate).toHaveBeenCalledWith('/story'));
   const sent = calls.filter((call) => call.method === 'POST').map((call) => call.body);
   expect(sent).toEqual([expect.objectContaining({ kind: 'tap', data: 'c1:0:start:drowned-light:1' })]);
+});
+
+test('the one chosen is said to be best at something, and what that is in plain words', async () => {
+  // From the private test: "Best at Presence" says little to anyone who never sat at a
+  // tabletop. A tile has room for the name of a strength; the line by the button says what it is.
+  const mira = { ...MIRA, means: 'Mira is best at Wits: sharp eyes, quick thinking.' };
+  const tobias = { ...TOBIAS, means: 'Tobias is best at Might: strength and force.' };
+  await open([SCENE], asking([mira, tobias]));
+  await fireEvent.press(screen.getByTestId('world-drowned-light'));
+  expect(screen.getByTestId('best-means').props.children).toBe('Mira is best at Wits: sharp eyes, quick thinking.');
+  await fireEvent.press(screen.getByTestId('hero-1'));
+  expect(screen.getByTestId('best-means').props.children).toBe('Tobias is best at Might: strength and force.');
+  // It stands with the button that begins as them, which is always in view.
+  const order = texts(drawn());
+  expect(order.indexOf('best-means')).toBeGreaterThan(order.indexOf('Best at Might'));
+  expect(order.indexOf('best-means') + 1).toBe(order.indexOf('Begin as Tobias'));
 });
 
 test('beginning as the first of them sends that hero’s own button, not the shelf’s', async () => {

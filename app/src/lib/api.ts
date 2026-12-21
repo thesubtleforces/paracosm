@@ -157,6 +157,9 @@ export type Playable = {
   look: string;
   /** The one thing they do best, as it is written: "Wits". */
   best: string;
+  /** The same in a sentence, with what that strength is in plain words: "Mira is best at
+   *  Wits: sharp eyes, quick thinking." Absent from an older game. */
+  means?: string;
   /** Where their face is, or an empty string for a hero whose face was never drawn. */
   face: string;
   /** What choosing them sends: the story begins with them in it. It always names them,
@@ -225,6 +228,9 @@ export type Hero = {
   hp_max: number;
   conditions: string[];
   stats: Record<string, number>;
+  /** The same five as lines to read: what comes most easily first, each with what it is in
+   *  plain words. Absent from an older game, which sends the numbers alone. */
+  strengths?: { stat: string; value: number; what: string }[];
   inventory: string[];
   mine: boolean;
   /** Their face, where they are one of the story's ready heroes and it was drawn; and
@@ -256,6 +262,8 @@ export type TableView = {
   heroes?: Hero[];
   /** Who the story has introduced so far, in the order met. Absent from an older game. */
   people?: Person[];
+  /** What the screen says, in the game's own words. Absent from an older game. */
+  words?: { strengths?: string };
 };
 
 /** Someone a story has introduced. Nobody it has not is ever told of. */

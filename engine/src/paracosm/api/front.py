@@ -28,11 +28,12 @@ from paracosm.community import legal
 from paracosm.core.actions import Action, Reply, make_callback, start_key
 from paracosm.core.commons import MEDIA
 from paracosm.core.engine import Engine, shelf_line
-from paracosm.game.models import STATS, CampaignState, dump_state, load_state
+from paracosm.game.models import CampaignState, dump_state, load_state, strongest_first
 from paracosm.game.narrator import in_order_met, planned
 from paracosm.game.pacing import chapter_count, clock_text, status_line
 from paracosm.game.saga import place
 from paracosm.game.spine import Spine
+from paracosm.game.verbs import best_at, strength
 from paracosm.game.worlds import World
 from paracosm.ids import TABLE, is_id
 from paracosm.media import faces
@@ -681,11 +682,14 @@ class AppFrontend:
         where one is drawn, and what choosing them sends."""
         told = []
         for n, hero in enumerate(world.cast):
-            best = max(STATS, key=lambda stat: hero.stats.get(stat, 0))  # the first, on a tie
+            best, what = best_at(self.svc.strings, hero.stats)  # the first, on a tie
             file = f"hero-{n + 1}.jpg"
             told.append({
                 "name": hero.name, "concept": hero.concept, "look": hero.look,
-                "best": best.capitalize(),
+                "best": best,
+                # The same in a sentence, with what that strength is in plain words:
+                # said under the faces for the one chosen.
+                "means": self._t("hero.means", name=hero.name.split()[0], stat=best, what=what),
                 "face": f"/v1/art/{world.id}/{file}" if self.art(world.id, file) else "",
                 "data": make_callback(RULES_VERSION, 0, start_key(world.id, n)),
             })  # fmt: skip
@@ -997,10 +1001,19 @@ class AppFrontend:
             "heroes": [
                 {"name": s.name, "concept": s.concept, "hp": s.hp, "hp_max": s.hp_max,
                  "conditions": list(s.conditions), "stats": dict(s.stats),
+                 # The same five as lines to read: what comes most easily first, each
+                 # with what it is in plain words.
+                 "strengths": [
+                     {"stat": strength(self.svc.strings, stat)[0], "value": s.modifier(stat),
+                      "what": strength(self.svc.strings, stat)[1]}
+                     for stat in strongest_first(s.stats)
+                 ],
                  "inventory": list(s.inventory), "mine": s in mine,
                  "look": s.look, "face": self._face(state.world_id, s.name)}
                 for s in state.seats if s.player_id or not state.party
             ],
+            # What the hero's card says over its strengths.
+            "words": {"strengths": self._t("sheet.strengths")},
             # Who the story has introduced so far, and nobody it has not.
             "people": self.people(table, player),
         }  # fmt: skip

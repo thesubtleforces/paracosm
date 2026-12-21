@@ -104,7 +104,7 @@ Everything is JSON. Every route but the first five needs `Authorization: Bearer 
 | `GET /v1/turns/<id>` | The same turn again, by the id the app gave it |
 | `GET /v1/feed?after=<seq>` | The table's turns in order after the last one the app has |
 | `GET /v1/passport` | Every ending this player has found, the ones still to find in stories finished once, and what was kept |
-| `GET /v1/table` | The story's standing: quest log, sheet, bag, places. Its clock comes as numbers and as the words the line under every scene says it in (`words`: "1 hour until the ship reaches the reef") |
+| `GET /v1/table` | The story's standing: quest log, sheet, bag, places. Its clock comes as numbers and as the words the line under every scene says it in (`words`: "1 hour until the ship reaches the reef"). Each hero's five strengths come as numbers (`stats`) and as lines to read (`strengths`: what comes most easily first, each `{stat, value, what}`, where `what` is the strength in plain words), with the words that stand over them in the view's own `words.strengths` |
 | `GET /v1/table?at=<table>` | The same for a group's table, for a Telegram player seated at it. Anyone else is told there is no such table, in the same words as when there is none |
 | `POST /v1/link` `{code}` | Join this app account to a Telegram account |
 | `GET /v1/kept/<story>/<name>` | A picture the game keeps beside one of the player's own stories: the one it opens on, the one it ends on, a chronicle's, and the face of someone met that was drawn for that story. Theirs alone, and marked so that nothing between the game and their app may hold a copy |
@@ -155,11 +155,14 @@ while it asks who will be played:
 
 ```json
 "heroes": [{"name": "Ilse Brandt", "concept": "the bell-ringer's apprentice", "best": "Wits",
-            "look": "a slight young woman in a wool coat too big for her, …",
+            "means": "Ilse is best at Wits: sharp eyes, quick thinking.",
+            "look": "a slight woman of twenty-three in a heavy wool coat, …",
             "face": "/v1/art/silent-bell/hero-1.jpg", "data": "c1:0:start:silent-bell:0"},
            {"name": "Matthias Roth", "…": "…", "data": "c1:0:start:silent-bell:1"}]
 ```
 
+`best` is the name of what they do best, and `means` says it in a sentence with what
+that strength is in plain words: the app shows it by the button for the one chosen.
 `data` is what choosing that hero sends as a tap: the story begins with them in it. It
 always names them, the first as much as any other. The story's own `data` names nobody:
 sent from the app it begins the story as its first hero, which is what an app too old

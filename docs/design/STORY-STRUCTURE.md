@@ -120,15 +120,29 @@ struck down saves them only if it is made on its mark.
   own sheet by the same code that will roll it (`mechanics.choice_chance`): their skill,
   a threat's defence in a fight, the worse of two dice when they are wounded. A choice
   that is not rolled for shows no number.
-- **What the choices risk.** In a chat, one line above the buttons ("At risk: 2 harm ·
-  3 time"), because a Telegram button is a single short line and a phone cuts a long one
-  off. In the app, on each button ("Climb to the bell chamber · 45% · risks harm").
+- **What the choices risk.** In a chat, one line above the buttons, because a Telegram
+  button is a single short line and a phone cuts a long one off. It names each choice
+  by the number on its button and says what it would cost: "If it goes wrong: choice 2
+  gets you hurt · choice 3 costs you time". (Until 21 December it read "At risk: 2 harm
+  · 3 time", and in the private test "2 time" was taken for an amount.) In the app, on
+  each button ("Climb to the bell chamber · 45% · risks harm").
 - **When the dice land, one line, one number against one threshold:**
   `🎲 Wits · 75% chance · rolled 16, needed 9 · it works, cleanly`. "Needed" is what the
   die itself had to show for a clean success, the hero's skill already counted in. A near
   miss reads `close: it works, at a cost`. In the app the same roll is drawn as a bar of
   the die's twenty faces, with the one it landed on standing taller.
-- **The first roll of a first story explains itself, once.**
+- **The first roll of a first story explains itself, once.** So does the first typed
+  move that is done with no roll: "No dice for that one. I only roll when something is
+  at risk." A tester who typed three moves and saw no dice asked whether the game had
+  forgotten them. A question, and something that cannot be done, are not moves and get
+  no such line.
+- **A strength is said with what it is.** The five are Might, Agility, Wits, Presence
+  and Spirit, and nobody should have to have sat at a tabletop to know what Presence
+  tests. Each has a few plain words (`[stats]` in the catalogue: "winning people over"),
+  said wherever a strength is first named: in the line of Scene 1 that says who the
+  player is ("Best at Wits: sharp eyes, quick thinking"), where a hero is chosen, in a
+  chat and in the app, and on the sheet, which gives each strength a line of its own
+  with what comes most easily first.
 - **At a table** a button is shared and every hero's chance differs, so buttons carry no
   number: each player is told their own when they move, in the line only they see.
 - **A player who hides the dice** (`ooc: hide dice`) is shown no numbers at all.

@@ -110,8 +110,10 @@ table_button = "🗺 Map, sheet and quest log"
 no_such_choice = "There is no choice {n} here just now."
 free_text = "…or tell me what you'd rather do."
 goal = "🎯 Goal: {goal}"
-hero = "🎭 You are {name}, {concept}."
-hero_plain = "🎭 You are {name}."
+# Scene 1 says who the player is, and what comes easily to them, in plain words: a roll
+# will name that strength before long.
+hero = "🎭 You are {name}, {concept}. Best at {stat}: {what}."
+hero_plain = "🎭 You are {name}. Best at {stat}: {what}."
 chosen = "▶ {label}"
 
 # Choosing who to play, in the app, before a story from the shelf begins. A chat begins
@@ -124,7 +126,9 @@ begin = "Begin as {name}"
 # The same question in a chat, from a player's second story on: a card, and a button each.
 title = "🎭 Who will you be?"
 story = "{title}"
-each = "• {name}, {concept}. Best at {stat}."
+each = "• {name}, {concept}. Best at {stat}: {what}."
+# In the app, under the faces, for the one chosen.
+means = "{name} is best at {stat}: {what}."
 
 [people]
 # Where someone was met, on the page that gathers the people of a story (the app's Table).
@@ -167,6 +171,9 @@ title = "{name}, {concept}"
 title_plain = "{name}"
 hp = "HP {hp} of {hp_max}"
 conditions = "Conditions: {conditions}"
+# The five strengths, a line each, what comes most easily first.
+strengths = "What each strength adds to a roll:"
+strength = "{stat} {value}  {what}"
 carries = "Carries: {items}"
 carries_nothing = "Carries: nothing"
 
@@ -201,11 +208,34 @@ by_choice = "the scene before"
 by_referee = "the referee, before the roll"
 
 [risk]
-line = "At risk: {risks}"
+# What the choices under a scene could cost, said before one is tapped. In a chat it is
+# one line above the buttons, and names each choice by the number on its button. It used
+# to read "At risk: 2 time · 3 trouble", and in the private test "2 time" was read as an
+# amount of time.
+line = "If it goes wrong: {risks}"
+each = "choice {key} {cost}"
+# On a choice's own button in the app, after "risks": one word.
 harm = "harm"
 heavy_harm = "heavy harm"
 time = "time"
 trouble = "trouble"
+
+[risk.cost]
+harm = "gets you hurt"
+heavy_harm = "gets you badly hurt"
+time = "costs you time"
+trouble = "brings trouble"
+
+[stats]
+# A hero's five strengths, in plain words: said wherever a strength is first named (who
+# you are, who you could be, the sheet). Nobody should have to have sat at a tabletop to
+# know what "Presence" tests. Each is short enough to stand beside its name on one line
+# of a phone.
+might = "strength and force"
+agility = "speed and balance"
+wits = "sharp eyes, quick thinking"
+presence = "winning people over"
+spirit = "nerve and will"
 
 [ooc]
 help = "Out of character, I can change: the rating (ooc: rating PG, PG-13 or R), the dice (ooc: hide dice, ooc: show dice), the pictures (ooc: fewer pictures, more pictures, no pictures) and whether scenes are read aloud (ooc: voice on, voice off). For anything else, /support reaches a person."
@@ -259,6 +289,9 @@ continue_locked = "Continuing a story is not open yet."
 tap = "Tap one. Or tell me what you'd rather do. The menu is a courtesy, never a cage."
 type = "You can say it your own way, too. Try typing: {suggestion}"
 dice = "The number on a choice is your chance that it works. The die is real, I set what you needed before it left my hand, and I do not fudge. ROLLS shows every one."
+# The first time something typed is done with no roll. "Typed moves worked with no dice
+# roll: intended?" (the private test). It is, and now it says so, once.
+no_roll = "No dice for that one. I only roll when something is at risk."
 
 [takedown]
 told = "A note from the game, not from your story. The owner of a work that one of your stories was inspired by has asked that it not be used here. You can finish that story. It will not be carried on past its ending, and a new one cannot be built on the same work. Your own ideas, and anything else you love, are as welcome as ever."
@@ -289,7 +322,7 @@ seeds = [
 [cast]
 button = "Play someone else"
 title = "Who will you be?"
-line = "{n}. {name}, {concept} ({stats})"
+line = "{n}. {name}, {concept}. Best at {stat}: {what}."
 too_late = "The story has begun, and it is {name}'s to finish."
 
 [table]

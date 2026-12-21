@@ -59,6 +59,14 @@ export function HeroChoice({ world, words, adults, absolute, busy, problem, onBe
     <Screen
       footer={
         <View style={styles.foot}>
+          {hero.means ? (
+            // What the one chosen does best, and what that is in plain words. A face's
+            // tile has room for the strength's name and no more; "Presence" by itself
+            // says little to anyone who has not sat at a tabletop.
+            <Text style={styles.means} testID="best-means">
+              {hero.means}
+            </Text>
+          ) : null}
           <Button
             kind="accent"
             testID="begin-as"
@@ -149,4 +157,5 @@ const useStyles = makeStyles((colours) => ({
   problem: { color: colours.danger, fontFamily: Fonts.sans, fontSize: 15, lineHeight: 21 },
   foot: { gap: Spacing.one + 2 },
   adults: { fontSize: 12, lineHeight: 16, textAlign: 'center' },
+  means: { color: colours.text, fontFamily: Fonts.sans, fontSize: 14, lineHeight: 19, textAlign: 'center' },
 }));

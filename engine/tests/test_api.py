@@ -477,6 +477,17 @@ def test_a_story_is_played_through_the_api_from_the_shelf_to_its_ending(rig: Rig
     assert story["chapter"]["objectives"][0]["label"] == now  # the chapter the story stands in
     assert story["places"] and story["here"] == story["places"][-1]
     assert hero["name"] == "Mira Voss" and hero["mine"] and "tinderbox" in hero["inventory"]
+    # Her five strengths as lines to read: what comes most easily first, each with what
+    # it is in plain words. (The numbers alone are still sent, for an app that draws them.)
+    assert hero["strengths"] == [
+        {"stat": "Wits", "value": 2, "what": "sharp eyes, quick thinking"},
+        {"stat": "Agility", "value": 1, "what": "speed and balance"},
+        {"stat": "Spirit", "value": 1, "what": "nerve and will"},
+        {"stat": "Might", "value": 0, "what": "strength and force"},
+        {"stat": "Presence", "value": 0, "what": "winning people over"},
+    ]
+    assert hero["stats"] == {"might": 0, "agility": 1, "wits": 2, "presence": 0, "spirit": 1}
+    assert view["words"] == {"strengths": "What each strength adds to a roll:"}
     # Nothing of the plan behind the story is in what the app is given.
     told = json.dumps(view) + json.dumps(typed)
     assert "Aldous Brine put the lamp out" not in told and "truth" not in told
@@ -524,12 +535,15 @@ def test_the_shelf_says_who_can_be_played_and_a_story_begins_as_the_one_chosen(r
     mira, tobias = home["worlds"][0]["heroes"]
     assert mira == {
         "name": "Mira Voss", "concept": "the keeper's apprentice", "best": "Wits",
+        # The same in a sentence, with what the strength is: said under the faces.
+        "means": "Mira is best at Wits: sharp eyes, quick thinking.",
         "look": demo_world().cast[0].look, "face": "",  # hers was never drawn
         # A hero's button always names them, the first as much as any other: so that
         # "the first, chosen" is never taken for "nobody chosen yet".
         "data": f"c1:0:start:{DEMO_ID}:0",
     }  # fmt: skip
     assert (tobias["name"], tobias["best"]) == ("Tobias Kell", "Might")
+    assert tobias["means"] == "Tobias is best at Might: strength and force."
     assert tobias["face"] == f"/v1/art/{DEMO_ID}/hero-2.jpg"
     assert tobias["data"] == f"c1:0:start:{DEMO_ID}:1"
     # The words the screen says are the game's own, each with a blank for the app to fill.
@@ -556,7 +570,9 @@ def test_the_shelf_says_who_can_be_played_and_a_story_begins_as_the_one_chosen(r
 
     scene = app.turn("tap", data=tobias["data"])["reply"]
     assert scene["kind"] == "scene" and scene["text"].startswith("Rain comes sideways")
-    assert scene["hero"] == "🎭 You are Tobias Kell, a pilot off the harbour boats."
+    assert scene["hero"] == (
+        "🎭 You are Tobias Kell, a pilot off the harbour boats. Best at Might: strength and force."
+    )
     played = rig.state(app).seats
     assert [seat.name for seat in played] == ["Tobias Kell"] and played[0].stats["might"] == 2
     # The table's sheet shows the hero's own face, and says how they look.
@@ -576,7 +592,10 @@ def test_the_shelf_says_who_can_be_played_and_a_story_begins_as_the_one_chosen(r
         other = rig.client()
         other.sign_in()
         opened = other.turn("tap", data=data)["reply"]
-        assert opened["hero"] == "🎭 You are Mira Voss, the keeper's apprentice.", data
+        assert opened["hero"] == (
+            "🎭 You are Mira Voss, the keeper's apprentice. "
+            "Best at Wits: sharp eyes, quick thinking."
+        ), data
         (sheet,) = other.call("GET", "/v1/table")[1]["heroes"]
         assert sheet["face"] == ""  # no face was drawn for her
 

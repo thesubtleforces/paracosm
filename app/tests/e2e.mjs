@@ -200,9 +200,13 @@ try {
   check(told.includes('Mira Voss') && told.includes('Tobias Kell'), 'and who they are');
   check(told.includes('Best at Wits') && told.includes('Best at Might'), 'each with the one thing they do best');
   check((await page.getByTestId('begin-as').innerText()).trim() === 'Begin as Mira', 'the first of them is chosen already');
+  check((await page.getByTestId('best-means').innerText()) === 'Mira is best at Wits: sharp eyes, quick thinking.',
+    'and by the button it says what she is best at, in plain words');
   check(told.includes('By choosing one you confirm you are 18 or older'), 'someone new is told there what beginning confirms');
   await page.getByTestId('hero-1').click();
   check((await page.getByTestId('begin-as').innerText()).trim() === 'Begin as Tobias', 'choosing another changes who the story begins as');
+  check((await page.getByTestId('best-means').innerText()) === 'Tobias is best at Might: strength and force.',
+    'and what is said of them');
   check((await page.getByTestId('hero-1').getAttribute('aria-checked')) === 'true', 'and says so to someone who is listening');
   await shot(page, '2b-who-will-you-be');
   await page.getByTestId('hero-back').click();
@@ -352,6 +356,9 @@ try {
   await page.getByTestId('tab-table').click();
   await page.getByText('Quest log').waitFor();
   check(await page.getByText('Mira Voss').first().isVisible(), 'the table shows the hero');
+  const strengths = (await page.getByTestId('strength').allInnerTexts()).map((line) => line.replace(/\s+/g, ' ').trim());
+  check(strengths.length === 5 && strengths[0] === 'Wits +2 sharp eyes, quick thinking' && strengths[4] === 'Presence +0 winning people over',
+    `with each of her strengths on a line, the best first, and what it is in plain words (${strengths[0]})`);
   check(await page.getByText('Map').first().isVisible(), 'and the map');
   check(await wears(STORM), 'the story’s table wears the story’s colours too');
   // Whoever the story introduced is gathered here, in the order they were met, and nobody else.

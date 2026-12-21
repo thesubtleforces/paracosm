@@ -8,7 +8,7 @@ rendered from state. They cost nothing, they cannot drift, and they answer at on
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from paracosm.core.actions import Choice, Reply
@@ -16,10 +16,11 @@ from paracosm.game.mechanics import chance, choice_chance, needed, rolled_words,
 from paracosm.game.models import (
     DIFFICULTY_LABEL,
     RATINGS,
-    STATS,
     CampaignState,
     Character,
     PendingChoice,
+    best_stat,
+    strongest_first,
 )
 from paracosm.game.pacing import chapter_count, clock_text, objective_text, status_line
 from paracosm.strings import Catalogue
@@ -69,14 +70,36 @@ def _at_risk(choice: PendingChoice) -> bool:
     return choice.stat is not None and choice.risk != "none"
 
 
-def risk_line(choices: Sequence[Choice], strings: Catalogue) -> str:
-    """What the choices under a scene risk, in one line: "At risk: 2 harm · 3 time".
+def risk_line(state: CampaignState, strings: Catalogue) -> str:
+    """What the choices under a scene could cost, in one line that names each by the
+    number on its button: "If it goes wrong: choice 2 costs you time · choice 3 brings
+    trouble".
 
     It stands above the buttons in a chat, where a button is one short line and a long
-    one is cut off. Empty for a scene in which nothing is at stake.
+    one is cut off. It used to read "At risk: 2 time · 3 trouble", and "2 time" was read
+    as an amount of time. Empty for a scene in which nothing is at stake, and for a
+    player who has asked for the dice to be hidden.
     """
-    risks = [f"{choice.key} {choice.risk}" for choice in choices if choice.risk]
+    if not state.settings.dice_shown:
+        return ""
+    risks = [
+        strings.t("risk.each", key=choice.key, cost=strings.t(f"risk.cost.{choice.risk}"))
+        for choice in state.pending
+        if _at_risk(choice)
+    ]
     return strings.t("risk.line", risks=" · ".join(risks)) if risks else ""
+
+
+def strength(strings: Catalogue, stat: str) -> tuple[str, str]:
+    """One of a hero's five strengths as it is said to a player: its name, and what it
+    is in plain words. Nobody should have to have sat at a tabletop to know what
+    "Presence" tests."""
+    return stat.capitalize(), strings.t(f"stats.{stat}")
+
+
+def best_at(strings: Catalogue, stats: Mapping[str, int]) -> tuple[str, str]:
+    """What someone does best, by name and in plain words."""
+    return strength(strings, best_stat(stats))
 
 
 def scene_reply(
@@ -101,7 +124,7 @@ def scene_reply(
         hint=hint,
         extra={
             "choice_seq": state.pending_seq,
-            "risk_line": risk_line(choices, strings),
+            "risk_line": risk_line(state, strings),
             **(extra or {}),
         },
     )
@@ -121,7 +144,13 @@ def sheet_reply(character: Character, strings: Catalogue) -> Reply:
     lines = [title, strings.t("sheet.hp", hp=character.hp, hp_max=character.hp_max)]
     if character.conditions:
         lines.append(strings.t("sheet.conditions", conditions=", ".join(character.conditions)))
-    lines.append(" · ".join(f"{s.capitalize()} {character.modifier(s):+d}" for s in STATS))
+    # Each strength on a line of its own, what comes most easily first, with what it is
+    # in plain words. They used to stand in one row of five names and numbers.
+    lines.append(strings.t("sheet.strengths"))
+    for stat in strongest_first(character.stats):
+        name, what = strength(strings, stat)
+        value = f"{character.modifier(stat):+d}"
+        lines.append(strings.t("sheet.strength", stat=name, value=value, what=what))
     lines.append(inventory_line(character, strings))
     return Reply(kind="sheet", text="\n".join(lines))
 
@@ -234,9 +263,9 @@ def fourth_wall_reply(state: CampaignState | None, strings: Catalogue, attempts:
         kind="notice",
         text=text,
         status_line=status_line(state),
-        choices=(choices := scene_choices(state, strings)),
+        choices=scene_choices(state, strings),
         free_text_hint=strings.t("scene.free_text"),
-        extra={"choice_seq": state.pending_seq, "risk_line": risk_line(choices, strings)},
+        extra={"choice_seq": state.pending_seq, "risk_line": risk_line(state, strings)},
     )
 
 
