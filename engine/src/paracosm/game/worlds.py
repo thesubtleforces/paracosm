@@ -29,6 +29,7 @@ from paracosm.game.models import (
     Tally,
     to_json,
 )
+from paracosm.game.places import open_map
 from paracosm.game.spine import SHAPES, Spine, SpineError, check_spine
 from paracosm.game.text import shorten
 from paracosm.media.palette import checked
@@ -42,7 +43,9 @@ PLAN_META_FILE = "plan-meta.json"
 # still plays. 2: a plan lists the story's people, its labels give nothing away, its finale
 # is one scene with the decision in it, and five first chapters gained a third step.
 # 3: a plan says how each of its people looks, which is what their face is drawn from.
-PLAN_VERSION = 3
+# 4: one of a plan's two choices is put where an earlier chapter closes, with what it
+# changes; and a plan lists the story's places, which is what its map is drawn from.
+PLAN_VERSION = 4
 MAX_HOOK = 160  # a hook is two short lines: longer, and it is a pitch
 BRIEF_STAMP = "brief3"  # where a plan's note keeps the fingerprint of the brief it was written for
 # A world a player described, and the button that asks for one: a pen, in a chat.
@@ -400,7 +403,7 @@ def new_campaign_state(
         inventory=list(template.inventory),
         look=template.look,
     )
-    return CampaignState(
+    state = CampaignState(
         title=world.title,
         goal=spine.goal or world.goal,
         stakes=spine.stakes or world.stakes,
@@ -425,3 +428,5 @@ def new_campaign_state(
         pending=[PendingChoice(**vars(c)) for c in world.opening.choices],
         tally=Tally(started_at=now),
     )
+    open_map(state, spine)
+    return state

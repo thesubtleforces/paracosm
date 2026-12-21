@@ -44,17 +44,31 @@ Each rule here came from playing all six starter stories through on real models 
   for certain, each as a decision and not a test, beside a way to refuse. There are never
   more than four buttons, and what the story needs comes first: every decision, then a way
   to refuse, and only then anything else the narrator offered (`narrator.finale_choices`).
-- **Each decision is the player's.** A story's two tracked choices are often two separate
-  decisions. When the player takes one and the other could still change the ending
-  (`pacing.live_flags`), the finale goes on for a scene that puts it. A choice that can no
-  longer change anything is not asked.
+- **One choice is put early, and lived with.** Of a plan's two tracked choices, one is put
+  where an earlier chapter closes (`FlagSpec.chapter`), in a scene staged as the finale is:
+  two named parts, the decision on a button, a way to refuse beside it. The chapter stays
+  open for the one turn that answers it, and then turns on the answer. From that scene to
+  the last, the narrator is told what was chosen and what the plan says it changed
+  (`narrator.decided_lines`). Taken or turned down, it is closed: no scene offers it
+  again, a typed move cannot take it, and the finale puts only the other. A plan written
+  before 21 December has no such choice and plays as it did.
+- **Each decision is the player's.** Where a finale has two tracked choices to put (a
+  plan of the older kind, or one whose early choice the clock swept past), they are two
+  separate decisions. When the player takes one and the other could still change the
+  ending (`pacing.live_flags`), the finale goes on for a scene that puts it. A choice
+  that can no longer change anything is not asked.
 - **What is not an answer does not end the story.** A question at the finale is answered,
   and the decision stands. Words typed there that settle nothing get the decision put once
   more. A tap, the way of refusing included, is an answer. At a table the same holds for a
-  round in which everyone who moved typed.
-- **So a story runs a few turns past its chapters:** a scene for each decision, and at
-  most one more (`pacing.finale_room`). A test plays hundreds of random players and holds
-  every story to that, and the nightly check and the bake-off allow the same.
+  round in which everyone who moved typed. All of it holds for a choice put early, too.
+- **So a story runs a few turns past its chapters:** a scene for each decision the finale
+  puts, and at most one more; and the same two for a choice put early
+  (`pacing.finale_room`). A test plays hundreds of random players and holds every story to
+  that, and the nightly check and the bake-off allow the same.
+- **A scene says which of the story's places it is in.** A plan lists four to six places
+  with where each lies (`Spine.places`), and the narrator heads a scene in one of them
+  with its name. The story keeps which it has been to and which it is in
+  (`game/places.py`). That is what its map is drawn from, and lit by.
 - **The ending is told what the finale was.** Whether it put a choice, and whether the
   hero took it, turned it down, or did something else there. An ending is never told the
   hero refused a choice that was not offered.
@@ -84,8 +98,9 @@ the repository. When the game asks something new of a plan, `PLAN_VERSION`
 again: about $1 with the top writer, about a cent with `--cheap`. An older plan still
 plays, and a story already begun keeps the copy it began with. `paracosm doctor` and
 `paracosm worlds` say when a plan is old, and `paracosm worlds build --stale` writes only
-those again. It was raised to 2 on 14 Dec (a plan lists its people, and more) and to 3 on
-16 Dec (a plan says how each of them looks).
+those again. It was raised to 2 on 14 Dec (a plan lists its people, and more), to 3 on
+16 Dec (a plan says how each of them looks) and to 4 on 21 Dec (one of a plan's two choices
+is put early, with what it changes; and a plan lists the story's places).
 
 ## The dice
 
@@ -640,6 +655,99 @@ as he should not be. No line of its record named anyone early. One story is
 not a proof: an instruction is what was changed, and a narrator may still fail to follow
 it.
 
+### One choice put where an earlier chapter closes (21 Dec)
+
+The owner's decision, on reading what the market's story games do: until now both of a
+story's tracked choices were put in its finale, so nothing a player decided was ever lived
+with. The story ended on it. One of the two now moves to the close of an earlier chapter.
+There is no way back into a finished story to choose again.
+
+**How it is built.** The plan writer is asked for two choices. One has the number of a
+chapter that is not the last, and two hidden sentences: what is different from then on if
+it is taken, and if it is refused. That chapter's closing beat is the scene that puts it.
+Code stages it (`pacing._crossroads`): the chapter is held open for one turn, the scene is
+asked for and checked exactly as a finale is, and the next move is the answer. A tap is an
+answer; typed words that settle nothing get it put once more, and after that anything is.
+The scene after it turns the chapter and is told what was chosen; so is every scene to the
+end, the ending included. At a table it is put to the party, and a round is its answer.
+
+**What a plan may not do.** At most one choice is put early; never the only choice there
+is; never at the close of the last chapter (`planner.spine_from_plan`,
+`spine.check_spine`). A plan that says otherwise keeps its choices and has them in the
+finale. A story of one chapter, the Daily's, has its finale alone.
+
+**Measured before any real model was asked.** The six real starter plans of 15 December,
+each played 150 times as a full-length story and 150 as a short one by a scripted player,
+through the game's own code, with every choice in the finale as they were written; and
+again with the first of each plan's two put where a chapter picked at random closes. A
+player at the early choice took it one time in two, tapped the way of refusing a third of
+the time, asked a question or typed past it otherwise.
+
+| 900 stories each way | Turns a story | Past its chapters, at most | Finale scenes a story | Never ended |
+| --- | --- | --- | --- | --- |
+| Full length, every choice in the finale | 16.5 | 0 | 1.56 | 0 |
+| Full length, one put early | 17.2 | 0 | 1.00 | 0 |
+| Short, every choice in the finale | 10.7 | 2 | 1.53 | 0 |
+| Short, one put early | 11.1 | 3 | 1.00 | 0 |
+
+- **A story is about half a turn longer, and every one of 3,600 ended.** The early choice
+  was put in all 1,800 stories that had one, in 1.2 scenes on average (a question, or
+  typed words, puts it a second time).
+- **It also found a fault that the plan writer is now told to avoid.** Those six plans'
+  endings were written for two choices side by side: the first ending needs both, the
+  second needs one of them. Where that one is the choice now put early, a hero who turns
+  it down comes to a finale with nothing left to decide, because every ending still
+  within reach needs what they refused. That was the finale of four stories in nine. So a
+  plan is asked for endings in which the finale's choice decides whichever way the early
+  one went (both taken; the finale's alone; neither), `Spine.finale_decides` says whether
+  a plan does, and `paracosm worlds build` says so in a line of its own when one does not,
+  with the command that writes it again. Such a plan still plays, and its early choice is
+  still lived with.
+
+The nightly check has two fixed scenes more (thirteen): the step that closes a chapter
+with a choice put there, and the scene that turns the chapter on a choice taken.
+
+**Then on real models,** for $1.92 of the seed budget, on text models only.
+
+- **The top writer wrote the six starter plans again under the new instructions** (96
+  cents). All six put one choice early (five where chapter one closes, one where chapter
+  two does), each with a closing beat that gathers the people it concerns and two
+  sentences of what it changes. All six have three endings in which the finale decides
+  either way, and each lists five or six places.
+- **The cheaper plan writers** (the two that write a Visitor's described world, and the
+  one that writes a plan holder's): twenty plans, all usable, all with a choice put early.
+  One of the cheapest left its places out of two plans in four. The places were moved up
+  in the instructions, before the chapters that are played in them, and both of the
+  cheapest then wrote them eight times in eight. One plan in the twenty had a finale that
+  decides nothing one way.
+- **The two new fixed scenes, three times each on the three narrators in use:** eighteen
+  of eighteen usable. Read through, every scene that puts the choice ends with nothing
+  decided, and every scene after it shows the choice take hold as the next chapter opens.
+- **Each of the six new plans played once as a pilot player gets it** (82 cents). Every
+  story ended, in 12 to 20 turns. The early choice was put once in each, with the people
+  it concerns brought in by how they look and then by name, and it was answered. Every
+  scene that moved was headed with one of the plan's place names, word for word, bar one
+  that was truly somewhere else. The stories found three to six of their five or six
+  places.
+
+What that play showed, and what it did not:
+
+- **Three stories in six announced a place nobody had come to.** A story opens under its
+  opening's own words for where it is (in the demonstration story, "The foot of the
+  lighthouse stair"), and the narrator then heads its scenes with the plan's name for the
+  same place ("The lighthouse stair"). The second scene said so over its words as if the
+  hero had moved. Fixed
+  (`pacing.come_to`): the plan's name for the place the story is already in is no move.
+- **A line said aloud could be parted across two paragraphs.** The premium narrator
+  writes speech in curled quotation marks, and speech of two sentences was broken between
+  them by the code that sets a scene in paragraphs. Fixed (`text._whole_sentences`): what
+  is said aloud stays whole.
+- **The scripted player took both choices in all six stories.** A choice turned down
+  early has been played by the tests and by the simulation, and not yet read on a real
+  narrator. That is the first thing to do when work resumes.
+- The story's map is not drawn yet. The plan now holds what it will be drawn from, and
+  the story keeps what it will be lit by.
+
 ### Sagas (12 Dec)
 
 One Epic arc change and one set of factions were asked of the real models on 12 Dec.
@@ -653,6 +761,12 @@ One Epic arc change and one set of factions were asked of the real models on 12 
 
 ## Not built
 
+- **The story's map as a picture.** A plan lists the story's places and where each lies,
+  and a story keeps which it has been to and which it is in (21 Dec). The picture drawn
+  from them, and the app's card that lights it as places are reached, are next. Until
+  then the Table tab lists the places a story has been, as it did.
+- **A choice turned down early, read on a real narrator.** Played by the tests and by the
+  simulation; the six real stories of 21 Dec each took theirs.
 - **A sequel at a table.** "Continue this story" and the long forms are for a player's
   own chat. A table's story ends, and the table tells another.
 - **Choosing a long form for a starter world.** The six starter worlds have plans of

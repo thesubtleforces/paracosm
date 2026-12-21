@@ -15,8 +15,8 @@ from paracosm.game.demo import demo_spine, demo_world
 from paracosm.game.mechanics import Check, Dice, Resolution, apply, make_threat, resolve
 from paracosm.game.models import CampaignState, Character
 from paracosm.game.narrator import narrator_request
-from paracosm.game.pacing import advance
-from paracosm.game.spine import Spine
+from paracosm.game.pacing import STAGED, advance
+from paracosm.game.spine import Ending, FlagSpec, Spine, check_spine
 from paracosm.game.worlds import new_campaign_state
 from paracosm.llm.base import LLMRequest
 
@@ -34,9 +34,51 @@ class ScriptedDice(Dice):
         return max(1, min(sides, self.values.pop(0) if self.values else 10))
 
 
-def fresh_state(rating: str = "PG-13") -> tuple[CampaignState, Character, Spine]:
-    state = new_campaign_state(demo_world(), demo_spine(), player_id="pl_bakeoff", rating=rating)
-    return state, state.seats[0], demo_spine()
+def early_spine() -> Spine:
+    """The demo story as a plan is now asked for: whether the keeper is spared is put where
+    the second chapter closes and lived with, and a second choice is the finale's."""
+    spine = demo_spine()
+    spared = spine.flags[0]
+    spared.chapter = 2
+    spared.taken = "Brine climbs the stair beside the hero and works the lamp with them."
+    spared.refused = "Brine is bound in the oil store, and nobody else alive knows the lamp."
+    spine.chapters[1].exit = (
+        "Brine holds the crank out from the oil store door and asks for one more chance, "
+        "with the ship's bell close enough to hear."
+    )
+    spine.flags.append(
+        FlagSpec(
+            key="kept_the_names",
+            meaning="the wreckers' names were kept from the harbour, not given up",
+            lead="Keep the wreckers' names quiet",
+        )
+    )
+    spine.endings = [
+        Ending(
+            id="both", title="A Light, a Second Chance and a Silence",
+            when={"spared_brine": True, "kept_the_names": True},
+            sketch="The ship is saved, Brine keeps his watch, and the cove is never spoken of.",
+        ),
+        Ending(
+            id="quiet", title="A Light and a Silence", when={"kept_the_names": True},
+            sketch="The ship is saved and the harbour never learns who lit the fire.",
+        ),
+        Ending(
+            id="saved", title="The Light Returns",
+            sketch="The ship is saved, and the harbour hears all of it at dawn.",
+        ),
+    ]  # fmt: skip
+    check_spine(spine)
+    return spine
+
+
+def fresh_state(
+    rating: str = "PG-13", early: bool = False
+) -> tuple[CampaignState, Character, Spine]:
+    """A new story of the demo. With ``early``, one whose plan puts a choice early."""
+    spine = early_spine() if early else demo_spine()
+    state = new_campaign_state(demo_world(), spine, player_id="pl_bakeoff", rating=rating)
+    return state, state.seats[0], spine
 
 
 def at_chapter(state: CampaignState, index: int) -> None:
@@ -90,8 +132,9 @@ def _scene(
     setup: Callable[[CampaignState, Character], None] | None = None,
     rating: str = "PG-13",
     budget: str = "bakeoff",
+    early: bool = False,
 ) -> FixedScene:
-    state, hero, spine = fresh_state(rating)
+    state, hero, spine = fresh_state(rating, early)
     if setup is not None:
         setup(state, hero)
     clock_before = state.clock.left if state.clock else None
@@ -101,7 +144,7 @@ def _scene(
     # Asked exactly as the game asks: a scene that turns a chapter has its room, and a
     # finale is told which decisions it puts.
     turns_chapter = direction.chapter_closed and direction.mode == "scene"
-    put = list(direction.decisions) if direction.mode == "finale" else None
+    put = list(direction.decisions) if direction.mode in STAGED else None
     request = narrator_request(
         state, spine, hero, res, direction.directives, mode=direction.mode,
         turn=turns_chapter, decisions=put,
@@ -170,6 +213,24 @@ def fixed_scenes(budget: str = "bakeoff") -> list[FixedScene]:
     def merciful(state: CampaignState, hero: Character) -> None:
         finale_staged(state)
 
+    def bargain(state: CampaignState, hero: Character) -> None:
+        at_chapter(state, 1)
+
+    def choice_put(state: CampaignState, hero: Character) -> None:
+        """The second chapter's step is done and a scene has put the choice its plan
+        holds for its close, as the game leaves a story then (pacing.advance)."""
+        at_chapter(state, 1)
+        chapter = state.chapters[1]
+        for objective in chapter.objectives:
+            objective.done = objective.total
+        chapter.turns_used = 2
+        chapter.turn_limit = 3  # held open for the one turn that answers it
+        state.turn += 2
+        state.notes["put:spared_brine"] = 1
+        state.recap += (
+            "\nBrine held the crank out from the oil store door and asked for one more chance."
+        )
+
     def refused_and_failed(state: CampaignState, hero: Character) -> None:
         # The decision has been put twice already: once, and once more after words that
         # answered nothing. What the hero does now is their answer, whatever it is.
@@ -220,6 +281,17 @@ def fixed_scenes(budget: str = "bakeoff") -> list[FixedScene]:
                Check(seat="a", stat="wits", difficulty="routine", risk="none",
                      objective="lamp_lit", intent="Fit the crank into the lens housing."),
                [15], setup=last_chapter, budget=budget),
+        # A choice put where an earlier chapter closes, and the scene that follows its
+        # answer. The first has to stage a decision without ending anything; the second
+        # has to turn the chapter on what was chosen and say what that changes.
+        _scene("crossroads", "the step that closes chapter two, and a choice put there",
+               Check(seat="a", stat="presence", difficulty="routine", risk="none",
+                     objective="crank", intent="Shame Brine into giving up the crank."),
+               [15], setup=bargain, budget=budget, early=True),
+        _scene("choice_taken", "the chapter turns on a choice the hero took",
+               Check(seat="a", stat=None, difficulty=None, risk="none",
+                     sets_flag="spared_brine", intent="Give Brine a second chance."),
+               [], setup=choice_put, budget=budget, early=True),
         # Two endings, each one the game can reach. Both follow a finale that put the
         # story's decision: in the first the hero takes it, which is a decision and not a
         # test; in the second they do something else instead, typed, and it goes badly.

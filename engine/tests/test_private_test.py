@@ -25,6 +25,8 @@ from typing import Any
 
 import pytest
 
+from paracosm.game.worlds import PLAN_VERSION
+
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "private-test.sh"
 OLD = "a" * 40
@@ -70,7 +72,7 @@ main() {
   for world in glass-ledger karrow-ford saffron-gate silent-bell six-lights-below wither-hollow; do
     mkdir -p "$app/engine/worlds/$world" "$data/worlds/$world"
     echo '{}' > "$data/worlds/$world/spine.json"
-    echo '{"model": "stand-in", "version": 3}' > "$data/worlds/$world/plan-meta.json"
+    echo '{"model": "stand-in", "version": __PLAN__}' > "$data/worlds/$world/plan-meta.json"
   done
   [ -n "${VERSION_FETCHED:-}" ] && echo "$VERSION_FETCHED" > "$app/VERSION"
   printf 'PARACOSM_BOT_TOKEN=%s\n' "a-token-nobody-should-see" > "$keys"
@@ -137,7 +139,8 @@ class Box:
         for name, words in STAND_INS.items():
             self.command(name, words)
         self.start = tmp / "start.sh"
-        self.start.write_text(STAND_IN_START)
+        # The plans it leaves are of today's kind, as a real start.sh's are.
+        self.start.write_text(STAND_IN_START.replace("__PLAN__", str(PLAN_VERSION)))
         self.archive = download(tmp / "game.tar.gz", NEW)
         self.env: dict[str, str] = {}
         self.systemd(True)
@@ -443,8 +446,6 @@ def test_plans_from_an_older_version_of_the_game_are_written_again(box: Box) -> 
 
 
 def test_the_script_and_the_game_agree_on_what_a_plan_must_hold() -> None:
-    from paracosm.game.worlds import PLAN_VERSION
-
     assert f"\nPLAN_VERSION={PLAN_VERSION}\n" in SCRIPT.read_text()
 
 

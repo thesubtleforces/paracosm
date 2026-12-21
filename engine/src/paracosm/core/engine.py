@@ -99,11 +99,12 @@ from paracosm.game.narrator import (
     validate_scene,
 )
 from paracosm.game.pacing import (
+    STAGED,
     Direction,
     advance,
+    come_to,
     hand_over_lead,
     quest_text,
-    remember_place,
     update_recap,
 )
 from paracosm.game.planner import MAX_PROMPT, partial_spine
@@ -1547,9 +1548,9 @@ class Engine:
         finally:
             revealed()
 
-        if draft.location:
-            state.scene.location = draft.location
-        came_to = remember_place(state)  # the place, if the story has just come to it
+        # The place, if the story has just come to it; and found on its map from now on,
+        # if it is one of the plan's.
+        came_to = come_to(state, spine, draft.location)
         state.scene.summary = draft.situation or state.scene.summary
         state.scene.last_narration = draft.narration
         if draft.threat is not None:
@@ -1859,7 +1860,7 @@ class Engine:
     ) -> SceneDraft:
         player = self.svc.identities.get_player(action.player_id)
         turns_chapter = direction.chapter_closed and direction.mode == "scene"
-        put = direction.decisions if direction.mode == "finale" else None
+        put = direction.decisions if direction.mode in STAGED else None
         request = narrator_request(
             state, spine, character, res, direction.directives, mode=direction.mode,
             turn=turns_chapter, decisions=put, budget=self.line_for(player),

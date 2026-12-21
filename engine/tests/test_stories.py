@@ -28,7 +28,7 @@ from paracosm.game.planner import (
     turn_budget,
     world_from_opening,
 )
-from paracosm.game.spine import Spine, SpinePerson, check_spine
+from paracosm.game.spine import CELLS, Spine, SpinePerson, check_spine
 from paracosm.game.worlds import new_campaign_state
 from paracosm.llm.base import FakeLLM, LLMError, LLMRequest, LLMResult
 from paracosm.llm.costs import Usage
@@ -40,6 +40,7 @@ from paracosm.llm.fakes import (
     fake_referee,
     scripted_models,
 )
+from paracosm.paths import PROMPTS_DIR
 from paracosm.store.tables import TableStore
 from paracosm.terminal import TerminalSession
 
@@ -136,8 +137,24 @@ def test_a_plan_keeps_the_opening_fixed_and_always_has_a_way_to_end() -> None:
     assert spine.chapters[0].title == "Arrival"
     assert spine.chapters[0].objectives[0].id == "first_signs"
     assert spine.chapters[0].objectives[0].hidden  # the clue is committed before it is sought
-    assert [e.id for e in spine.endings] == ["mercy", "justice"] and spine.endings[-1].when == {}
+    assert [e.id for e in spine.endings] == ["mercy_kept", "mercy", "justice"]
+    assert spine.endings[-1].when == {}
     assert spine.clock is not None and spine.clock.every_turns == 3
+    # One of its two choices is put where an earlier chapter closes, with what it changes;
+    # the other is the finale's, and the ending is what follows that one.
+    early, late = spine.flags
+    assert (early.key, early.chapter, late.key, late.chapter) == (
+        "kept_her_secret", 1, "showed_mercy", 0,
+    )  # fmt: skip
+    assert early.taken.startswith("Orla Venn trusts")
+    assert early.refused.startswith("Orla Venn knows")
+    assert (late.taken, late.refused) == ("", "") and spine.early_flag(1) is early
+    assert spine.early_flag(2) is None and spine.early_flag(3) is None
+    # And its places, each in a cell of its own: what the story's map is drawn from.
+    assert [(p.name, p.at) for p in spine.places] == [
+        ("The inn yard", "middle"), ("The locked room", "top"), ("The mill", "left"),
+        ("The crossroads", "bottom right"),
+    ]  # fmt: skip
 
     full = spine_from_plan(plan_for(world, "full"), world, "full")
     assert [c.turn_limit for c in full.chapters] == [7, 9, 8] and turn_budget("full") == 24
@@ -166,6 +183,20 @@ def test_a_plan_is_bounded_whatever_the_model_claims() -> None:
     assert [f.key for f in spine.flags] == ["flag_0", "flag_1"]
     assert all(len(f.lead) <= 48 for f in spine.flags)  # a tracked choice must fit a button
     assert [e.id for e in spine.endings] == ["b", "end"]  # the unknown-flag ending is dropped
+    # A plan with an ending for each way its two choices can go keeps all four, the last
+    # of them its own ending for a hero who refused both. A fifth is one too many.
+    four = plan_for(world)
+    both = [{"flag": "kept_her_secret", "value": True}, {"flag": "showed_mercy", "value": True}]
+    four["endings"] = [
+        {"id": "both", "title": "Both", "sketch": "s", "when": both},
+        {"id": "kept", "title": "Kept", "sketch": "s", "when": both[:1]},
+        {"id": "mercy", "title": "Mercy", "sketch": "s", "when": both[1:]},
+        {"id": "neither", "title": "Neither", "sketch": "the plan's own last ending", "when": []},
+        {"id": "extra", "title": "A fifth", "sketch": "s", "when": []},
+    ]
+    kept = spine_from_plan(four, world, "short").endings
+    assert [e.id for e in kept] == ["both", "kept", "mercy", "neither"]
+    assert kept[-1].sketch == "the plan's own last ending"
 
     short = plan_for(world)
     short["chapters"] = short["chapters"][:2]
@@ -175,6 +206,95 @@ def test_a_plan_is_bounded_whatever_the_model_claims() -> None:
         for plain in (partial_spine(world, form), fallback_spine(world, form)):
             check_spine(plain)
         assert len(fallback_spine(world, form).chapters) == len(chapter_limits(form))
+
+
+def test_a_plan_puts_one_choice_early_and_only_where_a_scene_can_hold_it() -> None:
+    """One of a plan's two choices is put where an earlier chapter closes. Whatever a plan
+    claims, there is one such at most, it is never the only choice there is, and it is never
+    at the close of the last chapter: the finale is a scene with a decision in it, and
+    keeps one."""
+    world, _ = world_from_opening(fake_opening(idea_request()), rating="PG-13", world_id="custom-7")
+
+    def planned(*chapters: int, form: str = "short") -> Spine:
+        plan = plan_for(world, form)
+        plan["flags"] = [
+            {"key": f"choice_{n}", "meaning": "m", "lead": "Do it", "chapter": chapter,
+             "taken": "It is so now.", "refused": "It is not so."}
+            for n, chapter in enumerate(chapters)
+        ]  # fmt: skip
+        plan["endings"] = [{"id": "end", "title": "The End", "sketch": "s", "when": []}]
+        return spine_from_plan(plan, world, form)
+
+    def put(*chapters: int, form: str = "short") -> list[int]:
+        return [flag.chapter for flag in planned(*chapters, form=form).flags]
+
+    assert put(1, 0) == [1, 0] and put(0, 2) == [0, 2]
+    assert put(1, 2) == [1, 0]  # one at most: the finale keeps the other
+    assert put(3, 0) == [0, 0]  # where the last chapter closes is the finale
+    assert put(-1, 9) == [0, 0]
+    assert put(1) == [0]  # never the only choice there is
+    assert put(1, 0, form="daily") == [0, 0]  # a story of one chapter has only its finale
+    early, late = planned(2, 0).flags
+    assert (early.taken, early.refused) == ("It is so now.", "It is not so.")
+    assert (late.taken, late.refused) == ("", "")  # the ending is what follows the finale's
+    check_spine(planned(1, 0))
+
+    # The scene more is allowed for: the story's clock is paced over one turn more.
+    steps = planned(0, 0, form="full").clock.steps  # type: ignore[union-attr]
+    assert planned(0, 0, form="full").clock.every_turns == -(-24 // steps)  # type: ignore[union-attr]
+    assert planned(1, 0, form="full").clock.every_turns == -(-25 // steps)  # type: ignore[union-attr]
+
+    # A plan written before any of this says nothing of it, and is a plan all the same:
+    # every choice in its finale, and no map.
+    older = plan_for(world)
+    older.pop("places")
+    for flag in older["flags"]:
+        for key in ("chapter", "taken", "refused"):
+            flag.pop(key)
+    spine = spine_from_plan(older, world, "short")
+    assert [flag.chapter for flag in spine.flags] == [0, 0] and spine.places == []
+    # What a plan writer is asked for holds all of it, and it is told why.
+    told = (PROMPTS_DIR / "planner.md").read_text(encoding="utf-8")
+    assert '"flags": two choices that matter' in told
+    assert "One of the two is put EARLY, at the close of a chapter that is not the last." in told
+    assert '"taken" and "refused" each say, in one sentence, what is different from then on' in told
+    assert "for each value of the early flag, taking the finale's flag leads to a different" in told
+    asked = plan_schema()
+    assert "places" in asked["required"]
+    assert {"chapter", "taken", "refused"} <= set(asked["properties"]["flags"]["items"]["required"])
+    cells = asked["properties"]["places"]["items"]["properties"]["at"]["enum"]
+    assert cells == list(CELLS) and len(cells) == 9
+
+
+def test_a_plan_lists_the_storys_places_each_in_a_cell_of_its_own() -> None:
+    """What the story's map is drawn from. Where a place lies matters less than that it is
+    on the map: a plan that puts two in one cell, or one in no cell there is, keeps both."""
+    world, _ = world_from_opening(fake_opening(idea_request()), rating="PG-13", world_id="custom-8")
+    plan = plan_for(world)
+    plan["places"] = [
+        {"name": "The Inn Yard.", "look": "A cobbled yard behind a timbered inn.", "at": "Centre"},
+        {"name": "the inn yard", "look": "the same place, written twice", "at": "top"},
+        {"name": "The Locked Room", "look": "a shuttered upper room", "at": "Top-Left"},
+        {"name": "The Mill", "look": "a watermill", "at": "upper left"},  # a cell that is taken
+        {"name": "The Crossroads", "look": "a stone waymark", "at": "north-east"},
+        {"name": "", "look": "a place with no name", "at": "left"},
+        {"name": "The Ford", "look": "a ford", "at": "nowhere at all"},  # no such cell
+        {"name": "The Chapel", "look": "a chapel " + "of grey stone " * 20, "at": "bottom"},
+        {"name": "The Quarry", "look": "a seventh place", "at": "right"},
+    ]
+    places = spine_from_plan(plan, world, "short").places
+    assert [(place.name, place.at) for place in places] == [
+        ("The Inn Yard", "middle"), ("The Locked Room", "top left"), ("The Mill", "top"),
+        ("The Crossroads", "top right"), ("The Ford", "left"), ("The Chapel", "bottom"),
+    ]  # fmt: skip
+    assert places[0].look == "A cobbled yard behind a timbered inn"
+    assert len(places[5].look) <= 110  # a look is a phrase for a picture, and is held to one
+    # Too few to make a map, and the story has none.
+    plan["places"] = plan["places"][:3]  # two of them, as one is written twice
+    assert spine_from_plan(plan, world, "short").places == []
+    plan["places"] = "The inn yard, the mill"
+    with pytest.raises(PlanInvalid):
+        spine_from_plan(plan, world, "short")
 
 
 def test_a_plan_lists_the_people_who_matter_bounded_and_without_the_heroes() -> None:
@@ -310,7 +430,9 @@ def test_build_your_own_shows_scene_one_then_gets_its_full_plan(bench: Bench) ->
     assert bench.run_jobs() == 1
     planned = bench.state(ALICE)
     assert "planning" not in planned.notes and len(planned.chapters) == 3
-    assert planned.flags == {"showed_mercy": False}
+    assert planned.flags == {"kept_her_secret": False, "showed_mercy": False}
+    # Its map begins where the story opened, which it has not left.
+    assert (planned.notes["here"], planned.notes["at:0"]) == (1, 1)
     assert [c.turn_limit for c in planned.chapters] == [3, 4, 3]
     with bench.store(ALICE) as store:
         campaign = store.campaign()
@@ -379,6 +501,87 @@ def test_an_opening_that_never_comes_together_says_so(services: Services) -> Non
     assert "would not hold together" in bench.last(ALICE).text
     assert bench.state_or_none(ALICE) is None
     assert bench.services.events.count("turn.invalid_output") == 1  # one model, one try
+
+
+# -- a choice put where an earlier chapter closes, played through ----------------------------------
+
+
+def narrated(bench: Bench) -> list[LLMRequest]:
+    return [call for call in calls(bench) if call.role == "narrator"]
+
+
+def play_choosing(bench: Bench, early: bool, late: bool, limit: int = 40) -> CampaignState:
+    """Play a described world to its end, tapping the first choice of each scene, and at
+    each of the two scenes that put a tracked choice either taking it or not."""
+    bench.tg.user_says(ALICE, ALICE, "/build " + IDEA)
+    bench.pump(jobs=False)
+    assert bench.run_jobs() == 1  # its plan arrives, with one choice for chapter one's close
+    for _ in range(limit):
+        if bench.state_or_none(ALICE) is None:
+            break
+        mode = narrated(bench)[-1].meta["context"]["mode"] if narrated(bench) else "scene"
+        take = (mode == "crossroads" and early) or (mode == "finale" and late)
+        if take:
+            bench.tap_label(ALICE, ALICE, "Settle the matter of")
+        else:
+            bench.tg.tap_button(ALICE, ALICE, 0)
+            bench.pump()
+    with bench.store(ALICE) as store:
+        campaign = store.campaign()
+        assert campaign is not None
+        return load_state(campaign.state)
+
+
+@pytest.mark.parametrize(
+    ("early", "late", "ending"),
+    [(True, True, "mercy_kept"), (False, True, "mercy"), (True, False, "justice"),
+     (False, False, "justice")],
+)  # fmt: skip
+def test_a_story_puts_one_choice_where_its_first_chapter_closes_and_plays_on_from_it(
+    bench: Bench, early: bool, late: bool, ending: str
+) -> None:
+    """Through the game as a player meets it. A plan puts one of its two choices where
+    chapter one closes: the scene that puts it offers the decision, the next scene turns
+    the chapter on the answer, every scene after is told what was chosen, and the finale
+    puts only the other."""
+    final = play_choosing(bench, early, late)
+    assert final.ended and final.ending_id == ending
+    asked = narrated(bench)
+    modes = [call.meta["context"]["mode"] for call in asked]
+    assert modes.count("crossroads") == 1 and modes.count("finale") == 1
+    assert modes[-1] == "ending" and modes.index("crossroads") < modes.index("finale")
+    at = modes.index("crossroads")
+    put = asked[at]
+    assert put.meta["context"]["flag_keys"] == ["kept_her_secret"]
+    assert 'kept_her_secret: "Keep what you found quiet"' in put.user
+    assert "CHAPTER 1 of 3" in put.user  # the chapter is still open while the choice waits
+    # The scene after it turns the chapter on the answer, and is told what the answer was.
+    after = asked[at + 1]
+    assert after.meta["context"]["mode"] == "scene" and "Then open chapter 2" in after.user
+    if early:
+        assert (
+            'The hero took the choice the last scene put: "Keep what you found quiet"' in after.user
+        )
+        told = '- Chosen: "Keep what you found quiet" (what was found was kept from the others).'
+        since = "Since then: Orla Venn trusts the traveller now"
+    else:
+        assert "The hero turned down the choice the last scene put" in after.user
+        told = '- Turned down: "Keep what you found quiet".'
+        since = "Since then: Orla Venn knows she was talked about"
+    # From then to the end, every scene is written by someone who knows.
+    for later in asked[at + 1 :]:
+        assert "DECIDED EARLIER" in later.user and told in later.user, later.meta["context"]
+        assert since in later.user
+        assert "kept_her_secret (" not in later.user  # and it is not open to be offered again
+    for sooner in asked[:at]:
+        assert "DECIDED EARLIER" not in sooner.user
+    # The finale puts the one choice that is left.
+    assert asked[modes.index("finale")].meta["context"]["flag_keys"] == ["showed_mercy"]
+    assert final.flags == {"kept_her_secret": early, "showed_mercy": late}
+    assert final.settled("kept_her_secret") and final.notes["put:kept_her_secret"] == 1
+    # It ran past its chapters by the scenes it staged, and no further.
+    assert finale_room(final) == 4
+    assert final.turn <= turn_budget("short") + finale_room(final)
 
 
 # -- when the full plan is slow, or never comes ---------------------------------------------------

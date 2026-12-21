@@ -88,13 +88,15 @@ def test_a_plan_can_put_each_role_and_beat_on_its_own_chain(services: Services) 
 
     assert kinds(models["everyday"]) == ["referee:scene"]  # the one typed action
     premium = kinds(models["premium"])
-    # The finale is a scene like any other for this: the top writer is kept for the ending.
+    # The finale is a scene like any other for this, and so is the scene that puts a choice
+    # where an earlier chapter closes: the top writer is kept for the ending.
     assert premium[0] == "planner:opening"
-    assert set(premium[1:]) == {"narrator:scene", "narrator:finale"}
-    assert premium.count("narrator:finale") == 1
+    assert set(premium[1:]) == {"narrator:scene", "narrator:crossroads", "narrator:finale"}
+    assert premium.count("narrator:crossroads") == 1 and premium.count("narrator:finale") == 1
+    assert premium.index("narrator:crossroads") < premium.index("narrator:finale")
     assert kinds(models["top"]) == ["planner:plan", "narrator:ending"]
     assert {("planner", "opening"), ("planner", "plan"), ("referee", "scene"),
-            ("narrator", "scene"), ("narrator", "finale"),
+            ("narrator", "scene"), ("narrator", "crossroads"), ("narrator", "finale"),
             ("narrator", "ending")} == set(seen)  # fmt: skip
     # The plan was written on the chain chosen when the story began, not on whatever the
     # player's plan is by the time the background job runs.

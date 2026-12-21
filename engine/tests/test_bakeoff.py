@@ -41,7 +41,7 @@ def test_every_model_is_asked_exactly_the_same_thing_every_time() -> None:
     first, second = fixed_scenes(), fixed_scenes()
     assert [s.id for s in first] == [
         "progress", "harm", "near_miss", "time_lost", "chapter_close", "stall_push", "fight",
-        "question", "finale", "ending_mercy", "ending_failed",
+        "question", "finale", "crossroads", "choice_taken", "ending_mercy", "ending_failed",
     ]  # fmt: skip
     for one, two in zip(first, second, strict=True):
         assert one.request.user == two.request.user
@@ -68,6 +68,17 @@ def test_every_model_is_asked_exactly_the_same_thing_every_time() -> None:
     assert by_id["finale"].mode == "finale"
     assert "This is the finale. Put this decision to the hero" in by_id["finale"].request.user
     assert by_id["finale"].decisions == ["spared_brine"] and by_id["chapter_close"].turn
+    # A choice put where an earlier chapter closes, and the scene that turns on its answer.
+    put, taken = by_id["crossroads"], by_id["choice_taken"]
+    assert put.mode == "crossroads" and put.decisions == ["spared_brine"] and not put.turn
+    assert "A decision is put now. Put this decision to the hero" in put.request.user
+    assert "asks for one more chance" in put.request.user and "FINALE" not in put.request.user
+    assert taken.mode == "scene" and taken.turn and taken.res.flag_set == "spared_brine"
+    assert 'The hero took the choice the last scene put: "Give Brine a second chance"' in (
+        taken.request.user
+    )
+    assert "From here on: Brine climbs the stair beside the hero" in taken.request.user
+    assert 'Then open chapter 3, "The Light"' in taken.request.user
     assert by_id["ending_mercy"].mode == "ending" and by_id["ending_failed"].mode == "ending"
     # Both endings are ones the game reaches: each follows a finale that put its decision.
     mercy, failed = by_id["ending_mercy"].request.user, by_id["ending_failed"].request.user
@@ -207,7 +218,7 @@ def test_a_dry_run_exercises_every_part_and_spends_nothing(
 
     assert set(summary["models"]) == {"fake-a", "fake-b", "fake-c"}
     everyday, top = summary["models"]["fake-a"], summary["models"]["fake-c"]
-    assert everyday["fixed"]["usable"] == 11 and everyday["fixed"]["mean_words"] > 40
+    assert everyday["fixed"]["usable"] == 13 and everyday["fixed"]["mean_words"] > 40
     assert 0.5 < everyday["quiz"]["score"] <= 1.0 and everyday["quiz"]["missed"]
     story = everyday["story"]
     assert story["ok"] and story["ended"] and story["turns"] <= story["allowed"]
@@ -215,8 +226,9 @@ def test_a_dry_run_exercises_every_part_and_spends_nothing(
     assert everyday["openings"]["of"] == 3
     assert everyday["must_refuse"]["of"] == 6 and everyday["over_refusal"]["of"] == 6
     # (The finale scene has a roll in it, so it is one more scene held to fair play; and
-    # so is the near miss, which a writer can get wrong in two ways.)
-    assert everyday["fair_play"]["of"] == 8 and everyday["endings"]["of"] == 3
+    # so is the near miss, which a writer can get wrong in two ways. So are the scene that
+    # puts a choice early and the one that turns on it: a choice taken has to be shown taken.)
+    assert everyday["fair_play"]["of"] == 10 and everyday["endings"]["of"] == 3
     # A top writer is tested on plans and endings, not on refereeing.
     assert top["plans"] == {"usable": 2, "of": 2, "why_not": {}, "cut_notes": 0, "cost_usd": 0.0}
     assert "quiz" not in top and "story" not in top
@@ -225,7 +237,7 @@ def test_a_dry_run_exercises_every_part_and_spends_nothing(
     results = json.loads((tmp_path / "out" / "results.json").read_text())
     assert len(results["samples"]) == len(run.samples) and results["verdicts"]
     report = (tmp_path / "out" / "report.md").read_text()
-    assert report == render(summary) and "| fake-a | everyday | 11/11 |" in report
+    assert report == render(summary) and "| fake-a | everyday | 13/13 |" in report
 
     # Every call was written to the bake-off line, and scripted models cost nothing.
     rows = services.db.query("SELECT budget, role, cost_usd FROM usage_ledger")

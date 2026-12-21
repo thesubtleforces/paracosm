@@ -172,7 +172,7 @@ def fake_narrator(request: LLMRequest) -> dict[str, Any]:
         "picture": f"A lone figure by lantern light in {ctx.get('location') or 'a quiet place'}.",
         "people": people,
     }
-    if ctx.get("mode") == "finale":
+    if ctx.get("mode") in ("finale", "crossroads"):
         scene["moment"] = (
             "Everyone with a stake in this is here now, and each of them is looking at you. "
             "Nothing more can be put off: what happens next is yours to decide, and it will "
@@ -320,9 +320,32 @@ def fake_plan(request: LLMRequest) -> dict[str, Any]:
              "wants": "To be left alone.",
              "look": "a thin man of twenty in a patched coat, a scar through one eyebrow"},
         ],  # fmt: skip
-        "flags": [{"key": "showed_mercy", "meaning": "the one responsible was forgiven",
-                   "lead": "Forgive the one responsible"}],
+        # Two choices, as a plan is asked for: one put where the first chapter closes and
+        # lived with, one for the finale. A story of one chapter has the finale's alone.
+        "flags": [
+            *([{"key": "kept_her_secret", "meaning": "what was found was kept from the others",
+                "lead": "Keep what you found quiet", "chapter": 1,
+                "taken": "Orla Venn trusts the traveller now, and speaks freely to them.",
+                "refused": "Orla Venn knows she was talked about, and guards every word."}]
+              if wanted > 1 else []),
+            {"key": "showed_mercy", "meaning": "the one responsible was forgiven",
+             "lead": "Forgive the one responsible", "chapter": 0, "taken": "", "refused": ""},
+        ],
+        "places": [
+            {"name": "The inn yard", "look": "a cobbled yard behind a timbered inn",
+             "at": "middle"},
+            {"name": "The locked room", "look": "a shuttered upper room over a stable",
+             "at": "top"},
+            {"name": "The mill", "look": "a watermill on a dark stream", "at": "left"},
+            {"name": "The crossroads", "look": "a stone waymark where four roads meet",
+             "at": "bottom right"},
+        ],
         "endings": [
+            *([{"id": "mercy_kept", "title": "A Kinder Morning, and a Kept Word",
+                "sketch": "It is mended and forgiven, and nobody else ever knew.",
+                "when": [{"flag": "kept_her_secret", "value": True},
+                         {"flag": "showed_mercy", "value": True}]}]
+              if wanted > 1 else []),
             {"id": "mercy", "title": "A Kinder Morning", "sketch": "It is mended, and forgiven.",
              "when": [{"flag": "showed_mercy", "value": True}]},
             {"id": "justice", "title": "A Clear Morning",

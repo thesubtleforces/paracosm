@@ -8,6 +8,11 @@ A good plan lets a player always know what they are doing and why, and guarantee
 
 "shape": the kind of story: mystery, heist, escape, siege, journey or rescue.
 
+"places": four to six places the story goes, for its map. Between them they are where the chapters and the finale are played. Each has a "name", a "look" and "at".
+- "name": what a scene there is headed with, at most 4 words ("The lamp room", "Cutler's Wharf"). It is what the place is called by people who know nothing of the truth, and gives nothing away. The FIRST place is where the story opens, under a short name for it.
+- "look": what is seen of it from high above, as it would be drawn on a map: at most 12 words, with no names in it ("a white lighthouse on a black rock").
+- "at": where it lies on the map, one of: top left, top, top right, left, middle, right, bottom left, bottom, bottom right. No two places share one. Places near each other in the story are near each other on the map.
+
 "chapters": the number you are told. The first chapter's title and objective are already fixed: repeat them exactly, with the same objective id. For every chapter:
 - "title": a few words.
 - "premise": what this chapter is really about, for the Game Master.
@@ -27,13 +32,21 @@ Each chapter must raise the stakes. The last chapter is where the goal is won or
 
 Whoever draws from a look knows nothing of the story, so the look carries the story's time and place in its own words: say what a thing is made of and of what kind it is ("an iron kettle-helm of a foot soldier", "a breastplate of red-lacquered steel over mail", never only "a helmet" or "armour"). Anyone of sixteen or more is called a man or a woman, with their age ("a gangly young man of seventeen", never "a youth" or "a lad").
 
-"flags": one or two choices that matter and that the story will track, each with a snake_case "key", a "meaning" and a "lead". They are moral or strategic choices the player can make either way ("spared_the_thief": the thief was let go, not handed over). Never a flag for simply succeeding. "lead" is the choice as the player will see it on a button in the finale: at most 6 words, starting with a verb ("Let the thief go"). It is something the hero can do in that very scene, with whoever it concerns present. It must make sense to someone who has played that far, and give away nothing they could not know by then. Two flags are put to the player one after the other, in either order, each with a way to refuse: write them so that taking one does not answer the other.
+"flags": two choices that matter and that the story will track, each with a snake_case "key", a "meaning", a "lead", a "chapter", and "taken" and "refused". They are moral or strategic choices the player can make either way ("spared_the_thief": the thief was let go, not handed over). Never a flag for simply succeeding. Each is put to the player once, in a scene of its own, with a way to refuse beside it: write them so that taking one does not answer the other.
 
-"endings": two or three. Each has an "id", a "title" and a "sketch" of how it plays out. "when" lists the flag values it needs. A sketch tells only of decisions its "when" names: if it shows a flag taken or refused, "when" gives that flag's value. Put the most specific ending first. The LAST ending must have an empty "when" list, so that every story can end: it is what follows when the hero refuses every flag.
+One of the two is put EARLY, at the close of a chapter that is not the last. Its "chapter" is that chapter's number, counting the first as 1. The player lives with this one for the rest of the story, so it is the choice that changes what the later chapters are like: who stands with the hero and who against, what they carry or have given up, which way is open and which is shut. That chapter's "exit" is the scene that puts it: it brings the hero together with everyone the choice concerns, shows what each of them wants, and stops before anything is decided. "taken" and "refused" each say, in one sentence, what is different from then on. The chapters after it are played either way: their premises and objectives hold whichever was chosen, and "taken" and "refused" say how they play differently.
+
+The other is the finale's. Its "chapter" is 0, and its "taken" and "refused" are empty. A story of one chapter has this one alone.
+
+"lead" is the choice as the player will see it on a button in its scene: at most 6 words, starting with a verb ("Let the thief go"). It is something the hero can do in that very scene, with whoever it concerns present. It must make sense to someone who has played that far, and give away nothing they could not know by then.
+
+"endings": three, or two for a story with one flag. Each has an "id", a "title" and a "sketch" of how it plays out. "when" lists the flag values it needs. A sketch tells only of decisions its "when" names: if it shows a flag taken or refused, "when" gives that flag's value. Put the most specific ending first. The LAST ending must have an empty "when" list, so that every story can end: it is what follows when the hero refuses every flag.
+
+The finale's choice decides the ending whichever way the early one went: for each value of the early flag, taking the finale's flag leads to a different ending from refusing it. Three endings that do this: the first needs both flags taken, the second needs the finale's flag alone, and the last needs nothing.
 
 # Length
 
-Write tightly: the Game Master reads this plan every turn. "truth": at most 80 words. "premise", "exit", "push" and each "sketch": at most 50 words each. "hidden": at most 110 words, numbering the steps of a counted objective "1)", "2)", "3)". "finale": at most 60 words. "meaning": one sentence. A person's "role": at most 8 words; "wants": at most 20.
+Write tightly: the Game Master reads this plan every turn. "truth": at most 80 words. "premise", "exit", "push" and each "sketch": at most 50 words each. "hidden": at most 110 words, numbering the steps of a counted objective "1)", "2)", "3)". "finale": at most 60 words. "meaning": one sentence. "taken" and "refused": one sentence each, at most 30 words. A person's "role": at most 8 words; "wants": at most 20.
 
 Never give a time or a length of time (hours, minutes, days) in "premise", "exit", "push" or "finale". The engine keeps the clock and says what it reads.
 

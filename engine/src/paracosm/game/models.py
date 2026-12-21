@@ -79,6 +79,9 @@ THREAT_TIERS: dict[str, dict[str, int]] = {
 }
 
 MAX_INVENTORY = 12
+# A note kept for a tracked choice that was put to the player before the finale and has had
+# its answer, one way or the other (``pacing``): it is not open any more.
+SETTLED = "settled:"
 MAX_ITEM_NAME = 40
 
 # A table of several players. A round closes this long after its first move, or at once
@@ -342,6 +345,11 @@ class CampaignState:
     def open_objectives(self) -> list[Objective]:
         chapter = self.current_chapter()
         return chapter.open_objectives() if chapter else []
+
+    def settled(self, key: str) -> bool:
+        """Whether a tracked choice that was put early has had its answer. Taken or turned
+        down, it is closed: no scene offers it again, and the finale does not put it."""
+        return bool(self.notes.get(SETTLED + key))
 
     def objective(self, objective_id: str | None) -> Objective | None:
         if not objective_id:

@@ -48,6 +48,7 @@ from paracosm.game.pacing import (
 from paracosm.game.referee import (
     RefereeInvalid,
     check_from_ruling,
+    open_flags,
     quote_player_text,
     referee_request,
     referee_system,
@@ -1936,8 +1937,7 @@ def test_a_scene_sent_as_one_block_is_set_in_short_paragraphs() -> None:
     ]
     # Speech that runs on stays together, and "she says" is never parted from what she said.
     knock = (
-        'You knock. "Who is it?" a voice calls. "Go away!" she says, and bolts the door. '
-        "You wait."
+        'You knock. "Who is it?" a voice calls. "Go away!" she says, and bolts the door. You wait.'
     )
     assert paragraphed(knock).split("\n\n") == [
         "You knock.",
@@ -1979,6 +1979,39 @@ def test_a_narrators_block_is_set_when_its_scene_is_taken() -> None:
     written = block.replace(' "That', '\n\n"That')
     kept = checked(scene(narration=written), state, hero, rolled(state, hero, 15)).narration
     assert kept.split("\n\n") == [written.split("\n\n")[0], written.split("\n\n")[1]]
+
+
+def test_what_someone_says_aloud_is_never_parted_across_paragraphs() -> None:
+    """Played for real, a line of two sentences ended one paragraph on its first and began
+    the next on its second, with the closing mark on it: the premium narrator writes
+    speech in curled quotation marks, and the code that sets a scene read each sentence
+    of it as a place to break."""
+    spoken = (
+        "Salt has crusted white on the keeper's oilskin, and his cracked lips shape one word "
+        "before any other. He stands in the oil store door with the lantern low and says, “I "
+        "put it out, and I would do it again. Take the crank and be done with me.” The wind "
+        "worries at the door below until its hinges cry. “They are on the cliff path. Go up. "
+        "Light it.” The bell has gone quiet, and beyond the reef thin lamps swing closer in "
+        "the dark, waiting on what you will do."
+    )
+    for text in (spoken, spoken.replace("“", '"').replace("”", '"')):
+        set_ = paragraphed(text).split("\n\n")
+        assert len(set_) >= 3 and " ".join(set_) == text  # set in paragraphs, no word changed
+        for paragraph in set_:
+            assert paragraph.count("“") == paragraph.count("”"), paragraph
+            assert paragraph.count('"') % 2 == 0, paragraph
+    set_ = paragraphed(spoken).split("\n\n")
+    assert any(paragraph.startswith("“They are on the cliff path.") for paragraph in set_)
+    # A short exchange stays as it was said.
+    assert paragraphed("“Keeper. That came off the cove.” Mira stares seaward.").split("\n\n") == [
+        "“Keeper. That came off the cove.”", "Mira stares seaward.",
+    ]  # fmt: skip
+    # A mark that never closes does not swallow the scene: it is still set in paragraphs.
+    lost = "She says, “Wait. " + "The lamp gutters and the stair is dark below you. " * 16
+    assert len(paragraphed(lost.strip()).split("\n\n")) >= 3
+    # And an apostrophe is not speech.
+    plain = "The keeper's door hangs open. " * 5 + "His lantern lies on the bottom step. " * 14
+    assert len(paragraphed(plain.strip()).split("\n\n")) >= 2
 
 
 def test_a_scene_that_comes_in_paragraphs_keeps_them() -> None:
@@ -2287,6 +2320,409 @@ def test_looks_like_refusal_does_not_fire_on_ordinary_narration() -> None:
         "I won the bet, says the pilot.",
     ):
         assert not looks_like_refusal(line), line
+
+
+# -- a choice put where an earlier chapter closes ------------------------------------------------
+
+
+AFTER_MERCY = "Brine climbs the stair beside the hero and works the lamp with them."
+AFTER_IRONS = "Brine is bound in the oil store, and nobody else alive knows the lamp."
+
+
+def an_early_choice() -> Spine:
+    """The demo story as a plan is now asked for: whether the keeper is spared is put where
+    the second chapter closes, and lived with; the wreckers' names are the finale's."""
+    spine = two_decisions()
+    spared = spine.flags[0]
+    spared.chapter, spared.taken, spared.refused = 2, AFTER_MERCY, AFTER_IRONS
+    spine.endings = [
+        Ending(id="both", title="Both", when={"spared_brine": True, "kept_the_names": True}),
+        Ending(id="quiet", title="Quiet", when={"kept_the_names": True}),
+        Ending(id="saved", title="Saved", when={}),
+    ]
+    check_spine(spine)
+    return spine
+
+
+def at_the_crossroads(spine: Spine) -> tuple[CampaignState, Character, Any]:
+    """A story whose second chapter has just had its last step: the choice is put."""
+    state = new_campaign_state(demo_world(), spine, player_id="pl_test")
+    hero = state.seats[0]
+    state.chapter = 1
+    put = advance(state, spine, rolled(state, hero, 15, objective="crank"))
+    assert put.mode == "crossroads" and not put.pushed
+    return state, hero, put
+
+
+def test_one_choice_is_put_where_an_earlier_chapter_closes_and_is_answered_there() -> None:
+    """Every choice a story tracks used to be put in its finale, so nothing a player
+    decided was ever lived with: the story ended on it. One of the two is now put where an
+    earlier chapter closes, as a scene of its own, and the chapter turns on the answer."""
+    spine = an_early_choice()
+    state, hero, put = at_the_crossroads(spine)
+    chapter = state.chapters[1]
+    assert put.decisions == ["spared_brine"] and not put.chapter_closed and put.ending is None
+    assert state.chapter == 1 and chapter.complete and not chapter.closed
+    assert chapter.turn_limit == chapter.turns_used + 1  # held open for the one answer
+    assert put.directives == [
+        "This chapter closes on a decision, and this scene puts it: " + spine.chapters[1].exit
+    ]
+    assert state.notes["put:spared_brine"] == 1 and not state.settled("spared_brine")
+
+    taken = advance(state, spine, decide(state, hero, "spared_brine"))
+    assert taken.mode == "scene" and taken.chapter_closed and state.chapter == 2
+    assert state.flags["spared_brine"] is True and state.settled("spared_brine")
+    told, opens = taken.directives
+    assert told == (
+        'The hero took the choice the last scene put: "Give Brine a second chance" (the '
+        "keeper was shown mercy, not handed over). It is done, and cannot be undone. From "
+        f"here on: {AFTER_MERCY} Show it take hold as the chapter closes."
+    )
+    # The chapter's closing beat was the scene that put the choice: it is not played twice.
+    assert opens.startswith('Then open chapter 3, "The Light"')
+    assert not any(d.startswith("This scene closes the chapter") for d in taken.directives)
+
+    state, hero, _ = at_the_crossroads(spine)
+    refused = advance(state, spine, decide(state, hero, None))
+    assert refused.mode == "scene" and refused.chapter_closed and state.chapter == 2
+    assert state.flags["spared_brine"] is False and state.settled("spared_brine")
+    assert refused.directives[0] == (
+        "The hero turned down the choice the last scene put (the keeper was shown mercy, "
+        "not handed over): the action above is their answer, and the choice will not come "
+        f"again. From here on: {AFTER_IRONS} Show it take hold as the chapter closes."
+    )
+
+
+def test_a_choice_that_was_answered_is_never_put_again_and_the_finale_puts_what_is_left() -> None:
+    spine = an_early_choice()
+    for early, late, ending in (
+        ("spared_brine", "kept_the_names", "both"),
+        (None, "kept_the_names", "quiet"),
+        ("spared_brine", None, "saved"),
+        (None, None, "saved"),
+    ):
+        state, hero, _ = at_the_crossroads(spine)
+        advance(state, spine, decide(state, hero, early))
+        # Turned down, it is closed as surely as taken: no scene may offer it by itself,
+        # a typed move cannot take it, and the finale does not put it.
+        assert open_flags(state) == ["kept_the_names"], early
+        assert live_flags(state, spine) == ["kept_the_names"], early
+        for objective in state.chapters[2].objectives:
+            objective.done = objective.total - 1
+        staged = advance(state, spine, rolled(state, hero, 15, objective="lamp_lit"))
+        assert staged.mode == "finale" and staged.decisions == ["kept_the_names"], early
+        over = advance(state, spine, decide(state, hero, late))
+        assert over.mode == "ending" and over.ending is not None
+        assert over.ending.id == ending, (early, late)
+        # The story ran past its chapters by the two scenes it staged, and no more.
+        assert finale_room(state) == 4
+
+
+def test_typed_words_that_answer_nothing_get_an_early_choice_put_once_more() -> None:
+    """As at the finale: "I look closely for anything that does not belong", typed at a
+    decision, is not a refusal of it. Once: a story cannot be kept from moving on."""
+    spine = an_early_choice()
+    # Before the choice has been put, a question in its chapter is a question like any other.
+    state = new_campaign_state(demo_world(), spine, player_id="pl_test")
+    state.chapter = 1
+    early = advance(state, spine, rolled(state, state.seats[0], 15, kind="question", stat=None,
+                                         difficulty=None))  # fmt: skip
+    assert early.mode == "scene" and early.decisions == []
+    state, hero, _ = at_the_crossroads(spine)
+    turn = state.turn
+    # A question is answered where it was asked, and takes no time.
+    asked = advance(state, spine, rolled(state, hero, 15, kind="question", stat=None,
+                                         difficulty=None))  # fmt: skip
+    assert asked.mode == "crossroads" and asked.decisions == ["spared_brine"]
+    assert asked.directives[0].startswith("The decision stands. Answer inside the moment")
+    assert state.turn == turn and state.notes["put:spared_brine"] == 1
+
+    again = advance(state, spine, rolled(state, hero, 12, source="referee"))
+    assert again.mode == "crossroads" and again.decisions == ["spared_brine"]
+    assert again.directives == [
+        "The decision stands. The action above was not an answer to it: show what it did, "
+        "in the same place with the same people, then put the same decision again. It "
+        "cannot be put off a second time."
+    ]
+    assert state.notes["put:spared_brine"] == 2 and state.chapter == 1
+    assert not state.settled("spared_brine")
+
+    moved_on = advance(state, spine, rolled(state, hero, 12, source="referee"))
+    assert moved_on.mode == "scene" and moved_on.chapter_closed and state.chapter == 2
+    assert state.settled("spared_brine") and state.flags["spared_brine"] is False
+    assert finale_room(state) == 4  # and the story is allowed the turns that took
+
+    # Typed words that do take it are an answer the first time.
+    state, hero, _ = at_the_crossroads(spine)
+    said = advance(state, spine, rolled(state, hero, 1, source="referee", stat=None,
+                                        difficulty=None, sets_flag="spared_brine"))  # fmt: skip
+    assert said.mode == "scene" and state.flags["spared_brine"] is True and state.chapter == 2
+    # And a tap on anything else is one too: only typed words are given the second scene.
+    state, hero, _ = at_the_crossroads(spine)
+    tapped = advance(state, spine, rolled(state, hero, 12))
+    assert tapped.mode == "scene" and state.settled("spared_brine") and state.chapter == 2
+
+
+def test_a_choice_taken_before_its_scene_or_swept_past_by_the_clock_is_handled_plainly() -> None:
+    spine = an_early_choice()
+    # Taken by itself in an earlier scene: nothing is left to put, and the chapter closes
+    # on its own closing beat as any chapter does.
+    state = new_campaign_state(demo_world(), spine, player_id="pl_test")
+    hero = state.seats[0]
+    state.chapter = 1
+    advance(state, spine, decide(state, hero, "spared_brine"))
+    closed = advance(state, spine, rolled(state, hero, 15, objective="crank"))
+    assert closed.mode == "scene" and closed.chapter_closed and state.chapter == 2
+    assert closed.directives[0] == f"This scene closes the chapter: {spine.chapters[1].exit}"
+    assert state.settled("spared_brine") and "put:spared_brine" not in state.notes
+    assert finale_room(state) == 3
+
+    # The clock runs out before its chapter closes: the story is swept to its last chapter
+    # and the finale puts both, as it always did.
+    state = new_campaign_state(demo_world(), spine, player_id="pl_test")
+    hero = state.seats[0]
+    assert state.clock is not None
+    state.clock.left = 0
+    swept = advance(state, spine, rolled(state, hero, 3))
+    assert swept.chapter_closed and state.chapter == 2
+    assert live_flags(state, spine) == ["spared_brine", "kept_the_names"]
+
+    # Put, and the clock runs out on the answer: it has been answered, and is not put again.
+    state, hero, _ = at_the_crossroads(spine)
+    assert state.clock is not None
+    state.clock.left = 0
+    swept = advance(state, spine, rolled(state, hero, 3))
+    assert state.chapter == 2 and state.settled("spared_brine")
+    assert live_flags(state, spine) == ["kept_the_names"]
+
+
+def test_the_world_does_not_push_into_a_choice_that_is_waiting() -> None:
+    """A chapter that ran out of turns with nothing gained closes on its choice all the
+    same, and neither the scene that puts it nor the one that turns on it is a push."""
+    spine = an_early_choice()
+    state = new_campaign_state(demo_world(), spine, player_id="pl_test")
+    hero = state.seats[0]
+    state.chapter = 1
+    chapter = state.chapters[1]
+    chapter.turns_used = chapter.turn_limit - 1
+    state.turns_since_progress = 5
+    put = advance(state, spine, rolled(state, hero, 2))  # a failure, on the chapter's last turn
+    assert put.mode == "crossroads" and not put.pushed
+    assert put.directives[0].startswith("Events overtake the hero: ")
+    assert put.directives[1].startswith("This chapter closes on a decision")
+    again = advance(state, spine, rolled(state, hero, 2, source="referee"))
+    assert again.mode == "crossroads" and not again.pushed
+    turned = advance(state, spine, rolled(state, hero, 2, source="referee"))
+    assert turned.mode == "scene" and turned.chapter_closed and not turned.pushed
+    assert state.chapter == 2 and state.turns_since_progress == 0
+
+
+def test_a_plan_of_the_old_kind_plays_as_it_did() -> None:
+    """A story begun before this keeps the plan it began with: every choice in its finale."""
+    spine = two_decisions()
+    assert [flag.chapter for flag in spine.flags] == [0, 0]
+    state = new_campaign_state(demo_world(), spine, player_id="pl_test")
+    hero = state.seats[0]
+    state.chapter = 1
+    closed = advance(state, spine, rolled(state, hero, 15, objective="crank"))
+    assert closed.mode == "scene" and closed.chapter_closed and state.chapter == 2
+    assert not [key for key in state.notes if key.startswith(("put:", "settled:"))]
+    assert finale_room(state) == 3
+
+
+def crossroads_scene() -> dict[str, Any]:
+    """The scene that puts an early choice, as a narrator answers it."""
+    data = scene()
+    for choice in data["choices"]:
+        choice["objective"] = "none"  # the chapter's steps are done: only the choice is left
+    data["moment"] = (
+        "Brine stands in the oil store door with the crank held out in both hands, and the "
+        "lamp oil is cold on the floor between you. He asks for one more chance. Behind "
+        "him the shelves stand empty of everything but lamp-black and rope, and the one "
+        "lantern throws his shadow long across the stair you climbed to find him. Out past "
+        "the reef the ship's bell is close enough to hear, and he will not move from that "
+        "door until you have said what happens to him."
+    )
+    return data
+
+
+def test_the_scene_that_puts_an_early_choice_is_asked_for_and_checked_as_a_finale_is() -> None:
+    spine = an_early_choice()
+    state, hero, put = at_the_crossroads(spine)
+    res = rolled(state, hero, 15, objective="crank")
+    request = narrator_request(state, spine, hero, res, put.directives, mode="crossroads",
+                               decisions=put.decisions, budget="pilot", timeout_s=10,
+                               meta={})  # fmt: skip
+    first, said = request.user.splitlines()[0], request.user
+    assert first.startswith("THIS SCENE PUTS A DECISION TO THE PLAYER.")
+    assert "THE STORY DOES NOT END HERE" in first and "FINALE" not in said
+    assert (
+        "A decision is put now. Put this decision to the hero: offer it as a choice, marked "
+        'with sets_flag and in these words: spared_brine: "Give Brine a second chance".' in said
+    )
+    assert "the plain way of refusing it. Mark no other flag." in said
+    assert "Write this scene in two parts. It closes the chapter on a decision" in said
+    assert '"moment"' in said and "DECIDED EARLIER" not in said
+    assert "moment" in request.schema["properties"]
+    assert request.meta["context"]["flag_keys"] == ["spared_brine"]
+    assert request.meta["context"]["mode"] == "crossroads"
+    assert request.max_tokens == 1200  # the room of a staged scene, not of a plain one
+    # Whoever the chapter's closing beat names and the player has not met is to be
+    # brought in by name, as at a finale: a choice may then name them.
+    crowded = an_early_choice()
+    crowded.chapters[1].exit = "Nell Harrow steps out of the dark as Brine holds out the crank."
+    named = narrator_request(state, crowded, hero, res, put.directives, mode="crossroads",
+                             decisions=put.decisions, budget="pilot", timeout_s=10,
+                             meta={})  # fmt: skip
+    assert "Not yet met by name: " in named.user
+    assert "Nell Harrow (the wreckers' lookout)" in named.user.split("Not yet met by name: ")[1]
+    assert "Nell Harrow (the wreckers' lookout)" not in said.split("Not yet met by name: ")[-1]
+
+    draft = validate_scene(crossroads_scene(), state=state, spine=spine, character=hero,
+                           res=res, mode="crossroads", revealed=put.directives,
+                           decisions=put.decisions)  # fmt: skip
+    assert "He asks for one more chance." in draft.narration  # both parts, as one scene
+    # It has a staged scene's room: this one would be cut short as a plain scene.
+    assert count_words(draft.narration) > WORDS_MAX and "truncated" not in draft.repairs
+    assert draft.narration.endswith("said what happens to him.")
+    assert "flag_choice_added" in draft.repairs
+    offer = next(choice for choice in draft.choices if choice.sets_flag)
+    assert (offer.label, offer.sets_flag, offer.stat) == (
+        "Give Brine a second chance", "spared_brine", None,
+    )  # fmt: skip
+    assert offer.kind == "decide"
+    # Where the narrator offered the decision and nothing beside it, "no" is a tap as well.
+    only = crossroads_scene()
+    only["choices"] = [{**only["choices"][0], "sets_flag": "spared_brine"}]
+    bare = validate_scene(only, state=state, spine=spine, character=hero, res=res,
+                          mode="crossroads", revealed=put.directives,
+                          decisions=put.decisions)  # fmt: skip
+    assert [c.sets_flag for c in bare.choices] == ["spared_brine", None]
+    assert bare.choices[-1].label == REFUSE_LABEL and "refusal_added" in bare.repairs
+    # The finale's choice is not this scene's to put, whatever the narrator marked.
+    marked = crossroads_scene()
+    marked["choices"][1]["sets_flag"] = "kept_the_names"
+    own = validate_scene(marked, state=state, spine=spine, character=hero, res=res,
+                         mode="crossroads", revealed=put.directives,
+                         decisions=put.decisions)  # fmt: skip
+    assert [c.sets_flag for c in own.choices if c.sets_flag] == ["spared_brine"]
+    assert "flag_not_put" in own.repairs
+    # A scrap is not a staged scene: it is asked for again, as a finale is.
+    scrap = crossroads_scene()
+    scrap["moment"] = "He waits."
+    with pytest.raises(SceneInvalid, match="too_short"):
+        validate_scene(scrap, state=state, spine=spine, character=hero, res=res,
+                       mode="crossroads", revealed=put.directives,
+                       decisions=put.decisions)  # fmt: skip
+
+    # At a table it is put to the party, in the same words.
+    table = party_request(state, spine, [(hero, res)], put.directives, mode="crossroads",
+                          decisions=put.decisions, budget="pilot", timeout_s=10,
+                          meta={})  # fmt: skip
+    assert table.user.startswith("THIS SCENE PUTS A DECISION TO THE PLAYER.")
+    assert "Put this decision to the party" in table.user and "FINALE" not in table.user
+    assert "Write this scene for the whole table in two parts." in table.user
+    assert "moment" in table.schema["properties"] and table.max_tokens == 1600
+    assert table.meta["context"]["flag_keys"] == ["spared_brine"]
+    crowd = party_request(state, crowded, [(hero, res)], put.directives, mode="crossroads",
+                          decisions=put.decisions, budget="pilot", timeout_s=10,
+                          meta={})  # fmt: skip
+    assert "Nell Harrow (the wreckers' lookout)" in crowd.user.split("Not yet met by name: ")[1]
+
+
+def test_what_was_chosen_early_is_told_in_every_scene_after_and_at_the_ending() -> None:
+    """A choice whose answer the narrator hears of once is a choice the story forgets."""
+    spine = an_early_choice()
+    for flag, line in (
+        ("spared_brine",
+         '- Chosen: "Give Brine a second chance" (the keeper was shown mercy, not handed '
+         f"over). Since then: {AFTER_MERCY}"),
+        (None, f'- Turned down: "Give Brine a second chance". Since then: {AFTER_IRONS}'),
+    ):  # fmt: skip
+        state, hero, _ = at_the_crossroads(spine)
+        advance(state, spine, decide(state, hero, flag))
+        res = rolled(state, hero, 15)
+        for mode in ("scene", "finale", "ending"):
+            said = narrator_request(state, spine, hero, res, [], mode=mode, budget="pilot",
+                                    timeout_s=10, meta={}).user  # fmt: skip
+            assert "DECIDED EARLIER (it stands and is never offered again" in said, mode
+            assert line in said, (flag, mode)
+        scene_said = narrator_request(state, spine, hero, res, [], budget="pilot",
+                                      timeout_s=10, meta={})  # fmt: skip
+        assert "OPEN FLAGS: kept_the_names (" in scene_said.user
+        assert "spared_brine (" not in scene_said.user  # it is not open, whichever way it went
+        assert "each is put in a scene of its own when its moment comes" in scene_said.user
+        # A scene that marks it all the same keeps its choice and loses the mark: the
+        # decision is behind the story, and no turn is spent on a second try for a mark.
+        again = late_scene()
+        again["choices"][1]["sets_flag"] = "spared_brine"
+        kept = validate_scene(again, state=state, spine=spine, character=hero, res=res)
+        assert len(kept.choices) == 2 and not any(c.sets_flag for c in kept.choices), flag
+        assert "flag_closed" in kept.repairs
+        # The finale's own choice, once taken, is the ending's to tell: it is not listed
+        # as something decided earlier.
+        state.flags["kept_the_names"] = True
+        ending = narrator_request(state, spine, hero, res, [], mode="ending", budget="pilot",
+                                  timeout_s=10, meta={}).user  # fmt: skip
+        assert "- kept_the_names: yes" in ending and "Keep the wreckers' names quiet" not in ending
+    # Before any choice has been answered there is nothing to tell.
+    state, hero = fresh()
+    quiet = narrator_request(state, spine, hero, rolled(state, hero, 15), [], budget="pilot",
+                             timeout_s=10, meta={})  # fmt: skip
+    assert "DECIDED EARLIER" not in quiet.user
+
+
+def test_a_plan_whose_finale_would_decide_nothing_one_way_can_be_told_from_one_that_does() -> None:
+    """Endings were once written for two choices put side by side. Read that way with one
+    of them put early, a hero who turns the early one down comes to a finale with nothing
+    left to decide: on six such plans played 1,800 times, four stories in nine did."""
+    good = an_early_choice()  # both taken; the finale's alone; neither
+    assert good.finale_decides()
+    assert demo_spine().finale_decides() and two_decisions().finale_decides()  # nothing early
+    old = an_early_choice()
+    old.endings = [
+        Ending(id="both", title="Both", when={"spared_brine": True, "kept_the_names": True}),
+        Ending(id="mercy", title="Mercy", when={"spared_brine": True}),  # the early one alone
+        Ending(id="saved", title="Saved", when={}),
+    ]
+    check_spine(old)
+    assert not old.finale_decides()
+    # Played, it is as the check says: turned down early, the finale puts no choice at all.
+    state, hero, _ = at_the_crossroads(old)
+    advance(state, old, decide(state, hero, None))
+    assert live_flags(state, old) == []
+    state, hero, _ = at_the_crossroads(old)
+    advance(state, old, decide(state, hero, "spared_brine"))
+    assert live_flags(state, old) == ["kept_the_names"]
+    # And with the endings a plan is now asked for, the finale has its choice either way.
+    for taken in ("spared_brine", None):
+        state, hero, _ = at_the_crossroads(good)
+        advance(state, good, decide(state, hero, taken))
+        assert live_flags(state, good) == ["kept_the_names"], taken
+
+
+def test_a_plan_that_cannot_stage_its_early_choice_is_refused() -> None:
+    spine = an_early_choice()
+    spine.flags[0].chapter = 3  # the last chapter's close is the finale's
+    with pytest.raises(SpineError, match="before the last"):
+        check_spine(spine)
+    spine = an_early_choice()
+    spine.flags[1].chapter = 2  # two choices, one scene
+    with pytest.raises(SpineError, match="same chapter"):
+        check_spine(spine)
+    assert an_early_choice().early_flag(2) is not None
+    assert an_early_choice().early_flag(1) is None and an_early_choice().early_flag(3) is None
+    # Asked of a plan nobody checked, the last chapter's close is still the finale's.
+    unchecked = an_early_choice()
+    unchecked.flags[0].chapter = 3
+    assert unchecked.early_flag(3) is None and unchecked.early_flag(0) is None
+    # And a choice the story itself does not track is not put, whatever a plan says.
+    state = new_campaign_state(demo_world(), an_early_choice(), player_id="pl_test")
+    hero = state.seats[0]
+    state.chapter = 1
+    del state.flags["spared_brine"]
+    closed = advance(state, an_early_choice(), rolled(state, hero, 15, objective="crank"))
+    assert closed.mode == "scene" and closed.chapter_closed and state.chapter == 2
 
 
 # -- the terminal ------------------------------------------------------------------------------

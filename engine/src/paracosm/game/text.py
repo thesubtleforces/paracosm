@@ -310,14 +310,29 @@ def _breaks_before(sentence: str) -> bool:
 _TITLES = ("Mr.", "Mrs.", "Ms.", "Dr.", "St.", "Mt.", "Capt.", "Sgt.", "Prof.", "Fr.", "Sr.", "Jr.")
 
 
+def _mid_speech(text: str) -> bool:
+    """Whether ``text`` stops inside something said aloud: a quotation mark has opened
+    and not closed. (A single mark is as often an apostrophe, and is not counted.)"""
+    return text.count("“") > text.count("”") or text.count('"') % 2 == 1
+
+
 def _whole_sentences(block: str) -> list[str]:
-    """A block's sentences, with a title's full stop left inside its sentence."""
+    """A block's sentences, with a title's full stop left inside its sentence, and what
+    someone says aloud kept whole however many sentences they say.
+
+    Played for real, a line of two sentences in curled quotation marks was parted between
+    them, and its second half stood as a paragraph of its own with the closing mark on
+    it. Speech longer than a paragraph may be is parted all the same: a monologue is
+    still a wall.
+    """
     out: list[str] = []
     for part in (piece.strip() for piece in sentences(block)):
         if not part:
             continue
-        if out and out[-1].endswith(_TITLES):
-            out[-1] = f"{out[-1]} {part}"
+        joined = f"{out[-1]} {part}" if out else part
+        said = out and _mid_speech(out[-1]) and count_words(joined) <= PARAGRAPH_WORDS
+        if out and (out[-1].endswith(_TITLES) or said):
+            out[-1] = joined
         else:
             out.append(part)
     return out

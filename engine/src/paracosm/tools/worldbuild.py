@@ -108,8 +108,17 @@ def build_plans(
         write_plan(spines_dir, world, spine, model=model, scripted=scripted, planned_at=stamp)
         library.add(world, spine)
         results.append(Built(world.id, "planned", model))
+        early = next((flag for flag in spine.flags if flag.chapter), None)
         say(
             f"{world.id:<20} planned by {model}: {len(spine.chapters)} chapters, "
-            f"{len(spine.endings)} endings"
+            f"{len(spine.endings)} endings, "
+            + (f"a choice where chapter {early.chapter} closes" if early else "no choice put early")
+            + (f", {len(spine.places)} places" if spine.places else ", no places for a map")
         )
+        if not spine.finale_decides():
+            # It plays, and its early choice is lived with. Written again, it may do better.
+            say(
+                f"{'':<20} its finale decides nothing when the early choice goes one way: "
+                f"`paracosm worlds build {world.id} --force` writes it again"
+            )
     return results

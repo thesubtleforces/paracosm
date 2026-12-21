@@ -9,6 +9,7 @@ progress. The rest is hidden: it lives with the campaign and is never shown or c
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from itertools import product
 from typing import Any
 
 from paracosm.game.models import (
@@ -21,6 +22,15 @@ from paracosm.game.models import (
 
 SPINE_VERSION = 1
 SHAPES: tuple[str, ...] = ("mystery", "heist", "escape", "siege", "journey", "rescue")
+# Where a place lies on its story's map: nine cells, each by the middle of it, as shares
+# of the picture's width and height from its top left corner.
+CELLS: dict[str, tuple[float, float]] = {
+    "top left": (1 / 6, 1 / 6), "top": (1 / 2, 1 / 6), "top right": (5 / 6, 1 / 6),
+    "left": (1 / 6, 1 / 2), "middle": (1 / 2, 1 / 2), "right": (5 / 6, 1 / 2),
+    "bottom left": (1 / 6, 5 / 6), "bottom": (1 / 2, 5 / 6), "bottom right": (5 / 6, 5 / 6),
+}  # fmt: skip
+MAX_MAP_PLACES = 6
+MIN_MAP_PLACES = 3  # fewer, and there is nothing a map would show: the story has none
 
 
 @dataclass
@@ -45,9 +55,28 @@ class SpineChapter:
 
 @dataclass
 class FlagSpec:
+    """A choice the story tracks. ``chapter`` is the chapter at whose close it is put to
+    the player, counted from 1; 0 is the finale. One put early is lived with: ``taken``
+    and ``refused`` say, hidden, what is different from then on, a sentence each way. A
+    plan written before choices were put early has every one of them in the finale."""
+
     key: str
     meaning: str
     lead: str = ""  # the choice as a button label, so that code can always put it on offer
+    chapter: int = 0
+    taken: str = ""
+    refused: str = ""
+
+
+@dataclass
+class SpinePlace:
+    """Somewhere the story goes. ``name`` is what a scene there is headed with. ``look``
+    is what is seen of it from high above, which is what the story's map is drawn from.
+    ``at`` is where it lies on that map: one of ``CELLS``."""
+
+    name: str
+    look: str = ""
+    at: str = ""
 
 
 @dataclass
@@ -93,6 +122,9 @@ class Spine:
     version: int = SPINE_VERSION
     # Hidden: the people who matter. A plan written before this was asked for has none.
     people: list[SpinePerson] = field(default_factory=list)
+    # The places the story goes, the first being where it opens: what its map is drawn
+    # from. A plan written before this was asked for has none, and its story has no map.
+    places: list[SpinePlace] = field(default_factory=list)
 
     # -- building visible state ---------------------------------------------------------
 
@@ -134,6 +166,16 @@ class Spine:
                     return objective
         return None
 
+    def flag(self, key: str) -> FlagSpec | None:
+        return next((f for f in self.flags if f.key == key), None)
+
+    def early_flag(self, number: int) -> FlagSpec | None:
+        """The choice put at the close of chapter ``number`` (counted from 1), if the plan
+        puts one there. Never at the close of the last chapter: that is the finale's."""
+        if not 1 <= number < len(self.chapters):
+            return None
+        return next((f for f in self.flags if f.chapter == number), None)
+
     def flag_meaning(self, key: str) -> str:
         return next((f.meaning for f in self.flags if f.key == key), "")
 
@@ -148,6 +190,33 @@ class Spine:
             if all(flags.get(key, False) == value for key, value in ending.when.items()):
                 return ending
         return self.endings[-1] if self.endings else None
+
+    def finale_decides(self) -> bool:
+        """Whether the finale has a choice that changes the ending whichever way a choice
+        put early went.
+
+        A plan's endings were once written for two choices put side by side. Read that
+        way with one of them put early, a hero who turns the early one down can come to
+        a finale that decides nothing: every ending left needs the choice they refused.
+        Measured on six such plans played 1,800 times, that was the finale of four
+        stories in nine. A plan writer is told how to avoid it; this says whether it did.
+        """
+        early = [flag.key for flag in self.flags if flag.chapter]
+        late = [flag.key for flag in self.flags if not flag.chapter]
+        if not early:
+            return True
+        for went in product((False, True), repeat=len(early)):
+            before = dict(zip(early, went, strict=True))
+            moved = False
+            for key in late:
+                for rest in product((False, True), repeat=len(late) - 1):
+                    others = dict(zip([k for k in late if k != key], rest, strict=True))
+                    yes = self.pick_ending({**before, **others, key: True})
+                    no = self.pick_ending({**before, **others, key: False})
+                    moved = moved or yes is not no
+            if not moved:
+                return False
+        return True
 
     def secrets(self) -> list[str]:
         """Hidden strings that must never appear in anything a player reads."""
@@ -193,6 +262,20 @@ def check_spine(spine: Spine) -> None:
     keys = [f.key for f in spine.flags]
     if len(set(keys)) != len(keys) or "none" in keys:
         raise SpineError("flag keys must be distinct")
+    early = [f.chapter for f in spine.flags if f.chapter]
+    if any(not 1 <= number < len(spine.chapters) for number in early):
+        raise SpineError("a choice put early is put at the close of a chapter before the last")
+    if len(set(early)) != len(early):
+        raise SpineError("two choices cannot be put at the close of the same chapter")
+    if spine.places:
+        cells = [place.at for place in spine.places]
+        if not MIN_MAP_PLACES <= len(cells) <= MAX_MAP_PLACES:
+            raise SpineError(f"a map has {MIN_MAP_PLACES} to {MAX_MAP_PLACES} places")
+        if any(cell not in CELLS for cell in cells) or len(set(cells)) != len(cells):
+            raise SpineError("each place of a map lies in a cell of its own")
+        names = [" ".join(place.name.casefold().split()) for place in spine.places]
+        if not all(names) or len(set(names)) != len(names):
+            raise SpineError("each place of a map has a name of its own")
     if not spine.endings:
         raise SpineError("a spine needs at least one ending")
     for ending in spine.endings:

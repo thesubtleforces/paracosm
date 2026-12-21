@@ -78,7 +78,9 @@ def describe_character(character: Character) -> str:
 
 
 def open_flags(state: CampaignState) -> list[str]:
-    return [key for key, settled in state.flags.items() if not settled]
+    """The tracked choices still to be made: not taken, and not turned down where one
+    was put early and answered."""
+    return [key for key, taken in state.flags.items() if not taken and not state.settled(key)]
 
 
 def quote_player_text(text: str) -> str:

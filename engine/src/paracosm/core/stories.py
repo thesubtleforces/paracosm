@@ -27,6 +27,7 @@ from paracosm.game.models import (
     load_state,
     to_json,
 )
+from paracosm.game.places import open_map
 from paracosm.game.planner import (
     PlanInvalid,
     chapter_limits,
@@ -108,6 +109,8 @@ def merge_plan(state: CampaignState, spine: Spine) -> None:
     state.chapters = visible
     for key, value in spine.initial_flags().items():
         state.flags.setdefault(key, value)
+    # Its map begins where the story opened: still there, or wherever it has since gone.
+    open_map(state, spine, at_opening=len(state.places) <= 1)
     state.notes.pop("planning", None)
     state.notes.pop("held", None)
 

@@ -21,7 +21,11 @@ from typing import Any
 from paracosm.game.kinds import OFFERED, emoji_of, guess, settle
 from paracosm.game.models import DIFFICULTIES, RISKS, STATS, Character, PendingChoice
 from paracosm.game.narrator import LEAD_LABEL, WORDS_MAX, _clean_choice
+from paracosm.game.places import same_place
 from paracosm.game.spine import (
+    CELLS,
+    MAX_MAP_PLACES,
+    MIN_MAP_PLACES,
     SHAPES,
     ClockSpec,
     Ending,
@@ -31,6 +35,7 @@ from paracosm.game.spine import (
     SpineError,
     SpineObjective,
     SpinePerson,
+    SpinePlace,
     check_spine,
 )
 from paracosm.game.text import clean_prose, count_words, plumbing_in, shorten, truncate_words
@@ -102,8 +107,10 @@ def fit_to_form(spine: Spine, form: str) -> Spine:
     if spine.clock is not None:
         spine.clock.steps = max(3, min(5, spine.clock.steps))
         # Pace the clock over the whole story, even when only its first chapter is known
-        # yet: a story still being planned must not run out of time in chapter one.
+        # yet: a story still being planned must not run out of time in chapter one. A
+        # choice put early is a scene more, and the clock allows for it.
         total = max(turn_budget(form), sum(c.turn_limit for c in spine.chapters))
+        total += sum(1 for flag in spine.flags if flag.chapter)
         spine.clock.every_turns = max(1, math.ceil(total / spine.clock.steps))
     return spine
 
@@ -392,14 +399,31 @@ def world_from_opening(
 # -- the hidden plan -----------------------------------------------------------------------
 
 
-def plan_schema() -> dict[str, Any]:
+def plan_schema(asked: bool = True) -> dict[str, Any]:
+    """What a plan must hold. ``asked`` is the whole of it, as a plan writer is asked for
+    it. What a written plan is held to is a little less (``asked`` False): a plan with no
+    places, or a choice with no chapter, is a plan all the same, and its story plays
+    without a map, or with every choice in its finale."""
     text = {"type": "string"}
+    newer = ["chapter", "taken", "refused"] if asked else []
     return {
         "type": "object",
         "additionalProperties": False,
-        "required": ["truth", "shape", "chapters", "finale", "people", "flags", "endings"],
+        "required": ["truth", "shape", "chapters", "finale", "people", "flags", "endings"]
+        + (["places"] if asked else []),
         "properties": {
             "truth": text,
+            "places": {
+                "type": "array",
+                "items": {
+                    "type": "object", "additionalProperties": False,
+                    "required": ["name", "look", "at"],
+                    "properties": {
+                        "name": text, "look": text,
+                        "at": {"type": "string", "enum": list(CELLS)} if asked else text,
+                    },
+                },
+            },
             "people": {
                 "type": "array",
                 "items": {
@@ -434,8 +458,10 @@ def plan_schema() -> dict[str, Any]:
                 "type": "array",
                 "items": {
                     "type": "object", "additionalProperties": False,
-                    "required": ["key", "meaning", "lead"],
-                    "properties": {"key": text, "meaning": text, "lead": text},
+                    "required": ["key", "meaning", "lead", *newer],
+                    "properties": {"key": text, "meaning": text, "lead": text,
+                                   "chapter": {"type": "integer"}, "taken": text,
+                                   "refused": text},
                 },
             },
             "endings": {
@@ -462,6 +488,11 @@ def plan_schema() -> dict[str, Any]:
 
 MAX_PLAN_PEOPLE = 6
 MAX_LOOK = 160
+MAX_AFTER = 240  # what a choice put early changes, a sentence each way
+# A plan is asked for three endings. One that writes an ending for each way its two choices
+# can go has four, the last of them its own ending for a hero who refused both: kept, where
+# a cut at three put a plain "The End" in its place.
+MAX_ENDINGS = 4
 
 
 def _look(raw: Any) -> str:
@@ -494,6 +525,57 @@ def _people(raw: Any, world: World) -> list[SpinePerson]:
         if len(out) >= MAX_PLAN_PEOPLE:
             break
     return out
+
+
+MAX_PLACE_NAME = 32
+MAX_PLACE_LOOK = 110
+# However a plan words a cell: "Top-Left", "upper left", "north-west", "centre".
+_CELL_WORDS = {
+    "centre": "middle", "center": "middle", "upper": "top", "lower": "bottom",
+    "north": "top", "south": "bottom", "west": "left", "east": "right",
+}  # fmt: skip
+
+
+def _cell(raw: Any) -> str:
+    """A cell of the map, from however it was written. Nothing, for no cell at all."""
+    words = [_CELL_WORDS.get(w, w) for w in re.findall(r"[a-z]+", str(raw or "").lower())]
+    row = next((w for w in words if w in ("top", "bottom")), "")
+    column = next((w for w in words if w in ("left", "right")), "")
+    cell = " ".join(part for part in (row, column) if part)
+    return cell or ("middle" if "middle" in words else "")
+
+
+def _places(raw: Any) -> list[SpinePlace]:
+    """The places a plan says its story goes, bounded: each with a name and a cell of its
+    own. Two written into one cell, or one into no cell there is, are kept and moved to
+    the next cell free: where a place lies matters less than that it is on the map. Too
+    few to make a map, and the story has none."""
+    out: list[SpinePlace] = []
+    free = list(CELLS)
+    for entry in raw if isinstance(raw, list) else []:
+        if not isinstance(entry, Mapping):
+            continue
+        name = shorten(clean_prose(str(entry.get("name", ""))), MAX_PLACE_NAME).rstrip("….!?, ")
+        if not name or any(same_place(name, place.name) for place in out):
+            continue
+        cell = _cell(entry.get("at"))
+        cell = cell if cell in free else free[0]
+        free.remove(cell)
+        look = shorten(clean_prose(str(entry.get("look", ""))), MAX_PLACE_LOOK).rstrip("….!? ")
+        out.append(SpinePlace(name=name, look=look, at=cell))
+        if len(out) >= MAX_MAP_PLACES:
+            break
+    return out if len(out) >= MIN_MAP_PLACES else []
+
+
+def _early(raw: Any, chapters: int) -> int:
+    """The chapter at whose close a choice is put, counted from 1. Anything that is not a
+    chapter before the last is the finale: 0."""
+    try:
+        number = int(raw)
+    except (TypeError, ValueError):
+        return 0
+    return number if 1 <= number < chapters else 0
 
 
 def describe_world(world: World, party: bool = False) -> str:
@@ -532,6 +614,8 @@ def describe_world(world: World, party: bool = False) -> str:
             f"  objective id {objective['id']}: {objective['label']} "
             f"(total {objective.get('total', 1)})"
         )
+    if world.opening.location:
+        lines.append(f"Where it opens: {world.opening.location}")
     lines.extend(["", "OPENING SCENE (fixed)", world.opening.narration])
     lines.append("Opening choices: " + "; ".join(c.label for c in world.opening.choices))
     return "\n".join(lines)
@@ -569,8 +653,8 @@ def plan_request(
         user="\n".join(parts),
         schema=plan_schema(),
         schema_name="plan",
-        # A plan of three chapters runs to about 2,400 tokens; each chapter more adds 500.
-        max_tokens=3200 + 500 * max(0, len(limits) - 3),
+        # A plan of three chapters runs to about 2,800 tokens; each chapter more adds 500.
+        max_tokens=3700 + 500 * max(0, len(limits) - 3),
         timeout_s=timeout_s,
         budget=budget,
         meta={**meta, "context": context},
@@ -670,7 +754,7 @@ def fallback_spine(world: World, form: str) -> Spine:
 def spine_from_plan(data: Any, world: World, form: str, shape: str = "") -> Spine:
     """Bound and check a model's plan. The opening it was given stays exactly as it was."""
     try:
-        validate(data, plan_schema())
+        validate(data, plan_schema(asked=False))
     except SchemaError as exc:
         raise PlanInvalid(f"plan: {exc}") from exc
     wanted = len(chapter_limits(form))
@@ -728,12 +812,23 @@ def spine_from_plan(data: Any, world: World, form: str, shape: str = "") -> Spin
                     key=key,
                     meaning=shorten(clean_prose(raw["meaning"]), 200),
                     lead=shorten(clean_prose(raw["lead"]), 48),
+                    chapter=_early(raw.get("chapter"), len(chapters)),
+                    taken=shorten(clean_prose(str(raw.get("taken", ""))), MAX_AFTER),
+                    refused=shorten(clean_prose(str(raw.get("refused", ""))), MAX_AFTER),
                 )
             )
+    # One choice is put early at most, and never the only one there is: the finale is a
+    # scene with a decision in it, and keeps one.
+    early = [flag for flag in flags if flag.chapter]
+    for flag in early[1:] if len(flags) > 1 else early:
+        flag.chapter = 0
+    for flag in flags:
+        if not flag.chapter:
+            flag.taken = flag.refused = ""  # the ending is what follows the finale's
     known = {f.key for f in flags}
 
     endings: list[Ending] = []
-    for position, raw in enumerate(data["endings"][:3]):
+    for position, raw in enumerate(data["endings"][:MAX_ENDINGS]):
         when = {snake(w["flag"], ""): bool(w["value"]) for w in raw["when"]}
         if not set(when) <= known:
             continue  # an ending that depends on a choice the story does not track
@@ -763,6 +858,7 @@ def spine_from_plan(data: Any, world: World, form: str, shape: str = "") -> Spin
         endings=endings,
         clock=clock_spec(world),
         people=_people(data.get("people"), world),
+        places=_places(data.get("places")),
     )
     fit_to_form(spine, form)
     try:

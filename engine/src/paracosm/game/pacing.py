@@ -11,27 +11,32 @@ from dataclasses import dataclass, field
 from itertools import product
 
 from paracosm.game.mechanics import Resolution, pass_time
-from paracosm.game.models import CampaignState, Objective, PendingChoice
+from paracosm.game.models import SETTLED, CampaignState, Objective, PendingChoice
+from paracosm.game.places import mark_place, place_index, place_now, same_place
 from paracosm.game.saga import place
-from paracosm.game.spine import Ending, Spine, SpineChapter
+from paracosm.game.spine import Ending, FlagSpec, Spine, SpineChapter
 
 MAX_RECAP_SENTENCES = 8
 MAX_RECAP_CHARS = 1100
 STALL_TURNS = 2  # turns without progress before the world pushes
 STALL_TURNS_SEASONED = 3  # for players who have finished a story before
 MAX_FINALE_BEATS = 3  # a story's last decisions are put in at most this many scenes
+# The scenes that are staged: a decision put to the player in a scene of its own, written
+# in two parts, with each choice it puts on offer and a way to refuse beside them.
+STAGED = ("crossroads", "finale")
+PUT = "put:"  # note: how many scenes have put a choice early (two, if typed words passed it by)
 
 
 @dataclass
 class Direction:
     """What code tells the narrator about the shape of this scene."""
 
-    mode: str = "scene"  # scene | finale | ending
+    mode: str = "scene"  # scene | crossroads | finale | ending
     directives: list[str] = field(default_factory=list)
     chapter_closed: bool = False
     ending: Ending | None = None
     pushed: bool = False
-    # In a finale: the tracked choices this scene puts to the player, by key.
+    # In a staged scene (``STAGED``): the tracked choices it puts to the player, by key.
     decisions: list[str] = field(default_factory=list)
 
 
@@ -93,20 +98,6 @@ def quest_text(state: CampaignState) -> str:
 MAX_PLACES = 12
 
 
-def same_place(one: str, other: str) -> bool:
-    """Whether two ways of writing a place are the one place: "The lamp room" and "the
-    lamp room." are. A narrator does not always word where it is the same way twice."""
-
-    def key(place: str) -> str:
-        words = " ".join(place.casefold().split()).rstrip(".")
-        for article in ("the ", "a ", "an "):
-            if words.startswith(article):
-                return words[len(article) :]
-        return words
-
-    return key(one) == key(other)
-
-
 def remember_place(state: CampaignState) -> str:
     """Keep the places a story has been, the newest last: the map. Returns the place when
     the story has just come to it, and nothing when it is where it was: a scene says
@@ -117,6 +108,29 @@ def remember_place(state: CampaignState) -> str:
     kept = [p for p in state.places if not same_place(p, place_now)]
     state.places = kept[-(MAX_PLACES - 1) :] + [place_now]
     return place_now
+
+
+def come_to(state: CampaignState, spine: Spine | None, location: str) -> str:
+    """A scene has said where it is. Returns the place when the story has just come to
+    it, for the line over the scene, and nothing while it is where it was. A place of the
+    plan's that the story comes to is found on its map from then on.
+
+    Where it was includes the plan's own name for the place the story is already in. A
+    story opens under its opening's words for it ("The foot of the lighthouse stair"),
+    and the narrator then heads its scenes with the plan's name ("The lighthouse stair").
+    Played for real, three stories in six told the player over their second scene that
+    they had come to the place they were standing in.
+    """
+    if location:
+        here = place_now(state, spine)
+        named = place_index(location, spine.places) if spine is not None else None
+        if here is not None and named == here and state.places:
+            state.places[-1] = " ".join(location.split())[:80]  # the same place, renamed
+        state.scene.location = location
+    place = remember_place(state)
+    if place:
+        mark_place(state, spine)
+    return place
 
 
 def update_recap(state: CampaignState, sentence: str) -> None:
@@ -146,7 +160,9 @@ def advance(
     Counts the turn, spends the clock, closes a chapter whose objectives are done or
     whose turns have run out, pushes when play has stalled, and calls the ending when the
     last chapter closes. Before the ending comes the finale: the story's last decisions,
-    staged as a scene of their own (``finale_due``). The last of the clock is kept for
+    staged as a scene of their own (``finale_due``). A choice the plan puts early is
+    staged the same way where its chapter closes (``_crossroads``), and the chapter closes
+    on the answer. The last of the clock is kept for
     the last chapter (``mechanics.tick_clock``); should it run out sooner all the same,
     the story is swept to the last chapter and not stopped in the middle.
 
@@ -173,6 +189,17 @@ def advance(
             "The finale stands. Answer inside the moment, then put the same decision "
             "again, with the same people still waiting on it: "
             + (spine.finale or "the moment everything has been leading to.")
+        )
+        return out
+    waiting = None if took_time else crossroads_open(state, spine)
+    if waiting is not None:
+        # A question asked where a choice has been put is answered there. It is nobody's
+        # answer to the choice, so the choice still stands and the chapter stays open.
+        out.mode = "crossroads"
+        out.decisions = [waiting.key]
+        out.directives.append(
+            "The decision stands. Answer inside the moment, then put the same decision "
+            "again, with the same people still waiting on it."
         )
         return out
     if took_time:
@@ -208,6 +235,10 @@ def advance(
         # Time is up with chapters still to play. Every story gets its finale: sweep the
         # hero to the last chapter, where one final act decides how it ends.
         assert clock is not None
+        passed = crossroads_open(state, spine)
+        if passed is not None:
+            # A choice was put and the clock has answered for the hero: it is not put again.
+            state.notes[SETTLED + passed.key] = 1
         for skipped in state.chapters[state.chapter : -1]:
             skipped.closed = True
         out.chapter_closed = True
@@ -235,6 +266,13 @@ def advance(
                 "Events overtake the hero: " + (_push(state, plan) or
                 "what they were seeking is forced into the open, at a cost to them.")
             )  # fmt: skip
+        # The choice the plan puts where this chapter closes, if it puts one (never where
+        # the last one does): this scene stages it, or the action above was its answer
+        # and the chapter closes on what that does.
+        crossed = _crossroads(state, spine, res, out)
+        if crossed == "put":
+            return out
+        decided = crossed == "answered"
         aside = (is_last or out_of_time) and finale_aside(state, spine, res)
         if aside or ((is_last or out_of_time) and finale_due(state, spine, res.flag_set)):
             # The story's last decision is put to the player in a scene of its own before
@@ -303,7 +341,9 @@ def advance(
             if out.ending is not None:
                 out.directives.append(f'The ending is "{out.ending.title}": {out.ending.sketch}')
             return out
-        if plan and plan.exit:
+        if plan and plan.exit and not decided:
+            # (A chapter that closed on a decision has played its closing beat already:
+            # the scene that put it.)
             out.directives.append(f"This scene closes the chapter: {plan.exit}")
         state.chapter += 1
         nxt = state.current_chapter()
@@ -345,7 +385,9 @@ def live_flags(state: CampaignState, spine: Spine | None) -> list[str]:
     """
     if spine is None:
         return []
-    open_keys = [f.key for f in spine.flags if state.flags.get(f.key) is False]
+    open_keys = [
+        f.key for f in spine.flags if state.flags.get(f.key) is False and not state.settled(f.key)
+    ]
     live: list[str] = []
     for key in open_keys:
         others = [k for k in open_keys if k != key]
@@ -361,9 +403,82 @@ def live_flags(state: CampaignState, spine: Spine | None) -> list[str]:
 
 def finale_room(state: CampaignState) -> int:
     """How many turns past its chapters a story may run, and no more: a finale scene for
-    each decision it tracks (one at least), and one for typed words that answered none.
-    Whatever holds a story to its length (a test, the nightly check) allows it this."""
-    return min(MAX_FINALE_BEATS, max(1, len(state.flags))) + 1
+    each decision the finale has to put (one at least), and one for typed words that
+    answered none; and the same two for a choice that was put early, where its chapter
+    closed. Whatever holds a story to its length (a test, the nightly check) allows it
+    this."""
+    early = sum(1 for key in state.notes if key.startswith(PUT))
+    return min(MAX_FINALE_BEATS, max(1, len(state.flags) - early)) + 1 + 2 * early
+
+
+def crossroads_open(state: CampaignState, spine: Spine | None) -> FlagSpec | None:
+    """The choice a scene has put where this chapter closes, while it waits for its answer."""
+    flag = spine.early_flag(state.chapter + 1) if spine is not None else None
+    return flag if flag is not None and state.notes.get(PUT + flag.key) else None
+
+
+def _crossroads(state: CampaignState, spine: Spine | None, res: Resolution, out: Direction) -> str:
+    """Put, or settle, the choice the plan holds for the close of the chapter being played.
+    Returns "put" when this scene is the one that puts it (the chapter then stays open for
+    the one turn that answers it), "answered" when the action just taken was its answer,
+    and nothing when no choice waits here.
+
+    Until now every choice a story tracks was put in its finale, so nothing a player
+    decided could be lived with: the story ended on it. One of a plan's two is now put
+    where an earlier chapter closes, as a scene of its own like the finale's, and what was
+    chosen is told to the narrator in every scene after (``narrator.flag_lines``).
+
+    A tap is an answer: the choice taken, or the way of refusing. Typed words that settle
+    nothing get the choice put once more, as at the finale, and after that anything is
+    an answer: a story cannot be kept from moving on.
+    """
+    flag = spine.early_flag(state.chapter + 1) if spine is not None else None
+    chapter = state.current_chapter()
+    if spine is None or flag is None or chapter is None or flag.key not in state.flags:
+        return ""
+    put = int(state.notes.get(PUT + flag.key, 0))
+    taken = bool(state.flags.get(flag.key))
+    if taken and not put:
+        # It came up by itself in an earlier scene and was taken there. Nothing is left
+        # to put, and what it changed has been told since.
+        state.notes[SETTLED + flag.key] = 1
+        return ""
+    passed_by = put == 1 and not taken and res.check.source == "referee"
+    if not put or passed_by:
+        state.notes[PUT + flag.key] = put + 1
+        out.mode = "crossroads"
+        out.decisions = [flag.key]
+        chapter.turn_limit = chapter.turns_used + 1
+        plan = spine.chapter(state.chapter)
+        if passed_by:
+            out.directives.append(
+                "The decision stands. The action above was not an answer to it: show what "
+                "it did, in the same place with the same people, then put the same "
+                "decision again. It cannot be put off a second time."
+            )
+        else:
+            out.directives.append(
+                "This chapter closes on a decision, and this scene puts it: "
+                + ((plan.exit if plan is not None else "") or flag.meaning)
+            )
+        return "put"
+    state.notes[SETTLED + flag.key] = 1
+    after = flag.taken if taken else flag.refused
+    if taken:
+        said = (
+            f'The hero took the choice the last scene put: "{spine.flag_lead(flag.key)}" '
+            f"({flag.meaning}). It is done, and cannot be undone."
+        )
+    else:
+        said = (
+            f"The hero turned down the choice the last scene put ({flag.meaning}): the "
+            "action above is their answer, and the choice will not come again."
+        )
+    out.directives.append(
+        said + (f" From here on: {after}" if after else "") + " Show it take hold as the "
+        "chapter closes."
+    )
+    return "answered"
 
 
 def finale_open(state: CampaignState) -> bool:

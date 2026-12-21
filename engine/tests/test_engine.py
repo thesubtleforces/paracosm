@@ -13,6 +13,7 @@ from paracosm.clock import FakeClock
 from paracosm.core.actions import Choice, Reply, parse_callback
 from paracosm.game.demo import demo_world
 from paracosm.game.models import RISKS, STATS, SUCCESSES, load_state
+from paracosm.game.places import found_places, place_now
 from paracosm.llm.base import FakeLLM, LLMError, LLMRequest, LLMResult
 from paracosm.llm.costs import Usage
 from paracosm.llm.fakes import fake_narrator, fake_referee, scripted_models
@@ -923,6 +924,11 @@ def test_a_story_opens_on_where_it_is_in_paragraphs_and_a_move_that_stays_does_n
     bench.tap(ALICE, ALICE, 1)  # a search of the quarters, at the foot of the same stair
     assert "📍" not in bench.scenes(ALICE)[-1].text
     assert bench.state(ALICE).places == ["The foot of the lighthouse stair"]
+    # On the story's map she is where it opened, the first of its plan's places, whatever
+    # words the opening has for it; and that is the one place she has found.
+    spine = demo_spine()
+    assert place_now(bench.state(ALICE), spine) == 0
+    assert found_places(bench.state(ALICE), spine) == [0]
     # A move that goes somewhere, and works, is told where it has come to. Once.
     bench.say(BOB, BOB, "/start")
     bench.tap(BOB, BOB, 0)
@@ -930,8 +936,12 @@ def test_a_story_opens_on_where_it_is_in_paragraphs_and_a_move_that_stays_does_n
     moved = bench.scenes(BOB)[-1].text
     assert "\n\n<b>📍 The lamp room</b>\n<blockquote>" in moved
     assert bench.state(BOB).places == ["The foot of the lighthouse stair", "The lamp room"]
+    # The lamp room is one of the plan's places: it is found, and it is where he is.
+    assert place_now(bench.state(BOB), spine) == 1
+    assert found_places(bench.state(BOB), spine) == [0, 1]
     bench.tap(BOB, BOB, 2)  # "Wait and watch a moment": still in the lamp room
     assert "📍" not in bench.scenes(BOB)[-1].text
+    assert place_now(bench.state(BOB), spine) == 1
 
 
 def test_the_sheet_says_what_each_strength_is_with_what_comes_easily_first(bench: Bench) -> None:

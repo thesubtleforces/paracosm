@@ -13,12 +13,14 @@ from paracosm.app import Services
 from paracosm.clock import FakeClock
 from paracosm.game.demo import demo_spine, demo_world
 from paracosm.game.models import CampaignState, Character
+from paracosm.game.places import found_places, place_now
 from paracosm.game.worlds import WorldLibrary
 from paracosm.llm.base import FakeLLM, LLMError, LLMRequest, LLMResult
 from paracosm.llm.costs import Usage
 from paracosm.llm.fakes import fake_narrator
 from paracosm.store.tables import TableStore, table_folder
 from paracosm.telegram.fake import FakeMessage, FakeTelegram
+from paracosm.tools.bakeoff_cases import early_spine
 
 ALICE, BOB, CARA, DAN = 111, 222, 333, 444
 GROUP, OTHER_GROUP = -5001, -5002
@@ -257,8 +259,11 @@ def test_a_round_resolves_once_when_everyone_has_moved(services: Services) -> No
     assert len(bench.scenes(GROUP)) == 2 and len(narrator_calls(bench)) == 1
     second = scene(bench)
     assert "🎲 Mira Voss, climb to the lamp room: needed 10, rolled 13. It works." in second.text
-    # Her climb worked, and the table's story has come to the lamp room: said over the scene.
+    # Her climb worked, and the table's story has come to the lamp room: said over the scene,
+    # and found on the table's map.
     assert "<b>📍 The lamp room</b>\n<blockquote>" in second.text
+    assert place_now(bench.state(GROUP), demo_spine()) == 1
+    assert found_places(bench.state(GROUP), demo_spine()) == [0, 1]
     assert (
         "🎲 Tobias Kell, search the keeper's quarters: needed 11, rolled 6. It fails."
         in second.text
@@ -1310,6 +1315,57 @@ def test_words_typed_at_a_tables_finale_get_the_decision_put_once_more(bench: Be
     reply(bench, BOB, "I count the steps again")
     assert bench.state_or_none(GROUP) is None  # the story has ended
     assert narrator_calls(bench)[-1].meta["context"]["mode"] == "ending"
+
+
+def test_a_table_is_put_an_early_choice_and_its_round_is_the_answer(services: Services) -> None:
+    """A choice the plan puts where an earlier chapter closes is put to the whole table.
+    As at a table's finale, a round in which everyone typed gets it put once more, and one
+    tap in a round is the table's answer: the chapter then turns for everyone."""
+    library = WorldLibrary()
+    library.add(table_library().all()[0], early_spine())
+    bench = make_bench(services, allow=[GROUP, OTHER_GROUP], worlds=library)
+    seat_users(bench)
+    begin(bench, BOB)
+    for _ in range(30):
+        state = bench.state(GROUP)
+        if state.ended or state.notes.get("put:spared_brine"):
+            break
+        shown = scene(bench)
+        for user in (ALICE, BOB):
+            bench.tg.user_taps(GROUP, user, shown.message_id, shown.buttons()[0]["callback_data"])
+            bench.pump()
+    state = bench.state(GROUP)
+    assert state.notes.get("put:spared_brine") == 1 and state.chapter == 1 and not state.ended
+    put = narrator_calls(bench)[-1]
+    assert put.meta["context"]["mode"] == "crossroads"
+    assert "A decision is put now. Put this decision to the party" in put.user
+    assert any(choice.sets_flag == "spared_brine" for choice in state.pending)
+
+    reply(bench, ALICE, "I search the room carefully for anything that does not belong")
+    reply(bench, BOB, "I examine the stair closely")
+    state = bench.state(GROUP)
+    assert state.notes["put:spared_brine"] == 2 and state.chapter == 1
+    again = narrator_calls(bench)[-1]
+    assert again.meta["context"]["mode"] == "crossroads"
+    assert "The action above was not an answer to it" in again.user
+
+    reply(bench, ALICE, "I look out of the window at the sea")
+    press(bench, BOB, "Settle the matter of spared brine")
+    state = bench.state(GROUP)
+    assert state.flags["spared_brine"] is True and state.settled("spared_brine")
+    assert state.chapter == 2 and not state.ended
+    turned = narrator_calls(bench)[-1]
+    assert turned.meta["context"]["mode"] == "scene"
+    assert 'took the choice the last scene put: "Give Brine a second chance"' in turned.user
+    assert 'Then open chapter 3, "The Light"' in turned.user
+    # And the table plays on with it: the next round's scene is written by someone who knows.
+    shown = scene(bench)
+    for user in (ALICE, BOB):
+        bench.tg.user_taps(GROUP, user, shown.message_id, shown.buttons()[0]["callback_data"])
+        bench.pump()
+    after = narrator_calls(bench)[-1].user
+    assert "DECIDED EARLIER" in after and '- Chosen: "Give Brine a second chance"' in after
+    assert "Since then: Brine climbs the stair beside the hero" in after
 
 
 def test_a_tap_at_a_tables_finale_is_still_the_tables_answer(bench: Bench) -> None:

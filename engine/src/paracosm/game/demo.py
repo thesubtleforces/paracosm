@@ -16,6 +16,7 @@ from paracosm.game.spine import (
     SpineChapter,
     SpineObjective,
     SpinePerson,
+    SpinePlace,
 )
 from paracosm.game.worlds import Opening, World, WorldLibrary
 from paracosm.media.styles import styled
@@ -207,6 +208,17 @@ def demo_spine() -> Spine:
                     "a wiry woman of thirty in a patched sea-cloak, a brass spyglass at her belt"
                 ),
             ),
+        ],
+        # Where the story goes: what its map is drawn from. It opens in the first.
+        places=[
+            SpinePlace(
+                "The lighthouse stair", "a white lighthouse tower on a black rock", "middle"
+            ),
+            SpinePlace("The lamp room", "a dark glass lantern room with a gallery rail", "top"),
+            SpinePlace("The keeper's quarters", "a low stone cottage with one lit window", "left"),
+            SpinePlace("The oil store", "a squat brick shed with an iron door", "bottom left"),
+            SpinePlace("The cliff path", "a narrow path along the edge of a cliff", "right"),
+            SpinePlace("The cove", "a shingle cove with a signal fire burning", "bottom right"),
         ],
         flags=[
             FlagSpec(

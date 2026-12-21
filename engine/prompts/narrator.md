@@ -75,7 +75,7 @@ Answer with one JSON object that fits the schema. No other text.
 
 - "outcome_echo": repeat the outcome you were given: success, failure or none.
 - "narration": the scene.
-- "location": where the character is now, in a few words. While they stay in one place, keep its words the same from scene to scene: the player is told when the story moves.
+- "location": where the character is now, in a few words. While they stay in one place, keep its words the same from scene to scene: the player is told when the story moves. When the scene is in one of the places your notes list for this story, "location" is that place's name, exactly as the notes write it.
 - "situation": one sentence on where things stand, for your own memory next turn.
 - "journal": one past-tense sentence recording what just happened, as the player saw it: the player reads it, so it names nobody the narration has not named.
 - "threat": name a new danger and its tier (mook, tough or boss) only when a fight has truly begun; otherwise tier "none" and an empty name.

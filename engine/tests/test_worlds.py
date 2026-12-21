@@ -32,7 +32,7 @@ from paracosm.game.worlds import (
     write_plan,
 )
 from paracosm.llm.base import FakeLLM, LLMError, LLMRequest
-from paracosm.llm.fakes import fake_narrator, fake_plan, fake_referee
+from paracosm.llm.fakes import fake_narrator, fake_plan, fake_planner, fake_referee
 from paracosm.paths import ENGINE_ROOT, WORLDS_DIR
 from paracosm.terminal import TerminalSession
 from paracosm.tools.worldbuild import build_plans
@@ -178,6 +178,32 @@ def test_building_again_keeps_good_plans_unless_forced(services: Services) -> No
         build_plans(router, library, spines_dir, services.clock, only=["atlantis"])
     rows = services.db.query("SELECT budget FROM usage_ledger WHERE role = 'planner'")
     assert len(rows) == 7 and {r["budget"] for r in rows} == {"starter_content"}
+
+
+def test_building_a_plan_says_when_its_finale_would_decide_nothing_one_way(
+    services: Services,
+) -> None:
+    """Such a plan plays, and its early choice is lived with. The maker is told, and how
+    to have it written again."""
+
+    def side_by_side(request: LLMRequest) -> dict[str, Any]:
+        # Endings as they were written when both choices were put in the finale.
+        plan = fake_planner(request)
+        if "endings" in plan:
+            plan["endings"][1]["when"] = [{"flag": "kept_her_secret", "value": True}]
+        return plan
+
+    model = FakeLLM({"planner": side_by_side}, name="fake")
+    said: list[str] = []
+    build_plans(make_router(services, {"fake": model}), briefs(), services.config.home / "w",
+                services.clock, only=["silent-bell"], scripted=True, say=said.append)  # fmt: skip
+    assert len(said) == 2 and "a choice where chapter 1 closes, 4 places" in said[0]
+    assert "its finale decides nothing when the early choice goes one way" in said[1]
+    assert "`paracosm worlds build silent-bell --force` writes it again" in said[1]
+    said.clear()
+    build_plans(make_router(services), briefs(), services.config.home / "w2", services.clock,
+                only=["silent-bell"], scripted=True, say=said.append)  # fmt: skip
+    assert len(said) == 1  # a plan as it is asked for: nothing more to say
 
 
 def age(spines_dir: Path, world_id: str, version: int | None, scripted: bool = True) -> None:
@@ -382,7 +408,10 @@ def test_the_worlds_command_lists_and_builds(
     assert code == 0 and out.count("NOT PLAYABLE: no plan yet") == 6
 
     code, out = run_cli(services, capsys, "worlds", "build", "silent-bell", "--fake-llm")
-    assert code == 0 and "silent-bell          planned by fake: 3 chapters, 2 endings" in out
+    assert code == 0 and (
+        "silent-bell          planned by fake: 3 chapters, 3 endings, a choice where "
+        "chapter 1 closes, 4 places" in out
+    )
     assert out.count("NOT PLAYABLE") == 5 and "SCRIPTED: development only" in out
 
     code, out = run_cli(services, capsys, "worlds", "build", "--fake-llm")

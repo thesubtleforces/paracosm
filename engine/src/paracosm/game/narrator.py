@@ -37,7 +37,7 @@ from paracosm.game.models import (
     PendingChoice,
     Threat,
 )
-from paracosm.game.pacing import chapter_count
+from paracosm.game.pacing import STAGED, chapter_count
 from paracosm.game.referee import describe_character, open_flags
 from paracosm.game.saga import notes as saga_notes
 from paracosm.game.spine import Spine, SpinePerson
@@ -77,6 +77,11 @@ FINALE_WORDS = (110, 160)
 FINALE_PART_WORDS = ("30 to 40 words", "60 to 90 words")
 FINALE_WORDS_MIN = 90
 FINALE_HEAD = "THIS SCENE IS THE FINALE: THE STORY'S LAST DECISION IS PUT TO THE PLAYER HERE."
+# A choice put where an earlier chapter closes is staged as the finale's is, and is not it.
+CROSSROADS_HEAD = (
+    "THIS SCENE PUTS A DECISION TO THE PLAYER. THE STORY DOES NOT END HERE: IT GOES ON FROM "
+    "WHAT THEY CHOOSE."
+)
 FINALE_WORDS_MAX = 250
 # A round at a table has several characters to give a beat to, so it runs longer.
 PARTY_WORDS_TARGET = (80, 130)
@@ -279,6 +284,14 @@ def campaign_block(state: CampaignState, spine: Spine | None) -> SystemBlock:
                 "this is who is seen, told in your own words):"
             )
             lines.extend(f"- {p.name}: {p.look}" for p in seen)
+        if spine.places:
+            # The story's map is drawn from these, and lit as each is reached: a scene in
+            # one of them has to say so in the words the map knows it by.
+            lines.append(
+                "The places of this story (a scene in one of them gives its name as "
+                '"location", written exactly as here; anywhere else is named in your own '
+                "words): " + "; ".join(place.name for place in spine.places)
+            )
     return SystemBlock("\n".join(lines), cache=True)
 
 
@@ -501,25 +514,29 @@ def flag_lines(
 ) -> list[str]:
     """What the narrator is told of the choices a story tracks.
 
-    They decide the ending, so each is put to the player once for certain: in the finale,
-    a scene of its own. Before that one may come up by itself, when a scene has truly put
-    that decision in front of the hero. Offered in every scene of the last chapter, as
-    they used to be, they came before the moment existed: played for real, a deal was
-    taken with someone the player had never met, and the ending told of it.
+    They decide the ending, so each is put to the player once for certain, in a scene of
+    its own: the finale, or for a choice the plan puts early, the close of its chapter.
+    Before that one may come up by itself, when a scene has truly put that decision in
+    front of the hero. Offered in every scene of the last chapter, as they used to be,
+    they came before the moment existed: played for real, a deal was taken with someone
+    the player had never met, and the ending told of it.
 
-    ``decisions`` are the ones a finale scene puts (``pacing.live_flags``). A way to refuse
-    is always offered beside them, so that "no" is a tap as well.
+    ``decisions`` are the ones a staged scene puts (``pacing.live_flags``, or the one
+    choice of a crossroads). A way to refuse is always offered beside them, so that "no"
+    is a tap as well. What was chosen where a choice was put early is told in every scene
+    after it (``decided_lines``).
     """
     flags = open_flags(state)
     lines: list[str] = []
     if flags and spine is not None:
         lines.append("OPEN FLAGS: " + "; ".join(f"{k} ({spine.flag_meaning(k)})" for k in flags))
         put = put_now(state, decisions)
-        if mode == "finale" and put:
+        if mode in STAGED and put:
             worded = "; ".join(f'{k}: "{spine.flag_lead(k)}"' for k in put)
             several = len(put) > 1
             lines.append(
-                "This is the finale. Put "
+                ("This is the finale. " if mode == "finale" else "A decision is put now. ")
+                + "Put "
                 + ("these decisions" if several else "this decision")
                 + f" to {who}: offer "
                 + ("one choice for each" if several else "it as a choice")
@@ -536,13 +553,41 @@ def flag_lines(
             lines.append(
                 f"Mark a choice with sets_flag only if this scene has put that very decision "
                 f"in front of {who}, with whoever it concerns present. Otherwise leave the "
-                "flags alone: the finale will put them."
+                "flags alone: each is put in a scene of its own when its moment comes."
             )
+    lines.extend(decided_lines(state, spine))
     if mode == "ending" and spine is not None and spine.flags:
         lines.append("TRACKED CHOICES, AS THEY STAND")
         lines.extend(
             f"- {f.key}: {'yes' if state.flags.get(f.key) else 'no'} ({f.meaning})"
             for f in spine.flags
+        )
+    return lines
+
+
+def decided_lines(state: CampaignState, spine: Spine | None) -> list[str]:
+    """What was chosen where the plan put a choice early, and what that changed.
+
+    It is told in every scene after, to the end. A choice whose answer the narrator hears
+    of once, in the scene that follows it, is a choice the story then forgets: the rest
+    of it has to be played by someone who took the deal, or by someone who would not.
+    """
+    lines: list[str] = []
+    for flag in spine.flags if spine is not None else []:
+        taken = bool(state.flags.get(flag.key))
+        if not flag.chapter or not (taken or state.settled(flag.key)):
+            continue
+        lead = spine.flag_lead(flag.key) if spine is not None else flag.lead
+        after = flag.taken if taken else flag.refused
+        lines.append(
+            (f'- Chosen: "{lead}" ({flag.meaning}).' if taken else f'- Turned down: "{lead}".')
+            + (f" Since then: {after}" if after else "")
+        )
+    if lines:
+        lines.insert(
+            0,
+            "DECIDED EARLIER (it stands and is never offered again; the story is played "
+            "with it, and shows it wherever it bears)",
         )
     return lines
 
@@ -580,8 +625,11 @@ def people_lines(state: CampaignState, spine: Spine | None) -> list[str]:
     return lines
 
 
-def finale_brief(who: str, strangers: Sequence[SpinePerson] = ()) -> list[str]:
-    """How a finale scene is to be written. The same for one hero and for a table.
+def finale_brief(
+    who: str, strangers: Sequence[SpinePerson] = (), *, early: bool = False
+) -> list[str]:
+    """How a staged scene is to be written: the finale, or with ``early`` the scene that
+    puts a choice where an earlier chapter closes. The same for one hero and for a table.
     ``strangers`` are people it involves whom the player has not met by name."""
     unmet = "; ".join(f"{p.name} ({p.role})" if p.role else p.name for p in strangers)
     naming = (
@@ -593,8 +641,13 @@ def finale_brief(who: str, strangers: Sequence[SpinePerson] = ()) -> list[str]:
         else []
     )
     return [
-        "Write the finale now, in two parts. Together they are the longest scene of the "
-        "story before its ending, and the usual limit on a scene does not apply to them.",
+        (
+            "Write this scene in two parts. It closes the chapter on a decision, so it runs "
+            "long, and the usual limit on a scene does not apply to it."
+            if early
+            else "Write the finale now, in two parts. Together they are the longest scene of "
+            "the story before its ending, and the usual limit on a scene does not apply to them."
+        ),
         f'"narration", {FINALE_PART_WORDS[0]}: the result of the action above, and what it '
         f"has brought {who} to.",
         f'"moment", {FINALE_PART_WORDS[1]}: the moment the DIRECTION describes, as a scene '
@@ -648,8 +701,8 @@ def narrator_request(
     parts: list[str] = []
     if mode == "ending":
         parts.extend(["THIS IS THE FINAL SCENE: THE STORY ENDS HERE.", ""])
-    elif mode == "finale":
-        parts.extend([FINALE_HEAD, ""])
+    elif mode in STAGED:
+        parts.extend([FINALE_HEAD if mode == "finale" else CROSSROADS_HEAD, ""])
     if chapter is not None:
         parts.append(f'CHAPTER {state.chapter + 1} of {chapter_count(state)}: "{chapter.title}"')
     parts.append("OPEN OBJECTIVES")
@@ -696,12 +749,14 @@ def narrator_request(
                 f'outcome_echo must be "{res.echo}".',
             ]
         )
-    elif mode == "finale":
+    elif mode in STAGED:
         parts.extend(
             [
                 "",
                 *finale_brief(
-                    "the hero", finale_strangers(state, spine, put_now(state, decisions))
+                    "the hero",
+                    finale_strangers(state, spine, put_now(state, decisions), mode),
+                    early=mode != "finale",
                 ),
                 f'outcome_echo must be "{res.echo}".',
             ]
@@ -720,7 +775,7 @@ def narrator_request(
         "mode": mode,
         "echo": res.echo,
         "objective_ids": [o.id for o in objectives],
-        "flag_keys": put_now(state, decisions) if mode == "finale" else flags,
+        "flag_keys": put_now(state, decisions) if mode in STAGED else flags,
         "threat": bool(threat),
         "title": state.title,
         "location": state.scene.location,
@@ -733,11 +788,11 @@ def narrator_request(
         role="narrator",
         system=(narrator_doctrine(), campaign_block(state, spine)),
         user="\n".join(parts),
-        schema=narrator_schema([o.id for o in objectives], flags, finale=mode == "finale"),
+        schema=narrator_schema([o.id for o in objectives], flags, finale=mode in STAGED),
         schema_name="scene",
         # Real scenes run to about 450 tokens and endings to 600. A scene that hits the
         # ceiling is lost and sent to the fallback model, so the ceiling is generous.
-        max_tokens=1300 if mode == "ending" else (1200 if mode == "finale" or turn else 1000),
+        max_tokens=1300 if mode == "ending" else (1200 if mode in STAGED or turn else 1000),
         timeout_s=timeout_s,
         budget=budget,
         meta={**meta, "context": context},
@@ -813,8 +868,8 @@ def party_request(
     parts: list[str] = []
     if mode == "ending":
         parts.extend(["THIS IS THE FINAL SCENE: THE STORY ENDS HERE.", ""])
-    elif mode == "finale":
-        parts.extend([FINALE_HEAD, ""])
+    elif mode in STAGED:
+        parts.extend([FINALE_HEAD if mode == "finale" else CROSSROADS_HEAD, ""])
     if chapter is not None:
         parts.append(f'CHAPTER {state.chapter + 1} of {chapter_count(state)}: "{chapter.title}"')
     parts.append("OPEN OBJECTIVES")
@@ -869,18 +924,25 @@ def party_request(
                 "new danger, no invitation to choose. Return an empty list of choices.",
             ]
         )
-    elif mode == "finale":
+    elif mode in STAGED:
         parts.extend(
             [
                 "",
-                "Write the finale for the whole table now, in two parts. Together they are "
-                "the longest scene of the story before its ending, and the usual limit on a "
-                "scene does not apply to them.",
+                (
+                    "Write the finale for the whole table now, in two parts. Together they "
+                    "are the longest scene of the story before its ending, and the usual "
+                    "limit on a scene does not apply to them."
+                    if mode == "finale"
+                    else "Write this scene for the whole table in two parts. It closes the "
+                    "chapter on a decision, so it runs long, and the usual limit on a scene "
+                    "does not apply to it."
+                ),
                 '"narration", 50 to 80 words: one clear beat for each character who acted, '
                 "in the order above and true to their outcome, and what it has brought the "
                 "party to.",
                 *finale_brief(
-                    "the party", finale_strangers(state, spine, put_now(state, decisions))
+                    "the party",
+                    finale_strangers(state, spine, put_now(state, decisions), mode),
                 )[2:],
             ]
         )
@@ -917,7 +979,7 @@ def party_request(
         "party": True,
         "actors": [{"name": c.name, "echo": res.echo} for c, res in acted],
         "objective_ids": [o.id for o in objectives],
-        "flag_keys": put_now(state, decisions) if mode == "finale" else flags,
+        "flag_keys": put_now(state, decisions) if mode in STAGED else flags,
         "threat": bool(threat),
         "title": state.title,
         "location": state.scene.location,
@@ -930,10 +992,10 @@ def party_request(
         system=(narrator_doctrine(), campaign_block(state, spine)),
         user="\n".join(parts),
         schema=narrator_schema(
-            [o.id for o in objectives], flags, actors=names, finale=mode == "finale"
+            [o.id for o in objectives], flags, actors=names, finale=mode in STAGED
         ),
         schema_name="scene",
-        max_tokens=1700 if mode == "ending" else (1600 if mode == "finale" or turn else 1400),
+        max_tokens=1700 if mode == "ending" else (1600 if mode in STAGED or turn else 1400),
         timeout_s=timeout_s,
         budget=budget,
         meta={**meta, "context": context},
@@ -1047,6 +1109,27 @@ def finale_choices(
     return choices
 
 
+def _unmark_closed(choices: object, state: CampaignState) -> int:
+    """Take the mark off any raw choice that names a tracked choice the story has behind
+    it: taken, or put early and turned down. Returns how many were put right.
+
+    The choice stays a choice. A narrator that marks a decision already made has not got
+    the scene wrong, and nobody's turn is spent on a second try for a mark.
+    """
+    if not isinstance(choices, list):
+        return 0
+    still_open = set(open_flags(state))
+    fixed = 0
+    for choice in choices:
+        if not isinstance(choice, dict):
+            continue
+        marked = choice.get("sets_flag")
+        if isinstance(marked, str) and marked in state.flags and marked not in still_open:
+            choice["sets_flag"] = "none"
+            fixed += 1
+    return fixed
+
+
 def _fault(text: str, secrets: Sequence[str]) -> SceneInvalid | None:
     """What stops ``text`` being shown as it is: it gives a hidden note away, or the
     machinery shows in it."""
@@ -1098,11 +1181,14 @@ def validate_scene(
     # A choice's kind is a picture beside a button: a word off the list is put right, and
     # is never what a scene is sent back for.
     unkind = settle(data.get("choices")) if isinstance(data, dict) else 0
+    closed = _unmark_closed(data.get("choices"), state) if isinstance(data, dict) else 0
     try:
-        validate(data, narrator_schema(objectives, flags, actors=actors, finale=mode == "finale"))
+        validate(data, narrator_schema(objectives, flags, actors=actors, finale=mode in STAGED))
     except SchemaError as exc:
         raise SceneInvalid("schema", str(exc)) from exc
     repairs: list[str] = ["kind_unknown"] if unkind else []
+    if closed:
+        repairs.append("flag_closed")
     if party is None:
         if data["outcome_echo"] != res.echo:
             raise SceneInvalid("echo", f"told {res.echo}, wrote {data['outcome_echo']}")
@@ -1118,13 +1204,13 @@ def validate_scene(
             repairs.append("echo_ignored")
 
     narration = clean_prose(data["narration"])
-    if mode == "finale":
-        # A finale's second part is the moment itself: read on as the scene's next paragraph.
+    if mode in STAGED:
+        # A staged scene's second part is the moment itself: read on as its next paragraph.
         narration = "\n\n".join(part for part in (narration, clean_prose(data["moment"])) if part)
     solo = party is None
     if mode == "ending":
         limit = ENDING_WORDS_MAX if solo else PARTY_ENDING_WORDS_MAX
-    elif mode == "finale":
+    elif mode in STAGED:
         limit = FINALE_WORDS_MAX if solo else PARTY_FINALE_WORDS_MAX
     elif turn:
         limit = TURN_WORDS_MAX if solo else PARTY_TURN_WORDS_MAX
@@ -1133,7 +1219,7 @@ def validate_scene(
     narration, cut = truncate_words(narration, limit)
     if cut:
         repairs.append("truncated")
-    least = FINALE_WORDS_MIN if mode == "finale" and not lenient else WORDS_MIN
+    least = FINALE_WORDS_MIN if mode in STAGED and not lenient else WORDS_MIN
     if count_words(narration) < least:
         raise SceneInvalid("too_short", f"{count_words(narration)} words")
     if mode == "ending" and not lenient and open_ending(narration):
@@ -1216,7 +1302,7 @@ def validate_scene(
             else:
                 choices.append(lead)
             repairs.append("goal_choice_added")
-        if spine is not None and mode == "finale":
+        if spine is not None and mode in STAGED:
             choices = finale_choices(choices, put_now(state, decisions), spine, repairs)
         # Once more for what the plan's own words added: a lead or a decision may name
         # someone too. Nothing the story needs is dropped for it.
@@ -1446,12 +1532,15 @@ def unname_record(
 
 
 def finale_strangers(
-    state: CampaignState, spine: Spine | None, put: Sequence[str]
+    state: CampaignState, spine: Spine | None, put: Sequence[str], mode: str = "finale"
 ) -> list[SpinePerson]:
-    """The people a finale or its choices name whom the player has not met by name."""
+    """The people a staged scene or its choices name whom the player has not met by name:
+    the finale's, or those of the beat that closes the chapter where a choice is put early."""
     if spine is None:
         return []
-    said = [spine.finale, *(spine.flag_meaning(key) for key in put)]
+    closing = spine.chapter(state.chapter)
+    staged = spine.finale if mode == "finale" else (closing.exit if closing is not None else "")
+    said = [staged, *(spine.flag_meaning(key) for key in put)]
     leads = [spine.flag_lead(key) for key in put]  # each is a choice's label, verb first
     return [
         person
