@@ -10,6 +10,12 @@ the main changes are listed.
 
 ## 21 December 2026
 
+- `4ecf228` For the maker: play as each plan yourself. Send /playas in your own chat with
+  the bot and tap one (Visitor, Resident, Worldbuilder, Architect), or run `paracosm playas
+  resident` on the server. You get that plan exactly, with nothing on top and everything
+  counted from that moment, for seven days or until /playas off. /plans, and the Plans
+  screen in the app, say that it is a test and when it ends. Nobody else has the command.
+  (Asked for in the private test)
 - `c9ef3c2` A scene's text is set with more care. The place is named over a scene when the
   story comes to it ("📍 The lamp room"), and not again while it stays. Scenes come in two to
   four short paragraphs, with a line said aloud on its own, where they were one block. The
