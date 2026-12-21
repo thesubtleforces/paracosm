@@ -12,7 +12,14 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from paracosm.core.actions import Choice, Reply
-from paracosm.game.mechanics import chance, choice_chance, needed, rolled_words, verdict
+from paracosm.game.mechanics import (
+    chance,
+    choice_chance,
+    needed,
+    rolled_words,
+    tried,
+    verdict,
+)
 from paracosm.game.models import (
     DIFFICULTY_LABEL,
     RATINGS,
@@ -221,9 +228,11 @@ def rolls_reply(records: Sequence[dict[str, Any]], strings: Catalogue, limit: in
         )  # fmt: skip
         by = "rolls.by_referee" if record.get("committed_by") == "referee" else "rolls.by_choice"
         outcome = str(record.get("outcome"))
+        was_tried = tried(str(record.get("intent") or ""))
         lines.append(
             strings.t(
-                "rolls.line",
+                "rolls.line" if was_tried else "rolls.line_plain",
+                tried=was_tried,
                 turn=record.get("story_turn") or record.get("turn"),
                 who=record.get("who", ""),
                 what=what,

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import copy
 import random
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -462,6 +463,32 @@ OUTCOME_WORDS = {
 NARROW_FREE = "close: it works, only just"  # a near miss with nothing at risk
 
 
+# A referee is asked to restate a typed move as a button would put it ("Pick the lock").
+# One that answers in the third person, or in the player's own first ("Tries to pick the
+# lock", "I try to pick the lock"), is said back the same way a label would be.
+_TRIES_TO = re.compile(
+    r"^(?:(?:i|he|she|they|the hero|the character)\s+)?"
+    r"(?:(?:tries|attempts|try|attempt)\s+to\s+)?(?:i\s+)?",
+    re.IGNORECASE,
+)
+MAX_TRIED = 64  # longer than this and a roll's line runs to three on a phone
+
+
+def tried(intent: str) -> str:
+    """What was attempted, as the line of a roll says it: a tapped choice's own label, or a
+    typed move as the referee restated it, put the way a label would be. Never longer
+    than a line can carry; cut at a word, and said to be cut."""
+    words = _TRIES_TO.sub("", " ".join(intent.split()).rstrip(".!"))
+    if len(words) > MAX_TRIED:
+        words = words[:MAX_TRIED].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+    return words[:1].upper() + words[1:]
+
+
+def said(words: str) -> str:
+    """A verdict as a sentence of its own: "Close: it works, at a cost." """
+    return words[:1].upper() + words[1:] + "."
+
+
 def rolled_words(dice: Sequence[int], kept: int, mode: str = "normal") -> str:
     """What the die showed. With two dice, which of them counted and why."""
     if len(dice) < 2:
@@ -486,6 +513,8 @@ def roll_numbers(res: Resolution) -> dict[str, Any] | None:
     roll = res.roll
     works = [f for f in range(1, 21) if outcome_of(f, f + roll.modifier, roll.dc) in SUCCESSES]
     return {
+        # What was tried, as the line of the roll says it. An app draws it over the die.
+        "what": tried(res.check.intent),
         "stat": (res.check.stat or "").capitalize(),
         "chance": chance(roll.modifier, roll.dc, roll.mode),
         "rolled": roll.kept,

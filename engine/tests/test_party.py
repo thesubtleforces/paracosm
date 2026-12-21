@@ -256,8 +256,11 @@ def test_a_round_resolves_once_when_everyone_has_moved(services: Services) -> No
     press(bench, BOB, "Search the keeper's quarters")
     assert len(bench.scenes(GROUP)) == 2 and len(narrator_calls(bench)) == 1
     second = scene(bench)
-    assert "🎲 Mira Voss, Agility · 70% chance · rolled 13, needed 10 · it works" in second.text
-    assert "🎲 Tobias Kell, Wits · 65% chance · rolled 6, needed 11 · it fails" in second.text
+    assert "🎲 Mira Voss, climb to the lamp room: needed 10, rolled 13. It works." in second.text
+    assert (
+        "🎲 Tobias Kell, search the keeper's quarters: needed 11, rolled 6. It fails."
+        in second.text
+    )
     assert "Mira Voss makes it work. Tobias Kell comes off worse." in second.text
     assert "1 of 2 lamp faults found" in second.text and "Round 2." in second.text
     assert not scene(bench).text.startswith("…")
@@ -404,7 +407,8 @@ def test_say_it_your_way_opens_a_reply_box_addressed_to_that_player(bench: Bench
     reply(bench, BOB, "I search the keeper's desk for the crank", to=ask)
     assert [c.role for c in fake(bench).calls] == ["referee"]  # the check is committed now
     note = bench.last(GROUP)
-    assert "✍️ Tobias Kell: Attempts to i search the keeper's desk for the crank" in note.text
+    # Said as a button would put it, in the words the roll will open on.
+    assert "✍️ Tobias Kell: Search the keeper's desk for the crank" in note.text
     assert "Moved: Tobias Kell. Waiting for: Mira Voss." in note.text
     assert note.reply_to is not None  # it answers Bob's own message
     state = bench.state(GROUP)
@@ -416,7 +420,9 @@ def test_say_it_your_way_opens_a_reply_box_addressed_to_that_player(bench: Bench
     reply(bench, ALICE, "2")  # a number works, and so does a reply to the scene itself
     assert len(bench.scenes(GROUP)) == 2
     assert [c.role for c in fake(bench).calls] == ["referee", "narrator"]
-    assert "Tobias Kell, Wits" in scene(bench).text and "Mira Voss, Wits" in scene(bench).text
+    told = scene(bench).text
+    assert "🎲 Tobias Kell, search the keeper's desk for the crank: needed 11, rolled 8." in told
+    assert "🎲 Mira Voss, search the keeper's quarters: needed 9, rolled 19." in told
 
 
 def test_words_that_are_not_a_move_declare_nothing(bench: Bench) -> None:
@@ -647,8 +653,8 @@ def test_a_crash_while_a_round_closes_leaves_exactly_one_scene(
 
     scenes = revived.scenes(GROUP)
     assert len(scenes) == 2, f"crash at '{point}': {len(scenes) - 1} new scenes"
-    assert "Mira Voss, Agility · 70% chance · rolled 13" in scenes[-1].text
-    assert "Tobias Kell, Wits · 65% chance · rolled 6" in scenes[-1].text
+    assert "Mira Voss, climb to the lamp room: needed 10, rolled 13" in scenes[-1].text
+    assert "Tobias Kell, search the keeper's quarters: needed 11, rolled 6" in scenes[-1].text
     state = revived.state(GROUP)
     assert state.turn == 1 and state.round is not None and state.round.number == 2
     with revived.store(GROUP) as store:
@@ -728,7 +734,7 @@ def test_a_round_that_fails_to_narrate_keeps_its_dice_and_is_tried_again(
     clock.advance(31)  # nobody need be watching: the round is tried again unasked
     bench.pump()
     assert len(bench.scenes(GROUP)) == 2
-    assert "Mira Voss, Agility · 70% chance · rolled 13" in scene(bench).text
+    assert "Mira Voss, climb to the lamp room: needed 10, rolled 13" in scene(bench).text
     assert dice.rolled == rolled, "a failed round was rolled again"
     with bench.store(GROUP) as store:
         campaign = store.campaign()
@@ -762,7 +768,7 @@ def test_try_again_under_a_failed_round_uses_the_same_dice(services: Services) -
     rolled = list(dice.rolled)
     press(bench, BOB, "Try again")
     assert len(bench.scenes(GROUP)) == 2 and dice.rolled == rolled
-    assert "Tobias Kell, Wits · 65% chance · rolled 6" in scene(bench).text
+    assert "Tobias Kell, search the keeper's quarters: needed 11, rolled 6" in scene(bench).text
 
 
 def test_a_round_the_narrator_declines_is_thrown_out_whole(

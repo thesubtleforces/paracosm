@@ -40,6 +40,9 @@ export type Choice = {
 
 /** A roll as numbers, for the bar: where the die fell on its twenty faces. */
 export type Roll = {
+  /** What was tried, as the line of the roll says it: "Talk the guard round". Absent from
+   *  an older game, which named the strength tested and its chance. */
+  what?: string;
   stat: string;
   chance: number;
   rolled: number;

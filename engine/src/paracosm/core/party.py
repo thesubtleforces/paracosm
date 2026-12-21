@@ -56,6 +56,7 @@ from paracosm.game.mechanics import (
     choice_chance,
     resolve_round,
     roll_record,
+    tried,
 )
 from paracosm.game.models import (
     DEFAULT_PACE,
@@ -474,7 +475,9 @@ class Party:
                 reply = fourth_wall_reply(None, strings, state.tally.fourth_wall - 1)
                 return TurnOutcome(reply, campaign_id=campaign.id, state=dump_state(state))
             check = ruled
-            label = shorten(check.intent, MAX_LABEL) or shorten(text, MAX_LABEL)
+            # What the table is told was declared: the move as a button would put it,
+            # the same words the roll will open on.
+            label = tried(check.intent) or shorten(text, MAX_LABEL)
         outbox = self._declare(turn, campaign, state, character, label, check)
         said = self._t("table.declared", name=character.name, label=label)
         reply = Reply(kind="notice", text=said + "\n" + self._round_line(state))

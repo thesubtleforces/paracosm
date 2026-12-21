@@ -426,31 +426,39 @@ test('a roll is drawn as one number against one threshold', async () => {
   expect(faces.slice(8).every((zone) => zone === 'clean')).toBe(true);
   expect(zones({ needed: 20, works_from: 20 }).filter((zone) => zone !== 'fails')).toEqual(['clean']);
 
+  const line = '🎲 Search the keeper’s desk: needed 9, rolled 16. It works, cleanly.';
   const view = await render(
-    <ReplyView reply={reply({ text: 'The hook is bare.', dice: '🎲 Wits · 75% chance · rolled 16', roll: rolled({}) })} />,
+    <ReplyView reply={reply({ text: 'The hook is bare.', dice: line, roll: rolled({ what: 'Search the keeper’s desk' }) })} />,
   );
-  expect(screen.getByText('Wits · 75% chance')).toBeTruthy();
+  // Over the bar, what was tried: the words of the choice, not the name of a strength.
+  expect(screen.getByTestId('roll-what').props.children).toBe('Search the keeper’s desk');
+  expect(screen.queryByText(/% chance/)).toBeNull();
   expect(screen.getByTestId('icon-roll')).toBeTruthy(); // the app's own drawn die
-  expect(screen.getByText('it works, cleanly')).toBeTruthy();
-  expect(screen.getByText('Rolled 16')).toBeTruthy();
-  expect(screen.getByText('Needed 9')).toBeTruthy();
+  // Under it, the order a chat's line says them in: needed, rolled, and what came of it.
+  expect(screen.getByText('Needed 9 · rolled 16')).toBeTruthy();
+  expect(screen.getByTestId('roll-verdict').props.children).toBe('It works, cleanly');
   expect(screen.getByTestId('roll-landed-clean')).toBeTruthy();
-  expect(screen.getByLabelText('Rolled 16, needed 9')).toBeTruthy(); // one sentence, not twenty cells
-  expect(screen.queryByText('🎲 Wits · 75% chance · rolled 16')).toBeNull(); // not said twice
-  // What was rolled for keeps its line, and a long verdict is what gives way to it.
-  expect(screen.getByText('Wits · 75% chance').parent).toHaveStyle({ flexShrink: 0 });
-  expect(screen.getByText('it works, cleanly')).toHaveStyle({ flexShrink: 1, textAlign: 'right' });
+  expect(screen.getByLabelText('Needed 9, rolled 16')).toBeTruthy(); // one sentence, not twenty cells
+  expect(screen.queryByText(line)).toBeNull(); // not said twice
+  // The numbers keep their line, and a long verdict is what gives way to them.
+  expect(screen.getByText('Needed 9 · rolled 16')).toHaveStyle({ flexShrink: 0 });
+  expect(screen.getByTestId('roll-verdict')).toHaveStyle({ flexShrink: 1, textAlign: 'right' });
+  const order = JSON.stringify(screen.toJSON());
+  expect(order.indexOf('roll-what')).toBeLessThan(order.indexOf('roll-landed-clean'));
+  expect(order.indexOf('roll-landed-clean')).toBeLessThan(order.indexOf('roll-verdict'));
 
   await view.rerender(
     <ReplyView reply={reply({ text: 'x', roll: rolled({ rolled: 7, rolled_text: '7', verdict: 'close: it works, at a cost' }) })} />,
   );
   expect(screen.getByTestId('roll-landed-close')).toBeTruthy();
-  expect(screen.getByText('close: it works, at a cost')).toBeTruthy();
+  expect(screen.getByText('Close: it works, at a cost')).toBeTruthy();
+  // A game that does not yet say what was tried names what it rolled for, as it did.
+  expect(screen.getByTestId('roll-what').props.children).toBe('Wits · 75% chance');
 
   const failed = rolled({ rolled: 3, rolled_text: '3 (the worse of 3 and 12)', works: false, verdict: 'it fails' });
   await view.rerender(<ReplyView reply={reply({ text: 'x', roll: failed })} />);
   expect(screen.getByTestId('roll-landed-fails')).toBeTruthy();
-  expect(screen.getByText('Rolled 3 (the worse of 3 and 12)')).toBeTruthy();
+  expect(screen.getByText('Needed 9 · rolled 3 (the worse of 3 and 12)')).toBeTruthy();
 
   // A game that sends no numbers, or hides its dice, is shown its line, less the chat's die.
   await view.rerender(<ReplyView reply={reply({ text: 'x', dice: '🎲 the line as sent', roll: null })} />);

@@ -126,11 +126,24 @@ struck down saves them only if it is made on its mark.
   gets you hurt · choice 3 costs you time". (Until 21 December it read "At risk: 2 harm
   · 3 time", and in the private test "2 time" was taken for an amount.) In the app, on
   each button ("Climb to the bell chamber · 45% · risks harm").
-- **When the dice land, one line, one number against one threshold:**
-  `🎲 Wits · 75% chance · rolled 16, needed 9 · it works, cleanly`. "Needed" is what the
-  die itself had to show for a clean success, the hero's skill already counted in. A near
-  miss reads `close: it works, at a cost`. In the app the same roll is drawn as a bar of
-  the die's twenty faces, with the one it landed on standing taller.
+- **When the dice land, one line: what was tried, one number against one threshold, and
+  what came of it.** `🎲 Talk the guard round: needed 10, rolled 13. It works.` "Needed"
+  is what the die itself had to show for a clean success, the hero's skill already
+  counted in. A near miss reads `Close: it works, at a cost.` At a table the hero is
+  named first: `🎲 Greta, talk the guard round: needed 10, rolled 13. It works.` What was
+  tried is the label of the choice that was tapped, or a typed move as the referee
+  restated it, which it is asked to do the way a button would read (`mechanics.tried`
+  tidies one that comes back as "Tries to …"). In the app the same roll is drawn as a
+  bar of the die's twenty faces, with the one it landed on standing taller, under what
+  was tried and over the numbers and the outcome.
+
+  The line named the strength and the chance until 21 December (`🎲 Wits · 75% chance ·
+  rolled 16, needed 9 · it works, cleanly`). In the private test nobody who had not sat
+  at a tabletop knew what Presence was, what 70% was the chance of, or what it was that
+  had worked. Four ways of saying it were drawn from how other story games show a roll
+  (what was tried first; the same with the strength and chance kept; the outcome first;
+  the odds as a word in place of a percentage), and the maker chose the first. The
+  chance is still on each button before the tap, and the roll log keeps everything.
 - **The first roll of a first story explains itself, once.** So does the first typed
   move that is done with no roll: "No dice for that one. I only roll when something is
   at risk." A tester who typed three moves and saw no dice asked whether the game had
@@ -146,8 +159,9 @@ struck down saves them only if it is made on its mark.
 - **At a table** a button is shared and every hero's chance differs, so buttons carry no
   number: each player is told their own when they move, in the line only they see.
 - **A player who hides the dice** (`ooc: hide dice`) is shown no numbers at all.
-- **ROLLS keeps everything,** in the same words and then in full: the difficulty by name,
-  who set it and when, every die, the skill's bonus and the sum.
+- **ROLLS keeps everything,** in the same words and then in full: what was tried, the
+  strength tested and the difficulty by name, who set it and when, the chance, every die,
+  the skill's bonus and the sum.
 - **An ending says how the dice went:** "17 turns · 10 of 14 rolls went your way",
   counted from the roll log, so it is right for a story begun on an older version too.
 

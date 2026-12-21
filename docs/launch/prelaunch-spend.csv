@@ -2434,3 +2434,15 @@ utc,line,kind,role,model,tokens_in,tokens_out,tokens_cached,tokens_reasoning,cos
 2026-12-20T23:32:11Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: six-lights-below/hero-4.jpg
 2026-12-21T00:46:12Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,map trial: silent-bell
 2026-12-21T00:46:29Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,map trial: glass-ledger
+2026-12-21T01:39:49Z,prompt_tuning,llm,referee,deepseek/deepseek-v4.1-flash-1017,1474,83,0,0,0.000071,0,
+2026-12-21T01:39:50Z,prompt_tuning,llm,referee,deepseek/deepseek-v4.1-flash-1017,1466,80,0,0,0.000069,0,
+2026-12-21T01:39:51Z,prompt_tuning,llm,referee,deepseek/deepseek-v4.1-flash-1017,438,79,1024,0,0.000064,0,
+2026-12-21T01:39:52Z,prompt_tuning,llm,referee,deepseek/deepseek-v4.1-flash-1017,434,74,1024,0,0.000061,0,
+2026-12-21T01:39:52Z,prompt_tuning,llm,referee,deepseek/deepseek-v4.1-flash-1017,438,77,1024,0,0.000063,0,
+2026-12-21T01:39:53Z,prompt_tuning,llm,referee,deepseek/deepseek-v4.1-flash-1017,435,78,1024,0,0.000063,0,
+2026-12-21T01:39:54Z,prompt_tuning,llm,referee,anthropic/claude-haiku-5.5,278,95,1980,0,0.000323,1,
+2026-12-21T01:39:55Z,prompt_tuning,llm,referee,anthropic/claude-haiku-5.5,272,99,1980,0,0.000097,1,
+2026-12-21T01:39:56Z,prompt_tuning,llm,referee,anthropic/claude-haiku-5.5,268,101,1980,0,0.000097,1,
+2026-12-21T01:39:57Z,prompt_tuning,llm,referee,anthropic/claude-haiku-5.5,266,91,1980,0,0.000092,1,
+2026-12-21T01:39:58Z,prompt_tuning,llm,referee,anthropic/claude-haiku-5.5,271,99,1980,0,0.000096,1,
+2026-12-21T01:39:59Z,prompt_tuning,llm,referee,anthropic/claude-haiku-5.5,265,95,1980,0,0.000094,1,

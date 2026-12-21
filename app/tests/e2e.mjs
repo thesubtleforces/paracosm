@@ -268,9 +268,10 @@ try {
   const bar = page.getByTestId('roll-bar').first();
   await bar.waitFor();
   const drawn = await bar.innerText();
-  check(/Wits · 75% chance/.test(drawn), 'the roll says the chance it had');
-  check(/Rolled \d+/.test(drawn) && /Needed 9/.test(drawn), 'and what the die showed against what it needed');
-  check(/it works|it fails/.test(drawn), 'and what came of it, in plain words');
+  check((await bar.getByTestId('roll-what').innerText()) === 'Search the keeper\'s quarters' && !/% chance|Wits/.test(drawn),
+    'the roll opens on what was tried, in the words of the choice, and names no strength');
+  check(/Needed 9 · rolled \d+/.test(drawn), 'then what the die had to show, and what it showed');
+  check(/^It (works|fails)/.test(await bar.getByTestId('roll-verdict').innerText()), 'and what came of it, in plain words');
   const landed = await bar.locator('[data-testid^="roll-landed-"]').count();
   check(landed === 1, 'the bar marks the one face the die landed on');
   check(!(await page.locator('body').innerText()).includes('d20('), 'no tabletop notation is shown');

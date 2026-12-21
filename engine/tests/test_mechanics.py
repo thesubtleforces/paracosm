@@ -10,6 +10,7 @@ import pytest
 from helpers import FixedDice
 from paracosm.game.demo import demo_spine, demo_world
 from paracosm.game.mechanics import (
+    MAX_TRIED,
     Check,
     Dice,
     Resolution,
@@ -25,6 +26,8 @@ from paracosm.game.mechanics import (
     roll_numbers,
     roll_record,
     rolled_words,
+    said,
+    tried,
     verdict,
 )
 from paracosm.game.models import (
@@ -46,7 +49,9 @@ def fresh() -> CampaignState:
 
 
 def check(**kw: object) -> Check:
-    base: dict[str, object] = {"seat": "a", "stat": "wits", "difficulty": "routine"}
+    base: dict[str, object] = {
+        "seat": "a", "stat": "wits", "difficulty": "routine", "intent": "Search the keeper's desk",
+    }  # fmt: skip
     base.update(kw)
     return Check(**base)  # type: ignore[arg-type]
 
@@ -228,6 +233,8 @@ def test_a_roll_is_told_in_plain_words_and_in_numbers_a_screen_can_draw() -> Non
     hero = state.seats[0]
     clean = resolve(state, hero, check(), FixedDice([16]))
     assert roll_numbers(clean) == {
+        # What was tried, as the line of the roll says it; then the numbers.
+        "what": "Search the keeper's desk",
         "stat": "Wits", "chance": 75, "rolled": 16, "rolled_text": "16", "needed": 9,
         "works_from": 6, "works": True, "verdict": "it works, cleanly",
     }  # fmt: skip
@@ -253,9 +260,21 @@ def test_a_roll_is_told_in_plain_words_and_in_numbers_a_screen_can_draw() -> Non
     hero.stats["might"] = -1
     long_shot = resolve(state, hero, check(stat="might", difficulty="legendary"), FixedDice([19]))
     assert roll_numbers(long_shot) == {
+        "what": "Search the keeper's desk",
         "stat": "Might", "chance": 15, "rolled": 19, "rolled_text": "19", "needed": 20,
         "works_from": 18, "works": True, "verdict": "close: it works, only just",
     }  # fmt: skip
+    # What was tried, tidied: a referee's third person becomes a label's command, a long
+    # one is cut at a word, and a verdict stands as a sentence.
+    assert tried("Tries to pick the lock.") == "Pick the lock"
+    assert tried("  she attempts to   slip past the guard ") == "Slip past the guard"
+    assert tried("I try to slip past the guard") == "Slip past the guard"
+    assert tried("I search the desk") == "Search the desk"  # never "i search", at a table
+    assert tried("Inspect the lamp") == "Inspect the lamp"  # a word that begins with I is not "I"
+    assert tried("Climb to the lamp room") == "Climb to the lamp room"
+    assert tried("") == ""
+    assert len(tried("word " * 40)) <= MAX_TRIED + 1 and tried("word " * 40).endswith("…")
+    assert said("close: it works, at a cost") == "Close: it works, at a cost."
 
 
 def test_the_difficulty_scale_is_fixed() -> None:

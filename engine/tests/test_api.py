@@ -463,9 +463,15 @@ def test_a_story_is_played_through_the_api_from_the_shelf_to_its_ending(rig: Rig
     assert second["reply"]["kind"] == "scene"
     # The roll comes as the line a chat shows, and as the numbers the app draws it from.
     roll = second["reply"]["roll"]
-    assert second["reply"]["dice"].startswith(f"🎲 Wits · 75% chance · rolled {roll['rolled']}, ")
+    assert second["reply"]["dice"].startswith(
+        f"🎲 Search the keeper's quarters: needed 9, rolled {roll['rolled']}. "
+    )
+    assert roll["what"] == "Search the keeper's quarters"  # what was tried, for the app to draw
     assert (roll["stat"], roll["chance"], roll["needed"], roll["works_from"]) == ("Wits", 75, 9, 6)
-    assert roll["works"] is (roll["rolled"] >= 6) and roll["verdict"] in second["reply"]["dice"]
+    assert (
+        roll["works"] is (roll["rolled"] >= 6)
+        and roll["verdict"] in second["reply"]["dice"].lower()
+    )
     typed = app.turn("text", text="search the stair for the keeper's lantern")["reply"]
     assert typed["kind"] == "scene" and rig.state(app).turn == 2
     # The story's standing, for the map, the sheet, the bag and the quest log.

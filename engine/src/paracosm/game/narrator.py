@@ -17,10 +17,11 @@ from typing import Any
 from paracosm.game.kinds import DECIDE, OFFERED, OTHER, REFUSE, emoji_of, guess, kind_of, settle
 from paracosm.game.mechanics import (
     Resolution,
-    chance,
     make_threat,
     needed,
     rolled_words,
+    said,
+    tried,
     verdict,
 )
 from paracosm.game.models import (
@@ -1460,24 +1461,30 @@ def finale_strangers(
 
 
 def dice_line(res: Resolution, shown: bool, who: str = "") -> str:
-    """The roll, in words anyone can read: the chance it had, what the die showed against
-    what it had to, and what came of it.
+    """The roll, in words anyone can read: what was tried, the number the die had to show,
+    the number it showed, and what came of it.
 
-    It used to be written in a rulebook's notation ("d20(16) + 2 = 18 vs Routine 11"),
-    which meant nothing to a player who had never sat at a tabletop. "Needed" is what the
-    die itself had to show for a clean success, the hero's skill already counted in, so
-    that one number is read against one. The roll log keeps everything else.
+    "🎲 Talk the guard round: needed 10, rolled 13. It works."
+
+    It was first written in a rulebook's notation ("d20(16) + 2 = 18 vs Routine 11"), and
+    then as "🎲 Presence · 70% chance · rolled 13, needed 10 · it works, cleanly". In the
+    private test nobody who had not sat at a tabletop knew what Presence was, what the
+    70% was a chance of, or what it was that had worked. The line now opens on what was
+    tried, in the words of the choice that was tapped or of the move that was typed. The
+    strength and the chance are left to the button, the sheet and the roll log, which
+    keeps everything. "Needed" is what the die itself had to show for a clean success, the
+    hero's skill already counted in, so that one number is read against one.
 
     ``who`` names the character at a table, where several roll in one round.
     """
     if res.roll is None or not shown:
         return ""
     roll, check = res.roll, res.check
-    stat = (check.stat or "").capitalize()
+    what = tried(check.intent) or f"A test of {(check.stat or '').capitalize()}"
     if who:
-        stat = f"{who}, {stat}"
+        what = f"{who}, {what[:1].lower()}{what[1:]}"
     return (
-        f"🎲 {stat} · {chance(roll.modifier, roll.dc, roll.mode)}% chance · "
-        f"rolled {rolled_words(roll.dice, roll.kept, roll.mode)}, "
-        f"needed {needed(roll.modifier, roll.dc)} · {verdict(roll.outcome, res.cost)}"
+        f"🎲 {what}: needed {needed(roll.modifier, roll.dc)}, "
+        f"rolled {rolled_words(roll.dice, roll.kept, roll.mode)}. "
+        f"{said(verdict(roll.outcome, res.cost))}"
     )

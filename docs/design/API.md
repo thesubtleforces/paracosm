@@ -122,9 +122,10 @@ A command is anything the game answers in Telegram: `passport`, `saves`, `board`
 ```json
 {"id": "the-move-0001", "seq": 7, "status": "done", "at": 1800000042.5,
  "reply": {"kind": "scene", "text": "…",
-           "dice": "🎲 Agility · 70% chance · rolled 13, needed 10 · it works",
-           "roll": {"stat": "Agility", "chance": 70, "rolled": 13, "rolled_text": "13",
-                    "needed": 10, "works_from": 7, "works": true, "verdict": "it works"},
+           "dice": "🎲 Climb to the lamp room: needed 10, rolled 13. It works.",
+           "roll": {"what": "Climb to the lamp room", "stat": "Agility", "chance": 70,
+                    "rolled": 13, "rolled_text": "13", "needed": 10, "works_from": 7,
+                    "works": true, "verdict": "it works"},
            "status": "Chapter 1 of 3 · 1 of 2 lamp faults found · 3 hours until the ship reaches the reef",
            "goal": "", "hero": "", "hint": "", "say": "…or tell me what you'd rather do.",
            "title": "", "stats": "", "endings": null, "pin": "",
@@ -249,7 +250,9 @@ on its card: until 20 December two lines of a story stood at the head of the she
 nothing to say whose they were.
 
 - **`dice`** is the roll as a chat shows it, and **`roll`** the same roll as numbers, for
-  the app to draw: the face the die landed on (`rolled`), the lowest face that works at
+  the app to draw: what was tried, in the words of the choice or of the typed move
+  (`what`, which the app sets over the die; `stat` and `chance` are still sent, and are
+  what an app shows for a game too old to say what was tried), the face the die landed on (`rolled`), the lowest face that works at
   all (`works_from`) and the lowest that works cleanly (`needed`). From `works_from` up
   to `needed` the roll works at a cost. `roll` is null where nothing was rolled, or the
   player has asked for the dice to be hidden.

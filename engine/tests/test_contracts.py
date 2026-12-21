@@ -47,6 +47,7 @@ from paracosm.game.referee import (
     check_from_ruling,
     quote_player_text,
     referee_request,
+    referee_system,
 )
 from paracosm.game.spine import Ending, FlagSpec, Spine, SpineError, SpinePerson, check_spine
 from paracosm.game.text import (
@@ -60,10 +61,12 @@ from paracosm.game.text import (
     shorten,
     truncate_words,
 )
+from paracosm.game.verbs import rolls_reply
 from paracosm.game.worlds import WorldError, new_campaign_state, world_from_toml
 from paracosm.llm.base import LLMRequest
 from paracosm.llm.fakes import fake_narrator, fake_referee
 from paracosm.paths import PROMPTS_DIR
+from paracosm.strings import Catalogue
 
 SPINE = demo_spine()
 
@@ -1848,41 +1851,90 @@ def test_the_outcome_is_told_in_words_not_worth_lifting_into_the_story() -> None
 
 
 def test_a_roll_is_told_to_the_player_in_plain_words() -> None:
-    """It used to read "🎲 Wits: d20(16) + 2 = 18 vs Routine 11: clean success", which means
-    nothing to anyone who never played at a tabletop. One number against one threshold."""
+    """It first read "🎲 Wits: d20(16) + 2 = 18 vs Routine 11: clean success", and then
+    "🎲 Wits · 75% chance · rolled 16, needed 9 · it works, cleanly". In the private test
+    nobody who had not sat at a tabletop knew what Wits was, what the 75% was a chance of,
+    or what it was that had worked. The line opens on what was tried, then one number
+    against one, then what came of it. (The owner's pick of four, 21 December.)"""
     state, hero = fresh()
     hero.stats["might"] = -1
 
     def line(die: int, shown: bool = True, who: str = "", **check: Any) -> str:
-        res = resolve(state, hero, Check(**{"seat": "a", "stat": "wits",
-                                            "difficulty": "routine", **check}),
+        res = resolve(state, hero, Check(**{"seat": "a", "stat": "wits", "difficulty": "routine",
+                                            "intent": "Search the keeper's desk", **check}),
                       FixedDice([die, 17, 3]))  # fmt: skip
         return dice_line(res, shown, who=who)
 
-    assert line(16) == "🎲 Wits · 75% chance · rolled 16, needed 9 · it works, cleanly"
+    assert line(16) == "🎲 Search the keeper's desk: needed 9, rolled 16. It works, cleanly."
     assert line(7, risk="time") == (
-        "🎲 Wits · 75% chance · rolled 7, needed 9 · close: it works, at a cost"
+        "🎲 Search the keeper's desk: needed 9, rolled 7. Close: it works, at a cost."
     )
-    assert line(8, stat="might", difficulty="hard") == (
-        "🎲 Might · 45% chance · rolled 8, needed 15 · it fails"
-    )
+    forced = {"stat": "might", "difficulty": "hard", "intent": "Force the vestry door"}
+    assert line(8, **forced) == "🎲 Force the vestry door: needed 15, rolled 8. It fails."
     # A miss by a long way brings a new problem with it, and says so.
-    assert line(3, stat="might", difficulty="hard").endswith(
-        "rolled 3, needed 15 · it fails, badly"
-    )
-    assert line(7) == "🎲 Wits · 75% chance · rolled 7, needed 9 · close: it works, only just"
-    assert line(20).endswith("a natural 20: it works, and better than hoped")
-    assert line(1).endswith("a natural 1: it fails, and worse")
+    assert line(3, **forced) == "🎲 Force the vestry door: needed 15, rolled 3. It fails, badly."
+    assert line(7).endswith("needed 9, rolled 7. Close: it works, only just.")
+    assert line(20).endswith("rolled 20. A natural 20: it works, and better than hoped.")
+    assert line(1).endswith("rolled 1. A natural 1: it fails, and worse.")
     # Two dice: which of them counted, and why.
     assert line(4, mode="advantage") == (
-        "🎲 Wits · 94% chance · rolled 17 (the better of 4 and 17), needed 9 · it works, cleanly"
+        "🎲 Search the keeper's desk: needed 9, rolled 17 (the better of 4 and 17). "
+        "It works, cleanly."
     )
-    assert line(4, mode="disadvantage").startswith(
-        "🎲 Wits · 56% chance · rolled 4 (the worse of 4 and 17), needed 9 · it fails"
+    assert line(4, mode="disadvantage") == (
+        "🎲 Search the keeper's desk: needed 9, rolled 4 (the worse of 4 and 17). It fails."
     )
-    # At a table the hero is named, and hidden dice say nothing.
-    assert line(16, who="Mira Voss").startswith("🎲 Mira Voss, Wits · 75% chance")
+    # Neither the strength nor the chance is in it: the button said the chance before the
+    # tap, and the roll log keeps both.
+    assert "Wits" not in line(16) and "%" not in line(16) and "chance" not in line(16)
+    # At a table the hero is named, and what they tried follows as part of the sentence.
+    assert line(16, who="Mira Voss") == (
+        "🎲 Mira Voss, search the keeper's desk: needed 9, rolled 16. It works, cleanly."
+    )
+    # Hidden dice say nothing, and nothing is said of what was not rolled.
     assert line(16, shown=False) == "" and line(9, stat=None, difficulty=None) == ""
+    # A move that was typed is said as the referee restated it, put the way a button
+    # would put it: an older referee wrote "Tries to …", in the third person.
+    typed = "Tries to pick the lock on the cellar door with a hairpin."
+    assert line(16, intent=typed).startswith(
+        "🎲 Pick the lock on the cellar door with a hairpin: needed 9"
+    )
+    assert line(16, intent="attempts to climb the wall").startswith("🎲 Climb the wall: ")
+    # One that runs on is cut at a word, and said to be cut. One with no words at all
+    # (a roll from before what was tried was kept) names what was tested.
+    long = "Talk the harbourmaster round to letting the whole crew through the gate before the tide"
+    said = line(16, intent=long)
+    assert said.startswith("🎲 Talk the harbourmaster round to letting the whole crew through…: ")
+    assert line(16, intent="") == "🎲 A test of Wits: needed 9, rolled 16. It works, cleanly."
+
+
+def test_the_roll_log_says_what_was_tried_and_reads_an_older_roll_without_it() -> None:
+    """The log keeps everything the line of a roll leaves out, and opens each roll on what
+    was tried, as the line does. A roll logged before that was kept has no such words,
+    and reads as it did, with nothing left hanging where they would be."""
+    strings = Catalogue()
+    record = {
+        "turn": 3, "who": "Mira Voss", "intent": "Tries to pick the lock.", "stat": "agility",
+        "difficulty": "hard", "dc": 14, "committed_by": "referee", "mode": "normal",
+        "dice": [12], "kept": 12, "modifier": 1, "total": 13, "outcome": "narrow", "cost": True,
+    }  # fmt: skip
+    older = {k: v for k, v in record.items() if k != "intent"}
+    now, then = rolls_reply([record, older], strings).text.splitlines()[1:]
+    assert now == (
+        "Turn 3 · Mira Voss · Pick the lock · Hard test of Agility (set by the referee, "
+        "before the roll) · 55% chance · needed 13, rolled 12 · close: it works, at a cost · "
+        "in full: 12 + 1 = 13 against 14"
+    )
+    assert then == now.replace(" · Pick the lock", "")
+
+
+def test_the_referee_is_asked_for_what_was_tried_the_way_a_button_would_read() -> None:
+    """A typed move is said back to its player beside the roll. The referee restates it,
+    and is asked to as a choice's label would: a verb first, short, nothing added."""
+    asked = referee_system()[0].text
+    assert "the way a button for it would read" in asked and "begin with the verb" in asked
+    assert "The player is shown it beside the roll" in asked
+    assert "third person" not in asked
 
 
 def test_the_narrator_is_told_a_near_miss_works_and_what_it_cost() -> None:
@@ -2091,7 +2143,10 @@ def test_a_scripted_story_plays_to_its_ending_in_a_terminal(
     assert "One story is ready" in out
     assert "> Rain comes sideways off the sea" in out
     assert "[Chapter 1 of 3 · 0 of 2 lamp faults found · 3 hours until" in out
-    assert "🎲 Wits · 75% chance · rolled " in out and "…or tell me what you'd rather do." in out
+    assert (
+        "🎲 Search the keeper's quarters: needed 9, rolled " in out
+        and "…or tell me what you'd rather do." in out
+    )
     # A choice says its chance in a terminal too, and what the choices risk stands above them.
     assert "  1  🧗 Climb to the lamp room · 70%" in out
     assert "If it goes wrong: choice 1 gets you hurt · choice 2 costs you time" in out

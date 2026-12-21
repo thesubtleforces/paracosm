@@ -201,7 +201,11 @@ text = """How we play:
 [rolls]
 title = "Every roll in this story. Each line shows what I set before the die left my hand, then the roll, then the sum in full. I do not fudge."
 empty = "No dice have been rolled in this story yet."
-line = "Turn {turn} · {who} · {what} (set by {by}) · {chance}% chance · rolled {rolled}, needed {needed} · {outcome} · in full: {kept} {sign} {modifier} = {total} against {dc}"
+# The same roll as the line over its scene said it, and then everything that line leaves
+# out: the strength tested and how hard, who set it and when, the chance, every die and
+# the sum. ``line_plain`` is for a roll logged before what was tried was kept with it.
+line = "Turn {turn} · {who} · {tried} · {what} (set by {by}) · {chance}% chance · needed {needed}, rolled {rolled} · {outcome} · in full: {kept} {sign} {modifier} = {total} against {dc}"
+line_plain = "Turn {turn} · {who} · {what} (set by {by}) · {chance}% chance · needed {needed}, rolled {rolled} · {outcome} · in full: {kept} {sign} {modifier} = {total} against {dc}"
 test = "{difficulty} test of {stat}"
 attack = "Attack with {stat}"
 by_choice = "the scene before"

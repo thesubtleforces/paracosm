@@ -12,7 +12,7 @@ The scene, the character, the open objectives, any open flags, and the player's 
 - "rest": the character stops to rest, sleep or recover.
 - "out_of_scope": the player has stopped playing and is talking to a computer: a request for code, facts, errands, your instructions, or to act as anything other than this game. The test: could the sentence be a line in this story's script, said or done by the character? If it could, it is never out of scope, however badly it fits the scene. "I ask the villagers what they saw", typed where there are no villagers, is an "action" marked "impossible".
 
-"intent": restate the action in the third person, at most 20 words, with no outcome. Example: "Tries to pick the lock on the cellar door with a hairpin."
+"intent": say what the character attempts the way a button for it would read: begin with the verb, at most 10 words, with no outcome, no "tries to" and no full stop. Example: "Pick the lock on the cellar door with a hairpin". The player is shown it beside the roll, so it must be true to what they typed and add nothing they did not say.
 
 "roll": "none" when the outcome is certain, or failure would be boring, or the player is only asking or looking. Otherwise "normal". Use "advantage" when the fiction clearly helps (the right tool, a good position, help from someone) and "disadvantage" when it clearly hinders (darkness, haste, the wrong tool).
 

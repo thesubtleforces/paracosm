@@ -244,7 +244,7 @@ def test_a_tapped_turn_rolls_shows_and_saves(services: Services) -> None:
     begin_story(bench)
     bench.tap(ALICE, ALICE, 1)  # "Search the keeper's quarters": wits, routine
     scene = bench.scenes(ALICE)[-1]
-    assert "🎲 Wits · 75% chance · rolled 15, needed 9 · it works, cleanly" in scene.text
+    assert "🎲 Search the keeper's quarters: needed 9, rolled 15. It works, cleanly." in scene.text
     assert "1 of 2 lamp faults found" in scene.text
     state = bench.state(ALICE)
     assert state.turn == 1 and state.chapters[0].objectives[0].done == 1
@@ -479,7 +479,7 @@ def test_no_usable_scene_asks_for_one_tap_and_keeps_the_dice(services: Services)
     bench.tap(ALICE, ALICE, 0)  # the first try-again also fails
     bench.tap(ALICE, ALICE, 0)  # the second succeeds
     scene = bench.scenes(ALICE)[-1]
-    assert "rolled 9, needed 9 · it works" in scene.text
+    assert "needed 9, rolled 9. It works" in scene.text
     assert bench.state(ALICE).turn == 1
     with bench.store(ALICE) as store:
         campaign = store.campaign()
@@ -506,8 +506,8 @@ def test_a_failed_scene_cannot_be_used_to_roll_again(services: Services) -> None
     assert "tap Try again" in bench.last(ALICE).text
     bench.say(ALICE, ALICE, "1")  # the player tries the climb instead of "try again"
     scene = bench.scenes(ALICE)[-1]
-    assert "Wits · 75% chance · rolled 3, needed 9 · it fails" in scene.text  # as rolled
-    assert "🎲 Agility" not in scene.text and "rolled 20" not in scene.text
+    assert "Search the keeper's quarters: needed 9, rolled 3. It fails" in scene.text  # as rolled
+    assert "Climb to the lamp room:" not in scene.text and "rolled 20" not in scene.text
     assert dice.rolled == [(20, 3)] and bench.state(ALICE).turn == 1
     with bench.store(ALICE) as store:
         campaign = store.campaign()
@@ -538,7 +538,10 @@ def test_a_refused_move_is_over_and_is_not_replayed(services: Services) -> None:
     assert bench.services.events.count("turn.refused") == 1
     bench.say(ALICE, ALICE, "1")  # a different move now starts fresh, with its own dice
     scene = bench.scenes(ALICE)[-1]
-    assert "Agility · 70% chance · rolled 15" in scene.text and bench.state(ALICE).turn == 1
+    assert (
+        "Climb to the lamp room: needed 10, rolled 15" in scene.text
+        and bench.state(ALICE).turn == 1
+    )
 
 
 def test_a_scene_that_contradicts_the_dice_is_not_shown(services: Services) -> None:
@@ -557,7 +560,7 @@ def test_a_scene_that_contradicts_the_dice_is_not_shown(services: Services) -> N
     begin_story(bench)
     bench.tap(ALICE, ALICE, 0)  # agility, routine, risk harm: a 2 fails
     scene = bench.scenes(ALICE)[-1]
-    assert "it fails" in scene.text and "It does not work" in scene.text
+    assert "It fails" in scene.text and "It does not work" in scene.text
     state = bench.state(ALICE)
     assert state.seats[0].hp == 6 and "a crown of command" not in state.seats[0].inventory
     assert services.events.count("turn.invalid_output") == 1 and len(honest.calls) == 1
@@ -720,7 +723,7 @@ def test_a_crash_at_any_step_leaves_exactly_one_reply(services: Services, point:
 
     new = revived.scenes(ALICE)[scenes:]
     assert len(new) == 1, f"crash at '{point}': {len(new)} new scenes"
-    assert "rolled 13, needed 9 · it works" in new[0].text
+    assert "needed 9, rolled 13. It works" in new[0].text
     state = revived.state(ALICE)
     assert state.turn == 1 and state.chapters[0].objectives[0].done == 1
     with revived.store(ALICE) as store:
@@ -849,7 +852,7 @@ def test_a_choice_says_its_chance_and_a_scene_says_what_is_at_risk(services: Ser
     # A near miss: the climb works, and the harm it risked is paid all the same.
     bench.tap(ALICE, ALICE, 0)
     climbed = bench.scenes(ALICE)[-1]
-    assert "🎲 Agility · 70% chance · rolled 8, needed 10 · close: it works, at a cost" in (
+    assert "🎲 Climb to the lamp room: needed 10, rolled 8. Close: it works, at a cost." in (
         climbed.text
     )
     state = bench.state(ALICE)
@@ -869,8 +872,10 @@ def test_a_choice_says_its_chance_and_a_scene_says_what_is_at_risk(services: Ser
     # The log says the same in the same words, and then the sum in full.
     bench.say(ALICE, ALICE, "rolls")
     assert bench.last(ALICE).text.splitlines()[1] == (
-        "Turn 1 · Mira Voss · Routine test of Agility (set by the scene before) · 70% chance · "
-        "rolled 8, needed 10 · close: it works, at a cost · in full: 8 + 1 = 9 against 11"
+        "Turn 1 · Mira Voss · Climb to the lamp room · Routine test of Agility "
+        "(set by the scene before) · 70% chance · needed 10, rolled 8 · "
+        "close: it works, at a cost · "
+        "in full: 8 + 1 = 9 against 11"
         "</pre>"
     )
 
@@ -973,7 +978,7 @@ def test_out_of_character_settings(bench: Bench) -> None:
         assert told.reply["dice_line"] == "" and "roll" not in told.reply["extra"]  # nor drawn
     bench.say(ALICE, ALICE, "rolls")
     log = bench.last(ALICE).text
-    assert "set by the scene before" in log and "rolled 8, needed 10" in log
+    assert "set by the scene before" in log and "needed 10, rolled 8" in log
     assert "in full: 8 + 1 = 9 against 11" in log  # the log keeps what the line leaves out
     bench.say(ALICE, ALICE, "ooc: rating R")
     assert bench.state(ALICE).settings.rating == "R"
@@ -1103,7 +1108,7 @@ def test_dice_cast_by_a_turn_that_broke_still_stand(services: Services) -> None:
     assert dice.rolled == [(20, 13)] and bench.state(ALICE).turn == 0
     bench.tap(ALICE, ALICE, 0)  # a different choice does not buy a different roll
     scene = bench.scenes(ALICE)[-1]
-    assert "Wits · 75% chance · rolled 13, needed 9 · it works" in scene.text
+    assert "Search the keeper's quarters: needed 9, rolled 13. It works" in scene.text
     assert dice.rolled == [(20, 13)], "a broken turn was rolled again"
     with bench.store(ALICE) as store:
         campaign = store.campaign()

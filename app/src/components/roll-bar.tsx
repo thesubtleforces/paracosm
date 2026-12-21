@@ -1,7 +1,8 @@
 /**
  * A roll, drawn: one number against one threshold. The die has twenty faces; the bar is
  * those faces in a row, lit from the lowest that works, and the one the die landed on
- * stands taller than the rest. Above it, the chance the roll had and what came of it.
+ * stands taller than the rest. Over it, what was tried. Under it, what the die had to
+ * show, what it showed, and what came of it: the order a chat's line says them in.
  *
  * The words are the game's. The bar adds nothing a reader of them lacks, so a screen
  * reader is given one sentence for it and not twenty cells.
@@ -32,18 +33,20 @@ export function RollBar({ roll }: { roll: Roll }) {
   const faces = zones(roll);
   return (
     <View style={styles.strip} testID="roll-bar">
-      <View style={styles.row}>
-        <View style={styles.what}>
-          <Icon name="roll" size={18} colour={colours.muted} />
-          <Muted style={styles.small}>{`${roll.stat} · ${roll.chance}% chance`}</Muted>
-        </View>
-        <Text style={[styles.verdict, !roll.works && styles.failed]}>{roll.verdict}</Text>
+      <View style={styles.what}>
+        <Icon name="roll" size={18} colour={colours.muted} />
+        {/* What was tried, in the words of the choice or of the move. An older game said
+            which strength was tested and the chance it had: nobody who had not sat at a
+            tabletop knew what "Presence · 70% chance" was about. */}
+        <Text style={styles.tried} testID="roll-what">
+          {roll.what || `${roll.stat} · ${roll.chance}% chance`}
+        </Text>
       </View>
       <View
         style={styles.bar}
         accessible
         accessibilityRole="image"
-        accessibilityLabel={`Rolled ${roll.rolled}, needed ${roll.needed}`}>
+        accessibilityLabel={`Needed ${roll.needed}, rolled ${roll.rolled}`}>
         {faces.map((zone, index) => {
           const landed = index + 1 === roll.rolled;
           return (
@@ -56,8 +59,10 @@ export function RollBar({ roll }: { roll: Roll }) {
         })}
       </View>
       <View style={styles.row}>
-        <Muted style={styles.small}>{`Rolled ${roll.rolled_text}`}</Muted>
-        <Muted style={styles.small}>{`Needed ${roll.needed}`}</Muted>
+        <Muted style={styles.small}>{`Needed ${roll.needed} · rolled ${roll.rolled_text}`}</Muted>
+        <Text style={[styles.verdict, !roll.works && styles.failed]} testID="roll-verdict">
+          {roll.verdict.slice(0, 1).toUpperCase() + roll.verdict.slice(1)}
+        </Text>
       </View>
     </View>
   );
@@ -65,12 +70,13 @@ export function RollBar({ roll }: { roll: Roll }) {
 
 const useStyles = makeStyles((colours) => ({
   strip: { gap: Spacing.two },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.two },
-  // What was rolled for stays on one line. A long verdict ("a natural 20: it works, and
-  // better than hoped") is what takes a second one: both used to give way, and the two
-  // words of "75% chance" were set one over the other.
-  what: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two - 2, flexShrink: 0 },
-  small: { fontSize: 13, flexShrink: 1 },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: Spacing.two },
+  // What was tried has the row to itself, and may run to a second line. Under the bar,
+  // the numbers stay on one line and a long verdict ("A natural 20: it works, and better
+  // than hoped") is what gives way.
+  what: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two - 2 },
+  tried: { flex: 1, color: colours.text, fontFamily: Fonts.sansBold, fontSize: 14, lineHeight: 19 },
+  small: { fontSize: 13, flexShrink: 0 },
   verdict: { color: colours.accent, fontFamily: Fonts.sansBold, fontSize: 13, flexShrink: 1, textAlign: 'right' },
   failed: { color: colours.muted },
   bar: { flexDirection: 'row', alignItems: 'flex-end', gap: 2, height: 14 },

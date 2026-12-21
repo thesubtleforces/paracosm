@@ -228,7 +228,7 @@ def test_dice_that_are_waiting_for_their_scene_wait_with_their_story(services: S
     bench.tap_label(ALICE, ALICE, "Branch it")
     bench.say(ALICE, ALICE, "1")  # in the copy, the player tries the climb instead
     told = bench.scenes(ALICE)[-1]
-    assert "Wits · 75% chance · rolled 3, needed 9 · it fails" in told.text  # as rolled
+    assert "Search the keeper's quarters: needed 9, rolled 3. It fails" in told.text  # as rolled
     assert len(dice.rolled) == rolled, "branching bought a second roll"
     # And the original still holds the same dice.
     bench.say(ALICE, ALICE, "/saves")
@@ -236,7 +236,9 @@ def test_dice_that_are_waiting_for_their_scene_wait_with_their_story(services: S
     bench.tap_label(ALICE, ALICE, "Come back to it")
     assert campaign_id(bench) == first
     bench.say(ALICE, ALICE, "1")
-    assert "Wits · 75% chance · rolled 3, needed 9 · it fails" in bench.scenes(ALICE)[-1].text
+    assert (
+        "Search the keeper's quarters: needed 9, rolled 3. It fails" in bench.scenes(ALICE)[-1].text
+    )
     assert len(dice.rolled) == rolled, "coming back bought a second roll"
 
 
@@ -263,7 +265,7 @@ def test_taking_a_copy_sends_the_whole_story_as_a_text_file(bench: Bench) -> Non
     assert f"{turns} turns." in words and "Goal: Relight the lamp" in words
     assert "Played: Mira Voss, the keeper's apprentice" in words
     assert "HOW IT WENT" in words and f"\n{turns:>3}. " in words and "\n  1. " in words
-    assert "HOW IT ENDED: " in words and "% chance · rolled " in words and "in full: " in words
+    assert "HOW IT ENDED: " in words and "% chance · needed " in words and "in full: " in words
     assert words.rstrip().endswith("The story is yours.")
     # Asked for once, sent once.
     assert bench.run_jobs() == 0
