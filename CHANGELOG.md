@@ -10,6 +10,11 @@ the main changes are listed.
 
 ## 21 December 2026
 
+- `0158fbf` A roll now opens on what you tried: "🎲 Talk the guard round: needed 10, rolled
+  13. It works." At a table your hero is named first. The strength and the percentage are
+  gone from the line (the chance is still on each button before you tap, and ROLLS keeps
+  everything, with what was tried added). In the app the roll shows what was tried over the
+  die, and the numbers and the outcome under it. (Review 7; test log 8)
 - `3a35d9f` Above a scene's buttons in a chat, the risks now name each choice and say what
   it would cost ("If it goes wrong: choice 2 costs you time · choice 3 brings trouble"): "At
   risk: 2 time" was read as an amount. A hero's strengths are said in plain words wherever
