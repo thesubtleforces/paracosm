@@ -418,6 +418,9 @@ def new_campaign_state(
             summary=world.opening.situation,
             last_narration=world.opening.narration,
         ),
+        # Where the story opens is the first place it has been: the map has it from the
+        # start, and the first move is not told that it has come to where it already was.
+        places=[opened_at] if (opened_at := " ".join(world.opening.location.split())[:80]) else [],
         flags=spine.initial_flags(),
         pending=[PendingChoice(**vars(c)) for c in world.opening.choices],
         tally=Tally(started_at=now),

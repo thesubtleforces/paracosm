@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 from typing import Any
 
 import pytest
@@ -10,6 +11,7 @@ from helpers import Bench, FixedDice, make_bench
 from paracosm.app import Services
 from paracosm.clock import FakeClock
 from paracosm.core.actions import Choice, Reply, parse_callback
+from paracosm.game.demo import demo_world
 from paracosm.game.models import RISKS, STATS, SUCCESSES, load_state
 from paracosm.llm.base import FakeLLM, LLMError, LLMRequest, LLMResult
 from paracosm.llm.costs import Usage
@@ -886,6 +888,50 @@ def test_a_choice_says_its_chance_and_a_scene_says_what_is_at_risk(services: Ser
     quiet = bench.scenes(ALICE)[-1]
     assert not any("%" in found["text"] for found in quiet.buttons())
     assert "If it goes wrong" not in quiet.text and "🎲" not in quiet.text
+
+
+def test_a_story_opens_on_where_it_is_in_paragraphs_and_a_move_that_stays_does_not_say_it_again(
+    services: Services,
+) -> None:
+    """A scene says where the story is, over its words, when the story has come there: at
+    its opening, and at every move to somewhere new. Not while it stays. And an opening,
+    which is written once as one block, is set in paragraphs as any scene is (test log
+    11, 22)."""
+    from paracosm.game.demo import demo_spine
+    from paracosm.game.worlds import WorldLibrary
+
+    world = demo_world()
+    # As long as a starter story's own opening is, with a line said aloud in it.
+    world.opening.narration = (
+        "Rain comes sideways off the sea and the lighthouse stands over you, dark from foot "
+        'to crown. It should be burning. "Forty souls," the keeper said this morning, "and '
+        'one lamp between them and the reef." Somewhere out in the murk a ship is feeling '
+        "its way in. The keeper's door hangs open, and his lantern lies on the bottom step, "
+        "still warm to the back of your hand."
+    )
+    library = WorldLibrary()
+    library.add(world, demo_spine())
+    bench = make_bench(services, allow=[ALICE, BOB], worlds=library, dice=FixedDice([15] * 6))
+    bench.tg.add_user(ALICE, "Alice")
+    bench.tg.add_user(BOB, "Bob")
+    begin_story(bench)
+    opening = bench.scenes(ALICE)[-1].text
+    assert "<b>📍 The foot of the lighthouse stair</b>\n<blockquote>Rain comes sideways" in opening
+    told = opening.split("<blockquote>")[1].split("</blockquote>")[0].split("\n\n")
+    assert [part[:14] for part in told] == ["Rain comes sid", '"Forty souls,"', "Somewhere out "]
+    assert " ".join(told) == html.escape(world.opening.narration, quote=False)  # not a word changed
+    bench.tap(ALICE, ALICE, 1)  # a search of the quarters, at the foot of the same stair
+    assert "📍" not in bench.scenes(ALICE)[-1].text
+    assert bench.state(ALICE).places == ["The foot of the lighthouse stair"]
+    # A move that goes somewhere, and works, is told where it has come to. Once.
+    bench.say(BOB, BOB, "/start")
+    bench.tap(BOB, BOB, 0)
+    bench.tap(BOB, BOB, 0)  # "Climb to the lamp room", and the die is kind
+    moved = bench.scenes(BOB)[-1].text
+    assert "\n\n<b>📍 The lamp room</b>\n<blockquote>" in moved
+    assert bench.state(BOB).places == ["The foot of the lighthouse stair", "The lamp room"]
+    bench.tap(BOB, BOB, 2)  # "Wait and watch a moment": still in the lamp room
+    assert "📍" not in bench.scenes(BOB)[-1].text
 
 
 def test_the_sheet_says_what_each_strength_is_with_what_comes_easily_first(bench: Bench) -> None:

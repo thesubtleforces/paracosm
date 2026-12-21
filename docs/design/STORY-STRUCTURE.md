@@ -165,6 +165,37 @@ struck down saves them only if it is made on its mark.
 - **An ending says how the dice went:** "17 turns · 10 of 14 rolls went your way",
   counted from the roll log, so it is right for a story begun on an older version too.
 
+## How a scene's words are set
+
+The private test called a scene "a wall of text", and its readers had to work out who
+people were and what a named place was. Three things changed on 21 December, chosen by the
+maker from drawings of a scene as it was and as it could be
+(`game/text.py`, `game/pacing.py`, `telegram/render.py`, and `src/lib/prose.ts` in the app).
+
+- **The place, over the scene, when the story has come to it.** `📍 The lamp room` in a
+  chat, in bold, standing on the scene as a heading does; small capitals in the app. It
+  is said at the opening and at every move to somewhere new, and not while the story
+  stays (`pacing.remember_place` returns the place only when it has changed; "The lamp
+  room" and "the lamp room." are one place). The narrator is told to keep a place's
+  words the same from scene to scene. Where a story opens is the first place it has been.
+- **Short paragraphs.** The narrator is asked for two or three, with a line said aloud
+  beginning its own, and is told to put a blank line between them inside its text. Asked
+  for real on 21 December, one narrator of the three in use did so and two sent one block
+  whatever they were asked. So a block is set by the game (`text.paragraphed`): a line
+  said aloud begins a paragraph, the telling after it begins another, and a paragraph
+  still over seventy words is broken where a sentence ends nearest its middle. What
+  arrives in paragraphs keeps them. Never more than five. Not a word is changed, only
+  where the lines break; a story's opening, written once as one block, is set the same
+  way. After both changes the same two narrators' eleven fixed scenes came out in two to
+  four paragraphs, all usable.
+- **Who someone is, where they are first named.** The narrator is told to say it in the
+  same sentence ("Aldous Brine, the keeper of the light"), never to leave a tie between
+  two people to be worked out, and to say what a place with a name of its own is the
+  first time it is named. And the name is set heavier where the scene first says it: bold
+  in a chat, a medium weight in the app. The game finds the words (`text.first_namings`:
+  the full name, or the part of it that is a name by itself, never a title or "Old") and
+  tells the app which they are, so both show the same.
+
 ## Sagas: stories made of stories
 
 An Epic and a world without end are both a **saga**: a chain of ordinary stories, each with

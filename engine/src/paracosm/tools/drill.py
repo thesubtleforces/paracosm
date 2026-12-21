@@ -78,6 +78,11 @@ _CANARY_BYTES_RE = re.compile(rb"canary(\d+)x")
 _SCENE_RE = re.compile(rf"<blockquote>(.{{1,{SNIPPET}}})", re.S)
 
 
+def _plain_names(text: str) -> str:
+    """A message as sent, without the bold a scene sets a new person's name in."""
+    return text.replace("<b>", "").replace("</b>", "")
+
+
 class ScaledClock:
     """Real time, run fast. Sleeping takes a fraction of the time asked for, and the
     clock moves on by all of it, so that waits, timers and budgets keep their proportions."""
@@ -794,7 +799,9 @@ class Drill:
             if blank:
                 report.violations.append(f"chat {chat.chat_id}: {len(blank)} blank messages")
             for position, message in enumerate(messages):
-                for snippet in _SCENE_RE.findall(message.text):
+                # A scene is shown with the name of whoever it introduces in bold: the
+                # same words, set heavier. It is known by its words.
+                for snippet in _SCENE_RE.findall(_plain_names(message.text)):
                     shown_in.setdefault(snippet, []).append((chat.chat_id, position))
         for snippet, owner in owner_of.items():
             places = shown_in.get(snippet, [])

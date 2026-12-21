@@ -128,6 +128,7 @@ A command is anything the game answers in Telegram: `passport`, `saves`, `board`
                     "works": true, "verdict": "it works"},
            "status": "Chapter 1 of 3 · 1 of 2 lamp faults found · 3 hours until the ship reaches the reef",
            "goal": "", "hero": "", "hint": "", "say": "…or tell me what you'd rather do.",
+           "place": "The lamp room", "named": ["Aldous Brine"],
            "title": "", "stats": "", "endings": null, "pin": "",
            "aside": false, "toast": "", "media": "", "url": "",
            "pictured": false, "of": 0,
@@ -136,7 +137,11 @@ A command is anything the game answers in Telegram: `passport`, `saves`, `board`
                         "risk": "harm"}]}}
 ```
 
-Under an
+`place` is where the story has just come to, to be said over the scene: it is set on
+the opening and on a scene that has moved, and empty while the story stays. `text` comes
+in paragraphs, a blank line between them. `named` is the words in `text` that are the
+name of someone the scene introduces, where each is first said and in the order they
+come: a screen sets them a little heavier. Under an
 ending, `hint` is the Game Master's line on it: for a story from the shelf, how many
 endings it has and how many of them this player has found.
 

@@ -519,15 +519,25 @@ def cast(svc: Services, tmp_path: Path) -> Iterator[Cast]:
 def test_the_table_gathers_who_the_story_has_introduced_and_nobody_else(cast: Cast) -> None:
     opened = cast.begin()
     assert opened["met"] == [] and cast.table()["people"] == [] and cast.feed()["faces"] == {}
+    # A scene says where the story has come to: at its opening, the place it opens in.
+    assert opened["place"] == cast.table()["story"]["here"] and opened["named"] == []
     scene = cast.move(opened)
     # The scene says who it introduced: what they are called, and who they are.
     assert scene["met"] == [{"name": ORLA, "who": ORLA_WHO}]
+    # And which words of its text are her name, where it first says it: a screen sets them
+    # a little heavier.
+    assert scene["named"] == [ORLA] and scene["text"].count(ORLA) >= 1
+    # The move was a climb to the lamp room, and it worked: the scene says the story has
+    # come there. The next, which stays, says no place.
+    assert scene["place"] == "The lamp room" == cast.table()["story"]["here"]
     here = cast.table()["story"]["here"]
     assert cast.table()["people"] == [
         {"name": ORLA, "who": ORLA_WHO, "where": f"Met: {here}, chapter 1", "face": ""}
     ]
     # Once: the next scene does not introduce her again.
-    assert cast.move(scene)["met"] == [] and len(cast.table()["people"]) == 1
+    after = cast.move(scene)
+    assert after["met"] == [] and after["named"] == [] and len(cast.table()["people"]) == 1
+    assert after["place"] == "" and cast.table()["story"]["here"] == "The lamp room"
 
     # Nothing of the plan behind the story is in anything the app is given: not who has
     # not been met, not how anyone looks, not what anyone wants.
@@ -606,7 +616,8 @@ def test_the_stand_in_narrator_introduces_the_demo_storys_people_one_to_a_scene(
     assert bench.state(alice).people == {}  # the opening is the story's own: nobody yet
     bench.tap(alice, alice, 0)
     scene = bench.scenes(alice)[-1].text
-    assert "Aldous Brine is here: the keeper of the light." in scene
+    # His name is set in bold where the scene first says it: someone new has arrived.
+    assert "<b>Aldous Brine</b> is here: the keeper of the light." in scene
     state = bench.state(alice)
     assert state.people == {"Aldous Brine": "the keeper of the light"}
     assert state.met_at["Aldous Brine"].chapter == 1 and state.met_at["Aldous Brine"].order == 1

@@ -27,6 +27,8 @@ def format_reply(reply: Reply, width: int = WIDTH) -> str:
         lines.append(reply.dice_line)
     if reply.kind == "ending" and reply.extra.get("title"):
         lines.append(f"== {reply.extra['title']} ==")
+    if reply.kind == "scene" and reply.extra.get("place"):
+        lines.append(f"📍 {reply.extra['place']}")  # where the story has come to
     for paragraph in reply.text.split("\n"):
         if reply.kind in ("scene", "ending"):
             wrapped = textwrap.wrap(paragraph, width - 2) or [""]

@@ -417,6 +417,37 @@ const rolled = (over: Partial<Roll>): Roll => ({
   ...over,
 });
 
+test('a scene is set in paragraphs, under the place it has come to, with a new name a little heavier', async () => {
+  // From the private test: a scene was a wall of text, and a reader had to work out who
+  // people were. The game says where the story has come to and whose names are new.
+  const text =
+    'The lamp room is a ring of cold glass. Aldous Brine, the keeper of the light, stands at the gear.\n\n"It was never the oil," he says.';
+  const view = await render(
+    <ReplyView reply={reply({ kind: 'scene', text, place: 'The lamp room', named: ['Aldous Brine'] })} />,
+  );
+  expect(screen.getByTestId('place').props.children).toBe('The lamp room');
+  // A small heading in the app's own face: it is the app that says where, not the story.
+  expect(screen.getByTestId('place')).toHaveStyle({ textTransform: 'uppercase', fontFamily: 'InstrumentSans_600SemiBold' });
+  expect(screen.getAllByTestId('paragraph')).toHaveLength(2);
+  expect(screen.getByTestId('prose')).toHaveStyle({ gap: 13 }); // air between them, less than a blank line
+  const named = screen.getAllByTestId('named');
+  expect(named).toHaveLength(1);
+  expect(named[0].props.children).toBe('Aldous Brine');
+  expect(named[0]).toHaveStyle({ fontFamily: 'Newsreader_500Medium' });
+  expect(screen.getByText(/^The lamp room is a ring of cold glass\. Aldous Brine, the keeper/)).toBeTruthy(); // still one run of words
+  const drawn = JSON.stringify(screen.toJSON());
+  expect(drawn.indexOf('"testID":"place"')).toBeLessThan(drawn.indexOf('"testID":"prose"'));
+
+  // An ending says no place. A scene of an older game says none, and is one paragraph as sent.
+  await view.rerender(<ReplyView reply={reply({ kind: 'ending', text, place: 'The lamp room' })} />);
+  expect(screen.queryByTestId('place')).toBeNull();
+  expect(screen.getAllByTestId('paragraph')).toHaveLength(2);
+  await view.rerender(<ReplyView reply={reply({ kind: 'scene', text: 'One block.' })} />);
+  expect(screen.queryByTestId('place')).toBeNull();
+  expect(screen.getAllByTestId('paragraph')).toHaveLength(1);
+  expect(screen.queryByTestId('named')).toBeNull();
+});
+
 test('a roll is drawn as one number against one threshold', async () => {
   // Twenty faces: those under the lowest that works, the near misses, and the clean ones.
   const faces = zones({ needed: 9, works_from: 6 });

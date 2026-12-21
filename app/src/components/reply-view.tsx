@@ -15,6 +15,7 @@ import { Body, Button, Card, Muted, Told } from '@/components/ui';
 import { Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
 import type { Choice, Look, Reply } from '@/lib/api';
 import { makeStyles, useColours } from '@/lib/look';
+import { set } from '@/lib/prose';
 
 type Props = {
   reply: Reply;
@@ -347,9 +348,31 @@ export function ReplyView({
           {reply.title}
         </Text>
       ) : null}
+      {reply.kind === 'scene' && reply.place ? (
+        // Where the story has come to, over the scene that is there: said when it
+        // moves, and not again while it stays.
+        <Text style={styles.place} testID="place">
+          {reply.place}
+        </Text>
+      ) : null}
       {story ? (
-        // A scene is what the Game Master tells: the book face, on the page itself.
-        <Told>{reply.text}</Told>
+        // A scene is what the Game Master tells: the book face, on the page itself, in
+        // its paragraphs, with whoever it introduces a little heavier where first named.
+        <View style={styles.prose} testID="prose">
+          {set(reply.text, reply.named).map((paragraph, index) => (
+            <Told key={index} testID="paragraph">
+              {paragraph.map((piece, at) =>
+                piece.name ? (
+                  <Text key={at} style={styles.named} testID="named">
+                    {piece.words}
+                  </Text>
+                ) : (
+                  piece.words
+                ),
+              )}
+            </Told>
+          ))}
+        </View>
       ) : reply.kind === 'sheet' ? (
         <Body style={styles.sheet}>{reply.text}</Body>
       ) : (
@@ -416,6 +439,20 @@ export function ReplyView({
 const useStyles = makeStyles((colours) => ({
   scene: { gap: Spacing.two + 4 },
   dice: { fontFamily: Fonts.bookItalic, fontSize: 15, lineHeight: 21 },
+  // A place is a small heading in the app's own face: it is the app speaking, not the
+  // story. It sits close on the scene it heads.
+  place: {
+    color: colours.muted,
+    fontFamily: Fonts.sansBold,
+    fontSize: 11.5,
+    lineHeight: 16,
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+    marginBottom: -Spacing.two,
+  },
+  // Air between a scene's paragraphs: half a line, not a whole blank one.
+  prose: { gap: Spacing.three - 3 },
+  named: { fontFamily: Fonts.bookMedium },
   heading: { color: colours.text, fontFamily: Fonts.bookMedium, fontSize: 27, lineHeight: 32 },
   goalRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
   heroLine: { flex: 1 },

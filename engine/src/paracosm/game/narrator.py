@@ -46,6 +46,7 @@ from paracosm.game.text import (
     count_words,
     leak_in,
     open_ending,
+    paragraphed,
     phrase,
     plumbing_in,
     shorten,
@@ -1138,6 +1139,9 @@ def validate_scene(
     if mode == "ending" and not lenient and open_ending(narration):
         # A matter of quality, not safety: worth one more try, never worth failing a turn.
         raise SceneInvalid("open_ending", "the final scene stops on a question or a decision")
+    # Set in short paragraphs. A narrator is asked for them and some send one block all
+    # the same: nothing is asked again for that, the block is simply set.
+    narration = paragraphed(narration)
 
     location = shorten(clean_prose(data["location"]), 60)
     situation = shorten(clean_prose(data["situation"]), 240)

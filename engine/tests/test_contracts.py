@@ -12,6 +12,7 @@ import pytest
 
 from helpers import FixedDice
 from paracosm.admin.cli import main
+from paracosm.core.actions import Reply
 from paracosm.game.demo import demo_spine, demo_world
 from paracosm.game.mechanics import Check, Resolution, apply, make_threat, resolve
 from paracosm.game.models import CampaignState, Character, dump_state, load_state
@@ -40,6 +41,8 @@ from paracosm.game.pacing import (
     finale_room,
     hand_over_lead,
     live_flags,
+    remember_place,
+    same_place,
     status_line,
 )
 from paracosm.game.referee import (
@@ -51,11 +54,14 @@ from paracosm.game.referee import (
 )
 from paracosm.game.spine import Ending, FlagSpec, Spine, SpineError, SpinePerson, check_spine
 from paracosm.game.text import (
+    MAX_PARAGRAPHS,
     clean_prose,
     close_quote,
     count_words,
+    first_namings,
     leak_in,
     looks_like_refusal,
+    paragraphed,
     phrase,
     plumbing_in,
     shorten,
@@ -67,6 +73,7 @@ from paracosm.llm.base import LLMRequest
 from paracosm.llm.fakes import fake_narrator, fake_referee
 from paracosm.paths import PROMPTS_DIR
 from paracosm.strings import Catalogue
+from paracosm.telegram.render import render_text
 
 SPINE = demo_spine()
 
@@ -1908,6 +1915,163 @@ def test_a_roll_is_told_to_the_player_in_plain_words() -> None:
     assert line(16, intent="") == "🎲 A test of Wits: needed 9, rolled 16. It works, cleanly."
 
 
+# -- a scene's text, set with care (Review 7, test log 10, 11, 22) ---------------------------
+
+
+def test_a_scene_sent_as_one_block_is_set_in_short_paragraphs() -> None:
+    """In the private test a scene was "a wall of text". A narrator is asked for short
+    paragraphs, and two of the three in use send one block whatever they are asked. So a
+    block is set by the game: not a word changed, only where the lines break."""
+    block = (
+        "The lamp room is a ring of cold glass. Aldous Brine stands at the mechanism with "
+        'his back to you. "It was never the oil," he says. Below, through the floor grate, a '
+        "lantern comes up the stair. The clockwork is stopped at a quarter past nine."
+    )
+    assert paragraphed(block).split("\n\n") == [
+        "The lamp room is a ring of cold glass. Aldous Brine stands at the mechanism with "
+        "his back to you.",
+        '"It was never the oil," he says.',  # what is said aloud begins a paragraph of its own
+        "Below, through the floor grate, a lantern comes up the stair. The clockwork is "
+        "stopped at a quarter past nine.",  # and so does the telling after it
+    ]
+    # Speech that runs on stays together, and "she says" is never parted from what she said.
+    knock = (
+        'You knock. "Who is it?" a voice calls. "Go away!" she says, and bolts the door. '
+        "You wait."
+    )
+    assert paragraphed(knock).split("\n\n") == [
+        "You knock.",
+        '"Who is it?" a voice calls. "Go away!" she says, and bolts the door.',
+        "You wait.",
+    ]
+    # With nobody speaking, a block longer than seventy words is broken where a sentence
+    # ends nearest its middle. A title's full stop is not a sentence's: here the stop
+    # nearest the middle is the one in "Mr.", and the block is not broken there.
+    long = " ".join(["The sea goes on below as it has all night."] * 3)
+    long += " He waits for Mr. Brine to come down the stair again. "
+    long += " ".join(["Nothing moves on the stair at all tonight."] * 4)
+    first, second = paragraphed(long).split("\n\n")
+    assert first.endswith("He waits for Mr. Brine to come down the stair again.")
+    assert second.startswith("Nothing moves on the stair")
+    # A short scene with nobody speaking is left as it is.
+    assert paragraphed("Short one. Nothing to set.") == "Short one. Nothing to set."
+    for text in (block, knock, long):
+        assert paragraphed(text).replace("\n\n", " ") == text  # not a word changed
+
+
+def test_a_narrators_block_is_set_when_its_scene_is_taken() -> None:
+    """The setting is done where a scene is accepted, so every way a scene reaches a
+    player has it: a chat, the app, a terminal, a chronicle."""
+    state, hero = fresh()
+    block = (
+        "You lift the lantern and the brass tells its story. The wick has been cut to a stub. "
+        '"That was never an accident," the keeper says behind you. The iron stair rings under '
+        "a slow tread, and somewhere below a door closes that you did not open."
+    )
+    draft = checked(scene(narration=block), state, hero, rolled(state, hero, 15))
+    assert draft.narration.split("\n\n") == [
+        "You lift the lantern and the brass tells its story. The wick has been cut to a stub.",
+        '"That was never an accident," the keeper says behind you.',
+        "The iron stair rings under a slow tread, and somewhere below a door closes that you "
+        "did not open.",
+    ]
+    # One that came in paragraphs is taken as it came.
+    written = block.replace(' "That', '\n\n"That')
+    kept = checked(scene(narration=written), state, hero, rolled(state, hero, 15)).narration
+    assert kept.split("\n\n") == [written.split("\n\n")[0], written.split("\n\n")[1]]
+
+
+def test_a_scene_that_comes_in_paragraphs_keeps_them() -> None:
+    written = "First paragraph, as the narrator broke it.\n\n\nSecond one.  With two spaces."
+    assert paragraphed(written) == (
+        "First paragraph, as the narrator broke it.\n\nSecond one. With two spaces."
+    )
+    # Only a paragraph that is itself a block is broken: a finale's two halves, each long.
+    half = " ".join(["The sea goes on below as it has all night."] * 9)  # 81 words
+    assert len(paragraphed(f"{half}\n\nA short close.").split("\n\n")) == 3
+    # Never more than five: past that the last are run together.
+    many = " ".join(f'"Line {n}," she says. Then a pause falls.' for n in range(6))
+    assert len(paragraphed(many).split("\n\n")) == MAX_PARAGRAPHS
+    assert paragraphed(many).replace("\n\n", " ") == many
+
+
+def test_the_name_of_someone_new_is_found_where_a_scene_first_says_it() -> None:
+    text = (
+        "Aldous Brine, the keeper of the light, stands at the gear. Aldous Brine does not "
+        "turn. Below, Nell climbs the stair past old stones, and Old Marta waits with Nellie."
+    )
+
+    def found(*names: str) -> list[str]:
+        return [text[a:b] for a, b in first_namings(text, names)]
+
+    # Once each, where first said, in the order the scene says them.
+    assert found("Old Marta", "Aldous Brine") == ["Aldous Brine", "Old Marta"]
+    # A full name the scene does not say whole is found by the part that is a name.
+    assert found("Nell Harrow") == ["Nell"]
+    # As a word of its own, and never by a title or by "Old", which a scene may say of
+    # anything ("old stones").
+    assert found("Nellie Vane") == ["Nellie"] and found("Old Tam") == []
+    # "Nell" is not found inside "Nellie", though "Nellie" comes first.
+    kennel = "Nellie keeps the kennel. Then Nell comes in."
+    assert first_namings(kennel, ["Nell"]) == [(30, 34)] and kennel[30:34] == "Nell"
+    assert found("Captain Hale") == [] and found("") == [] and found() == []
+
+
+def test_a_story_says_where_it_is_when_it_moves_and_not_while_it_stays() -> None:
+    state, _ = fresh()
+    # Where a story opens is the first place it has been.
+    assert state.places == ["The foot of the lighthouse stair"]
+    assert remember_place(state) == ""  # it is where it was
+    state.scene.location = "the foot of the lighthouse stair."  # worded a little differently
+    assert remember_place(state) == "" and len(state.places) == 1
+    state.scene.location = "The lamp room"
+    assert remember_place(state) == "The lamp room"  # it has moved: said once
+    assert remember_place(state) == ""
+    state.scene.location = "The foot of the lighthouse stair"
+    assert remember_place(state) == "The foot of the lighthouse stair"  # and back
+    assert state.places == ["The lamp room", "The foot of the lighthouse stair"]
+    assert same_place("The Lamp Room", "lamp room") and not same_place("The lamp room", "The stair")
+
+
+def test_a_chat_shows_the_place_over_a_scene_and_a_new_name_in_bold() -> None:
+    told = (
+        "The lamp room is a ring of cold glass. Aldous Brine & his lamp stand dark.\n\n"
+        '"It was never the oil," he says.'
+    )
+    reply = Reply(
+        kind="scene", text=told, status_line="Chapter 1 of 3",
+        extra={"place": "The lamp room", "met": [{"name": "Aldous Brine", "who": "the keeper"}]},
+    )  # fmt: skip
+    text = render_text(reply)
+    # The place stands on the scene as a heading does, with no line between.
+    assert text.startswith("<b>📍 The lamp room</b>\n<blockquote>The lamp room is a ring")
+    # The name is bold where it is first said, the paragraphs are kept, and what a model
+    # wrote is still escaped around it.
+    assert "<b>Aldous Brine</b> &amp; his lamp stand dark.\n\n" in text
+    assert text.count("<b>Aldous Brine</b>") == 1
+    # A scene where the story has not moved, and nobody is new, says neither.
+    plain = render_text(Reply(kind="scene", text=told, status_line="Chapter 1 of 3"))
+    assert plain.startswith("<blockquote>The lamp room") and "<b>" not in plain
+    # An ending is not headed by a place.
+    ending = render_text(Reply(kind="ending", text=told, extra={"place": "The lamp room"}))
+    assert "📍" not in ending
+
+
+def test_the_narrator_is_asked_for_paragraphs_and_to_say_who_someone_is() -> None:
+    state, hero = fresh()
+    doctrine = narrator_request(state, SPINE, hero, rolled(state, hero, 15), [], budget="pilot",
+                                timeout_s=5, meta={}).system[0].text  # fmt: skip
+    assert "in two or three short paragraphs" in doctrine
+    assert "put a blank line between paragraphs" in doctrine
+    assert "A line someone says aloud begins a paragraph of its own" in doctrine
+    # Test log 10 and 11: a tie between two people, and what a named peak was, were left
+    # for the reader to work out.
+    assert "say in the same sentence who they are" in doctrine
+    assert "should never have to work out how two people are tied" in doctrine
+    assert "the first time it is named, say what it is" in doctrine
+    assert "keep its words the same from scene to scene" in doctrine
+
+
 def test_the_roll_log_says_what_was_tried_and_reads_an_older_roll_without_it() -> None:
     """The log keeps everything the line of a roll leaves out, and opens each roll on what
     was tried, as the line does. A roll logged before that was kept has no such words,
@@ -2149,6 +2313,7 @@ def test_a_scripted_story_plays_to_its_ending_in_a_terminal(
     )
     # A choice says its chance in a terminal too, and what the choices risk stands above them.
     assert "  1  🧗 Climb to the lamp room · 70%" in out
+    assert "📍 The foot of the lighthouse stair" in out  # where the story opens, over its words
     assert "If it goes wrong: choice 1 gets you hurt · choice 2 costs you time" in out
     assert "== The Light Returns ==" in out and "Tell another story" in out
     assert out.count("==") == 2  # one ending, shown once

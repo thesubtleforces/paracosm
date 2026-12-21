@@ -69,6 +69,12 @@ export type Reply = {
   title: string;
   goal: string;
   hero: string;
+  /** Where the story has just come to: said over the scene. Empty where it has not
+   *  moved, and absent from an older game. */
+  place?: string;
+  /** The words in ``text`` that are the name of someone this scene introduces, where each
+   *  is first said, in the order they come. Absent from an older game. */
+  named?: string[];
   stats: string;
   /** Under an ending of a story with more than one: how many are found now. */
   endings?: { found: number; of: number; words: string } | null;

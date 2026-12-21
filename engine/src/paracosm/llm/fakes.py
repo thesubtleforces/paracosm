@@ -153,10 +153,16 @@ def fake_narrator(request: LLMRequest) -> dict[str, Any]:
         who = str(stranger.get("role") or "someone new to you")
         narration = f"{name} is here: {who}. {narration}"
         people = [{"name": name, "who": who}]
+    location = str(ctx.get("location") or "the same place")
+    climbed = echo == "success" or any(str(a.get("echo")) == "success" for a in actors)
+    if climbed and "climb to the lamp room" in str(ctx.get("intent") or "").lower():
+        # A move that goes somewhere, and works, takes the story there: as a real
+        # narrator says where the hero now is.
+        location = "The lamp room"
     scene = {
         "outcome_echo": echo,
         "narration": narration,
-        "location": str(ctx.get("location") or "the same place"),
+        "location": location,
         "situation": f"Turn {turn}: the situation has moved on after the last action.",
         "journal": f"Turn {turn}: {str(ctx.get('intent') or 'the hero acted')[:120]} ({echo}).",
         "choices": choices,

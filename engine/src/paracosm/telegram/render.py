@@ -8,6 +8,7 @@ from typing import Any
 
 from paracosm import RULES_VERSION
 from paracosm.core.actions import Reply, make_callback
+from paracosm.game.text import first_namings
 from paracosm.telegram.client import button, inline_keyboard, url_button
 
 MAX_BUTTON_TEXT = 64
@@ -19,6 +20,17 @@ def esc(text: str) -> str:
     return html.escape(str(text), quote=False)
 
 
+def told(reply: Reply) -> str:
+    """A scene's words, escaped, with the name of each person it introduces in bold where
+    it is first said: a reader sees someone new arrive. Its paragraphs are kept."""
+    text = esc(reply.text)
+    met = reply.extra.get("met")
+    names = [esc(m["name"]) for m in met if isinstance(m, dict) and m.get("name")] if met else []
+    for start, end in reversed(first_namings(text, names)):
+        text = f"{text[:start]}<b>{text[start:end]}</b>{text[end:]}"
+    return text
+
+
 def render_text(reply: Reply) -> str:
     parts: list[str] = []
     extra = reply.extra
@@ -28,7 +40,12 @@ def render_text(reply: Reply) -> str:
         closes = reply.kind == "ending" and bool(extra.get("mark"))
         if reply.kind == "ending" and extra.get("title") and not closes:
             parts.append(f"<b>{esc(extra['title'])}</b>")  # an ending written by an older version
-        parts.append(f"<blockquote>{esc(reply.text)}</blockquote>")
+        scene = f"<blockquote>{told(reply)}</blockquote>"
+        if reply.kind == "scene" and extra.get("place"):
+            # Where the story has come to, over the scene that is there. It stands on
+            # the scene with no line between, as a heading does.
+            scene = f"<b>📍 {esc(extra['place'])}</b>\n{scene}"
+        parts.append(scene)
         if closes:
             # The end, said outright and after the telling, with which ending this was:
             # a name in bold above a last scene read as one more chapter's heading.

@@ -1352,7 +1352,7 @@ class Party:
 
         if draft.location:
             state.scene.location = draft.location
-        remember_place(state)
+        came_to = remember_place(state)  # the place, if the story has just come to it
         state.scene.summary = draft.situation or state.scene.summary
         state.scene.last_narration = draft.narration
         state.scene.softened = False
@@ -1383,6 +1383,8 @@ class Party:
                  "props": {"seats": len(state.players())}}
             )  # fmt: skip
         extra: dict[str, Any] = {"picture": draft.picture}
+        if came_to:
+            extra["place"] = came_to  # said over the scene: the story has moved
         if draft.people:
             extra["met"] = [{"name": name, "who": who} for name, who in draft.people]
         if ended:

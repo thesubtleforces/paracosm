@@ -93,12 +93,30 @@ def quest_text(state: CampaignState) -> str:
 MAX_PLACES = 12
 
 
-def remember_place(state: CampaignState) -> None:
-    """Keep the places a story has been, in the order they were first reached: the map."""
+def same_place(one: str, other: str) -> bool:
+    """Whether two ways of writing a place are the one place: "The lamp room" and "the
+    lamp room." are. A narrator does not always word where it is the same way twice."""
+
+    def key(place: str) -> str:
+        words = " ".join(place.casefold().split()).rstrip(".")
+        for article in ("the ", "a ", "an "):
+            if words.startswith(article):
+                return words[len(article) :]
+        return words
+
+    return key(one) == key(other)
+
+
+def remember_place(state: CampaignState) -> str:
+    """Keep the places a story has been, the newest last: the map. Returns the place when
+    the story has just come to it, and nothing when it is where it was: a scene says
+    where it is, over its words, only when that has changed."""
     place_now = " ".join(state.scene.location.split())[:80]
-    if not place_now or (state.places and state.places[-1] == place_now):
-        return
-    state.places = [p for p in state.places if p != place_now][-(MAX_PLACES - 1) :] + [place_now]
+    if not place_now or (state.places and same_place(state.places[-1], place_now)):
+        return ""
+    kept = [p for p in state.places if not same_place(p, place_now)]
+    state.places = kept[-(MAX_PLACES - 1) :] + [place_now]
+    return place_now
 
 
 def update_recap(state: CampaignState, sentence: str) -> None:

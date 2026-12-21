@@ -112,7 +112,7 @@ from paracosm.game.saga import INFINITE, SAGAS, first_frame, goes_on, is_last, n
 from paracosm.game.saga import begin as begin_saga
 from paracosm.game.saga import frame as saga_frame
 from paracosm.game.spine import Ending, Spine
-from paracosm.game.text import number_word
+from paracosm.game.text import number_word, paragraphed
 from paracosm.game.verbs import (
     CODE_VERBS,
     best_at,
@@ -779,13 +779,17 @@ class Engine:
         reply = scene_reply(
             state,
             strings,
-            world.opening.narration,
+            # A story's opening is written once, as one block: set as every scene is.
+            paragraphed(world.opening.narration),
             hint=hint,
             extra={
                 "title": world.title,
                 "picture": world.opening.picture,
                 "goal_line": strings.t("scene.goal", goal=state.goal),
                 "hero_line": self._hero_line(state),
+                # Where the story opens, said over its first scene as every later move
+                # to a new place is said over its own.
+                "place": " ".join(state.scene.location.split())[:80],
             },
         )
         choices = list(reply.choices)
@@ -1545,7 +1549,7 @@ class Engine:
 
         if draft.location:
             state.scene.location = draft.location
-        remember_place(state)
+        came_to = remember_place(state)  # the place, if the story has just come to it
         state.scene.summary = draft.situation or state.scene.summary
         state.scene.last_narration = draft.narration
         if draft.threat is not None:
@@ -1568,6 +1572,8 @@ class Engine:
             # The point by which a player should be able to say what they are after.
             outbox.append({"kind": "event", "name": "story.turn3_reached", "props": {}})
         extra: dict[str, Any] = {"picture": draft.picture}
+        if came_to:
+            extra["place"] = came_to  # said over the scene: the story has moved
         if draft.people:
             # Who this scene introduced, for a screen that shows "You have met".
             extra["met"] = [{"name": name, "who": who} for name, who in draft.people]

@@ -237,6 +237,10 @@ try {
   check((await wayIn.count()) === 1, 'the story opens under the one shape, the arch');
   check(await page.getByText('The Drowned Light', { exact: true }).isVisible(), 'with its name under it');
   check(await atTheTop(wayIn), 'and it is entered there: the arch is the first thing under the goal');
+  // Over its first words, where it opens: said again only when the story moves.
+  const openedAt = page.getByTestId('place');
+  check((await openedAt.count()) === 1 && (await openedAt.innerText()).toLowerCase() === 'the foot of the lighthouse stair',
+    'the opening says where the story is, over its words');
   await shot(page, '3-scene-one');
   check(await wears(STORM), 'the story screen takes the story’s own colours');
   check(
@@ -284,6 +288,12 @@ try {
   await metRows.first().waitFor();
   check((await metRows.first().innerText()).replace(/\s+/g, ' ').trim() === 'You have met Aldous Brine',
     'a scene that introduces someone says so under its words');
+  // And in its words, his name is set a little heavier where it is first said.
+  const heavier = page.getByTestId('named');
+  check((await heavier.count()) === 1 && (await heavier.innerText()) === 'Aldous Brine'
+    && (await heavier.evaluate((name) => getComputedStyle(name).fontFamily)).includes('Newsreader_500Medium'),
+    'and sets his name a little heavier where it first says it');
+  check((await page.getByTestId('place').count()) === 1, 'the story has not moved, so no place is said again');
   const drawnFace = metRows.first().locator('img');
   await page.waitForFunction(
     (img) => img && img.complete && img.naturalWidth > 0, await drawnFace.elementHandle(), { timeout: 15000 },

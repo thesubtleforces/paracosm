@@ -71,6 +71,42 @@ def clean_prose(text: str) -> str:
     return _BLANK_LINES_RE.sub("\n\n", out).strip()
 
 
+# Words a person may be called by that are not theirs alone.
+_NOT_A_NAME = frozenset({
+    "old", "young", "captain", "doctor", "sister", "brother", "father", "mother", "master",
+    "mistress", "lady", "lord", "sergeant", "constable", "keeper", "warden", "widow", "uncle",
+    "aunt",
+})  # fmt: skip
+
+
+def first_namings(text: str, names: Iterable[str]) -> list[tuple[int, int]]:
+    """Where a scene first says the name of each person it introduces: one span for each
+    name that is in it, in the order they come, none inside another. A full name the
+    scene does not say whole is looked for by a word of it that is a name by itself
+    ("Aldous" for "Aldous Brine", "Marta" for "Old Marta"): never by a title or by
+    "Old", which a scene may say of anything.
+
+    A screen sets those words a little heavier, so that a reader sees a new person
+    arrive. Nothing is found for a name the scene never says.
+    """
+    spans: list[tuple[int, int]] = []
+    for name in names:
+        name = " ".join(str(name).split())
+        if not name:
+            continue
+        own = [
+            word
+            for word in name.split()
+            if len(word) >= 4 and word[:1].isupper() and word.casefold() not in _NOT_A_NAME
+        ]
+        for words in [name, *(word for word in own if word != name)]:
+            found = re.search(rf"(?<!\w){re.escape(words)}(?!\w)", text)
+            if found and not any(a < found.end() and found.start() < b for a, b in spans):
+                spans.append(found.span())
+                break
+    return sorted(spans)
+
+
 def truncate_words(text: str, limit: int) -> tuple[str, bool]:
     """Cut prose to at most ``limit`` words, at the end of a sentence where possible."""
     if count_words(text) <= limit:
@@ -253,6 +289,100 @@ def sentences(text: str) -> list[str]:
     if start < len(text):
         out.append(text[start:])
     return out
+
+
+# A paragraph longer than this is a block, and a block is what a reader called a wall.
+PARAGRAPH_WORDS = 70
+MAX_PARAGRAPHS = 5
+_OPENS_SPEECH = ('"', "“", "‘", "'", "«")
+
+
+def _breaks_before(sentence: str) -> bool:
+    """Whether a paragraph may begin at this sentence: it opens on a capital, a figure or
+    a quotation mark. One that opens in lower case carries on from what came before it
+    ("she says."), however the full stops fell."""
+    first = sentence.lstrip()[:1]
+    return bool(first) and (first.isupper() or first.isdigit() or first in _OPENS_SPEECH)
+
+
+# A full stop after one of these is a title's, not a sentence's: "Mr. Brine" is never
+# parted, however near the middle of a block the stop falls.
+_TITLES = ("Mr.", "Mrs.", "Ms.", "Dr.", "St.", "Mt.", "Capt.", "Sgt.", "Prof.", "Fr.", "Sr.", "Jr.")
+
+
+def _whole_sentences(block: str) -> list[str]:
+    """A block's sentences, with a title's full stop left inside its sentence."""
+    out: list[str] = []
+    for part in (piece.strip() for piece in sentences(block)):
+        if not part:
+            continue
+        if out and out[-1].endswith(_TITLES):
+            out[-1] = f"{out[-1]} {part}"
+        else:
+            out.append(part)
+    return out
+
+
+def _halved(parts: list[str]) -> list[str]:
+    """One long run of sentences as two paragraphs, broken where a sentence ends nearest
+    its middle, with something worth a paragraph on either side."""
+    total = sum(count_words(part) for part in parts)
+    best, gap, seen = 0, float(total), 0
+    for index, part in enumerate(parts[:-1]):
+        seen += count_words(part)
+        fits = seen >= 12 and total - seen >= 12 and _breaks_before(parts[index + 1])
+        if fits and abs(total / 2 - seen) < gap:
+            best, gap = index + 1, abs(total / 2 - seen)
+    if not best:
+        return [" ".join(parts)]
+    return [" ".join(parts[:best]), " ".join(parts[best:])]
+
+
+def _set(block: str) -> list[str]:
+    """One block of prose as short paragraphs: what is said aloud begins its own, the
+    telling that follows it begins another, and anything still long is halved."""
+    runs: list[tuple[bool, list[str]]] = []
+    for sentence in _whole_sentences(block):
+        spoken = sentence.startswith(_OPENS_SPEECH)
+        carries_on = bool(runs) and (not _breaks_before(sentence) or runs[-1][0] == spoken)
+        if carries_on:
+            runs[-1][1].append(sentence)
+        else:
+            runs.append((spoken, [sentence]))
+    out: list[str] = []
+    for _, parts in runs:
+        whole = " ".join(parts)
+        if count_words(whole) > PARAGRAPH_WORDS:
+            for half in _halved(parts):
+                again = _whole_sentences(half)
+                out.extend(_halved(again) if count_words(half) > PARAGRAPH_WORDS else [half])
+        else:
+            out.append(whole)
+    return out
+
+
+def paragraphed(text: str) -> str:
+    """A scene's words in short paragraphs, with a blank line between them.
+
+    A narrator is asked to write that way, and some do. Others send one unbroken block
+    whatever they are asked: the private test called it a wall of text. So what arrives
+    as one block is set here. A line said aloud begins a paragraph of its own, the
+    telling after it begins another, and a paragraph that still runs past seventy words
+    is broken where a sentence ends nearest its middle. What arrives in paragraphs keeps
+    them, and only a paragraph that is itself a block is broken. Never more than five:
+    past that, the last ones are run together.
+
+    Not a word is changed, added or dropped: only where the lines break.
+    """
+    blocks = [" ".join(block.split()) for block in re.split(r"\n\s*\n", text.strip())]
+    blocks = [block for block in blocks if block]
+    out: list[str] = []
+    for block in blocks:
+        alone = len(blocks) == 1
+        out.extend(_set(block) if alone or count_words(block) > PARAGRAPH_WORDS else [block])
+    if len(out) > MAX_PARAGRAPHS:
+        out = [*out[: MAX_PARAGRAPHS - 1], " ".join(out[MAX_PARAGRAPHS - 1 :])]
+    return "\n\n".join(out)
 
 
 def without_faults(text: str, secrets: Iterable[str]) -> tuple[str, list[str]]:

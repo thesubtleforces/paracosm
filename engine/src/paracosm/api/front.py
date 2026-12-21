@@ -33,6 +33,7 @@ from paracosm.game.narrator import in_order_met, planned
 from paracosm.game.pacing import chapter_count, clock_text, status_line
 from paracosm.game.saga import place
 from paracosm.game.spine import Spine
+from paracosm.game.text import first_namings
 from paracosm.game.verbs import best_at, strength
 from paracosm.game.worlds import World
 from paracosm.ids import TABLE, is_id
@@ -1142,6 +1143,9 @@ def shape(reply: Reply) -> dict[str, Any]:
         "title": str(extra.get("title") or ""),
         "goal": str(extra.get("goal_line") or ""),
         "hero": str(extra.get("hero_line") or ""),
+        # Where the story has just come to: said over the scene. Empty where it has
+        # not moved.
+        "place": str(extra.get("place") or ""),
         "stats": str(extra.get("stats") or ""),
         # Under an ending of a story with more than one: how many are found now, as
         # numbers and as words. None anywhere else.
@@ -1153,6 +1157,16 @@ def shape(reply: Reply) -> dict[str, Any]:
             for met in _listed(extra.get("met"))
             if isinstance(met, Mapping) and met.get("name")
         ],
+        # The words in the text that are the name of someone this scene introduces,
+        # where each is first said: a screen sets them a little heavier.
+        "named": [
+            reply.text[start:end]
+            for start, end in first_namings(
+                reply.text,
+                [str(met.get("name") or "") for met in _listed(extra.get("met"))
+                 if isinstance(met, Mapping)],
+            )
+        ],  # fmt: skip
         "round": str(extra.get("round_line") or ""),
         "aside": bool(extra.get("aside")),
         "toast": str(extra.get("toast") or ""),

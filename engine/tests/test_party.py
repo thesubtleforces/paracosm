@@ -257,6 +257,8 @@ def test_a_round_resolves_once_when_everyone_has_moved(services: Services) -> No
     assert len(bench.scenes(GROUP)) == 2 and len(narrator_calls(bench)) == 1
     second = scene(bench)
     assert "🎲 Mira Voss, climb to the lamp room: needed 10, rolled 13. It works." in second.text
+    # Her climb worked, and the table's story has come to the lamp room: said over the scene.
+    assert "<b>📍 The lamp room</b>\n<blockquote>" in second.text
     assert (
         "🎲 Tobias Kell, search the keeper's quarters: needed 11, rolled 6. It fails."
         in second.text
@@ -421,6 +423,7 @@ def test_say_it_your_way_opens_a_reply_box_addressed_to_that_player(bench: Bench
     assert len(bench.scenes(GROUP)) == 2
     assert [c.role for c in fake(bench).calls] == ["referee", "narrator"]
     told = scene(bench).text
+    assert "📍" not in told  # nobody went anywhere: the table is where it was
     assert "🎲 Tobias Kell, search the keeper's desk for the crank: needed 11, rolled 8." in told
     assert "🎲 Mira Voss, search the keeper's quarters: needed 9, rolled 19." in told
 
