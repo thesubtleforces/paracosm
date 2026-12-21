@@ -10,6 +10,12 @@ the main changes are listed.
 
 ## 21 December 2026
 
+- `c9ef3c2` A scene's text is set with more care. The place is named over a scene when the
+  story comes to it ("📍 The lamp room"), and not again while it stays. Scenes come in two to
+  four short paragraphs, with a line said aloud on its own, where they were one block. The
+  name of someone new is in bold where the scene first says it, and the Game Master now says
+  who they are in the same breath, and what a named place is. The same in the app, in its
+  own type. (Review 7; test log 10, 11, 22)
 - `0158fbf` A roll now opens on what you tried: "🎲 Talk the guard round: needed 10, rolled
   13. It works." At a table your hero is named first. The strength and the percentage are
   gone from the line (the chance is still on each button before you tap, and ROLLS keeps
