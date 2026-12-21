@@ -10,6 +10,21 @@ the main changes are listed.
 
 ## 21 December 2026
 
+- `1ff6b0c` A story now puts one of its two deciding choices where an earlier chapter
+  closes, and you live with it. The scene gathers whoever it concerns and offers the
+  decision on a button of its own, with a way to refuse; the next scene turns the chapter on
+  your answer, and the rest of the story is told by a Game Master who knows what you chose.
+  The finale puts the other choice. At a table it is put to everyone. Your next `paracosm
+  update` writes the six stories' plans again for this (about $1 on your model key, about a
+  minute, and it says so as it does it); a story already begun keeps the plan it began with.
+  (Review 6)
+- `1ff6b0c` A plan now lists the places of its story, and each scene is headed with the
+  place it is in. This is the groundwork for the drawn map, which is not built yet: the
+  Table tab still lists the places a story has been, as it did. (Review 7; test log 17, in
+  part)
+- `1ff6b0c` Two faults found by playing the new plans on real models are fixed: a line
+  someone says aloud is no longer split across two paragraphs, and a scene no longer says
+  you have come to a place you were already standing in.
 - `4ecf228` For the maker: play as each plan yourself. Send /playas in your own chat with
   the bot and tap one (Visitor, Resident, Worldbuilder, Architect), or run `paracosm playas
   resident` on the server. You get that plan exactly, with nothing on top and everything
