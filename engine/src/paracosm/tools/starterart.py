@@ -44,7 +44,9 @@ MAX_WIDTH = 1280
 QUALITY = 86
 # A face is shown small, and there are six to a story: it is kept small. It is shown in
 # an arch, cut to the arch's edge, so the edge of the paper or the print it was drawn on
-# is trimmed away first: a hand-made style draws its own margins.
+# is trimmed away first: a hand-made style draws its own margins. Nothing is trimmed from
+# the top, where the head is; what the sides lose, the bottom loses twice, and the face
+# stays square.
 FACE_WIDTH = 512
 FACE_QUALITY = 82
 FACE_TRIM = 0.08  # of each side
@@ -71,11 +73,13 @@ def fetch(url: str, timeout: float = 60.0) -> bytes:
 
 
 def lighter(
-    data: bytes, width: int = MAX_WIDTH, quality: int = QUALITY, trim: float = 0.0
-) -> bytes:
+    data: bytes, width: int = MAX_WIDTH, quality: int = QUALITY, trim: float = 0.0,
+    keep_top: bool = False,
+) -> bytes:  # fmt: skip
     """The same picture at a size fit to ship with the game, where the means are to hand.
     Without them the picture is kept as the vendor made it. ``trim`` is the share of each
-    side that is cut away first."""
+    side that is cut away first; with ``keep_top`` none of it comes off the top, and the
+    bottom gives up the top's share as well as its own."""
     try:
         # Not something the game needs: found by name, so nothing has to be installed.
         pillow: Any = importlib.import_module("PIL.Image")
@@ -85,7 +89,8 @@ def lighter(
         image = pillow.open(io.BytesIO(data)).convert("RGB")
         if trim > 0:
             across, down = round(image.width * trim), round(image.height * trim)
-            image = image.crop((across, down, image.width - across, image.height - down))
+            top, bottom = (0, 2 * down) if keep_top else (down, down)
+            image = image.crop((across, top, image.width - across, image.height - bottom))
         if image.width > width:
             image = image.resize((width, round(image.height * width / image.width)))
         out = io.BytesIO()
@@ -178,7 +183,7 @@ def make_starter_art(
             began = svc.clock.monotonic()
             try:
                 made = _draw(svc, fal, config, piece, prompt, line, download)
-                data = lighter(made, width, quality, trim)
+                data = lighter(made, width, quality, trim, keep_top=file != OPENING_FILE)
             except (MediaError, BudgetExceeded, OSError) as exc:
                 detail = f"{type(exc).__name__}: {str(exc)[:120]}"
                 results.append(Art(world.id, "failed", detail, file))
@@ -204,7 +209,7 @@ def people_wanted(library: WorldLibrary, spines_dir: Path, only: Sequence[str] =
         for world in library.all()
         if not only or world.id in only
         for look in _drawable(library, world.id)
-        if people.find(spines_dir, world.id, people.face_name(world.style, look)) is None
+        if not people.current(spines_dir, world.id, people.face_name(world.style, look))
     )
 
 
@@ -303,7 +308,7 @@ def make_people_faces(
         for n, look in enumerate(_drawable(library, world.id)):
             file = people.face_name(world.style, look)
             name = f"{world.id}, person {n + 1}"
-            if people.find(spines_dir, world.id, file) is not None and not force:
+            if people.current(spines_dir, world.id, file) and not force:
                 results.append(Art(world.id, "kept", file=file))
                 continue
             prompt = portrait_prompt(world.style, look, hero=False)
@@ -328,6 +333,7 @@ def make_people_faces(
                 note=f"face: {name}",
             )  # fmt: skip
             _keep(people.folder(spines_dir, world.id) / file, data)
+            people.note_framed(spines_dir, world.id, file)
             results.append(Art(world.id, "made", f"{len(data) // 1024} KB", file))
             say(f"{name}: drawn ({len(data) // 1024} KB)")
     return results

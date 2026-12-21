@@ -159,7 +159,7 @@ def test_a_word_that_only_says_where_someone_came_from_opens_the_shelf(
 ) -> None:
     bench.say(BOB, BOB, f"/start {word}")
     shelf = bench.last(BOB)
-    assert "There you are. I'm the Game Master: an AI, which you should know." in shelf.text
+    assert "Welcome in. I'm the Game Master: an AI, which you should know." in shelf.text
     assert "not on the shelf" not in shelf.text and "The Drowned Light" in shelf.text
     bob = bench.services.identities.find_player("telegram", BOB)
     assert bob is not None and bob.source == word

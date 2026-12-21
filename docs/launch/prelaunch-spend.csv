@@ -2383,3 +2383,52 @@ utc,line,kind,role,model,tokens_in,tokens_out,tokens_cached,tokens_reasoning,cos
 2026-12-16T07:33:28Z,media_tests,image,consistent,blackforestlabs/flux-3/klein/edit-image,0,0,0,0,0.009000,0,
 2026-12-16T07:33:37Z,media_tests,llm,narrator,moonshotai/kimi-k3.1-pro,4586,451,0,0,0.004523,0,
 2026-12-16T07:33:41Z,media_tests,image,consistent,blackforestlabs/flux-3/klein/edit-image,0,0,0,0,0.009000,0,
+2026-12-20T23:13:02Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: silent-bell/hero-1.jpg
+2026-12-20T23:13:06Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: silent-bell/hero-2.jpg
+2026-12-20T23:13:10Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: silent-bell/hero-3.jpg
+2026-12-20T23:13:15Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: silent-bell/hero-4.jpg
+2026-12-20T23:13:19Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: silent-bell/hero-5.jpg
+2026-12-20T23:13:23Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: silent-bell/hero-6.jpg
+2026-12-20T23:13:58Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face framing trial: silent-bell/0
+2026-12-20T23:14:02Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face framing trial: silent-bell/1
+2026-12-20T23:14:06Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face framing trial: silent-bell/5
+2026-12-20T23:28:34Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: glass-ledger/hero-1.jpg
+2026-12-20T23:28:40Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: glass-ledger/hero-2.jpg
+2026-12-20T23:28:45Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: glass-ledger/hero-3.jpg
+2026-12-20T23:28:47Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: glass-ledger/hero-4.jpg
+2026-12-20T23:28:50Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: glass-ledger/hero-5.jpg
+2026-12-20T23:28:54Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: glass-ledger/hero-6.jpg
+2026-12-20T23:28:57Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: karrow-ford/hero-1.jpg
+2026-12-20T23:29:01Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: karrow-ford/hero-2.jpg
+2026-12-20T23:29:08Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: karrow-ford/hero-3.jpg
+2026-12-20T23:29:12Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: karrow-ford/hero-4.jpg
+2026-12-20T23:29:14Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: karrow-ford/hero-5.jpg
+2026-12-20T23:29:19Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: karrow-ford/hero-6.jpg
+2026-12-20T23:29:23Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: saffron-gate/hero-1.jpg
+2026-12-20T23:29:30Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: saffron-gate/hero-2.jpg
+2026-12-20T23:29:32Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: saffron-gate/hero-3.jpg
+2026-12-20T23:29:35Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: saffron-gate/hero-4.jpg
+2026-12-20T23:29:42Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: saffron-gate/hero-5.jpg
+2026-12-20T23:29:46Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: saffron-gate/hero-6.jpg
+2026-12-20T23:29:48Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: silent-bell/hero-1.jpg
+2026-12-20T23:29:51Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: silent-bell/hero-2.jpg
+2026-12-20T23:29:53Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: silent-bell/hero-3.jpg
+2026-12-20T23:29:57Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: silent-bell/hero-4.jpg
+2026-12-20T23:30:01Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: silent-bell/hero-5.jpg
+2026-12-20T23:30:06Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: silent-bell/hero-6.jpg
+2026-12-20T23:30:08Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: six-lights-below/hero-1.jpg
+2026-12-20T23:30:10Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: six-lights-below/hero-2.jpg
+2026-12-20T23:30:13Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: six-lights-below/hero-3.jpg
+2026-12-20T23:30:17Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: six-lights-below/hero-4.jpg
+2026-12-20T23:30:21Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: six-lights-below/hero-5.jpg
+2026-12-20T23:30:25Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: six-lights-below/hero-6.jpg
+2026-12-20T23:30:30Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: wither-hollow/hero-1.jpg
+2026-12-20T23:30:34Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: wither-hollow/hero-2.jpg
+2026-12-20T23:30:35Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: wither-hollow/hero-3.jpg
+2026-12-20T23:30:38Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: wither-hollow/hero-4.jpg
+2026-12-20T23:30:39Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: wither-hollow/hero-5.jpg
+2026-12-20T23:30:42Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: wither-hollow/hero-6.jpg
+2026-12-20T23:31:24Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: wither-hollow/hero-6.jpg
+2026-12-20T23:32:03Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: karrow-ford/hero-5.jpg
+2026-12-20T23:32:06Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: silent-bell/hero-1.jpg
+2026-12-20T23:32:11Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: six-lights-below/hero-4.jpg

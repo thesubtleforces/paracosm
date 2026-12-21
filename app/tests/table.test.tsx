@@ -176,7 +176,12 @@ test('the table gathers who the story has met, each with their face where the ga
   // larger than its arch, so that the margin a hand-made style leaves falls outside it.
   const [orla, bram] = screen.getAllByTestId('person-face-picture');
   expect(orla.props.source).toEqual({ uri: `http://game${FACE}` });
-  expect(orla).toHaveStyle({ transform: [{ scale: 1.19 }] });
+  // Hung from the top of its arch, so that a head is never cut by the arch's curve.
+  const hangs = StyleSheet.flatten(orla.props.style);
+  expect(hangs.position).toBe('absolute');
+  expect(hangs.width).toBeCloseTo(hangs.height);
+  expect(hangs.top).toBeCloseTo(-hangs.height * 0.02);
+  expect(hangs.top).toBeGreaterThan(-hangs.height * 0.05); // next to nothing is lost above
   // One drawn for this player's own story is theirs alone: it is asked for as them.
   expect(bram.props.source).toEqual({ uri: `http://game${KEPT}`, headers: { Authorization: 'Bearer tok-tg' } });
   // Whoever has no face still stands in the row, in an arch of the story's own light.

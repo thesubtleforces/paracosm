@@ -95,6 +95,28 @@ What drawing the thirty-six showed (16 Dec, 58 cents with the redrawing):
   a peaked cap and a steel helmet, in a story with swords. Those two looks now say
   "captain … over mail" and "iron helm".
 
+What the private test showed, and the third drawing (20 Dec, 39 cents):
+
+- **"The face filling most of the frame" cut heads off.** An arch is narrowest at its
+  top, and a face that fills its picture has its crown in the part the arch takes away:
+  on the tester's phone, heads were cut by the arch. Two things changed. A face is now
+  asked for as "a bust portrait of an adult, from the chest up, seen from the front and
+  centred. The figure is small in the frame: the head takes up about a third of the
+  picture's height, with a wide band of plain background above the hair and at both
+  sides" (softer wordings were tried first, and still left two heads in three at the
+  top edge). And the app hangs a face from the top of its arch (`face` on `Arch`,
+  `hung()` in `src/components/arch.tsx`): the picture is made as wide as the arch is
+  tall, and its top sits at the arch's own, so the band of background is what the
+  round of the arch cuts, and the head is under it.
+- **The trim comes off the sides and the foot, never the top.** The margins a hand-made
+  style draws are still trimmed, but for a face the top keeps everything and the foot
+  loses twice (`keep_top` in `tools/starterart.py`), so the picture stays square and the
+  room above the head stays.
+- **"Young", "small" and "too big for him" draw a child.** Four heroes came back looking
+  under age with the wider framing. Their looks now state an age in the twenties ("a
+  slight, quick woman of twenty-five"), and those four were drawn again. All thirty-six
+  were then looked at as the app hangs them, one by one.
+
 ## The faces of the people a hero meets
 
 The app shows the face of someone a story has introduced: in a line under the scene that
@@ -170,6 +192,13 @@ What drawing the first 23 showed (16 Dec, 25 cents with the redrawing):
 - **A hand-made style draws its own margins**, as with the heroes. A machine that runs
   the game may have nothing to trim a picture with, so a face is kept as it came and
   whoever shows it enlarges it by 1.19 inside its arch: the margin falls outside.
+- **Heads were cut by the arch here too** (20 Dec), and the cure is the heroes': the
+  same wider framing in what is asked for, and the face hung from the top of its arch.
+  A face drawn before that is framed the old way. Each machine notes which framing its
+  faces were drawn with (`framing.json`, beside them), and the first update after the
+  framing changes draws them again, once, under the same names, so that nothing that
+  points at a face breaks. On the maker's machine that is about twenty-five faces, 20 to
+  25 cents on its own picture key.
 - **Nothing looks at these faces but the players.** The heroes' faces were looked at one
   by one before they shipped. These are drawn on each machine, unseen. What was found
   here is fixed at its source (the two instructions above), and one face in twenty may

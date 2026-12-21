@@ -127,7 +127,7 @@ A command is anything the game answers in Telegram: `passport`, `saves`, `board`
                     "needed": 10, "works_from": 7, "works": true, "verdict": "it works"},
            "status": "Chapter 1 of 3 · 1 of 2 lamp faults found · 3 hours until the ship reaches the reef",
            "goal": "", "hero": "", "hint": "", "say": "…or tell me what you'd rather do.",
-           "title": "", "epigraph": "", "stats": "", "endings": null, "pin": "",
+           "title": "", "stats": "", "endings": null, "pin": "",
            "aside": false, "toast": "", "media": "", "url": "",
            "pictured": false, "of": 0,
            "choices": [{"key": "1", "label": "Climb to the lamp room", "emoji": "🧗",
@@ -135,8 +135,7 @@ A command is anything the game answers in Telegram: `passport`, `saves`, `board`
                         "risk": "harm"}]}}
 ```
 
-`epigraph` is set on a card that is the head of the shelf: two lines that have already
-begun a story, to be shown before the card's own words and set apart from them. Under an
+Under an
 ending, `hint` is the Game Master's line on it: for a story from the shelf, how many
 endings it has and how many of them this player has found.
 
@@ -230,13 +229,21 @@ against all there are: the ones found, plus the endings each story on the shelf 
 today that this player has not reached. An ending found under an earlier plan of a story
 is one found and keeps its arch; it is not counted toward the endings that story has
 today (`left`). A story on no shelf adds what was found of it and no more. `keepsakes`
-are the newest things kept, each with its story. `words` is what the screen says. Nothing in it says which ending is left, and no
-ending's hidden id is sent.
+is what was kept, the newest first and one for each story: the thing (`item`), its
+`story`, and that story's picture and colours (`art`, `look`) where it is on the shelf.
+`to_keep` is each story on the shelf that nothing is kept from yet (`story`, `art`,
+`look`): the app draws an empty place for each, so that the collection shows what is
+still to be had without saying how to have it. `words` is what the screen says:
+`kept_how` says what a keepsake is, and `kept_none` goes under an empty place. Nothing in
+it says which ending is left, and no ending's hidden id is sent.
 
-`GET /v1/home` sends the shelf's words in `words`, in the order they are said: `opening`
-(the two lines), `welcome` (at length to someone new, a line to someone who has played),
+`GET /v1/home` sends the shelf's words in `words`, in the order they are said: `welcome`
+(the Game Master, at length to someone new and in a line to someone who has played),
 `shelf` (what the stories are, and the question), `adults` (the age line, plain), and
-`word` (what stands under the name).
+`word` (what stands under the name). Nothing stands above the welcome. Each story in
+`worlds` carries its own two lines as `hook`, which the app sets under that story's name
+on its card: until 20 December two lines of a story stood at the head of the shelf, with
+nothing to say whose they were.
 
 - **`dice`** is the roll as a chat shows it, and **`roll`** the same roll as numbers, for
   the app to draw: the face the die landed on (`rolled`), the lowest face that works at

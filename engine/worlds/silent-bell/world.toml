@@ -76,7 +76,7 @@ kind = "read"
 [[cast]]
 name = "Ilse Brandt"
 concept = "the bell-ringer's apprentice"
-look = "a slight young woman in a wool coat too big for her, rope-callused hands, a tuning fork on a cord"
+look = "a slight woman of twenty-three in a heavy wool coat, rope-callused hands, a tuning fork on a cord"
 hp = 9
 inventory = ["tuning fork", "tower key"]
 stats = { wits = 2, agility = 1, spirit = 1, presence = 0, might = -1 }

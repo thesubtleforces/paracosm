@@ -132,12 +132,16 @@ where = "Met: {place}, chapter {n}"
 chapter = "Met in chapter {n}"
 
 [lobby]
-# The first thing on the shelf is two lines that have already begun a story: this one, the
-# game's own, on a first visit, and after that one from a story on the shelf (each story's
-# file has its "hook"). Then the Game Master. The line that says it is an AI is in its
-# first breath, and is not to be moved further down.
+# The shelf opens on the Game Master: who it is, that it is an AI (in its first breath, and
+# not to be moved further down), how the game is played, and then what to do. Two lines of
+# a story used to stand above all that, with nothing to say whose they were: in the private
+# test they "came out of nowhere". Each story's own two lines (the "hook" in its file) now
+# stand with that story. The game's own two are the front page's, where nothing follows
+# them but the game.
 opening = "The ferryman said three coins. You have two."
-welcome = "There you are. I'm the Game Master: an AI, which you should know. I tell the story and you are its hero: you say what you do, the dice have their say, and we both find out what happens."
+welcome = "Welcome in. I'm the Game Master: an AI, which you should know. I tell a story and you play its hero: you say what you do, the dice have their say when it is risky, and we both find out how it ends."
+# A story's own two lines, where one story is spoken of: under its name.
+hook = "“{hook}”"
 welcome_back = "There you are. I kept a light on."
 another = "Another, then."
 shelf = "{count} stories are ready, and each has more than one ending. What you choose, and how your luck runs, decides which you find. Which will it be? Pick one below, or describe a world of your own and I'll build it."
@@ -149,6 +153,7 @@ shelf_one_plain = "One story is ready. Begin it below, or describe a world of yo
 adults = "Stories can turn dark. By choosing one you confirm you are 18 or older and accept the terms (/terms)."
 pick = "Describe a world of your own below and I'll build it, or let me surprise you."
 ready = "Your story is ready."
+ready_world = "Your story is ready: {title}."
 begin = "Begin (I am 18 or over)"
 begin_world = "Begin {title} (I am 18 or over)"
 card = "{emoji} {title} · {genre}\n{pitch}"
@@ -291,8 +296,8 @@ too_late = "The story has begun, and it is {name}'s to finish."
 resting = "The table is resting until tomorrow. Its story is saved exactly where it is."
 # The first thing a group is told, when the game arrives or is let in. How a table plays
 # (``help``, below) is said with it: found only by asking for /help, it was found too late.
-hello = "There you are, all of you. I'm the Game Master: an AI, here to tell a story you play together."
-welcome = "There you are, all of you. I'm the Game Master: an AI, which you should know. I tell one story and each of you is a hero in it: you say what you do, the dice have their say, and we all find out what happens."
+hello = "Hello, all of you. I'm the Game Master: an AI, here to tell a story you play together."
+welcome = "Welcome in, all of you. I'm the Game Master: an AI, which you should know. I tell one story and each of you plays a hero in it: you say what you do, the dice have their say when it is risky, and we all find out how it ends."
 welcome_back = "There you are, all of you. I kept a light on."
 another = "Another, then."
 shelf = "{count} stories are ready, and each has more than one ending. What you choose together, and how your luck runs, decides which you find. Choose one for this table: whoever chooses it is the host."

@@ -697,9 +697,11 @@ class Engine:
     def _lobby(self, lead: str = "", *, table: bool = False) -> TurnOutcome:
         """The shelf of stories. ``table`` words it for a group, where whoever picks hosts.
 
-        It opens on two lines that have already begun a story, and then the Game Master
-        speaks: at length to someone new, who is told in its first breath that it is an
-        AI and how the game is played, and in a line to someone who has been before.
+        It opens on the Game Master, and nothing stands above it: at length to someone
+        new, who is told in its first breath that it is an AI and how the game is played,
+        and in a line to someone who has been before. A story's own two lines are not
+        here: six stories' worth would bury the question. They are shown where one story
+        is spoken of (a card a friend passed on, the story's card in the app).
         """
         worlds = self.worlds.playable()
         where = "table" if table else "lobby"
@@ -714,12 +716,7 @@ class Engine:
         choices = [Choice(key=f"start:{w.id}", label=w.title, emoji=w.emoji) for w in worlds]
         choices.append(Choice(key="build", label=self._t("build.button"), emoji=OWN_EMOJI))
         choices.append(Choice(key="surprise", label=self._t("build.surprise"), emoji="🎲"))
-        return TurnOutcome(
-            Reply(
-                kind="card", text="\n".join(lines), choices=tuple(choices),
-                extra={"epigraph": self.opening_line()},
-            )
-        )  # fmt: skip
+        return TurnOutcome(Reply(kind="card", text="\n".join(lines), choices=tuple(choices)))
 
     # -- the words at the head of the shelf ------------------------------------------------------
 
@@ -741,21 +738,6 @@ class Engine:
         if arriving is None:
             arriving = bool(getattr(self._acting, "arriving", True))
         return self._t(f"{where}.welcome_back" if arriving else f"{where}.another")
-
-    def opening_line(self, player_id: str | None = None) -> str:
-        """Two lines that have already begun a story, for the head of the shelf.
-
-        Someone new is given the game's own. Once they have played, it is a different one
-        from day to day: the game's own, or one from a story that is on the shelf now.
-        """
-        own = self._t("lobby.opening")
-        player_id = player_id or getattr(self._acting, "player_id", None)
-        if not self._been_before(player_id):
-            return own
-        lines = [own, *(w.hook for w in self.worlds.playable() if w.hook)]
-        day = int(self.svc.clock.now() // 86_400)
-        seed = hashlib.sha256(f"{player_id}:{day}".encode()).digest()
-        return lines[int.from_bytes(seed[:4], "big") % len(lines)]
 
     def branching(self) -> bool:
         """Whether every story on the shelf has more than one ending. The shelf says so
@@ -866,18 +848,21 @@ class Engine:
     def _confirm_card(
         self, key: str, title: str = "", lead: str = "", hook: str = ""
     ) -> TurnOutcome:
-        """One button that both confirms age and begins the story. ``hook`` is the two
-        lines of the story it begins, where it begins one: they stand at its head."""
+        """One button that both confirms age and begins the story. ``lead`` says which
+        story, where it begins one (a card a friend passed on), and ``hook`` is that
+        story's own two lines: they stand under its name, after the Game Master has said
+        who is speaking."""
         label = self._t("lobby.begin_world", title=title) if title else self._t("lobby.begin")
-        lines = [self.welcome(), "", self._t("lobby.ready"), self._t("lobby.adults")]
-        if lead:
-            lines = [lead, "", *lines]
+        ready = self._t("lobby.ready_world", title=title) if title else self._t("lobby.ready")
+        lines = [self.welcome(), "", lead or ready]
+        if hook:
+            lines.append(self._t("lobby.hook", hook=hook))
+        lines.extend(["", self._t("lobby.adults")])
         return TurnOutcome(
             Reply(
                 kind="card",
                 text="\n".join(lines),
                 choices=(Choice(key=key, label=label, emoji="▶️"),),
-                extra={"epigraph": hook or self.opening_line()},
             )
         )
 

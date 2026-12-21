@@ -111,7 +111,7 @@ export default function TableScreen() {
           <View style={styles.who}>
             {hero.face ? (
               // The hero's own face, in the one shape: drawn once, when the story was made.
-              <Arch width={64} rise={0.9} uri={api.absolute(hero.face)} label={hero.look} testID="hero-face" />
+              <Arch width={64} rise={0.9} face uri={api.absolute(hero.face)} label={hero.look} testID="hero-face" />
             ) : null}
             <View style={styles.fill}>
               <Text style={styles.heading} accessibilityRole="header">

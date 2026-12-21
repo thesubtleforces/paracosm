@@ -84,7 +84,7 @@ class World:
     first_objectives: list[dict[str, Any]] = field(default_factory=list)  # id, label, total
     first_chapter_title: str = ""
     clock: dict[str, Any] | None = None
-    hook: str = ""  # two lines that have already begun the story, for the head of the shelf
+    hook: str = ""  # two lines that have already begun the story: shown with it, under its name
     # The story's own colours, for the app to wear while it is played (media/palette.py).
     # Empty: the quiet look.
     look: dict[str, str] = field(default_factory=dict)

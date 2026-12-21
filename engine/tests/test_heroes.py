@@ -170,7 +170,11 @@ def test_a_face_is_asked_for_close_and_of_an_adult() -> None:
         f"{HOUSE['gouache']}. Alpine blues and lantern gold. {PORTRAIT}: a small, unhurried "
         f"woman in rubber boots, keys at her belt. {FRAMED} {SKIN} {NEVER}"
     )
-    assert "of an adult" in PORTRAIT and "head and shoulders only" in PORTRAIT
+    assert "of an adult" in PORTRAIT and "from the chest up" in PORTRAIT
+    # A face is shown in an arch, rounded where the head is: the head is asked for small,
+    # with room above it. Asked for close, every one lost its crown to the arch.
+    assert "the head takes up about a third of the picture's height" in PORTRAIT
+    assert "plain background above the hair" in PORTRAIT and "filling" not in PORTRAIT
     assert "Nothing below the chest" in FRAMED and "Plain background" in FRAMED
 
 

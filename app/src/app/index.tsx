@@ -6,7 +6,7 @@ import { useAsk } from '@/components/card-screen';
 import { HeroChoice } from '@/components/hero-choice';
 import { ReplyView } from '@/components/reply-view';
 import { Icon } from '@/components/icon';
-import { Body, Busy, Button, Card, Epigraph, Muted, Name, Said, Screen } from '@/components/ui';
+import { Body, Busy, Button, Card, Epigraph, Heading, Muted, Name, Said, Screen, Told } from '@/components/ui';
 import { Colors, Fonts, Spacing } from '@/constants/theme';
 import type { Choice, Home, World } from '@/lib/api';
 import { useWear } from '@/lib/look';
@@ -95,12 +95,13 @@ export default function HomeScreen() {
   return (
     <Screen>
       <Name word={home.words.word} />
-      <Epigraph>{home.words.opening}</Epigraph>
+      {/* The Game Master speaks first, and nothing stands above it: two lines of a story
+          did, with nothing to say whose they were. Each story's own are on its card. */}
       <Said testID="welcome">{home.words.welcome}</Said>
       {problem ? <Body style={styles.problem}>{problem}</Body> : null}
       {home.open ? (
         <Card>
-          <Muted>Your story</Muted>
+          <Muted style={styles.kicker}>Your story</Muted>
           <Body style={styles.strong}>{home.open.title}</Body>
           <View style={styles.own}>
             <Icon name="goal" size={18} colour={Colors.accent} />
@@ -131,7 +132,10 @@ export default function HomeScreen() {
               />
             </Card>
           ) : null}
-          <Body testID="shelf">{home.words.shelf ?? 'Choose a story'}</Body>
+          {/* The stories are a part of the screen with a name of its own, and the line
+              under it is the Game Master's still: in its face, not a label's. */}
+          <Heading testID="shelf-heading">On the shelf</Heading>
+          <Told testID="shelf">{home.words.shelf ?? 'Choose a story'}</Told>
           {home.worlds.map((world) => (
             <Pressable
               key={world.id}
@@ -151,6 +155,11 @@ export default function HomeScreen() {
                 <View style={styles.worldText}>
                   {world.genre ? <Muted style={styles.kicker}>{world.genre}</Muted> : null}
                   <Body style={styles.worldTitle}>{world.title}</Body>
+                  {/* The story's own two lines, under its name, where it is plain whose
+                      they are. Then who you are in it and what you must do. */}
+                  <Epigraph small testID={`hook-${world.id}`}>
+                    {world.hook}
+                  </Epigraph>
                   <Muted>{world.pitch}</Muted>
                 </View>
               </Card>

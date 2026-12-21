@@ -639,10 +639,14 @@ test('a scene that introduces someone says so under its words, with their face w
   expect(within(screen.getByTestId('met-several')).getAllByTestId('met')).toHaveLength(2);
   expect(rows[0]).toHaveStyle({ width: '50%' });
   expect(within(rows[0]).getByText('Orla Venn')).toBeTruthy();
-  // Her face, from the game's own address made whole, a little larger than its arch.
+  // Her face, from the game's own address made whole, a little larger than its arch and
+  // hung from the arch's top, where her head is: the arch is 46 wide and 54 tall, so the
+  // square it is cut from is 54 x 1.19 across, centred, and a sliver of it is above.
   const face = within(rows[0]).getByTestId('met-face-picture', { includeHiddenElements: true });
   expect(face.props.source).toEqual({ uri: 'http://game/v1/face/drowned-light/0123456789abcdef0123456789abcdef.jpg' });
-  expect(face).toHaveStyle({ transform: [{ scale: 1.19 }] });
+  const side = 54 * 1.19;
+  expect(face).toHaveStyle({ position: 'absolute', width: side, height: side, left: (46 - side) / 2, top: -side * 0.02 });
+  expect(face.props.style).not.toEqual(expect.arrayContaining([expect.objectContaining({ transform: expect.anything() })]));
   // Someone with no face is still said to have been met, under the story's own light.
   expect(within(rows[1]).getByText('Old Tam')).toBeTruthy();
   expect(within(rows[1]).queryByTestId('met-face-picture', { includeHiddenElements: true })).toBeNull();

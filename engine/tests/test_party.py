@@ -133,8 +133,8 @@ def everything_on_disk(home: Path) -> bytes:
 def test_a_host_opens_a_table_and_the_others_take_their_seats(bench: Bench) -> None:
     bench.say(GROUP, ALICE, "/start")
     shelf = bench.last(GROUP)
-    assert "I tell one story and each of you is a hero in it" in shelf.text
-    assert shelf.text.startswith("<i>The ferryman said three coins. You have two.</i>")
+    assert shelf.text.startswith("Welcome in, all of you. I'm the Game Master: an AI,")
+    assert "I tell one story and each of you plays a hero in it" in shelf.text
     assert "whoever chooses it is the host." in shelf.text and "18 or older" in shelf.text
 
     press(bench, ALICE, "The Drowned Light")
@@ -1103,7 +1103,7 @@ def test_the_bot_says_hello_once_where_it_is_welcome_and_nothing_where_it_is_not
 
     added(GROUP, ALICE)
     hello = bench.last(GROUP).text
-    assert hello.startswith("There you are, all of you. I'm the Game Master: an AI")
+    assert hello.startswith("Hello, all of you. I'm the Game Master: an AI")
     # How a table plays is the first thing a group reads, not something found under /help.
     assert "How we play at a table:" in hello
     assert "• Send /start and choose a story." in hello

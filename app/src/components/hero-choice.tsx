@@ -114,6 +114,7 @@ export function HeroChoice({ world, words, adults, absolute, busy, problem, onBe
                 <Arch
                   width={cell - 8}
                   rise={FACE_RISE}
+                  face
                   uri={each.face ? absolute(each.face) : ''}
                   look={world.look}
                   testID={`hero-face-${index}`}

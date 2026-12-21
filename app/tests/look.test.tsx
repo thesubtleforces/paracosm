@@ -1,9 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 
 import HomeScreen from '@/app/index';
 import StoryScreen from '@/app/story';
 import TableScreen from '@/app/table';
+import { Arch, FACE_TOP, hung } from '@/components/arch';
 import { Body, Button, Card } from '@/components/ui';
 import { Colors } from '@/constants/theme';
 import type { Home, Look, Reply, TableView } from '@/lib/api';
@@ -607,4 +608,25 @@ test('a table whose story has none is quiet', async () => {
   await open(<TableScreen />, { 'GET /v1/home': [HOME], 'GET /v1/table': [{ status: 200, body: table() }] });
   await screen.findByText('The Road to Saffron Gate');
   expect(worn()).toBe(`${Colors.background} ${Colors.accent} dark`);
+});
+
+// -- a face in its arch ------------------------------------------------------------------------
+
+test('a face is hung from the top of its arch, whatever the arch’s shape', () => {
+  // Wider than tall, as where a hero is chosen: the square is as wide as the arch.
+  expect(hung(100, 80)).toEqual({ width: 100, height: 100, left: 0, top: -100 * FACE_TOP });
+  // Taller than wide, as beside a name: as tall as the arch, and centred from side to side.
+  expect(hung(46, 54)).toEqual({ width: 54, height: 54, left: -4, top: -54 * FACE_TOP });
+  // Drawn larger, it grows sideways and downward: the top stays where the head is.
+  const large = hung(100, 94, 1.19);
+  expect(large.width).toBeCloseTo(119);
+  expect(large.left).toBeCloseTo(-9.5);
+  expect(large.top).toBeCloseTo(-119 * FACE_TOP);
+  expect(FACE_TOP).toBeLessThan(0.05);
+});
+
+test('a picture that is no face is fitted to the middle of its arch, as before', async () => {
+  await render(<Arch width={120} uri="http://game/v1/art/w/opening.jpg" testID="story" />);
+  const picture = screen.getByTestId('story-picture', { includeHiddenElements: true });
+  expect(StyleSheet.flatten(picture.props.style)).toEqual({ width: '100%', height: '100%' });
 });

@@ -21,6 +21,7 @@ drawn.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from pathlib import Path
 
@@ -52,6 +53,41 @@ def face_name(style: str, look: str) -> str:
 
 def folder(spines_dir: Path, world_id: str) -> Path:
     return spines_dir / world_id / FACES_DIR
+
+
+# How a face is framed has changed once: drawn close, every head lost its crown to the
+# arch it is shown in. A face keeps its name when it is drawn again (the name comes from
+# what it was drawn from), so which faces were drawn under today's framing is written
+# down beside them, and the others are drawn again, once, by the next update.
+FRAMING = 2
+FRAMED_FILE = "framing.json"
+
+
+def framed(spines_dir: Path, world_id: str) -> set[str]:
+    """The faces beside a story's plan that were drawn under today's framing."""
+    try:
+        noted = json.loads((folder(spines_dir, world_id) / FRAMED_FILE).read_text("utf-8"))
+    except (OSError, ValueError):
+        return set()
+    if not isinstance(noted, dict) or noted.get("framing") != FRAMING:
+        return set()
+    names = noted.get("faces")
+    return {name for name in names if isinstance(name, str)} if isinstance(names, list) else set()
+
+
+def note_framed(spines_dir: Path, world_id: str, name: str) -> None:
+    """Write down that a face has been drawn under today's framing."""
+    names = sorted(framed(spines_dir, world_id) | {name})
+    place = folder(spines_dir, world_id)
+    place.mkdir(parents=True, exist_ok=True)
+    partial = place / (FRAMED_FILE + ".partial")
+    partial.write_text(json.dumps({"framing": FRAMING, "faces": names}), encoding="utf-8")
+    partial.replace(place / FRAMED_FILE)
+
+
+def current(spines_dir: Path, world_id: str, name: str) -> bool:
+    """Whether a face is there and was drawn as faces are drawn today."""
+    return find(spines_dir, world_id, name) is not None and name in framed(spines_dir, world_id)
 
 
 def find(spines_dir: Path, world_id: str, name: str) -> Path | None:

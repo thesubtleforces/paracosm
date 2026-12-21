@@ -108,7 +108,7 @@ stats = { agility = 2, wits = 1, might = 1, spirit = 0, presence = -1 }
 [[cast]]
 name = "Hale Corbin"
 concept = "a herald with a banner and nobody left to carry it for"
-look = "a straight-backed young captain in a mud-spattered tabard over mail, a furled banner over one shoulder"
+look = "a straight-backed captain of twenty-six in a mud-spattered tabard over mail, a furled banner over one shoulder"
 hp = 9
 inventory = ["company banner", "pouch of sealed orders"]
 stats = { presence = 2, agility = 1, spirit = 1, wits = 0, might = -1 }

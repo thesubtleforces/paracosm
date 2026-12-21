@@ -116,7 +116,7 @@ stats = { presence = 2, wits = 1, spirit = 1, might = 0, agility = -1 }
 [[cast]]
 name = "Bridie Calloway"
 concept = "the new housemaid, a week into the job"
-look = "a small, quick young woman in a starched apron a size too large, sleeves pinned, eyes that miss nothing"
+look = "a slight, quick woman of twenty-five in a starched apron, sleeves pinned back, eyes that miss nothing"
 hp = 9
 inventory = ["ring of pantry keys", "stub of candle"]
 stats = { wits = 2, spirit = 1, agility = 1, presence = 0, might = -1 }

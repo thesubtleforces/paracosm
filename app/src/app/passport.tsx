@@ -1,7 +1,8 @@
 /**
  * The passport: every ending found, each in the arch of its story, the ones not found yet
- * as empty arches, and what was kept. Drawn from what the game sends; a game too old to
- * send it is asked for the same things as a card of words.
+ * as empty arches, and what was kept: one thing from each story finished, with an empty
+ * place for each story on the shelf that nothing has been kept from yet. Drawn from what
+ * the game sends; a game too old to send it is asked for the same things as a card of words.
  */
 
 import { router } from 'expo-router';
@@ -18,6 +19,8 @@ import { useSession } from '@/lib/session';
 
 const ACROSS = 3;
 const GAP = Spacing.two + 4;
+/** A keepsake's arch is smaller than an ending's: four to a row, so the two are not taken for each other. */
+const KEPT_ACROSS = 4;
 
 export default function PassportScreen() {
   const { api } = useSession();
@@ -62,6 +65,7 @@ export default function PassportScreen() {
 
   const column = Math.min(width, MaxContentWidth) - Spacing.three * 2;
   const arch = Math.floor((column - GAP * (ACROSS - 1)) / ACROSS);
+  const small = Math.floor((column - GAP * (KEPT_ACROSS - 1)) / KEPT_ACROSS);
   const again = async (data: string) => {
     setBusy(true);
     setProblem('');
@@ -74,6 +78,9 @@ export default function PassportScreen() {
       setBusy(false);
     }
   };
+  // A place for each story on the shelf that nothing has been kept from yet. (An empty
+  // passport is one line from the Game Master, and no rows of empty places under it.)
+  const places = book.to_keep ?? [];
   // An empty arch for each ending still to find, a row's worth at most for one story.
   const unfound = book.unfound.flatMap((story) =>
     Array.from({ length: Math.min(story.left, ACROSS) }, (_, index) => ({ ...story, key: `${story.world}-${index}` })),
@@ -127,21 +134,40 @@ export default function PassportScreen() {
         </>
       )}
 
-      {book.keepsakes.length ? (
+      {book.keepsakes.length || (places.length && book.endings.length) ? (
         <View style={styles.kept}>
           <Text style={styles.kicker} accessibilityRole="header">
             {book.words.kept}
           </Text>
-          {book.keepsakes.map((kept, index) => (
-            <View key={`${kept.item}-${index}`} style={styles.keepsake} testID="keepsake">
-              <View style={styles.chip} />
-              <View style={styles.keepsakeWords}>
-                <Body>{kept.item}</Body>
-                <Muted>{book.words.kept_from.replace('{title}', kept.story)}</Muted>
+          {/* What a keepsake is: said here, because nothing else on the page does. */}
+          <Muted style={styles.line}>{book.words.kept_how || book.words.carried}</Muted>
+          <View style={styles.grid}>
+            {book.keepsakes.map((kept, index) => (
+              // Each in an arch of its story's own light: something carried out of it.
+              <View
+                key={`${kept.story}-${index}`}
+                style={{ width: small }}
+                accessible
+                accessibilityLabel={`${kept.item}. ${book.words.kept_from.replace('{title}', kept.story)}`}
+                testID="keepsake">
+                <Arch width={small} look={kept.look ?? null} />
+                <Text style={styles.item}>{kept.item}</Text>
+                <Muted style={styles.story}>{kept.story}</Muted>
               </View>
-            </View>
-          ))}
-          <Muted style={styles.carried}>{book.words.carried}</Muted>
+            ))}
+            {places.map((place) => (
+              <View
+                key={`place-${place.story}`}
+                style={{ width: small }}
+                accessible
+                accessibilityLabel={`${book.words.kept_none ?? ''}: ${place.story}`}
+                testID="keepsake-place">
+                <Arch width={small} empty />
+                <Muted style={styles.notYet}>{book.words.kept_none ?? ''}</Muted>
+                <Muted style={styles.story}>{place.story}</Muted>
+              </View>
+            ))}
+          </View>
         </View>
       ) : null}
       {problem ? <Body style={styles.problem}>{problem}</Body> : null}
@@ -176,25 +202,7 @@ const styles = StyleSheet.create({
   story: { fontSize: 12.5, lineHeight: 17, marginTop: 2 },
   notYet: { fontSize: 14, lineHeight: 19, marginTop: Spacing.two },
   pressed: { opacity: 0.6 },
-  kept: { gap: Spacing.two },
-  keepsake: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.three - 2,
-    paddingVertical: Spacing.two + 2,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: Colors.line,
-  },
-  // A small arch of lamplight: something carried out.
-  chip: {
-    width: 26,
-    height: 28,
-    borderTopLeftRadius: 13,
-    borderTopRightRadius: 13,
-    backgroundColor: Colors.accent,
-    opacity: 0.85,
-  },
-  keepsakeWords: { flex: 1 },
-  carried: { marginTop: Spacing.one },
+  kept: { gap: Spacing.two + 2 },
+  item: { color: Colors.text, fontFamily: Fonts.sansBold, fontSize: 13, lineHeight: 17, marginTop: Spacing.two },
   problem: { color: Colors.danger },
 });

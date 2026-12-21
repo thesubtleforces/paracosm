@@ -64,8 +64,6 @@ export type Reply = {
   say: string;
   pin: string;
   title: string;
-  /** Two lines that have already begun a story, at the head of the shelf. */
-  epigraph?: string;
   goal: string;
   hero: string;
   stats: string;
@@ -115,14 +113,14 @@ export type Home = {
   daily: { serial: string; chapter: number; title: string; begun: boolean; finished: boolean } | null;
   news: { title: string; kind: string; at: number }[];
   last_seq: number;
-  /** `shelf` is the line before the stories: what they are, and that one is chosen. */
-  /** What the shelf says, in order: two lines of a story, the greeting, what the stories
-   *  are, the age line. ``opening`` and ``word`` are absent from an older game. */
+  /** What the shelf says, in order: the Game Master's greeting, what the stories are
+   *  (``shelf``: the line before them, which also asks for one to be chosen), the age
+   *  line. ``word`` goes under the name. ``shelf`` and ``word`` are absent from an older
+   *  game. */
   words: {
     welcome: string;
     adults: string;
     shelf?: string;
-    opening?: string;
     word?: string;
     /** Choosing who to play. ``line``, ``best`` and ``begin`` have a blank each for the
      *  app to fill: ``{count}``, ``{stat}``, ``{name}``. Absent from an older game. */
@@ -134,7 +132,11 @@ export type Home = {
 export type World = {
   id: string;
   title: string;
+  /** Who the player is in it, what they must do and what is at stake. */
   pitch: string;
+  /** The story's own two lines, which have already begun it: shown under its name. Absent
+   *  from an older game, and empty for a story that has none. */
+  hook?: string;
   genre?: string;
   emoji: string;
   art: string;
@@ -194,13 +196,20 @@ export type PassportView = {
   of: number;
   endings: FoundEnding[];
   unfound: Unfound[];
-  keepsakes: { item: string; story: string }[];
+  /** One thing from each story finished, the newest first, in its story's own colours. */
+  keepsakes: { item: string; story: string; art?: string; look?: Look | null }[];
+  /** A place for each story on the shelf that nothing has been kept from yet. An older game sends none. */
+  to_keep?: { story: string; art?: string; look?: Look | null }[];
   /** What the screen says, in the game's own words. */
   words: {
     line: string;
     count: string;
     not_yet: string;
     kept: string;
+    /** What a keepsake is, under that heading. An older game does not say. */
+    kept_how?: string;
+    /** Under a place nothing is in yet. */
+    kept_none?: string;
     /** With ``{title}`` where the story's name goes. */
     kept_from: string;
     carried: string;

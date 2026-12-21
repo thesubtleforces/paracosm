@@ -310,7 +310,7 @@ def test_the_sites_front_page_is_told_where_the_game_can_be_played(rig: Rig) -> 
         "promise_more": "What you choose, and how your luck runs, decides which ending you find.",
         "plain": "An AI writes the story. This game is for adults.",
     }
-    assert words["welcome"].startswith("There you are. I'm the Game Master: an AI,")
+    assert words["welcome"].startswith("Welcome in. I'm the Game Master: an AI,")
     # What fills the blanks in the app's own pages of terms and notices.
     assert legal["seller"] == "the maker of Paracosm" and legal["version"] == "draft-1"
     assert legal["draft"] is True and legal["contact"] == "/support in the game"
@@ -424,6 +424,8 @@ def test_a_story_is_played_through_the_api_from_the_shelf_to_its_ending(rig: Rig
             "the lamp before it strikes."
         ),
         "genre": "storm-night mystery",
+        # Its own two lines, to stand on its card under its name.
+        "hook": "The lamp has gone dark. Out past the reef, a ship is still coming.",
         "art": f"/v1/art/{DEMO_ID}/opening.jpg", "data": f"c1:0:start:{DEMO_ID}",
     }  # fmt: skip
     # Who can be played, and the colours worn while one is chosen (more of both below).
@@ -432,8 +434,9 @@ def test_a_story_is_played_through_the_api_from_the_shelf_to_its_ending(rig: Rig
     assert app.call("GET", home["worlds"][0]["art"], raw=True) == (200, ART)
     # The app's first screen says what the stories are before it shows them, as the chat does.
     assert home["words"]["shelf"].startswith("One story is ready, and it has more than one ending.")
-    assert home["words"]["welcome"].startswith("There you are. I'm the Game Master: an AI,")
-    assert home["words"]["opening"] == "The ferryman said three coins. You have two."
+    assert home["words"]["welcome"].startswith("Welcome in. I'm the Game Master: an AI,")
+    # The shelf opens on the Game Master: no lines of a story are sent to stand above it.
+    assert "opening" not in home["words"]
     assert home["words"]["word"] == "n. a richly detailed imaginary world."
 
     shelf = app.turn("start")
@@ -627,6 +630,11 @@ def test_the_passport_is_sent_as_arches_to_draw_and_is_each_players_own(rig: Rig
     status, empty = app.call("GET", "/v1/passport")
     assert status == 200 and empty["found"] == 0 and empty["endings"] == [] == empty["unfound"]
     assert empty["keepsakes"] == [] and empty["of"] == 2  # the story on the shelf has two
+    # A collection shows what it has room for: a place for the one story on the shelf.
+    assert empty["to_keep"] == [
+        {"story": "The Drowned Light", "art": f"/v1/art/{DEMO_ID}/opening.jpg",
+         "look": {**DEMO_LOOK, "light": False}}
+    ]  # fmt: skip
     assert empty["words"]["empty"].startswith("Your passport is empty.")
 
     scene = app.tap(app.turn("start")["reply"], "The Drowned Light")["reply"]
@@ -646,8 +654,13 @@ def test_the_passport_is_sent_as_arches_to_draw_and_is_each_players_own(rig: Rig
     again = app.turn("tap", data=left["data"])["reply"]
     assert again["kind"] == "scene" and again["text"].startswith("Rain comes sideways")
     # What was kept, and the words the screen says, which are the game's own.
-    assert book["keepsakes"] and book["keepsakes"][0]["story"] == "The Drowned Light"
+    (kept,) = book["keepsakes"]
+    assert kept["story"] == "The Drowned Light" and kept["item"]
+    assert kept["art"] == found["art"] and kept["look"] == found["look"]  # in its story's colours
+    assert book["to_keep"] == []  # its place is filled
     words = book["words"]
+    assert words["kept_how"].startswith("One thing from each story you finish.")
+    assert words["kept_none"] == "Nothing kept yet"
     assert words["count"] == "Endings found · 1 of 2" and words["not_yet"] == "Not found yet"
     assert words["kept_from"] == "Kept from {title}" and words["founder"] == ""
     assert "door" not in json.dumps(book).lower()  # a story is never called one
@@ -666,7 +679,7 @@ def test_the_passport_is_sent_as_arches_to_draw_and_is_each_players_own(rig: Rig
                            endings_total=2, turns=9)  # fmt: skip
     rig.svc.passport.stamp(player.id, world_id=DEMO_ID, title="The Drowned Light",
                            ending_id=first.ending_id, ending_title=first.ending_title,
-                           endings_total=2, turns=12)  # fmt: skip
+                           endings_total=2, keepsake="a brass whistle", turns=12)  # fmt: skip
     # (It had three endings. It cannot be gone back to, so the other two are not counted
     # among the ones there are to find.)
     rig.svc.passport.stamp(player.id, world_id="w_own", title="A Story Of Their Own",
@@ -681,7 +694,13 @@ def test_the_passport_is_sent_as_arches_to_draw_and_is_each_players_own(rig: Rig
     own = next(e for e in book["endings"] if e["world"] == "w_own")
     assert own["art"] == "" and own["look"] is None
     assert book["unfound"] == []  # both of the shelf story's endings are found now
-    assert book["keepsakes"][0] == {"item": "a shell", "story": "A Story Of Their Own"}
+    # One thing from each story, the newest first; a story of their own has no picture.
+    assert book["keepsakes"][0] == {
+        "item": "a shell", "story": "A Story Of Their Own", "art": "", "look": None,
+    }  # fmt: skip
+    assert [k["story"] for k in book["keepsakes"]] == ["A Story Of Their Own", "The Drowned Light"]
+    # A story finished twice has one place, and the newest thing kept from it is in it.
+    assert book["keepsakes"][1]["item"] == "a brass whistle"
 
 
 def test_an_ending_found_under_an_earlier_plan_is_kept_and_not_counted_toward_todays(

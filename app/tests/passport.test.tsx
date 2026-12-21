@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
-import { Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 
 import PassportScreen from '@/app/passport';
 import type { Home, Look, PassportView } from '@/lib/api';
@@ -37,6 +37,8 @@ const words: PassportView['words'] = {
   count: 'Endings found · 2 of 16',
   not_yet: 'Not found yet',
   kept: 'What you kept',
+  kept_how: 'One thing from each story you finish. The newest goes with your hero into the next.',
+  kept_none: 'Nothing kept yet',
   kept_from: 'Kept from {title}',
   carried: 'The newest one goes with your hero into the next story.',
   empty: 'Your passport is empty. Finish a story and its ending is stamped here, with something to keep.',
@@ -57,7 +59,12 @@ const book: PassportView = {
     { world: 'silent-bell', story: 'The Silent Bell', left: 2, data: 'c1:0:start:silent-bell',
       art: '/v1/art/silent-bell/opening.jpg', look: BELL },
   ],
-  keepsakes: [{ item: 'a tuning fork, still humming', story: 'The Silent Bell' }],
+  keepsakes: [{ item: 'a tuning fork, still humming', story: 'The Silent Bell', art: '/v1/art/silent-bell/opening.jpg', look: BELL }],
+  // The shelf's other stories: a place each, until something is kept from them.
+  to_keep: [
+    { story: 'The Glass Ledger', art: '/v1/art/glass-ledger/opening.jpg', look: null },
+    { story: 'Six Lights Below', art: '', look: null },
+  ],
   words,
 };
 
@@ -111,10 +118,24 @@ test('the passport is drawn: each ending found in an arch, the ones not found ye
   // Two endings of The Silent Bell are still to find: an empty arch each.
   expect(screen.getAllByTestId('ending-unfound')).toHaveLength(2);
   expect(screen.getAllByLabelText('Not found yet: The Silent Bell')).toHaveLength(2);
-  // What was kept, and where from, in the game's own words.
-  expect(screen.getByText('a tuning fork, still humming')).toBeTruthy();
-  expect(screen.getByText('Kept from The Silent Bell')).toBeTruthy();
-  expect(screen.getByText('The newest one goes with your hero into the next story.')).toBeTruthy();
+  // What was kept is a collection: what a keepsake is, said once; each thing kept, under
+  // an arch of its story's own light; and an empty place for each story on the shelf that
+  // nothing has been kept from yet.
+  expect(screen.getByText('One thing from each story you finish. The newest goes with your hero into the next.')).toBeTruthy();
+  const kept = screen.getAllByTestId('keepsake');
+  expect(kept).toHaveLength(1);
+  expect(within(kept[0]).getByText('a tuning fork, still humming')).toBeTruthy();
+  expect(within(kept[0]).getByText('The Silent Bell')).toBeTruthy();
+  expect(screen.getByLabelText('a tuning fork, still humming. Kept from The Silent Bell')).toBeTruthy();
+  const places = screen.getAllByTestId('keepsake-place');
+  expect(places).toHaveLength(2);
+  expect(within(places[0]).getByText('Nothing kept yet')).toBeTruthy();
+  expect(within(places[0]).getByText('The Glass Ledger')).toBeTruthy();
+  expect(screen.getByLabelText('Nothing kept yet: Six Lights Below')).toBeTruthy();
+  // A keepsake's arch is smaller than an ending's, so the two are not taken for each other.
+  const small = StyleSheet.flatten(kept[0].props.style).width;
+  const large = StyleSheet.flatten(screen.getAllByTestId('ending-found')[0].props.style).width;
+  expect(small).toBeLessThan(large);
   // No founder's badge for someone who is not one, and a story is never called a door.
   expect(screen.queryByTestId('founder')).toBeNull();
   expect(screen.queryByText(/door/i)).toBeNull();
@@ -158,4 +179,28 @@ test('a game from before the passport was drawn is asked for it as a card of wor
   await screen.findByText('Your passport');
   expect(screen.getByText(/The Silent Bell: 1 of 3/)).toBeTruthy();
   expect(calls.some((call) => call.method === 'POST' && call.body?.name === 'passport')).toBe(true);
+});
+
+test('a game from before the collection still shows what was kept, and no empty places', async () => {
+  const older: PassportView = {
+    ...book,
+    keepsakes: [{ item: 'a tuning fork, still humming', story: 'The Silent Bell' }],
+    to_keep: undefined,
+    words: { ...words, kept_how: undefined, kept_none: undefined },
+  };
+  await open({ 'GET /v1/passport': [{ status: 200, body: older }] });
+  await screen.findByText('Endings found · 2 of 16');
+  expect(screen.getAllByTestId('keepsake')).toHaveLength(1);
+  expect(screen.queryByTestId('keepsake-place')).toBeNull();
+  // What it used to say under the list stands where the new words would.
+  expect(screen.getByText('The newest one goes with your hero into the next story.')).toBeTruthy();
+});
+
+test('with nothing kept yet, the places are shown all the same', async () => {
+  const fresh: PassportView = { ...book, keepsakes: [] };
+  await open({ 'GET /v1/passport': [{ status: 200, body: fresh }] });
+  await screen.findByText('Endings found · 2 of 16');
+  expect(screen.getByText('What you kept')).toBeTruthy();
+  expect(screen.queryByTestId('keepsake')).toBeNull();
+  expect(screen.getAllByTestId('keepsake-place')).toHaveLength(2);
 });

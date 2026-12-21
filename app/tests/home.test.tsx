@@ -34,6 +34,7 @@ const home: Home = {
     {
       id: 'drowned-light', title: 'The Drowned Light', genre: 'storm-night mystery', emoji: '🌊', art: '',
       pitch: 'You are the keeper’s apprentice. Relight the lamp before a ship strikes the reef.',
+      hook: 'The lamp went out an hour ago. There is a ship out there that does not know it.',
       data: 'c1:0:start:drowned-light',
     },
   ],
@@ -41,7 +42,6 @@ const home: Home = {
   news: [],
   last_seq: 0,
   words: {
-    opening: 'Someone has cut the clapper out of the great bell. The festival is in three days.',
     welcome: 'There you are. I kept a light on.',
     adults: 'For adults.',
     shelf: 'One story is ready, and it has more than one ending. Begin it below, or describe a world of your own and I\u2019ll build it.',
@@ -98,24 +98,94 @@ test('the first screen says what the stories are before it shows them, and what 
 });
 
 test('a game that does not yet send the line still has a heading over its stories', async () => {
-  await open([], { ...home, words: { welcome: 'Paracosm.', adults: 'For adults.' } });
+  const { hook: _, ...older } = home.worlds[0];
+  await open([], { ...home, worlds: [older], words: { welcome: 'Paracosm.', adults: 'For adults.' } });
   expect(screen.getByTestId('shelf').props.children).toContain('Choose a story');
   // And an older game sends no story lines and no word under the name: neither is made up.
-  expect(screen.queryByTestId('epigraph')).toBeNull();
+  expect(screen.queryByTestId('hook-drowned-light')).toBeNull();
   expect(screen.queryByTestId('the-word')).toBeNull();
 });
 
-test('the shelf opens on two lines of a story, then the Game Master, with the word under the name', async () => {
+type Drawn = { type: string; props: Record<string, unknown>; children: (Drawn | string)[] | null };
+type Tree = Drawn | Drawn[] | string | null;
+
+/** Every piece of text under a part of the screen, in the order it is read: by its name
+ *  where it has one, by its words where it has not. */
+function texts(node: Tree, into: string[] = []): string[] {
+  if (!node || typeof node === 'string') return into;
+  if (Array.isArray(node)) node.forEach((each) => texts(each, into));
+  else if (node.type === 'Text') into.push(String(node.props.testID ?? (node.children ?? []).join('')));
+  else (node.children ?? []).forEach((child) => texts(child, into));
+  return into;
+}
+
+/** The part of the screen with that name. */
+function part(node: Tree, testID: string): Drawn | null {
+  if (!node || typeof node === 'string') return null;
+  if (Array.isArray(node)) return node.map((each) => part(each, testID)).find(Boolean) ?? null;
+  if (node.props.testID === testID) return node;
+  return part(node.children as Tree, testID);
+}
+
+const drawn = () => screen.toJSON() as Tree;
+
+test('the shelf opens on the Game Master, with the word under the name and nothing above the welcome', async () => {
   await open([]);
-  // A line each: where the first ends, the second begins.
-  expect(screen.getByTestId('epigraph').props.children).toBe(
-    'Someone has cut the clapper out of the great bell.\nThe festival is in three days.',
-  );
-  expect(screen.getByTestId('epigraph').props.accessibilityLabel).toBe(home.words.opening);
   expect(screen.getByTestId('welcome').props.children).toBe('There you are. I kept a light on.');
   expect(screen.getByTestId('the-word').props.children).toBe('n. a richly detailed imaginary world.');
   expect(screen.getByText('Or tell me about a world of your own')).toBeTruthy();
   expect(screen.getByTestId('lantern')).toBeTruthy(); // the Game Master's face, beside what it says
+  // From the private test: two lines of a story stood here, above who was speaking, with
+  // nothing to say whose they were. "It comes out of nowhere."
+  expect(screen.queryByTestId('epigraph')).toBeNull();
+  // The name is drawn; the first words on the screen are the word under it, then the welcome.
+  expect(texts(drawn()).slice(0, 2)).toEqual(['the-word', 'welcome']);
+});
+
+test('a story’s own two lines stand on its card, under its name and before who you are in it', async () => {
+  await open([]);
+  const lines = screen.getByTestId('hook-drowned-light');
+  // A line each: where the first ends, the second begins. Read out, they are one sentence after another.
+  expect(lines.props.children).toBe('The lamp went out an hour ago.\nThere is a ship out there that does not know it.');
+  expect(lines.props.accessibilityLabel).toBe(home.worlds[0].hook);
+  // In the story's face, at the size of the card and not of a page's head.
+  expect(StyleSheet.flatten(lines.props.style)).toMatchObject({ fontFamily: 'Newsreader_400Regular_Italic', fontSize: 16.5 });
+  expect(texts(part(drawn(), 'world-drowned-light'))).toEqual([
+    'storm-night mystery',
+    'The Drowned Light',
+    'hook-drowned-light',
+    'You are the keeper’s apprentice. Relight the lamp before a ship strikes the reef.',
+  ]);
+});
+
+test('the stories are a part of the screen with a heading, and the line under it is the Game Master’s', async () => {
+  await open([]);
+  const heading = screen.getByTestId('shelf-heading');
+  expect(heading.props.children).toBe('On the shelf');
+  expect(heading.props.accessibilityRole).toBe('header');
+  // Welcome, then the heading, then the line on what the stories are, then the stories.
+  const order = texts(drawn());
+  expect(order.indexOf('welcome')).toBeLessThan(order.indexOf('shelf-heading'));
+  expect(order.indexOf('shelf-heading') + 1).toBe(order.indexOf('shelf'));
+  expect(order.indexOf('shelf')).toBeLessThan(order.indexOf('hook-drowned-light'));
+  // What the Game Master says is in the face it tells stories in, not a label's.
+  expect(StyleSheet.flatten(screen.getByTestId('shelf').props.style).fontFamily).toBe(
+    StyleSheet.flatten(screen.getByTestId('welcome').props.style).fontFamily,
+  );
+});
+
+test('a story in progress comes first after the welcome, under a label like every other part’s', async () => {
+  const story = { title: 'The Drowned Light', goal: 'Relight the lamp', status: 'Chapter 1 of 3', turn: 2, form: 'short', place: '' };
+  await open([], { ...home, open: story });
+  const label = screen.getByText('Your story');
+  // The same small capitals as a story's kind and the Daily's name: one way of saying "this part is".
+  expect(StyleSheet.flatten(label.props.style)).toMatchObject({ textTransform: 'uppercase', fontFamily: 'InstrumentSans_600SemiBold' });
+  expect(StyleSheet.flatten(screen.getByText('storm-night mystery').props.style)).toMatchObject({ textTransform: 'uppercase', fontFamily: 'InstrumentSans_600SemiBold' });
+  const order = texts(drawn());
+  expect(order.slice(1, 4)).toEqual(['welcome', 'Your story', 'The Drowned Light']);
+  expect(order.indexOf('Your story')).toBeLessThan(order.indexOf('shelf-heading'));
+  await fireEvent.press(screen.getByTestId('continue'));
+  expect(router.navigate).toHaveBeenCalledWith('/story');
 });
 
 test('opened by a card someone passed on, the app goes straight to what the card opens', async () => {
@@ -195,7 +265,17 @@ test('a story with several to play asks who first, and begins as the one chosen'
   expect(screen.getByText('Best at Wits')).toBeTruthy();
   expect(screen.getByText('Best at Might')).toBeTruthy();
   // A face where one was drawn, from the game's own address; the story's light where none was.
-  expect(screen.getByTestId('hero-face-1-picture').props.source).toEqual({ uri: 'http://game/v1/art/drowned-light/hero-2.jpg' });
+  const drawn = screen.getByTestId('hero-face-1-picture');
+  expect(drawn.props.source).toEqual({ uri: 'http://game/v1/art/drowned-light/hero-2.jpg' });
+  // Its arch is wider than it is tall, and a face is square: what is cut away is below
+  // the shoulders. Fitted to the arch's middle, the crown of every head was cut instead.
+  const hangs = StyleSheet.flatten(drawn.props.style);
+  const frame = StyleSheet.flatten(screen.getByTestId('hero-face-1').props.style);
+  expect(hangs.position).toBe('absolute');
+  expect(hangs.width).toBeCloseTo(frame.width);
+  expect(hangs.left).toBeCloseTo(0);
+  expect(hangs.top).toBeCloseTo(-frame.width * 0.02);
+  expect(hangs.height + hangs.top).toBeGreaterThan(frame.height); // and the arch is still filled
   expect(screen.getByTestId('hero-face-0')).toBeTruthy();
   expect(screen.queryByTestId('hero-face-0-picture')).toBeNull();
   // To a screen reader each is one thing to choose, said with how they look.

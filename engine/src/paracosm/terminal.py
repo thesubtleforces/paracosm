@@ -27,8 +27,6 @@ def format_reply(reply: Reply, width: int = WIDTH) -> str:
         lines.append(reply.dice_line)
     if reply.kind == "ending" and reply.extra.get("title"):
         lines.append(f"== {reply.extra['title']} ==")
-    if reply.extra.get("epigraph") and reply.kind not in ("scene", "ending"):
-        lines.extend([*textwrap.wrap(str(reply.extra["epigraph"]), width), ""])
     for paragraph in reply.text.split("\n"):
         if reply.kind in ("scene", "ending"):
             wrapped = textwrap.wrap(paragraph, width - 2) or [""]

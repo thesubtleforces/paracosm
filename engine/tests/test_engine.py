@@ -75,22 +75,25 @@ def test_the_welcome_says_what_the_stories_are_and_asks_for_one_before_it_lists_
     It never said what they were, or that the player picks one to start.
 
     And from the review of the words: what it said read as the brief the game was built
-    from, not as the game. Now it begins one. Two lines of a story come first, then the
-    Game Master: that it is an AI, in its first breath; how the game is played; what the
-    stories on the shelf are; and the question."""
+    from, not as the game. So the Game Master speaks: that it is an AI, in its first
+    breath; how the game is played; what the stories on the shelf are; and the question.
+
+    Two lines of a story stood above all that for a while, with nothing to say whose they
+    were. In the private test they "came out of nowhere", and the first message did not
+    make sense: nothing stands above the Game Master now."""
     bench = make_bench(services, allow=[ALICE])
     bench.tg.add_user(ALICE, "Alice")
     bench.say(ALICE, ALICE, "/start")
     text = bench.last(ALICE).text
 
-    scene = text.index("<i>The ferryman said three coins. You have two.</i>")
-    host = text.index("There you are. I'm the Game Master: an AI, which you should know.")
-    how = text.index("you say what you do, the dice have their say, and we both find out")
+    host = text.index("Welcome in. I'm the Game Master: an AI, which you should know.")
+    how = text.index("you say what you do, the dice have their say when it is risky, and we both")
     asks = text.index("One story is ready, and it has more than one ending.")
     way = text.index("Begin it below, or describe a world of your own and I'll build it.")
     story = text.index("🗼 The Drowned Light · storm-night mystery")
     adults = text.index("Stories can turn dark.")
-    assert scene == 0 and scene < host < how < asks < way < story < adults
+    assert host == 0 and host < how < asks < way < story < adults
+    assert "<i>" not in text and "The ferryman" not in text  # no lines of a story at its head
     assert "What you choose, and how your luck runs, decides which you find." in text
     # Under its title, the story says who the player is in it.
     assert text[story:].split("\n")[1].startswith("You are the lighthouse keeper's apprentice")
@@ -98,50 +101,36 @@ def test_the_welcome_says_what_the_stories_are_and_asks_for_one_before_it_lists_
     assert "Paracosm is a story game" not in text and "real dice settle" not in text
 
 
-def test_someone_who_has_played_before_is_greeted_in_a_line_and_by_a_different_scene(
+def test_someone_who_has_played_before_is_greeted_in_a_line_and_no_storys_lines_stand_above(
     services: Services, clock: FakeClock
 ) -> None:
     """The Game Master says who it is and how the game is played to someone new. To someone
-    who has been before it says one line. The two lines of a story above it change from
-    day to day, and each is the game's own or belongs to a story that is on the shelf."""
+    who has been before it says one line. Whoever it is, the shelf opens on the Game Master:
+    a story's own two lines belong with that story, and none stands at the shelf's head."""
     from paracosm.game.demo import demo_spine, demo_world
     from paracosm.game.worlds import WorldLibrary
 
     other = demo_world()
     other.id, other.title = "second-light", "The Second Light"
     other.hook = "The lamp went out at nine. The ship is due at ten."
-    hookless = demo_world()
-    hookless.id, hookless.title = "third-light", "The Third Light"
     library = WorldLibrary()
-    for world in (demo_world(), other, hookless):
+    for world in (demo_world(), other):
         library.add(world, demo_spine())
     bench = make_bench(services, allow=[ALICE], worlds=library)
     bench.tg.add_user(ALICE, "Alice")
     bench.say(ALICE, ALICE, "/start")
     first = bench.last(ALICE).text
-    assert first.startswith("<i>The ferryman said three coins. You have two.</i>")
-
-    assert "I'm the Game Master: an AI, which you should know." in first
+    assert first.startswith("Welcome in. I'm the Game Master: an AI, which you should know.")
     bench.tap(ALICE, ALICE, 0)  # they begin a story: from here on they have been before
     bench.say(ALICE, ALICE, "/new")
-    seen = set()
-    for _ in range(40):
+    for _ in range(5):
         clock.advance(86_400)
         bench.say(ALICE, ALICE, "/start")
         text = bench.last(ALICE).text
-        assert "There you are. I kept a light on." in text
+        assert text.startswith("There you are. I kept a light on.")
         assert "I'm the Game Master" not in text  # said once, to someone new
         assert "Stories can turn dark." in text  # the age line is said every time
-        seen.add(text.split("\n")[0])
-    assert seen == {
-        "<i>The ferryman said three coins. You have two.</i>",
-        "<i>The lamp went out at nine. The ship is due at ten.</i>",
-    }
-    # Within a day it is the same two lines however often the shelf is looked at.
-    bench.say(ALICE, ALICE, "/start")
-    again = bench.last(ALICE).text.split("\n")[0]
-    bench.say(ALICE, ALICE, "/start")
-    assert bench.last(ALICE).text.split("\n")[0] == again
+        assert "<i>" not in text and "The lamp went out at nine" not in text
 
 
 def test_the_line_before_the_shelf_counts_the_stories_and_points_on_when_there_are_none(

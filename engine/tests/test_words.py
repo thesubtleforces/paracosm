@@ -201,8 +201,14 @@ def test_a_card_someone_passed_on_opens_with_that_storys_own_lines(services: Ser
     bench.tg.add_user(ALICE, "Alice")
     bench.say(ALICE, ALICE, f"/start {world.id}")
     card = bench.last(ALICE).text
-    assert card.startswith("<i>The lamp went out at nine. The ship is due at ten.</i>")
-    assert "The ferryman" not in card and "I'm the Game Master: an AI" in card
+    # The Game Master says who is speaking first. Then which story this is, and under its
+    # name that story's own two lines: they are with their story, and so make sense.
+    who = card.index("Welcome in. I'm the Game Master: an AI")
+    which = card.index("Your story is ready: The Drowned Light.")
+    lines = card.index("“The lamp went out at nine. The ship is due at ten.”")
+    assert who == 0 and who < which < lines < card.index("Stories can turn dark.")
+    assert card[which:].split("\n")[1].startswith("“The lamp went out at nine.")
+    assert "The ferryman" not in card and "<i>" not in card
 
 
 # -- under an ending -----------------------------------------------------------------------------

@@ -342,6 +342,23 @@ def test_a_chats_scenes_promise_the_app_no_picture(
         scenes = [turn["reply"] for turn in turns if turn["reply"]["kind"] == "scene"]
         assert len(scenes) == 3 and not any(scene["pictured"] for scene in scenes)
         assert not any(turn["reply"]["kind"] == "media" for turn in turns)
+
+        # What the chat shows as a card and the app has a tab for is no part of the story
+        # there: the passport, asked for in the chat, is left out. Other cards are not.
+        bench.say(ALICE, ALICE, "/passport")
+        bench.say(ALICE, ALICE, "/help")
+        assert bench.tg.bot_messages(ALICE)[-2].text.startswith("Your passport is empty.")
+        said = [turn["reply"]["text"] for turn in mini.feed(after=turns[-1]["seq"])]
+        assert len(said) == 1 and "Your passport" not in said[0]
+        # With something in it, it is a card of endings in the chat, and still no part of
+        # the story on the page.
+        svc.passport.stamp(svc.identities.player_for("telegram", ALICE).id, world_id=DEMO_ID,
+                           title="The Drowned Light", ending_id="e1", ending_title="An ending",
+                           endings_total=2, turns=7)  # fmt: skip
+        last = mini.feed(after=0)[-1]["seq"]
+        bench.say(ALICE, ALICE, "/passport")
+        assert bench.last(ALICE).text.startswith("🛂 Your passport")
+        assert mini.feed(after=last) == []
     finally:
         api.stop()
 

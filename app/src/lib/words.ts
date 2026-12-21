@@ -22,7 +22,7 @@ export type FrontWords = {
 export const FRONT: FrontWords = {
   opening: 'The ferryman said three coins. You have two.',
   welcome:
-    "There you are. I'm the Game Master: an AI, which you should know. I tell the story and you are its hero: you say what you do, the dice have their say, and we both find out what happens.",
+    "Welcome in. I'm the Game Master: an AI, which you should know. I tell a story and you play its hero: you say what you do, the dice have their say when it is risky, and we both find out how it ends.",
   word: 'n. a richly detailed imaginary world.',
   promise: 'Many endings. Find yours.',
   promise_more: 'What you choose, and how your luck runs, decides which ending you find.',

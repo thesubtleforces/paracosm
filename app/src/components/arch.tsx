@@ -34,6 +34,13 @@ type Props = {
    */
   zoom?: number;
   /**
+   * Set where the picture is someone's face. A face is drawn square, and an arch is
+   * rounded at the top, which is where a head is: fitted to the middle of its arch, a
+   * face lost the crown of its head to the curve. A face is hung from the top of its
+   * arch instead, so that whatever is cut away is at its sides and below the shoulders.
+   */
+  face?: boolean;
+  /**
    * Set where the arch stands before its picture does: over a scene whose picture is
    * still being made. The arch holds the story's light until the picture has loaded, and
    * the picture then comes up through it; at once, where the device asks for less
@@ -48,6 +55,21 @@ export const ARCH_RISE = 0.94;
 
 /** How long a picture takes to come up in an arch that stood waiting for it. */
 export const RISE_MS = 500;
+
+/**
+ * How much of a face's own height is let go above it: a sliver, so that the edge of the
+ * paper it is drawn on does not show as a line across the top of its arch.
+ */
+export const FACE_TOP = 0.02;
+
+/**
+ * Where a square face is hung in its arch: wide enough to cover it (and larger by
+ * `zoom`), centred from side to side, and from the top, less that sliver.
+ */
+export function hung(width: number, height: number, zoom = 1) {
+  const side = Math.max(width, height) * zoom;
+  return { width: side, height: side, left: (width - side) / 2, top: -side * FACE_TOP };
+}
 
 type RisingProps = { source: ImageSourcePropType; zoom?: number; testID?: string };
 
@@ -85,6 +107,7 @@ export function Arch({
   rise = ARCH_RISE,
   token = '',
   zoom,
+  face = false,
   rises = false,
   testID,
 }: Props) {
@@ -120,7 +143,11 @@ export function Arch({
       {uri && source && !rises ? (
         <Image
           source={source}
-          style={[styles.fill, zoom ? { transform: [{ scale: zoom }] } : null]}
+          style={
+            face
+              ? [styles.hung, hung(width, height, zoom)]
+              : [styles.fill, zoom ? { transform: [{ scale: zoom }] } : null]
+          }
           resizeMode="cover"
           accessibilityLabel=""
           testID={testID ? `${testID}-picture` : undefined}
@@ -142,4 +169,5 @@ export function Arch({
 const styles = StyleSheet.create({
   arch: { overflow: 'hidden' },
   fill: { width: '100%', height: '100%' },
+  hung: { position: 'absolute' },
 });

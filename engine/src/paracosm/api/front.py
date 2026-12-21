@@ -46,6 +46,9 @@ from paracosm.store.tables import TableStore, TurnRow
 from paracosm.telegram.frontend import BOT_NAME_KEY
 
 PLATFORM = "app"
+# What a chat shows as a card and the app shows on a screen of its own. A chat's story, read
+# through the app inside Telegram, leaves these out: they are not part of the story.
+OWN_PAGES = ("passport",)
 SHARED_TABLE = "apptable:"  # an install that plays at its account's first table
 WAIT_SECONDS = 25.0  # how long a request waits for its turn before saying "still coming"
 CLIENT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
@@ -466,6 +469,10 @@ class AppFrontend:
                 # In a chat a picture follows its scene as a message of its own, and is no
                 # turn of this feed: a place kept for it here would never be filled.
                 said["pictured"] = False
+                if (turn.reply or {}).get("extra", {}).get("page") in OWN_PAGES:
+                    # Asked for in the chat, where it is a card. Here it has a tab of its
+                    # own, and in the middle of the story it is one more thing to read past.
+                    continue
             if said["kind"] == "media" and self._faded(table.id, turn, said["url"]):
                 if not said["text"]:
                     continue  # the vendor has deleted it: nothing is left to show
@@ -700,6 +707,8 @@ class AppFrontend:
             # the player's confirmation of their age, as it is in Telegram.
             begin = make_callback(RULES_VERSION, 0, start_key(world.id))
             worlds.append({"id": world.id, "title": world.title, "pitch": world.pitch,
+                           # The story's own two lines: on its card, under its name.
+                           "hook": world.hook,
                            "genre": world.genre, "emoji": world.emoji, "data": begin,
                            "art": f"/v1/art/{world.id}/{ART_FILE}" if has_art else "",
                            # Who can be played, and the colours the app wears while it
@@ -729,10 +738,9 @@ class AppFrontend:
             "news": [{"title": n.title, "kind": n.kind, "at": n.created_at}
                      for n in svc.news.latest(3)],
             "last_seq": last_seq,
-            # What the shelf says, in the order it says it: two lines that have already
-            # begun a story, the Game Master's greeting, what the stories are, the age line.
-            "words": {"opening": self.engine.opening_line(player.id),
-                      "welcome": self.engine.welcome("lobby", player.id, arriving=True),
+            # What the shelf says, in the order it says it: the Game Master's greeting,
+            # what the stories are, the age line. (Each story's own two lines are with it.)
+            "words": {"welcome": self.engine.welcome("lobby", player.id, arriving=True),
                       "adults": self._t("lobby.adults"),
                       "shelf": shelf_line(svc.strings, len(worlds), "lobby",
                                           self.engine.branching()),
@@ -872,7 +880,13 @@ class AppFrontend:
         today = self.engine.worlds.endings_today()
         endings: list[dict[str, Any]] = []
         seen: set[tuple[str, str]] = set()
+        # What was kept: one thing from each story finished, the newest telling's. Each
+        # is drawn in its story's own colours, as its endings are.
+        kept: dict[str, dict[str, Any]] = {}
         for stamp in book.stamps(player.id, limit=200):  # the newest first
+            if stamp.keepsake and stamp.world_id not in kept:
+                kept[stamp.world_id] = {"item": stamp.keepsake, "story": stamp.title,
+                                        **self._dress(stamp.world_id)}  # fmt: skip
             which = (stamp.world_id, stamp.ending_id or stamp.ending_title)
             if which in seen:
                 continue  # found again: one arch
@@ -880,6 +894,13 @@ class AppFrontend:
             endings.append({"world": stamp.world_id, "story": stamp.title,
                             "title": stamp.ending_title, "turns": stamp.turns,
                             **self._dress(stamp.world_id)})  # fmt: skip
+        # And a place for each story on the shelf that nothing has been kept from yet: a
+        # collection shows what it has room for. Only the shelf's own stories are named,
+        # which a player can see there anyway.
+        to_keep = [
+            {"story": world.title, **self._dress(world.id)}
+            for world in self.engine.worlds.playable() if world.id not in kept
+        ]  # fmt: skip
         shelves = book.gallery(player.id, today)
         unfound = [
             {"world": shelf.world_id, "story": shelf.title, "left": shelf.total - shelf.found,
@@ -904,15 +925,15 @@ class AppFrontend:
             "of": there,
             "endings": endings[:60],
             "unfound": unfound[:12],
-            "keepsakes": [
-                {"item": item, "story": title}
-                for item, title in book.keepsakes(player.id, limit=12)
-            ],  # fmt: skip
+            "keepsakes": list(kept.values())[:24],
+            "to_keep": to_keep[:24],
             "words": {
                 "line": t("passport.line"),
                 "count": t("passport.count", found=len(endings), of=there),
                 "not_yet": t("passport.not_yet"),
                 "kept": t("passport.kept"),
+                "kept_how": t("passport.kept_how"),
+                "kept_none": t("passport.kept_none"),
                 "kept_from": t("passport.kept_from", title="{title}"),
                 "carried": t("passport.carried"),
                 "empty": t("passport.empty"),
@@ -1106,7 +1127,6 @@ def shape(reply: Reply) -> dict[str, Any]:
         "say": reply.free_text_hint,
         "pin": reply.pin,
         "title": str(extra.get("title") or ""),
-        "epigraph": str(extra.get("epigraph") or ""),
         "goal": str(extra.get("goal_line") or ""),
         "hero": str(extra.get("hero_line") or ""),
         "stats": str(extra.get("stats") or ""),

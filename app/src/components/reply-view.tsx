@@ -11,7 +11,7 @@ import { Lantern } from '@/components/lantern';
 import { Clip, Picture, Voice } from '@/components/media';
 import { MetRows } from '@/components/people';
 import { RollBar } from '@/components/roll-bar';
-import { Body, Button, Card, Epigraph, Muted, Told } from '@/components/ui';
+import { Body, Button, Card, Muted, Told } from '@/components/ui';
 import { Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
 import type { Choice, Look, Reply } from '@/lib/api';
 import { makeStyles, useColours } from '@/lib/look';
@@ -347,7 +347,6 @@ export function ReplyView({
           {reply.title}
         </Text>
       ) : null}
-      {reply.epigraph ? <Epigraph>{reply.epigraph}</Epigraph> : null}
       {story ? (
         // A scene is what the Game Master tells: the book face, on the page itself.
         <Told>{reply.text}</Told>

@@ -48,7 +48,11 @@ ORLA_LOOK = "a tall woman of fifty in a grey travelling cloak, ink on her finger
 BRAM_LOOK = "a thin man of twenty in a patched coat, a scar through one eyebrow"
 ORLA_WHO = "the keeper of the light, ink on her fingers"
 PORTRAIT = "blackforestlabs/flux-3/klein/text-to-image"
-CLOSE = "A close portrait, head and shoulders only, the face filling most of the frame"
+CLOSE = (
+    "A bust portrait, from the chest up, seen from the front and centred. The figure is small "
+    "in the frame: the head takes up about a third of the picture's height, with a wide band "
+    "of plain background above the hair and at both sides"
+)
 FACE = b"\xff\xd8\xff\xe0 a face"
 
 
@@ -252,6 +256,51 @@ def test_the_people_of_a_plan_are_drawn_once_and_kept_beside_it(svc: Services) -
     assert (spines_dir / DEMO_ID / "faces" / face_of(ORLA_LOOK)).read_bytes().endswith(b"again")
 
 
+def test_faces_drawn_before_their_framing_changed_are_drawn_again_once_and_keep_their_names(
+    svc: Services,
+) -> None:
+    """A face was drawn close, and its arch cut the crown of every head. Faces are asked
+    for with room about the head now, and a machine that drew its people the old way
+    draws them again at its next update: once, and under the names they had, so that a
+    story already under way shows the new ones."""
+    from paracosm.tools.starterart import people_wanted
+
+    vendor = Vendor()
+    spines_dir = svc.config.home / "worlds"
+    library = cast_library()
+    draw(svc, vendor, download=lambda url: b"\xff\xd8\xff first")
+    place = faces.folder(spines_dir, DEMO_ID)
+    names = sorted(p.name for p in place.iterdir() if p.suffix == ".jpg")
+    assert len(names) == 2 and people_wanted(library, spines_dir) == 0
+
+    # As a machine was left by an update from before: the faces, and no note of framing.
+    (place / faces.FRAMED_FILE).unlink()
+    assert faces.framed(spines_dir, DEMO_ID) == set()
+    assert people_wanted(library, spines_dir) == 2
+    # They are still shown meanwhile: an old face is better than none.
+    assert faces.find(spines_dir, DEMO_ID, names[0]) is not None
+
+    again = draw(svc, vendor, download=lambda url: b"\xff\xd8\xff second")
+    assert [a.status for a in again] == ["made", "made"]
+    assert sorted(p.name for p in place.iterdir() if p.suffix == ".jpg") == names
+    assert (place / names[0]).read_bytes().endswith(b"second")
+    assert people_wanted(library, spines_dir) == 0
+    assert [a.status for a in draw(svc, vendor)] == ["kept", "kept"]
+
+    # A note from another framing, or one that cannot be read, counts for nothing.
+    for words in (json.dumps({"framing": 1, "faces": [names[0]]}), "not json", "[]"):
+        (place / faces.FRAMED_FILE).write_text(words)
+        assert faces.framed(spines_dir, DEMO_ID) == set()
+        assert people_wanted(library, spines_dir) == 2
+    # One face drawn again does not speak for the other.
+    faces.note_framed(spines_dir, DEMO_ID, names[0])
+    assert faces.framed(spines_dir, DEMO_ID) == {names[0]}
+    assert people_wanted(library, spines_dir) == 1
+    # And a note does not stand in for the face: one that has gone is wanted again.
+    (place / names[0]).unlink()
+    assert people_wanted(library, spines_dir) == 2
+
+
 def test_nobody_is_drawn_from_nothing_or_twice_or_from_a_look_that_is_not_one_to_draw(
     svc: Services,
 ) -> None:
@@ -271,9 +320,11 @@ def test_nobody_is_drawn_from_nothing_or_twice_or_from_a_look_that_is_not_one_to
     assert [a.status for a in made] == ["made", "made", "failed"]
     assert made[2].detail == "the look is not one to draw" and len(vendor.asked_for()) == 2
     assert said[-1] == f"{DEMO_ID}, person 3: not drawn (the look is not one to draw)"
+    # The two faces, and the note of which were drawn as faces are drawn today.
     assert sorted(p.name for p in faces.folder(spines_dir, DEMO_ID).iterdir()) == sorted(
-        [face_of(ORLA_LOOK), face_of(BRAM_LOOK)]
+        [face_of(ORLA_LOOK), face_of(BRAM_LOOK), faces.FRAMED_FILE]
     )
+    assert faces.framed(spines_dir, DEMO_ID) == {face_of(ORLA_LOOK), face_of(BRAM_LOOK)}
 
 
 def test_drawing_says_what_it_will_cost_and_is_silent_where_there_is_nothing_to_draw(

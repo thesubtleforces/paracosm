@@ -80,13 +80,30 @@ export function Said({ children, testID, dim }: PropsWithChildren<{ testID?: str
   );
 }
 
-/** Two lines that have already begun a story: the first thing said, set apart, a line each. */
-export function Epigraph({ children, testID }: { children?: string | null; testID?: string }) {
+/**
+ * Two lines that have already begun a story, set apart, a line each. At the head of the
+ * front page they are the first thing said. ``small`` is for a story's own two, under its
+ * name on its card: the same face at the size of what is around them.
+ */
+export function Epigraph({ children, testID, small }: { children?: string | null; testID?: string; small?: boolean }) {
   const styles = useStyles();
   if (!children) return null;
   return (
-    <Text testID={testID ?? 'epigraph'} accessibilityLabel={children} style={styles.epigraph}>
+    <Text
+      testID={testID ?? 'epigraph'}
+      accessibilityLabel={children}
+      style={[styles.epigraph, small && styles.epigraphSmall]}>
       {twoLines(children)}
+    </Text>
+  );
+}
+
+/** A small heading over a part of a screen: it says what the things under it are. */
+export function Heading({ children, testID }: PropsWithChildren<{ testID?: string }>) {
+  const styles = useStyles();
+  return (
+    <Text testID={testID} accessibilityRole="header" style={styles.heading}>
+      {children}
     </Text>
   );
 }
@@ -162,6 +179,16 @@ const useStyles = makeStyles((colours) => ({
   name: { gap: Spacing.one + 2 },
   word: { color: colours.muted, fontFamily: Fonts.bookItalic, fontSize: 15, lineHeight: 20 },
   epigraph: { color: colours.text, fontFamily: Fonts.bookItalic, fontSize: 22, lineHeight: 30 },
+  epigraphSmall: { fontSize: 16.5, lineHeight: 23 },
+  heading: {
+    color: colours.muted,
+    fontFamily: Fonts.sansBold,
+    fontSize: 12.5,
+    lineHeight: 17,
+    letterSpacing: 1.1,
+    textTransform: 'uppercase',
+    marginTop: Spacing.two,
+  },
   told: { color: colours.text, fontFamily: Fonts.book, fontSize: 17, lineHeight: 26 },
   said: { flexDirection: 'row', gap: Spacing.two + 4, alignItems: 'flex-start' },
   saidWords: { flex: 1, paddingTop: 5 },

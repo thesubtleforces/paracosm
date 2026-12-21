@@ -188,7 +188,7 @@ def test_someone_in_frame_but_unnamed_is_described_and_a_look_is_shortened() -> 
     )
     assert short_look("a broad, tidy man in a green uniform coat") == "the broad, tidy man"
     assert short_look("an old sailor, one-eyed, with a parrot") == "the old sailor"
-    assert "head and shoulders" in portrait_prompt("ink", "a wiry girl with a lantern")
+    assert "from the chest up" in portrait_prompt("ink", "a wiry girl with a lantern")
     assert "Mira" not in clip_prompt("Mira lifts the lantern", looks)
 
 
@@ -485,7 +485,7 @@ def test_a_plan_with_consistent_characters_draws_scenes_from_the_heros_portrait(
         "blackforestlabs/flux-3/klein/edit-image",
         "blackforestlabs/flux-3/klein/edit-image",
     ]
-    assert "head and shoulders" in table.vendor.prompts()[0]
+    assert "from the chest up" in table.vendor.prompts()[0]
     scenes = [s["body"] for s in table.vendor.sent if s["method"] == "POST"][1:]
     assert all(len(body["image_urls"]) == 1 for body in scenes)
     assert len(table.media(ALICE)) == 3  # the portrait itself is never sent
@@ -832,7 +832,7 @@ def test_the_starter_pictures_are_made_once_and_kept(table: Table, tmp_path: Pat
     cast = demo_library().all()[0].cast
     for asked, hero in ((mira, cast[0]), (tobias, cast[1])):
         assert asked.startswith("Pen and ink drawing with watercolour wash")
-        assert "A close portrait of an adult, head and shoulders only" in asked
+        assert "A bust portrait of an adult, from the chest up" in asked
         assert hero.look in asked and hero.name not in asked  # a look, never a name
     assert table.svc.ledger.line("starter_content").used == pytest.approx(0.048 + 2 * 0.008)
     assert said == [f"{DEMO_ID}/opening.jpg: made (0 KB)", f"{DEMO_ID}/hero-1.jpg: made (0 KB)",
@@ -877,6 +877,15 @@ def test_a_face_is_trimmed_of_its_paper_edge_and_kept_small() -> None:
         (FACE_WIDTH - 3, FACE_WIDTH - 3),
     ):
         assert sum(kept.getpixel(corner)) < 200, corner
+    # A face keeps its top, where the head is: the sides lose their margin, the bottom
+    # loses the top's share with its own, and the face is still square.
+    faced = pillow.open(
+        io.BytesIO(lighter(raw.getvalue(), FACE_WIDTH, FACE_QUALITY, FACE_TRIM, keep_top=True))
+    )
+    assert faced.size == (FACE_WIDTH, FACE_WIDTH)
+    assert sum(faced.getpixel((FACE_WIDTH // 2, 2))) > 700  # the paper's top edge is still there
+    for corner in ((2, FACE_WIDTH // 2), (FACE_WIDTH - 3, FACE_WIDTH // 2), (2, FACE_WIDTH - 3)):
+        assert sum(faced.getpixel(corner)) < 200, corner
     # An opening is kept whole.
     whole = pillow.open(io.BytesIO(lighter(raw.getvalue())))
     assert whole.size == (768, 768) and sum(whole.getpixel((2, 2))) > 700
@@ -898,7 +907,10 @@ def test_the_tool_trims_the_faces_it_keeps_and_not_the_openings(
     make_starter_art(table.svc, demo_library(), fal, load_media(), worlds,
                      download=lambda url: raw.getvalue(), say=lambda line: None)  # fmt: skip
     face = pillow.open(worlds / DEMO_ID / "hero-1.jpg")
-    assert face.size == (FACE_WIDTH, FACE_WIDTH) and sum(face.getpixel((2, 2))) < 200
+    assert face.size == (FACE_WIDTH, FACE_WIDTH)
+    # Trimmed at its sides, and not at its top: a head was cut there once.
+    assert sum(face.getpixel((2, FACE_WIDTH // 2))) < 200
+    assert sum(face.getpixel((FACE_WIDTH // 2, 2))) > 700
     opening = pillow.open(worlds / DEMO_ID / "opening.jpg")
     assert opening.size == (768, 768) and sum(opening.getpixel((2, 2))) > 700
 

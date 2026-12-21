@@ -42,6 +42,7 @@ def demo_world(world_id: str = DEMO_ID, title: str = "The Drowned Light") -> Wor
         title=title,
         emoji="🗼",
         genre="storm-night mystery",
+        hook="The lamp has gone dark. Out past the reef, a ship is still coming.",
         pitch=(
             "You are the lighthouse keeper's apprentice on the night the lamp goes dark. "
             "A ship is feeling its way toward the reef with forty people aboard. Relight "

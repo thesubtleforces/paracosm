@@ -832,10 +832,10 @@ def test_the_maker_lets_a_group_in_from_inside_it_and_sees_who_was_turned_away(
     told = [m.text for m in owned.tg.bot_messages(GROUP)[-2:]]
     assert told[0] == "This chat is on the list now."
     # The group was told nothing while the door was closed: now it is told how a table plays.
-    assert told[1].startswith("There you are, all of you.") and "How we play at a table:" in told[1]
+    assert told[1].startswith("Hello, all of you.") and "How we play at a table:" in told[1]
     owned.say(GROUP, OWNER, "/allowhere")  # said twice: the welcome is not, how to play is
     again = owned.last(GROUP).text
-    assert again.startswith("How we play at a table:") and "There you are" not in again
+    assert again.startswith("How we play at a table:") and "Hello, all of you" not in again
     owned.say(GROUP, eve, "/start")
     assert "whoever chooses it is the host" in owned.last(GROUP).text
 

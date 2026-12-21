@@ -13,7 +13,7 @@ from paracosm.api.sessions import Sessions
 from paracosm.community.board import VOTABLE, BoardItem
 from paracosm.community.jam import Jam, JamError
 from paracosm.community.loop import maker_name, month_start
-from paracosm.core.actions import Action, Choice, Reply
+from paracosm.core.actions import Action, Choice, Reply, amend
 from paracosm.core.outcome import TurnOutcome
 from paracosm.game.models import CampaignState
 from paracosm.game.spine import Ending, Spine
@@ -61,6 +61,13 @@ class Commons:
             Reply(kind="card", text="\n".join(lines), choices=tuple(choices or ()),
                   extra={"aside": True})
         )  # fmt: skip
+
+    @staticmethod
+    def _own_page(outcome: TurnOutcome, page: str) -> TurnOutcome:
+        """Mark what a chat shows as a card and the app shows on a screen of its own, so
+        that a chat's story read through the app can leave it out (``OWN_PAGES`` there)."""
+        outcome.reply = amend(outcome.reply, extra={**outcome.reply.extra, "page": page})
+        return outcome
 
     def _private(self, action: Action) -> bool:
         table = self.e.table_of(action)
@@ -302,7 +309,7 @@ class Commons:
         # Counted against the endings each story has today: see ``Passport.gallery``.
         shelves = book.gallery(action.player_id, self.e.worlds.endings_today())
         if not shelves:
-            return self._notice("passport.empty")
+            return self._own_page(self._notice("passport.empty"), "passport")
         lines = [self._t("passport.title"), "", self._t("passport.endings")]
         for shelf in shelves[:12]:
             counted = self.e.worlds.get(shelf.world_id) is not None and shelf.total > 1
@@ -330,7 +337,7 @@ class Commons:
         ]  # fmt: skip
         if unfound:
             lines.extend(["", self._t("passport.again")])
-        return self._card(lines, choices)
+        return self._own_page(self._card(lines, choices), "passport")
 
     # -- /about --------------------------------------------------------------------------------
 

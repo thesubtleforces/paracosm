@@ -107,7 +107,7 @@ try {
   // Master (an AI, said in its first breath), and the promise. The words are the game's own.
   check((await visitor.getByTestId('epigraph').innerText()) === 'The ferryman said three coins.\nYou have two.',
     'the front page opens on two lines of a story');
-  check((await visitor.getByTestId('front-welcome').innerText()).startsWith("There you are. I'm the Game Master: an AI, which you should know."),
+  check((await visitor.getByTestId('front-welcome').innerText()).startsWith("Welcome in. I'm the Game Master: an AI, which you should know."),
     'then the Game Master speaks, and says at once that it is an AI');
   check((await visitor.getByTestId('promise').innerText()) === 'Many endings. Find yours.', 'and the promise is the one that was chosen');
   check((await visitor.getByTestId('the-word').innerText()) === 'n. a richly detailed imaginary world.', "with the word's meaning under the name");
@@ -135,10 +135,21 @@ try {
   const shelfSays = await guest.getByTestId('shelf').innerText();
   check(shelfSays.includes('ready') && shelfSays.includes('more than one ending') && shelfSays.includes('describe a world of your own'),
     'the first screen says what the stories are, and asks for one, before it shows them');
-  check((await guest.getByTestId('epigraph').innerText()) === 'The ferryman said three coins.\nYou have two.',
-    'the shelf opens on two lines of a story, as a chat does');
-  check((await guest.getByTestId('welcome').innerText()).includes("I'm the Game Master: an AI, which you should know."),
-    'and the Game Master says who it is, to someone new');
+  check((await guest.getByTestId('welcome').innerText()).startsWith("Welcome in. I'm the Game Master: an AI, which you should know."),
+    'the shelf opens on the Game Master, who says who it is to someone new');
+  check((await guest.getByTestId('epigraph').count()) === 0, 'and nothing stands above it: no lines of a story that say nothing of whose they are');
+  // Each story's own two lines are on its card, under its name and above who you are in it.
+  const itsLines = guest.getByTestId('hook-drowned-light');
+  check((await itsLines.innerText()) === 'The lamp has gone dark.\nOut past the reef, a ship is still coming.',
+    'a story’s own two lines stand on its card, a line each');
+  const heights = await guest.getByTestId('world-drowned-light').evaluate((card) => {
+    const top = (found) => found.getBoundingClientRect().top;
+    const named = (text) => [...card.querySelectorAll('div')].find((each) => each.children.length === 0 && each.textContent === text);
+    const lines = card.querySelector('[data-testid="hook-drowned-light"]');
+    return { name: top(named('The Drowned Light')), lines: top(lines), who: top([...card.querySelectorAll('div')].find((each) => each.children.length === 0 && each.textContent.startsWith('You are the lighthouse'))) };
+  });
+  check(heights.name < heights.lines && heights.lines < heights.who, 'under its name, and before who you are in it');
+  check((await guest.getByTestId('shelf-heading').innerText()).toLowerCase() === 'on the shelf', 'and the stories have a heading of their own');
   check(true, 'the invitation lets its holder in, through the same first screen');
   await invited.close();
   const late = await browser.newContext({ viewport: { width: 390, height: 844 } });

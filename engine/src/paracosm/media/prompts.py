@@ -114,12 +114,22 @@ def picture_prompt(
 # A look often says what someone wears on their feet or carries at their belt, and a
 # model shown that draws the whole figure, small. Everyone in the game is an adult, and
 # a "small woman" drawn whole came back looking like a child: so both are said outright.
-PORTRAIT = (
-    "A close portrait of an adult, head and shoulders only, the face filling most of the frame"
+# A face is shown in an arch, which is rounded at the top, where a head is. So a portrait
+# is asked for with room about the head: drawn close, "the face filling most of the frame",
+# every one came back with the crown of the head at the picture's edge or past it, and
+# the arch cut what was left (the private test, 15 December 2026).
+# Asked for only "with clear background above the hair", two faces in three still touched
+# the top; told how large the head is to be, all of them came back with room (three
+# drawings each way, 20 December 2026).
+ROOM = (
+    "from the chest up, seen from the front and centred. The figure is small in the frame: "
+    "the head takes up about a third of the picture's height, with a wide band of plain "
+    "background above the hair and at both sides"
 )
+PORTRAIT = f"A bust portrait of an adult, {ROOM}"
 # Someone a hero meets may be any age, and their look says which. Nothing is claimed of
 # them here but the framing.
-CLOSE = "A close portrait, head and shoulders only, the face filling most of the frame"
+CLOSE = f"A bust portrait, {ROOM}"
 FRAMED = "Nothing below the chest is in the picture. Plain background, even light."
 
 

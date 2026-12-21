@@ -97,7 +97,7 @@ There are five voices, and each has its place. Mixing them is the thing to avoid
 
 | Voice | What it is | Where it speaks |
 | --- | --- | --- |
-| **The scene** | Two lines that have already started a story. "The ferryman said three coins. You have two." That one is the game's own, and is what someone new is met with. Each story on the shelf has two lines of its own (`hook`, in its file), and someone who has played before is met with a different one from day to day | First, wherever the game is met: the head of the shelf in a chat, the app's first screen and its shelf, the head of the site, a card a friend passed on (that story's own lines). Not on the App Store page |
+| **The scene** | Two lines that have already started a story. "The ferryman said three coins. You have two." That one is the game's own. Each story on the shelf has two lines of its own (`hook`, in its file) | The game's own: at the head of the site and of the app's first screen, where nothing follows them but the game. A story's own: with that story, under its name, on its card on the app's shelf and on a card a friend passed on. **Not at the head of the shelf any more** (20 Dec): there, in a chat's first message and on the app's Shelf tab, they stood above the host with nothing to say whose they were, and in the private test they "came out of nowhere" (test log 6, 20). Not on the App Store page |
 | **The Game Master** | The host. First person, glad you came | Everything outside a story that is not law or money: the welcome, the shelf, hints, waits, faults, the line after an ending, help. And the whole App Store page |
 | **The word** | *n. a richly detailed imaginary world.* | Under the name, wherever the name stands by itself |
 | **Plain** | Said once, clearly, with nobody in character | Prices, plans, limits, refunds, terms, privacy, the line that says an AI writes the story, the age line, anything about safety |
@@ -127,8 +127,8 @@ genuinely, that this player has sat down".
 **Lines to steer by** (each is in the game, word for word, and a test holds it there):
 
 - "There you are. I kept a light on."
-- "There you are. I'm the Game Master: an AI, which you should know."
-- "you say what you do, the dice have their say, and we both find out what happens."
+- "Welcome in. I'm the Game Master: an AI, which you should know."
+- "you say what you do, the dice have their say when it is risky, and we both find out how it ends."
 - "Tap one. Or tell me what you'd rather do. The menu is a courtesy, never a cage."
 - "I do not fudge."
 - "I have dropped the dice. Nothing is lost: tap Try again, and any roll you made still stands."
@@ -148,7 +148,8 @@ ending, the shelf, the passport, a plan (for what is paid for).
 
 | Where | How | Like this |
 | --- | --- | --- |
-| The first message | Two lines of a story, then the host: that it is an AI, how the game is played, what is on the shelf, the question. Then the age line, plain | "There you are. I'm the Game Master: an AI, which you should know." |
+| The first message | The host: that it is an AI, how the game is played, what is on the shelf, the question. Then the age line, plain. Nothing stands above the host: two lines of a story did until 20 Dec, with nothing to say whose they were, and in the private test they "came out of nowhere" | "Welcome in. I'm the Game Master: an AI, which you should know." |
+| A story's own two lines | With that story, under its name: on its card on the shelf, and on the card a friend passes on. The game's own two ("The ferryman said three coins. You have two.") open the front page, where nothing follows them but the game | "Every door in the house has locked itself. Every clock agrees that it is almost midnight." |
 | Someone who has played before | One line | "There you are. I kept a light on." Still at the shelf after an ending: "Another, then." |
 | The App Store page | The host throughout. Opens on a greeting, closes on an invitation | "Evening. I'm your Game Master." … "Pull up a chair." |
 | A hint | One line, the host's, and only in a first story | "The menu is a courtesy, never a cage." |

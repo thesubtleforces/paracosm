@@ -139,7 +139,7 @@ test('in a browser, where the app is not open yet, a visitor gets the front page
   expect(screen.getByText('An AI writes the story. This game is for adults.')).toBeTruthy();
   // An older game sends no words of its own: the page says the same ones from its own copy.
   expect(screen.getByTestId('epigraph').props.children).toBe('The ferryman said three coins.\nYou have two.');
-  expect(screen.getByTestId('front-welcome').props.children).toMatch(/^There you are\. I'm the Game Master: an AI, which you should know\./);
+  expect(screen.getByTestId('front-welcome').props.children).toMatch(/^Welcome in\. I'm the Game Master: an AI, which you should know\./);
   expect(screen.getByTestId('promise').props.children).toBe('Many endings. Find yours.');
   expect(calls.map((call) => call.url)).toEqual(['http://game/v1/site']); // nobody was signed in
   expect(mockKept.size).toBe(0);

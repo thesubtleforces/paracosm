@@ -49,6 +49,7 @@ export function MetRows({ met, absolute, token, look }: { met: Met[] } & Showing
       uri={person.face ? absolute(person.face) : ''}
       token={token}
       zoom={FACE_ZOOM}
+      face
       look={look}
       testID="met-face"
     />
@@ -117,6 +118,7 @@ export function People({ people, absolute, token, look }: { people: Person[] } &
                 uri={person.face ? absolute(person.face) : ''}
                 token={token}
                 zoom={FACE_ZOOM}
+                face
                 look={look}
                 label={person.face ? `${person.name}, ${person.who}` : undefined}
                 testID="person-face"

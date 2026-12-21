@@ -56,7 +56,7 @@ def test_a_house_style_leads_every_prompt_word_for_word(house: str) -> None:
     assert scene.startswith(f"{HOUSE[house]}. Storm blues and lamplight gold. A lit doorway")
     assert scene.endswith(f"{NEVER} Nothing gory, nothing explicit.")
     face = portrait_prompt(style, "a slight young woman in a wool coat")
-    assert face.startswith(f"{HOUSE[house]}. Storm blues and lamplight gold. A close portrait")
+    assert face.startswith(f"{HOUSE[house]}. Storm blues and lamplight gold. A bust portrait")
 
 
 def test_each_sentence_is_the_one_written_down_word_for_word() -> None:
