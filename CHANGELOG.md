@@ -8,6 +8,19 @@ list, and `paracosm update` says what is new since the version that machine had.
 The private test began on 12 December 2026. Before the first line with today's date, only
 the main changes are listed.
 
+## 21 December 2026
+
+- `915b90d` The Shelf opens on the Game Master now, with nothing above the welcome: the two
+  lines of a story that stood there are gone from the head of the page, and each story's own
+  two lines are on its card, under its name. The stories have a heading, and the welcome
+  says when the dice come in. Faces keep their whole heads inside their arches: all 36
+  starter heroes are redrawn, and the next `paracosm update` draws the people in this
+  machine's own stories again, once (about 25 faces, 20 to 25 cents on its picture key; it
+  says so as it does it). On the Passport tab, what you kept is a collection: an arch for
+  each story, empty until something is kept from it, with a line on what a keepsake is. In
+  the app the passport's chat card no longer appears inside the story. (Test log 6, 16, 19,
+  20, 25)
+
 ## 20 December 2026
 
 - `a054b9d` In a chat, an ending now says THE END under its last scene, with the name of the
