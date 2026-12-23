@@ -10,6 +10,19 @@ the main changes are listed.
 
 ## 23 December 2026
 
+- `76249cd` Describe a hero as I'm sixteen, a squire with a stolen horse and the Game Master
+  asks: Is that you, or the hero you would play? That is my hero: heroes here are grown,
+  tell me about someone of eighteen or more. That is me: the account stops, as it does
+  anywhere someone says they are under 18. It used to stop the account without asking. Said
+  to be real (I'm actually 16), it still stops at once. In the app the box shows the same
+  question with a button for each answer. (Review 8)
+- `76249cd` When the Game Master asks for another sentence about your hero (too short, not
+  that one, someone of eighteen or more), the next thing you type in a chat is taken for it.
+  It used to be met with the shelf unless you had sent /hero by itself first.
+- `76249cd` For the maker: your other two answers to Review 8 are written down too. A scene
+  that writes a line for the hero (about one in 127) is left as it is and the nightly check
+  goes on counting; and a hero of your own is to have a face on the plans that draw faces,
+  which is being built next.
 - `5f777d2` For the maker: a second reviewer read the day's code cold and found thirteen
   faults. Twelve are fixed, each with a test (docs/research/2026-12-23-cold-read.md). The
   most serious: in the app, making a hero went round the checks every move meets, so a
