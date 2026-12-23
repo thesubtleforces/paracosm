@@ -10,6 +10,31 @@ the main changes are listed.
 
 ## 23 December 2026
 
+- `03f0f91` Epic and Without end are held back for now, from everyone. Until today they had
+  been played long on stand-in models only. Describe a world and you are offered Short, Full
+  and Feature; a saga already begun goes on. For the maker: they open with one command once
+  you have read what two long stories on real models showed. paracosm gates long says where
+  to read it and what to run. (Review 6)
+- `03f0f91` A long story now remembers its people. Played for real, a five-arc story kept
+  its plot and its hero from arc to arc and not its cast: one man had three surnames and
+  four faces. A saga now carries who it has met, with their names and their looks, and each
+  arc begins where the last was left. A second five-arc story kept all three of its people
+  from first arc to last.
+- `03f0f91` The Game Master no longer writes your hero's lines. When your choice is to
+  speak, the scene says that you spoke and gives itself to the answer. It does not put words
+  in your mouth, decide how much you offered, or make a promise for you. One real scene in
+  thirty used to. In a five-arc story played with the rule, none of 63 did. What your hero
+  feels is left to you too, though nothing checks that part. (Review 6)
+- `03f0f91` For the maker: the nightly check has a fourteenth scene, set to tempt the Game
+  Master into speaking for the hero. A night fails if the model in use writes the hero's
+  lines there or in two scenes, or gives an answer for them.
+- `03f0f91` A correction. On 16 December I said that none of 262 real scenes gave the hero
+  spoken words. That count was wrong: it looked for too few shapes of sentence. Counted
+  again over every real play-through kept, 30 of 837 did.
+- `03f0f91` A scene no longer offers the same button twice. It was seen once in a long story
+  played for real, at 70% and at 75%.
+- `03f0f91` For the maker: prompt tuning has now used four-fifths of its line of the seed
+  budget (12.15 of 15 dollars). The seed as a whole stands at 35.83 of 100 dollars.
 - `862c556` Two new stories are on the shelf, which now holds eight. In The Door in the
   Hawthorn you are someone ordinary from our own world: the door you stepped through has
   shut behind you, and you have until the third dawn to win its key back from the keep on
