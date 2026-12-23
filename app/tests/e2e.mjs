@@ -216,6 +216,27 @@ try {
   await page.getByText('Who will you be?').waitFor();
   check((await page.getByTestId('begin-as').innerText()).trim() === 'Begin as Mira', 'asked again, the first is chosen again');
 
+  // Someone of the player's own, from a sentence written under the faces.
+  check((await page.getByTestId('describe-own').innerText()).trim() === 'Describe someone of your own',
+    'under the faces is a line that offers someone of their own');
+  await page.getByTestId('describe-own').click();
+  await page.getByTestId('describe-input').fill('a retired lighthouse keeper with a bad knee');
+  await shot(page, '2c-writing-someone');
+  await page.getByTestId('describe-make').click();
+  await page.getByTestId('hero-2').waitFor();
+  check((await page.getByTestId('hero-2').getAttribute('aria-checked')) === 'true',
+    'a sentence becomes someone to play, and they are the one chosen');
+  const mine = await page.getByTestId('hero-2').innerText();
+  check(mine.includes('a retired lighthouse keeper with a bad knee') && mine.includes('Yours · Best at Wits'),
+    'they stand last, marked as theirs, with what they do best');
+  check((await page.getByTestId('describe-own').innerText()).trim() === 'Describe someone else',
+    'and another may be described in their place');
+  check((await page.getByTestId('begin-as').innerText()).trim().startsWith('Begin as '), 'the story would begin as them');
+  await shot(page, '2c-someone-of-your-own');
+  // The rest of this play-through is Mira's, as it was.
+  await page.getByTestId('hero-0').click();
+  check((await page.getByTestId('begin-as').innerText()).trim() === 'Begin as Mira', 'and the story\u2019s own people are still to be chosen');
+
   await page.getByTestId('begin-as').click();
   await page.getByText('Rain comes sideways').waitFor();
   const goal = page.getByTestId('goal');
@@ -275,7 +296,9 @@ try {
   check((await bar.getByTestId('roll-what').innerText()) === 'Search the keeper\'s quarters' && !/% chance|Wits/.test(drawn),
     'the roll opens on what was tried, in the words of the choice, and names no strength');
   check(/Needed 9 · rolled \d+/.test(drawn), 'then what the die had to show, and what it showed');
-  check(/^It (works|fails)/.test(await bar.getByTestId('roll-verdict').innerText()), 'and what came of it, in plain words');
+  // Whatever the die showed: a plain result, a near miss ("Close: it works, at a cost") or
+  // a natural 20 or 1. One run in four is not a plain result, and this used to fail on it.
+  check(/\bit (works|fails)/i.test(await bar.getByTestId('roll-verdict').innerText()), 'and what came of it, in plain words');
   const landed = await bar.locator('[data-testid^="roll-landed-"]').count();
   check(landed === 1, 'the bar marks the one face the die landed on');
   check(!(await page.locator('body').innerText()).includes('d20('), 'no tabletop notation is shown');

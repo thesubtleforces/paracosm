@@ -28,7 +28,14 @@ from paracosm.community import legal
 from paracosm.core.actions import Action, Reply, make_callback, start_key
 from paracosm.core.commons import MEDIA
 from paracosm.core.engine import Engine, shelf_line
-from paracosm.game.models import CampaignState, dump_state, load_state, strongest_first
+from paracosm.core.heroes import OWN
+from paracosm.game.models import (
+    CampaignState,
+    Character,
+    dump_state,
+    load_state,
+    strongest_first,
+)
 from paracosm.game.narrator import in_order_met, planned
 from paracosm.game.pacing import chapter_count, clock_text, status_line
 from paracosm.game.places import found_places, place_now
@@ -728,11 +735,12 @@ class AppFrontend:
         plan = self.svc.entitlements.standing(payer).plan if payer is not None else None
         return bool(plan is not None and plan.consistent_characters)
 
-    def heroes(self, world: World) -> list[dict[str, Any]]:
+    def heroes(self, world: World, own: Character | None = None) -> list[dict[str, Any]]:
         """Who can be played in a story on the shelf, in the story's own order: the first
         is who a chat's one tap begins as. Each with what they are best at, their face
-        where one is drawn, and what choosing them sends."""
-        told = []
+        where one is drawn, and what choosing them sends. ``own`` is the viewer's own
+        hero, who stands last and is marked as theirs."""
+        told: list[dict[str, Any]] = []
         for n, hero in enumerate(world.cast):
             best, what = best_at(self.svc.strings, hero.stats)  # the first, on a tie
             file = f"hero-{n + 1}.jpg"
@@ -745,7 +753,34 @@ class AppFrontend:
                 "face": f"/v1/art/{world.id}/{file}" if self.art(world.id, file) else "",
                 "data": make_callback(RULES_VERSION, 0, start_key(world.id, n)),
             })  # fmt: skip
+        if own is not None:
+            begin = make_callback(RULES_VERSION, 0, start_key(world.id, OWN))
+            told.append({**self.own_hero(own), "face": "", "own": True, "data": begin})
         return told
+
+    def own_hero(self, hero: Character) -> dict[str, Any]:
+        """A player's own hero, as the app shows them."""
+        best, what = best_at(self.svc.strings, hero.stats)
+        return {
+            "name": hero.name, "concept": hero.concept, "look": hero.look, "best": best,
+            "means": self._t("hero.means", name=hero.name.split()[0], stat=best, what=what),
+            "items": list(hero.inventory),
+        }  # fmt: skip
+
+    def describe_hero(self, session: Session, sentence: str) -> dict[str, Any]:
+        """Make a hero of the player's own from a sentence they wrote in the app. Answers
+        with the hero, or with nobody and the Game Master's word on why not."""
+        player = self._player(session)
+        table = self._table(session, player, create=True)
+        action = Action(
+            id=f"app:hero:{player.id}:{int(self.svc.clock.now() * 1000)}", platform="app",
+            player_id=player.id, table_id=table.id if table else "", kind="command", text=sentence,
+            data={"name": "hero"}, received_at=self.svc.clock.now(),
+        )  # fmt: skip
+        hero, key = self.engine.heroes.describe(action, sentence)
+        if hero is None:
+            return {"hero": None, "words": self._t(key)}
+        return {"hero": self.own_hero(hero), "words": ""}
 
     # -- what the app's own screens show --------------------------------------------------------
 
@@ -757,6 +792,7 @@ class AppFrontend:
         standing = svc.entitlements.standing(player)
         founder = svc.sales.founder(player.id)
         worlds = []
+        own = self.engine.heroes.own(player.id)
         for world in self.engine.worlds.playable():
             has_art = self.art(world.id, ART_FILE) is not None
             # ``data`` is what the shelf's own button for this world sends: tapping it is
@@ -769,7 +805,7 @@ class AppFrontend:
                            "art": f"/v1/art/{world.id}/{ART_FILE}" if has_art else "",
                            # Who can be played, and the colours the app wears while it
                            # asks: choosing one is the first thing done inside a story.
-                           "heroes": self.heroes(world),
+                           "heroes": self.heroes(world, own),
                            "look": self._dress(world.id)["look"]})  # fmt: skip
         daily = None
         if self.engine.daily.on():
@@ -806,7 +842,15 @@ class AppFrontend:
                       "hero": {"ask": self._t("hero.ask"),
                                "line": self._t("hero.line", count="{count}"),
                                "best": self._t("hero.best", stat="{stat}"),
-                               "begin": self._t("hero.begin", name="{name}")}},
+                               "begin": self._t("hero.begin", name="{name}"),
+                               # A hero of the player's own: the mark on their tile, the
+                               # line that opens a box to write in, and the box's words.
+                               "yours": self._t("hero.yours"),
+                               "write": self._t("hero.write"),
+                               "write_again": self._t("hero.write_again"),
+                               "make": self._t("hero.make"),
+                               "write_ask": self._t("own.ask"),
+                               "placeholder": self._t("own.placeholder")}},
         }  # fmt: skip
 
     # -- plans, and what was bought in the app ---------------------------------------------------

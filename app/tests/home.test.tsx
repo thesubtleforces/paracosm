@@ -411,3 +411,108 @@ test('when the game asks something first, its buttons work here, and the story b
   const taps = calls.filter((call) => call.method === 'POST').map((call) => call.body?.data);
   expect(taps).toEqual(['c1:0:start:drowned-light', 'c1:0:len:full']);
 });
+
+// -- someone of your own ------------------------------------------------------------------------
+
+const KEEPER: Playable = {
+  name: 'Aldous Brine', concept: 'a retired keeper of the light', best: 'Wits', face: '',
+  look: 'a heavy man of sixty in an oilskin coat', data: 'c1:0:start:drowned-light:99', own: true,
+};
+const OWN_WORDS = {
+  yours: 'Yours', write: 'Describe someone of your own', write_again: 'Describe someone else',
+  make: 'Make them', write_ask: 'Who would you play? Tell me in a sentence.',
+  placeholder: 'A retired lighthouse keeper with a bad knee',
+};
+
+/** The shelf of a game that can make a hero from a sentence, with these to play. */
+function making(heroes: Playable[]): Home {
+  const told = asking(heroes);
+  return { ...told, words: { ...told.words, hero: { ...told.words.hero!, ...OWN_WORDS } } };
+}
+
+/** Open the shelf of ``first`` and tap its story. The app reads the shelf twice as it
+ *  opens (to see that it is signed in, and to show it); what it reads after is ``then``. */
+async function openMaking(first: Home, then: Home[] = [], more: Record<string, { status: number; body: unknown }[]> = {}) {
+  const made = game({
+    'GET /v1/home': [first, first, ...then].map((body) => ({ status: 200, body })),
+    ...more,
+  });
+  await render(
+    <SessionProvider api={made.api}>
+      <Opened />
+    </SessionProvider>,
+  );
+  await waitFor(() => screen.getByTestId('world-drowned-light'));
+  await fireEvent.press(screen.getByTestId('world-drowned-light'));
+  return made;
+}
+
+test('under the faces is a line that opens a box, and a sentence written there becomes someone to play', async () => {
+  const { calls } = await openMaking(making([MIRA, TOBIAS]), [making([MIRA, TOBIAS, KEEPER])], {
+    'POST /v1/hero': [{ status: 200, body: { hero: KEEPER, words: '' } }],
+    'POST /v1/turns': [SCENE],
+  });
+  // Shut until asked for: the story's own people are the first thing seen.
+  expect(screen.queryByTestId('describe-input')).toBeNull();
+  expect(screen.getByText('Describe someone of your own')).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('describe-own'));
+  expect(screen.getByText('Who would you play? Tell me in a sentence.')).toBeTruthy();
+  const box = screen.getByTestId('describe-input');
+  expect(box.props.placeholder).toBe('A retired lighthouse keeper with a bad knee');
+  expect(box.props.maxLength).toBe(300);
+  // A word or two makes nobody: the button waits for a sentence.
+  await fireEvent.changeText(box, 'a man');
+  expect(screen.getByTestId('describe-make')).toBeDisabled();
+  await fireEvent.changeText(box, '  a retired lighthouse keeper with a bad knee ');
+  expect(screen.getByTestId('describe-make')).toBeEnabled();
+  await fireEvent.press(screen.getByTestId('describe-make'));
+  // The game is asked once, with the sentence as it was written.
+  await waitFor(() => screen.getByTestId('hero-2'));
+  const asked = calls.filter((call) => call.url.endsWith('/v1/hero'));
+  expect(asked.map((call) => call.body)).toEqual([{ sentence: 'a retired lighthouse keeper with a bad knee' }]);
+  // They stand last, marked as theirs, and are the one chosen. The box has shut.
+  expect(screen.getByText('Aldous Brine')).toBeTruthy();
+  expect(screen.getByText('Yours · Best at Wits')).toBeTruthy();
+  expect(screen.getByText('Best at Might')).toBeTruthy(); // the story's own are not marked
+  await waitFor(() => expect(screen.getByTestId('hero-2')).toBeSelected());
+  expect(screen.getByTestId('hero-0')).not.toBeSelected();
+  expect(screen.queryByTestId('describe-input')).toBeNull();
+  expect(screen.getByText('Describe someone else')).toBeTruthy();
+  expect(screen.queryByTestId('hero-face-2-picture')).toBeNull(); // nobody drew them
+  // And the story begins as them, by the button the game gave for them.
+  await fireEvent.press(screen.getByRole('button', { name: 'Begin as Aldous' }));
+  await waitFor(() => expect(router.navigate).toHaveBeenCalledWith('/story'));
+  const sent = calls.filter((call) => call.url.endsWith('/v1/turns')).map((call) => call.body);
+  expect(sent).toEqual([expect.objectContaining({ kind: 'tap', data: 'c1:0:start:drowned-light:99' })]);
+});
+
+test('when the game will not make them it says why in its own words, and the box stays open', async () => {
+  const { calls } = await openMaking(making([MIRA, TOBIAS]), [], {
+    'POST /v1/hero': [
+      { status: 200, body: { hero: null, words: 'Heroes here are grown. Tell me about someone of eighteen or more.' } },
+    ],
+  });
+  await fireEvent.press(screen.getByTestId('describe-own'));
+  await fireEvent.changeText(screen.getByTestId('describe-input'), 'a brave child of nine');
+  await fireEvent.press(screen.getByTestId('describe-make'));
+  await waitFor(() => screen.getByTestId('describe-said'));
+  expect(screen.getByTestId('describe-said')).toHaveTextContent(
+    'Heroes here are grown. Tell me about someone of eighteen or more.',
+  );
+  expect(screen.getByTestId('describe-input').props.value).toBe('a brave child of nine'); // theirs to mend
+  expect(screen.queryByTestId('hero-2')).toBeNull();
+  expect(screen.getByTestId('hero-0')).toBeSelected();
+  expect(calls.filter((call) => call.url.endsWith('/v1/home')).length).toBe(2); // nothing to read again
+});
+
+test('a game that cannot make one offers nothing, and one that has made one offers another', async () => {
+  // An older game: it sends who can be played, and no words for anyone else.
+  await openMaking(asking([MIRA, TOBIAS]));
+  expect(screen.getByTestId('hero-1')).toBeTruthy();
+  expect(screen.queryByTestId('describe-own')).toBeNull();
+  await screen.unmount();
+  // Someone who has one already is offered another, in those words.
+  await openMaking(making([MIRA, TOBIAS, KEEPER]));
+  expect(screen.getByTestId('describe-own')).toHaveTextContent('Describe someone else');
+  expect(screen.getByTestId('hero-0')).toBeSelected(); // the first is still who a tap begins as
+});

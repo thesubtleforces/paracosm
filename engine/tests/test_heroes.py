@@ -87,6 +87,9 @@ def test_from_a_second_story_on_a_chat_asks_who_will_be_played(services: Service
         # What each is best at, and what that is in plain words.
         "• Mira Voss, the keeper's apprentice. Best at Wits: sharp eyes, quick thinking.",
         "• Tobias Kell, a pilot off the harbour boats. Best at Might: strength and force.",
+        # And how to be neither of them (tests/test_own_hero.py).
+        "",
+        "Or play someone of your own. Tell me about them: /hero",
     ]
     names = [(b["text"], parse_callback(b["callback_data"])) for b in asked.buttons()]
     assert names == [

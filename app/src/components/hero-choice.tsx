@@ -6,8 +6,8 @@
  * It is drawn in the story's own colours: the screen that shows it says which to wear.
  */
 
-import { useState } from 'react';
-import { Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Pressable, Text, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { Arch } from '@/components/arch';
 import { Icon } from '@/components/icon';
@@ -21,7 +21,7 @@ const FACE_RISE = 0.8;
 const GAP = Spacing.three - 4;
 
 /** The game's own words with their blank filled, or plain ones for an older game. */
-function said(words: string | undefined, blank: string, value: string, plain: string): string {
+function filled(words: string | undefined, blank: string, value: string, plain: string): string {
   return words ? words.replace(`{${blank}}`, value) : plain;
 }
 
@@ -39,14 +39,53 @@ type Props = {
   problem?: string;
   onBegin: (hero: Playable) => void;
   onBack: () => void;
+  /** Make a hero of the player's own from a sentence. Answers with nothing when they
+   *  were made (the story's people then come again with theirs among them), or with the
+   *  Game Master's word on why not. Left out, nobody is offered one. */
+  onDescribe?: (sentence: string) => Promise<string>;
 };
 
-export function HeroChoice({ world, words, adults, absolute, busy, problem, onBegin, onBack }: Props) {
+/** A sentence shorter than this says too little to make anyone of. */
+const LEAST = 8;
+
+export function HeroChoice({
+  world, words, adults, absolute, busy, problem, onBegin, onBack, onDescribe,
+}: Props) {
   const styles = useStyles();
   const colours = useColours();
   const { width } = useWindowDimensions();
   const [chosen, setChosen] = useState(0);
+  // The box where someone of their own is written: shut until asked for.
+  const [writing, setWriting] = useState(false);
+  const [sentence, setSentence] = useState('');
+  const [making, setMaking] = useState(false);
+  const [said, setSaid] = useState('');
+  // Once made, they are the one chosen as soon as the story's people come again.
+  const [made, setMade] = useState(false);
   const heroes = world.heroes ?? [];
+  const mine = heroes.findIndex((each) => each.own);
+  useEffect(() => {
+    if (made && mine >= 0) {
+      setChosen(mine);
+      setMade(false);
+      setWriting(false);
+      setSentence('');
+    }
+  }, [made, mine]);
+  const describe = async () => {
+    if (!onDescribe) return;
+    setMaking(true);
+    setSaid('');
+    try {
+      const why = await onDescribe(sentence.trim());
+      if (why) setSaid(why);
+      else setMade(true);
+    } catch (error) {
+      setSaid(error instanceof Error ? error.message : 'Something went wrong.');
+    } finally {
+      setMaking(false);
+    }
+  };
   const hero = heroes[Math.min(chosen, heroes.length - 1)];
   // Four or fewer stand two abreast, as they were drawn. More stand three abreast, so
   // that all of them are seen at once.
@@ -70,7 +109,7 @@ export function HeroChoice({ world, words, adults, absolute, busy, problem, onBe
           <Button
             kind="accent"
             testID="begin-as"
-            label={said(words.hero?.begin, 'name', first, `Begin as ${first}`)}
+            label={filled(words.hero?.begin, 'name', first, `Begin as ${first}`)}
             disabled={busy}
             onPress={() => onBegin(hero)}
           />
@@ -96,7 +135,7 @@ export function HeroChoice({ world, words, adults, absolute, busy, problem, onBe
         <Text style={styles.ask} accessibilityRole="header">
           {words.hero?.ask ?? 'Who will you be?'}
         </Text>
-        <Muted>{said(words.hero?.line, 'count', count, 'The story is the same; what comes easily is not.')}</Muted>
+        <Muted>{filled(words.hero?.line, 'count', count, 'The story is the same; what comes easily is not.')}</Muted>
       </View>
       {problem ? <Text style={styles.problem}>{problem}</Text> : null}
       <View style={styles.grid} accessibilityRole="radiogroup">
@@ -130,11 +169,60 @@ export function HeroChoice({ world, words, adults, absolute, busy, problem, onBe
               </View>
               <Text style={styles.name}>{each.name}</Text>
               <Text style={styles.concept}>{each.concept}</Text>
-              <Text style={styles.best}>{said(words.hero?.best, 'stat', each.best, `Best at ${each.best}`)}</Text>
+              <Text style={styles.best}>
+                {each.own ? `${words.hero?.yours ?? 'Yours'} · ` : ''}
+                {filled(words.hero?.best, 'stat', each.best, `Best at ${each.best}`)}
+              </Text>
             </Pressable>
           );
         })}
       </View>
+      {onDescribe && words.hero?.write ? (
+        // Someone of the player's own, from a sentence. A game too old to make one has no
+        // words for it, and nothing is offered.
+        <View style={styles.own}>
+          {writing ? (
+            <>
+              <Text style={styles.ownAsk}>{words.hero.write_ask}</Text>
+              <TextInput
+                testID="describe-input"
+                accessibilityLabel={words.hero.write_ask}
+                style={styles.ownInput}
+                value={sentence}
+                onChangeText={setSentence}
+                placeholder={words.hero.placeholder}
+                placeholderTextColor={colours.muted}
+                editable={!making}
+                multiline
+                maxLength={300}
+              />
+              {said ? (
+                <Text style={styles.ownSaid} testID="describe-said">
+                  {said}
+                </Text>
+              ) : null}
+              <Button
+                testID="describe-make"
+                label={words.hero.make ?? 'Make them'}
+                disabled={making || sentence.trim().length < LEAST}
+                onPress={() => void describe()}
+              />
+              {making ? <Busy label="Making them" /> : null}
+            </>
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              testID="describe-own"
+              hitSlop={8}
+              onPress={() => setWriting(true)}
+              style={({ pressed }) => pressed && styles.pressed}>
+              <Text style={styles.ownLink}>
+                {mine >= 0 ? (words.hero.write_again ?? words.hero.write) : words.hero.write}
+              </Text>
+            </Pressable>
+          )}
+        </View>
+      ) : null}
     </Screen>
   );
 }
@@ -158,4 +246,17 @@ const useStyles = makeStyles((colours) => ({
   foot: { gap: Spacing.one + 2 },
   adults: { fontSize: 12, lineHeight: 16, textAlign: 'center' },
   means: { color: colours.text, fontFamily: Fonts.sans, fontSize: 14, lineHeight: 19, textAlign: 'center' },
+  // Someone of the player's own: a line under the faces, and the box it opens.
+  own: { gap: Spacing.two, marginTop: Spacing.one },
+  ownLink: {
+    color: colours.accent, fontFamily: Fonts.sansBold, fontSize: 15, lineHeight: 21,
+    textDecorationLine: 'underline',
+  },
+  ownAsk: { color: colours.text, fontFamily: Fonts.book, fontSize: 17, lineHeight: 24 },
+  ownInput: {
+    color: colours.text, fontFamily: Fonts.sans, fontSize: 16, lineHeight: 22, minHeight: 66,
+    borderWidth: 1, borderColor: colours.muted, borderRadius: 10, padding: Spacing.two,
+    textAlignVertical: 'top',
+  },
+  ownSaid: { color: colours.text, fontFamily: Fonts.book, fontSize: 16, lineHeight: 22 },
 }));

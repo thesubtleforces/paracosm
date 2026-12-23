@@ -558,6 +558,12 @@ def test_the_shelf_says_who_can_be_played_and_a_story_begins_as_the_one_chosen(r
         "line": "{count} people it could happen to. The story is the same; "
                 "what comes easily is not.",
         "best": "Best at {stat}", "begin": "Begin as {name}",
+        # And for a hero of the player's own (tests/test_own_hero.py).
+        "yours": "Yours", "write": "Describe someone of your own",
+        "write_again": "Describe someone else", "make": "Make them",
+        "write_ask": "Who would you play? Tell me in a sentence: who they are and what "
+                     "they are like.",
+        "placeholder": "A retired lighthouse keeper with a bad knee",
     }  # fmt: skip
 
     # A face is the story's own picture, served as its opening is: to anyone, and nothing

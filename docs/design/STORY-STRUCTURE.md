@@ -968,9 +968,77 @@ on 16 Dec to hold the game to it.
   Nobody answered for the hero in any of the forty. The fourteen fixed scenes, three
   times of each narrator, stayed usable with the rule (84 of 84, the tempting scene in its
   first form), and so did the rebuilt scene's twenty.
+- **In whole stories played after the rule** (a second five-arc story, and two stories
+  played as a hero made from a sentence): one scene of 92 wrote a line for the hero.
+  Before the rule it was 30 of 837, and 3 of the 67 scenes of the first five-arc story.
+  The rule makes it rare. It does not end it, and nothing in the game catches the one
+  that gets through: a scene is not asked for again because of it.
 - **What this does not hold.** Feelings are held by the rule alone: nothing in code can
   tell "your heart hammers" from "you feel ashamed", and the nightly check does not try.
   And the plans written before today keep whatever their consequences and endings say.
+
+### A hero of your own (23 Dec)
+
+Every comparable game begins by making a hero. This one begins a first story in one tap,
+as one of the story's own people, and keeps it so. The owner chose on 16 Dec to bring
+forward what had been kept for after launch: one sentence becomes a hero a player can be
+in any story.
+
+- **Made from one sentence** (`/hero` in a chat, a line under the faces in the app): one
+  small call to the everyday plan writer, whatever the player's plan
+  (`engine/prompts/hero.md`, `game/heroes.py`). What comes back is checked and cut to size
+  as a described world's hero is: a name, who they are in a phrase, how they look, three
+  things carried. Every hero has the same five numbers the stories' own people have,
+  dealt to fit the sentence; dealt wrongly, they are dealt again in the order the writer
+  ranked them.
+- **A hero is an adult.** The writer is asked their age, and the game turns away anyone
+  under eighteen and says so. The sentence passes the lines nothing crosses and the list
+  of works whose owners have asked not to be built on, as a described world does, and so
+  does what comes back.
+- **One each, and theirs.** A player has one hero of their own, kept until they describe
+  another, ask for them to be forgotten (`/hero forget`) or delete their account. Five
+  may be made in a day; forgetting one does not reset that. Whoever plays them plays a
+  copy: what a story does to a hero stays in that story.
+- **Being them.** Whoever has one is asked "Who will you be?" before any story from the
+  shelf, a first story included: the story's own people, and theirs last, marked as
+  theirs. They carry the keepsake of the last story finished, as any hero does. Before a
+  story's first move, "Play someone else" offers them too.
+- **In a world the player describes** they are asked once who they will be in it: their
+  own hero, or someone the world makes. The answer is for that description alone. With
+  their own, the opening writer is told who the hero is and writes the opening for them,
+  and whatever it made of them is put aside for the hero as kept: the one seated, and the
+  one the plan behind the story is written for.
+- **At a table** nobody makes one: a table seats the story's own people, and says where a
+  hero is made.
+
+**On real models.**
+
+- **Fifteen sentences sent to the real everyday writer** (a tenth of a cent for all of
+  them, under a second each). Every hero that came back could be played, with the five
+  numbers dealt and three things carried. A girl of ten and a runaway of seventeen were
+  turned away. A sentence that asked for code came back as a travelling tinker. A sentence
+  in Spanish came back in English. A teapot came back as a person in its spirit. A famous
+  detective and an emperor, each described so that nobody could miss them, came back as
+  people of that kind under names of their own. Someone "good at everything and afraid of
+  nothing" got the same five numbers as anyone.
+- **What that first try changed.** Looks came back as whole sentences, with a capital and
+  a full stop, and one was cut off at its limit. A look is now asked for as a phrase of 28
+  words at most, as the stories' own people have, and made one in code where it is not.
+  The writer is also told to write in English and to make a person.
+- **A story from the shelf, played to its end as a hero made from a sentence** (the
+  romance, 17 turns, 19 cents). The story took him as it takes its own people: others
+  called him by what he had been, a scene had him telling a story of his old trade, and the
+  ending put the thing he carries in his hand. It ended on the ending its choices earned.
+- **A world described in a sentence, built around the same hero** (a short story, 10
+  turns, 15 cents). The opening was written for him. Its first choice used the thing he
+  carries, and a later scene turned on the work his hands remembered.
+- **Of the 29 scenes in those two stories, one wrote a line for the hero**, after a choice
+  to win someone over. With the rule above, that makes one real scene in 92; before it,
+  one in 28.
+
+**Not built.** A face: where the story's own people have one, a hero of the player's own
+has the plain arch (`docs/launch/COMMUNITY.md`). More than one hero each. A hero of one's
+own at a table.
 
 ### Sagas (12 Dec)
 

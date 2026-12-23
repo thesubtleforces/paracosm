@@ -48,7 +48,7 @@ ROUTE = re.compile(r"^/v1/([a-z]+)(?:/([A-Za-z0-9_-]{1,64}))?(?:/([A-Za-z0-9_.-]
 LOCAL = ("127.0.0.1", "::1", "localhost")
 KNOWN = (
     "session", "home", "table", "feed", "turns", "link", "plans", "store", "push", "kept", "walk",
-    "passport",
+    "passport", "hero",
 )  # fmt: skip
 WALK_STEPS = ("open", "enter", "beat", "leave")
 # A picture kept for one player is theirs alone: no cache between the game and their app
@@ -357,6 +357,10 @@ class ApiServer:
             return (202 if made["status"] == "pending" else 200), made
         if what == "link" and method == "POST":
             return 200, front.link(session, str(self._body(request).get("code") or ""))
+        if what == "hero" and method == "POST" and not first:
+            # A hero of the player's own, from a sentence they wrote.
+            words = str(self._body(request).get("sentence") or "")
+            return 200, front.describe_hero(session, words)
         if what == "plans" and method == "GET":
             return 200, front.plans(session)
         if what == "store" and first == "sync" and method == "POST":

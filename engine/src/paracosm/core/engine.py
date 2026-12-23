@@ -41,6 +41,8 @@ from paracosm.core.counter import DESK_NOTIFY_JOB, FORGET_JOB, LEGAL_JOB, Counte
 from paracosm.core.daily import DAILY, DailyRoom
 from paracosm.core.deadline import Deadline
 from paracosm.core.guard import Guard
+from paracosm.core.heroes import AWAITING as AWAITING_HERO
+from paracosm.core.heroes import OWN, PENDING_AS, Heroes
 from paracosm.core.jobs import Job, Jobs, owed_a_picture
 from paracosm.core.nudges import NUDGE, Nudges
 from paracosm.core.outcome import (
@@ -176,6 +178,9 @@ class Engine:
         self.shop = Shop(self)
         self.commons = Commons(self)
         self.shelf = Shelf(self)
+        # A hero of the player's own, made from a sentence. It goes with their account.
+        self.heroes = Heroes(self)
+        self.counter.also_forget.append(self.heroes.forget)
         self.nudges = Nudges(self)
         self.daily = DailyRoom(self)
         self.jobs = Jobs(services.db, services.clock)
@@ -749,6 +754,10 @@ class Engine:
         spines = [self.worlds.spine(world.id) for world in self.worlds.playable()]
         return bool(spines) and all(s is not None and len(s.endings) > 1 for s in spines)
 
+    def story_open(self, store: TableStore) -> bool:
+        """Whether a story is in progress here: what is typed is then a move in it."""
+        return self._open_story(store) is not None
+
     def _open_story(self, store: TableStore) -> tuple[CampaignRow, CampaignState] | None:
         campaign = store.campaign()
         if campaign is None:
@@ -920,13 +929,17 @@ class Engine:
             if refused is not None:
                 return refused
         player = self.svc.identities.get_player(action.player_id)
-        if who is None and mine is None and self.asks_who(action, world, player):
-            return self._who_card(world)
+        own = self.heroes.own(action.player_id)
+        if who is None and mine is None and self.asks_who(action, world, player, own):
+            return self._who_card(world, own)
         form = self.story_form(player)
         campaign_id, state = self.stories.create(
             store, turn, action, world, spine, form=form,
             # Nobody chosen, and somebody the story does not have: the first of them.
             character_index=who if who is not None and 0 <= who < len(world.cast) else 0,
+            # Their own hero, where they chose them and have one. They carry what any
+            # hero carries into a new story.
+            hero=own if who == OWN else None, fresh=True,
         )  # fmt: skip
         store.meta_set("awaiting", None)
         reply = self._opening_reply(state, world, action)
@@ -951,20 +964,21 @@ class Engine:
             ],  # fmt: skip
         )
 
-    def asks_who(self, action: Action, world: World, player: Player | None) -> bool:
+    def asks_who(
+        self, action: Action, world: World, player: Player | None, own: Character | None = None
+    ) -> bool:
         """Whether a story asks who will be played before it begins. In a chat a first
         story begins in one tap, so that nothing stands between a stranger and their
-        first scene; once its player has finished a story, the next one asks. The app
-        asks on a screen of its own, every time, and so is never asked here."""
-        return (
-            action.platform != "app"
-            and len(world.cast) > 1
-            and player is not None
-            and player.stories_finished >= 1
-        )
+        first scene; once its player has finished a story, the next one asks, and so
+        does any story once they have a hero of their own to choose. The app asks on a
+        screen of its own, every time, and so is never asked here."""
+        if action.platform == "app" or player is None:
+            return False
+        return own is not None or (len(world.cast) > 1 and player.stories_finished >= 1)
 
-    def _who_card(self, world: World) -> TurnOutcome:
-        """Who will you be? The story's ready heroes, each a button that begins it."""
+    def _who_card(self, world: World, own: Character | None = None) -> TurnOutcome:
+        """Who will you be? The story's ready heroes, each a button that begins it, and
+        the player's own where they have one."""
         lines = [
             self._t("hero.title"),
             self._t("hero.story", title=world.title),
@@ -978,6 +992,13 @@ class Engine:
             lines.append(self._t("hero.each", name=hero.name, concept=hero.concept,
                                  stat=stat, what=what))  # fmt: skip
             choices.append(Choice(key=start_key(world.id, n), label=hero.name, emoji="🎭"))
+        if own is not None:
+            stat, what = best_at(self.svc.strings, own.stats)
+            lines.append(self._t("hero.own", name=own.name, concept=own.concept,
+                                 stat=stat, what=what))  # fmt: skip
+            choices.append(Choice(key=start_key(world.id, OWN), label=own.name, emoji="🎭"))
+        else:
+            lines.extend(["", self._t("hero.describe")])
         return TurnOutcome(Reply(kind="card", text="\n".join(lines), choices=tuple(choices)))
 
     def _ask_for_idea(self, store: TableStore) -> TurnOutcome:
@@ -1045,6 +1066,14 @@ class Engine:
                 store.meta_set("awaiting", None)
                 return self._confirm_card("begin")
             player = self.svc.identities.get_player(action.player_id)
+            # Whoever has a hero of their own is asked who they will be in this world:
+            # them, or someone the world makes. A story that carries one on is not asked.
+            own = None if group or hero is not None else self.heroes.own(action.player_id)
+            who = self.heroes.answered(store, prompt[:MAX_PROMPT]) if own is not None else ""
+            if own is not None and not who:
+                store.meta_set(PENDING_PROMPT, prompt[:MAX_PROMPT])
+                store.meta_set("awaiting", None)
+                return self._as_card(own)
             lengths = () if group or chosen else self.lengths_for(player)
             if len(lengths) > 1:
                 # Their plan has more than one length of story: ask which, once.
@@ -1052,11 +1081,16 @@ class Engine:
                 store.meta_set("awaiting", None)
                 return self._length_card(lengths)
             store.meta_set(PENDING_PROMPT, None)
+            store.meta_set(PENDING_AS, None)
             rating = player.rating_pref if player else "PG-13"
             if group:
                 rating = cap_rating(rating, TABLE_MAX_RATING)
             if form in SAGAS and saga is None and not group:
                 frame = first_frame(form)
+            as_own = own is not None and who == "own"
+            if own is not None and as_own:
+                # The world is built around them: the opening writer is told who they are.
+                frame = "\n".join(part for part in (frame, self.heroes.given(own)) if part)
             meta = {"player_id": action.player_id, "table_id": action.table_id, "turn_id": turn.id}
             line = self.line_for(player)
             try:
@@ -1078,6 +1112,10 @@ class Engine:
             if inspired_by and self.check_world_prompt(inspired_by) is not None:
                 # Described without naming it, and the planner recognised it all the same.
                 return self._blocked(store, action)
+            if own is not None and as_own:
+                # Whatever the opening writer made of them, the hero is the player's own,
+                # exactly: the one seated in the story, and the one its plan is written for.
+                world.cast = [own, *world.cast[1:]]
             if form in SAGAS and saga is None and not group:
                 # The first arc: the saga takes its name and its aim from it.
                 saga = begin_saga(form, world.title, world.stakes or world.goal)
@@ -1187,6 +1225,21 @@ class Engine:
             previously=previously, continues=campaign.id,
         )  # fmt: skip
 
+    def _as_card(self, own: Character) -> TurnOutcome:
+        """Who will you be in the world you described? Your own hero, or someone it makes."""
+        stat, what = best_at(self.svc.strings, own.stats)
+        lines = [
+            self._t("own.as_title"),
+            "",
+            self._t("hero.own", name=own.name, concept=own.concept, stat=stat, what=what),
+            self._t("own.as_world"),
+        ]
+        choices = (
+            Choice(key="as:own", label=own.name, emoji="🎭"),
+            Choice(key="as:world", label=self._t("own.as_world_label"), emoji=OWN_EMOJI),
+        )
+        return TurnOutcome(Reply(kind="card", text="\n".join(lines), choices=choices))
+
     def lengths_for(self, player: Player | None) -> tuple[str, ...]:
         """The lengths of story a player is offered when they build a world: their plan's,
         less the long kinds for as long as those are held back (the ``long_stories``
@@ -1267,6 +1320,12 @@ class Engine:
                 )  # fmt: skip
             )
             choices.append(Choice(key=f"cast:{index}", label=hero.name, emoji="🎭"))
+        own = self.heroes.own(state.seats[0].player_id if state.seats else None)
+        if own is not None:
+            stat, what = best_at(self.svc.strings, own.stats)
+            lines.append(self._t("hero.own", name=own.name, concept=own.concept,
+                                 stat=stat, what=what))  # fmt: skip
+            choices.append(Choice(key=f"cast:{OWN}", label=own.name, emoji="🎭"))
         return TurnOutcome(Reply(kind="card", text="\n".join(lines), choices=tuple(choices)))
 
     def _recast(self, store: TableStore, action: Action, index: int) -> TurnOutcome:
@@ -1275,10 +1334,11 @@ class Engine:
             return self._lobby()
         campaign, state = open_story
         world = self.worlds.get(state.world_id)
-        if world is None or state.turn > 0 or not 0 <= index < len(world.cast):
+        own = self.heroes.own(action.player_id) if index == OWN else None
+        if world is None or state.turn > 0 or (own is None and not 0 <= index < len(world.cast)):
             name = state.seats[0].name if state.seats else ""
             return TurnOutcome(Reply(kind="notice", text=self._t("cast.too_late", name=name)))
-        template = world.cast[index]
+        template = own or world.cast[index]
         state.seats = [
             Character(
                 seat="a", name=template.name, concept=template.concept,
@@ -1299,6 +1359,7 @@ class Engine:
             or self.shop.command(action, name)
             or self.commons.command(action, name)
             or self.shelf.command(store, action, name)
+            or self.heroes.command(store, action, name)
         )
         if asked is not None:
             return asked
@@ -1398,6 +1459,13 @@ class Engine:
             # or the long kinds were held back, or one made up: they are asked again.
             offered = form in self.lengths_for(player)
             return self._build(store, turn, action, idea, form=form if offered else None)
+        if key in ("as:own", "as:world"):
+            idea = store.meta_get(PENDING_PROMPT)
+            if not idea:
+                return self._where_things_stand(store)
+            self._confirm(action)
+            self.heroes.answer(store, idea, key.split(":", 1)[1])
+            return self._build(store, turn, action, idea)
         if key == "cast":
             return self._cast_card(store)
         if key.startswith("cast:") and key.split(":", 1)[1].isdigit():
@@ -1424,6 +1492,8 @@ class Engine:
         if open_story is None:
             if store.meta_get("awaiting") == "world_prompt" and is_ooc(text) is None:
                 return self._build(store, turn, action, text)
+            if store.meta_get("awaiting") == AWAITING_HERO and is_ooc(text) is None:
+                return self.heroes.typed(store, action, text)
             if store.meta_get("awaiting") == NEXT_ARC and is_ooc(text) is None:
                 # What the hero is after in the next season, in the player's own words.
                 return self._next_arc(store, turn, action, goal=text)

@@ -356,6 +356,9 @@ class Party:
             return self._ask_wipe(action, table)
         if name in CODE_VERBS:
             return self._verb(store, action, table, CODE_VERBS[name])
+        if name == "hero":
+            # A hero of one's own is made in a chat of one's own. A table seats its own.
+            return self._notice("own.private")
         return self._notice("system.unknown_command")
 
     def _tap(

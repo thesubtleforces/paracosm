@@ -129,6 +129,34 @@ story = "{title}"
 each = "• {name}, {concept}. Best at {stat}: {what}."
 # In the app, under the faces, for the one chosen.
 means = "{name} is best at {stat}: {what}."
+# A hero of the player's own, beside the story's people, and how to have one.
+own = "• {name}, {concept}. Yours. Best at {stat}: {what}."
+describe = "Or play someone of your own. Tell me about them: /hero"
+# The same in the app: a mark on their tile, and the line that opens a box to write in.
+yours = "Yours"
+write = "Describe someone of your own"
+write_again = "Describe someone else"
+make = "Make them"
+
+[own]
+# A hero of the player's own, made from one sentence (/hero in a chat, a box in the app).
+ask = "Who would you play? Tell me in a sentence: who they are and what they are like."
+placeholder = "A retired lighthouse keeper with a bad knee"
+how = "To play someone else, tell me about them in one message, like this: /hero a retired lighthouse keeper with a bad knee. To have nobody of your own: /hero forget"
+yours = "🎭 Yours: {name}, {concept}.\n{look}.\nBest at {stat}: {what}. Carries: {items}."
+made = "🎭 {name}, {concept}.\n{look}.\nBest at {stat}: {what}. Carries: {items}.\n\nYours now, in any story. Choose one from the shelf or describe a world, and I'll ask who you will be. To play someone else, tell me about them: /hero"
+too_short = "Tell me a little more than that: a sentence about who they are."
+refused = "Not that one. Tell me about someone else."
+grown = "Heroes here are grown. Tell me about someone of eighteen or more."
+failed = "I couldn't get them onto the page just now. Say it again in a moment."
+limit = "That is enough new heroes for one day. Whoever you have is still yours. Tell me about another tomorrow."
+forgotten = "{name} is forgotten. The stories' own people are still here, and you can tell me about someone new whenever you like: /hero"
+nobody = "You have nobody of your own to forget. To have someone: /hero"
+private = "A hero of your own is made in a chat of your own with me, not at a table. Message me there: /hero"
+# Asked of someone with a hero of their own, when they describe a world.
+as_title = "🎭 Who will you be in it?"
+as_world = "• Or someone this world makes for you."
+as_world_label = "Someone of this world"
 
 [map]
 # Under a story's map (the app's Table): how many of its plan's places the story has come
@@ -200,6 +228,7 @@ text = """How we play:
 • LOOK, SHEET, INVENTORY, QUESTS, RECAP and ROLLS work at any time, and cost your hero no time.
 • Start a line with ooc: to talk to me about the game itself (rating, dice, pictures, voice).
 • /new starts a different story. /help shows this again.
+• /hero makes a hero of your own from a sentence, to play in any story.
 • /saves is your shelf: come back to a story, branch it, take a copy or delete it.
 • /passport shows the endings you have found, and what you kept.
 • /feedback reaches the person who makes this. /board shows what they are working on, and takes your vote. /me is where you stand."""

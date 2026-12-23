@@ -588,10 +588,24 @@ _V17 = """
 ALTER TABLE walks ADD COLUMN page_in TEXT;
 """
 
+# A hero of a player's own, made from a sentence they wrote: one each, kept until they
+# describe another, ask for it to be forgotten or delete their account. ``day`` and
+# ``made_today`` count how many they have had made today.
+_V18 = """
+CREATE TABLE heroes (
+    player_id TEXT PRIMARY KEY,
+    hero TEXT NOT NULL,
+    sentence TEXT NOT NULL,
+    made_at REAL NOT NULL,
+    day TEXT NOT NULL DEFAULT '',
+    made_today INTEGER NOT NULL DEFAULT 0
+);
+"""
+
 MIGRATIONS: list[tuple[int, str]] = [
     (1, _V1), (2, _V2), (3, _V3), (4, _V4), (5, _V5), (6, _V6), (7, _V7), (8, _V8), (9, _V9),
     (10, _V10), (11, _V11), (12, _V12), (13, _V13), (14, _V14), (15, _V15), (16, _V16),
-    (17, _V17),
+    (17, _V17), (18, _V18),
 ]  # fmt: skip
 
 

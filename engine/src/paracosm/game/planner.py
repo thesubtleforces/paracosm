@@ -265,6 +265,8 @@ def _after_a_name(concept: str) -> str:
     """A concept is read after the hero's name ("Mira Voss, the keeper's apprentice"), so
     it does not start with a capital unless it starts with a name of its own."""
     words = concept.split()
+    if words and words[0] == "A":
+        return "a" + concept[1:]  # "A retired keeper": one letter, and no name
     if not words or not words[0][:1].isupper() or not words[0][1:].islower():
         return concept
     names_someone = "'" in words[0] or "’" in words[0]

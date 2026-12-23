@@ -7,6 +7,7 @@ in a terminal without spending anything. They prove the plumbing, never the pros
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from paracosm.llm.base import FakeLLM, LLMRequest
@@ -461,7 +462,27 @@ def fake_planner(request: LLMRequest) -> dict[str, Any]:
         return fake_world(request) if world else fake_walk_scene(request)
     if kind == "factions":
         return fake_factions(request)
+    if kind == "hero":
+        return fake_hero(request)
     return fake_opening(request) if kind == "opening" else fake_plan(request)
+
+
+def fake_hero(request: LLMRequest) -> dict[str, Any]:
+    """A hero made from the player's sentence, the same way every time. A sentence that
+    gives an age, or says "a child", comes back as old as it asked."""
+    sentence = str(request.meta.get("context", {}).get("prompt") or "someone passing through")
+    said = re.search(r"\b(\d{1,2})\b", sentence)
+    age = int(said.group(1)) if said else (9 if "child" in sentence.lower() else 34)
+    names = ("Corin Vale", "Ines Calder", "Tomas Wren", "Hale Merrow")
+    words = [word.strip(".,;:!?") for word in sentence.split()]
+    return {
+        "name": names[sum(map(ord, sentence)) % len(names)],
+        "concept": " ".join(words[:8]).lower(),
+        "look": f"someone of {age} with a steady look, in a worn coat with one mended elbow",
+        "age": age,
+        "items": ["a folding knife", "a tin of matches", "a stub of pencil"],
+        "stats": {"might": 0, "agility": 1, "wits": 2, "presence": 1, "spirit": -1},
+    }
 
 
 def scripted_models(name: str = "fake") -> FakeLLM:

@@ -36,6 +36,7 @@
 | Events such as "a story started" or "a story ended", under the same random id | To see where players get stuck | 13 months |
 | Messages you send through `/feedback`, `/report` or `/support` | To answer you | 12 months after the last reply |
 | Your passport: which stories you finished, which ending you reached, and one thing your hero kept from each | To show them to you and to carry the keepsake into your next story | Until you delete your account |
+| A hero of your own, if you describe one: the sentence you wrote, and the hero made from it | To let you play them in any story | Until you describe another, ask for them to be forgotten (`/hero forget`), or delete your account |
 | The word that followed the link you first opened the game from (a friend's card, an invitation, or a label on one of our own posts) | To learn which links bring players | Until you delete your account |
 | For each card you were given to pass on: a random code and which story it opens | So that the card works for whoever you send it to | The code is kept; your account is removed from it when you delete your account |
 | For the Daily: which day's chapter you played and which ending you reached | To give you one go a day and to show everyone how the day went, as shares, never by name | Until you delete your account |

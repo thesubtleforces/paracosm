@@ -53,6 +53,7 @@ PRIVATE_COMMANDS: tuple[tuple[str, str], ...] = (
     ("start", "Open the shelf of stories"),
     ("new", "Put this story aside and choose another"),
     ("build", "Describe a world and play it"),
+    ("hero", "Describe someone of your own to play"),
     ("help", "How to play"),
     ("sheet", "Your character"),
     ("quests", "Your goal and where things stand"),

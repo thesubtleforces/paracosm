@@ -133,7 +133,20 @@ export type Home = {
     word?: string;
     /** Choosing who to play. ``line``, ``best`` and ``begin`` have a blank each for the
      *  app to fill: ``{count}``, ``{stat}``, ``{name}``. Absent from an older game. */
-    hero?: { ask: string; line: string; best: string; begin: string };
+    hero?: {
+      ask: string;
+      line: string;
+      best: string;
+      begin: string;
+      /** For a hero of the player's own: the mark on their tile, the line that opens a box
+       *  to write in, and the box's own words. Absent from an older game. */
+      yours?: string;
+      write?: string;
+      write_again?: string;
+      make?: string;
+      write_ask?: string;
+      placeholder?: string;
+    };
   };
 };
 
@@ -174,6 +187,9 @@ export type Playable = {
   /** What choosing them sends: the story begins with them in it. It always names them,
    *  the first as much as any other. */
   data: string;
+  /** True of a hero of the player's own, made from a sentence they wrote. They stand
+   *  last, and have no face. */
+  own?: boolean;
 };
 
 export type Summary = {
@@ -489,6 +505,14 @@ export class Api {
 
   async link(code: string): Promise<void> {
     await this.call('POST', '/v1/link', { code });
+  }
+
+  /**
+   * Make a hero of the player's own from a sentence they wrote. Answers with the hero, or
+   * with nobody and the Game Master's word on why not.
+   */
+  async describeHero(sentence: string): Promise<{ hero: Playable | null; words: string }> {
+    return (await this.call<{ hero: Playable | null; words: string }>('POST', '/v1/hero', { sentence })).body;
   }
 
   /** What to hand Apple, so that its answer is good for this install alone. */

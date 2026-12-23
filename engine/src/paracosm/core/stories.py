@@ -173,8 +173,14 @@ class StoryMaker:
         hero: Character | None = None,
         character_index: int = 0,
         keepsake: bool = True,
+        fresh: bool = False,
     ) -> tuple[str, CampaignState]:
-        """Create the campaign for this turn, or return it if this turn already made it."""
+        """Create the campaign for this turn, or return it if this turn already made it.
+
+        ``hero`` is someone to play in place of the story's own: whoever finished the story
+        this one carries on from, or, with ``fresh``, the player's own hero beginning a
+        new one.
+        """
         campaign_id = campaign_id_for(turn)
         existing = store.campaign(campaign_id)
         if existing is not None:
@@ -193,7 +199,7 @@ class StoryMaker:
         if hero is not None:
             hero.seat, hero.player_id = "a", action.player_id
             state.seats = [hero]
-        elif keepsake:
+        if keepsake and (hero is None or fresh):
             # A hero who comes over from the last story already has what they carry.
             self.carry_keepsake(store, campaign_id, action.player_id, state)
         self._apply_tastes(action.player_id, state)
