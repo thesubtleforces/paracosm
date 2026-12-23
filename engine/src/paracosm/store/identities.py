@@ -242,6 +242,35 @@ class Identities:
                 (now, player_id),
             )
 
+    @staticmethod
+    def _join_heroes(conn: sqlite3.Connection, from_id: str, into_id: str) -> None:
+        """A hero of their own goes with them. The account joined to keeps the one it has;
+        failing that it takes the other's. The day's tries of both are counted together,
+        and no row is left under the id that now names nobody."""
+        rows = {
+            row["player_id"]: row
+            for row in conn.execute(
+                "SELECT player_id, hero, sentence, made_at, day, made_today FROM heroes "
+                "WHERE player_id IN (?, ?)", (from_id, into_id),
+            )
+        }  # fmt: skip
+        theirs, kept = rows.get(from_id), rows.get(into_id)
+        if theirs is None:
+            return
+        if kept is None:
+            conn.execute("UPDATE heroes SET player_id = ? WHERE player_id = ?",
+                         (into_id, from_id))  # fmt: skip
+            return
+        day = max(kept["day"], theirs["day"])
+        tries = sum(int(row["made_today"]) for row in (kept, theirs) if row["day"] == day)
+        chosen = kept if kept["hero"] != "null" else theirs
+        conn.execute(
+            "UPDATE heroes SET hero = ?, sentence = ?, made_at = ?, day = ?, made_today = ? "
+            "WHERE player_id = ?",
+            (chosen["hero"], chosen["sentence"], chosen["made_at"], day, tries, into_id),
+        )
+        conn.execute("DELETE FROM heroes WHERE player_id = ?", (from_id,))
+
     def merge(self, from_id: str, into_id: str) -> None:
         """Fold one account into another: its sign-ins, its tables, what it bought, what
         it has earned and what it kept all become the other's. The emptied account is
@@ -273,6 +302,7 @@ class Identities:
                 conn.execute(f"DELETE FROM {table} WHERE player_id = ?", (from_id,))
             conn.execute("UPDATE OR IGNORE founders SET player_id = ? WHERE player_id = ?",
                          (into_id, from_id))  # fmt: skip
+            self._join_heroes(conn, from_id, into_id)
             conn.execute("DELETE FROM founders WHERE player_id = ?", (from_id,))
             conn.execute("DELETE FROM waitlist WHERE player_id = ?", (from_id,))
             old = conn.execute("SELECT * FROM players WHERE id = ?", (from_id,)).fetchone()

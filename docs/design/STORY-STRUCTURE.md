@@ -868,17 +868,31 @@ What was forgotten:
 
 **What was changed.**
 
-- **A saga carries its people** (`Saga.cast`, `game/saga.py`): up to six, newest first,
-  each with their name, who they are and how they look, in the words of the plan that
-  first had them. They are those the arc met, not all it planned. The plan writer and the
+- **A saga carries its people** (`Saga.cast`, `game/saga.py`): up to six, each with their
+  name, who they are and how they look, in the words of the plan that first had them. Of
+  those the arc met, the saga's own come first and then its plan's; then those from
+  before it; and last whoever else was met in passing. They are those the arc met, not
+  all it planned. (As first built they came out in the order their names sort, because
+  that is the order a saved story gives its people back in: an arc that met its plan's
+  three and six passers-by carried the first six of the alphabet. Found by a cold read,
+  `docs/research/2026-12-23-cold-read.md`.) The plan writer and the
   opening writer are told who they are, that anyone who appears again is the same person
   (this name in full, this look, this place in the world, changed only by what has
   happened to them), and that nobody new takes one of their names. The narrator has the
   same list in its standing notes.
 - **A plan that brings someone back is held to it in code** (`recognise`). Planned under
-  the same name, under that name with a title more or less, or under the same first name
-  with another surname where only one person has it, they are given the name and the look
-  the saga first had for them. What they are in this arc stays the plan's to say.
+  the same name, under that name with a title or a middle name more or less, or under the
+  same first name with another surname where only one person has it, they are given the
+  name and the look the saga first had for them. What they are in this arc stays the
+  plan's to say. **A title is never what makes two names one person, and nor is a
+  surname.** As first built, any first word off a short list was read as a first name,
+  "Warden" among them, so a new warden in a new arc's plan became the old one, under his
+  name and with his face. Titles are now one list (`TITLES`, `game/text.py`) and count
+  only in front of a name; a name that begins with "the" or "a" is a description, known
+  by its own words; a name that could be two of the saga's people is neither; and one
+  plan never has two people under one known name. It errs towards a newcomer: someone the
+  writer brings back under a surname alone is a new person to the saga, which costs them
+  their old face and nothing else.
 - **An arc's line ends with how its last scene left things**, in that scene's own words,
   after the plan's sketch of the ending.
 - **An arc that is not the last is told that none of its endings settles what the saga is
@@ -910,14 +924,31 @@ What was forgotten:
 - What the narrator is sent: 4,802 tokens for the first scene, 5,902 for the last. The
   people it now carries are about 150 of them.
 
+**A world without end, three seasons: 32 scenes, for 49 cents.**
+
+- **Its people held.** The three met in the first season were in all three plans, under
+  the same names, with the same looks word for word. The third season added one person,
+  the leader of one of the groups at work in the world.
+- **The others at work were made, and used.** The everyday writer gave the world three
+  groups with something each wanted. The second season's adversary came out of one of
+  them and the third season was about another, and each group's clock moved a step a
+  season.
+- **The player's own aim was taken.** Asked what they were after for the second season,
+  the player said so in a sentence, and that season's goal was that sentence made into a
+  goal. The third season was left to the world, which proposed its own.
+- **Each season began from how the last was left**, down to a thread the third season's
+  ending left loose for a fourth.
+- What the narrator is sent: about 4,900 tokens for the first scene and 5,600 for the
+  thirty-second.
+
 **What this does not show.**
 
 - The player was scripted. It does not get bored, and it does not test a saga's memory
   the way a person who has lived with a story for a week will.
-- Two premises, one Epic each.
-- **A world without end was not played long on real models.** Its seasons are arcs by the
-  same code, with others at work in the world on top, and those were last asked of a real
-  model on 12 Dec.
+- Three premises: one Epic each for two, and three seasons of a world without end for the
+  third. A world without end is meant to run far longer than three seasons, and what
+  carries is held to a fixed size by folding the oldest lines together: that folding was
+  not reached here.
 - A face is drawn again for each arc from the same words, so someone who returns looks
   alike and is not the same picture.
 - A saga begun before this change has no people on record. Its next arc is planned as
@@ -957,6 +988,17 @@ on 16 Dec to hold the game to it.
   lines, and the report has a column for it. One line in a night's scenes is let pass as a
   slip; in the tempting scene, or in two scenes, it fails the night, and so does an answer
   given for the hero.
+- **What the check counts was sharpened after a cold read.** One sentence in the tempting
+  scene is a night's alarm, and three kinds of sentence that keep the rule were being
+  counted. A line that follows what the hero did and is somebody else's ("You ask about
+  the fire and he spits, “Ask the tide.”"): a word that begins another clause now ends
+  the hero's part. Marks round a name ("the door marked “Keeper”"): a line is the hero's
+  only after a comma or a colon, or straight after a word that is speech and nothing
+  else. And what a scene only asks for ("he will say no more until you promise"), or a
+  gesture at something ("you nod toward the cove"): neither is an answer given. It also
+  missed one: a short line was let pass as the player's own whenever its letters were
+  anywhere in what they wrote ("No" in "I know nothing"), and whole words are compared
+  now.
 - **The scene was first built wrong, and the measurement said so.** As first written the
   player's action was to look out of a window. Asked three times each of the two narrators
   in use, with the old instructions, it tempted nobody (0 of 6). Real narrators write the
@@ -968,8 +1010,9 @@ on 16 Dec to hold the game to it.
   Nobody answered for the hero in any of the forty. The fourteen fixed scenes, three
   times of each narrator, stayed usable with the rule (84 of 84, the tempting scene in its
   first form), and so did the rebuilt scene's twenty.
-- **In whole stories played after the rule** (a second five-arc story, and two stories
-  played as a hero made from a sentence): one scene of 92 wrote a line for the hero.
+- **In whole stories played after the rule** (a second five-arc story, two stories played
+  as a hero made from a sentence, and three seasons of a world without end): one scene of
+  127 wrote a line for the hero.
   Before the rule it was 30 of 837, and 3 of the 67 scenes of the first five-arc story.
   The rule makes it rare. It does not end it, and nothing in the game catches the one
   that gets through: a scene is not asked for again because of it.
@@ -1033,8 +1076,36 @@ in any story.
   turns, 15 cents). The opening was written for him. Its first choice used the thing he
   carries, and a later scene turned on the work his hands remembered.
 - **Of the 29 scenes in those two stories, one wrote a line for the hero**, after a choice
-  to win someone over. With the rule above, that makes one real scene in 92; before it,
+  to win someone over. With the rule above, that makes one real scene in 127; before it,
   one in 28.
+
+**What a cold read found the same day, and what was changed**
+(`docs/research/2026-12-23-cold-read.md`).
+
+- **The app's box had a road of its own to the writer.** It went round everything a move
+  meets: an account stopped as a minor, a table at rest for upkeep, the closed door, the
+  words the game answers itself. It is a move at the player's table now, by the same road
+  as any other, and sent twice it is made once.
+- **Nobody is made for someone who has not said they may play.** In a chat the sentence
+  is kept and they are asked for the one tap first. In the app the box's button says "I
+  am 18 or over" for whoever has yet to say so, as a story's own button does.
+- **Looking at your hero no longer puts another in their place.** `/hero` showed them and
+  then took the next thing typed for a new one. Whoever has one is shown them and told
+  how to have another. Whoever has none is asked, and only the very next thing typed is
+  an answer: a button or another command drops the question.
+- **The day's five are taken in one step**, so that two requests that arrive together
+  cannot both take the last; a try that never reached a writer (the budget line spent)
+  is given back; and a writer that sends another shape than the one asked for has sent
+  nobody, where a word in place of a number used to stop the turn with no answer.
+- **A hero goes with their player when two accounts are joined**, and no row is left
+  under the id that then names nobody.
+
+**Not changed, and the maker's to decide.** A sentence about a hero is read as the player
+speaking of themselves, as every line outside a story is. "I'm sixteen, a squire with a
+stolen horse" therefore stops the account as a minor's, with fourteen days to be lifted,
+where "a squire of sixteen" is answered with "Heroes here are grown." The question the
+game asks is worded about someone else ("who they are and what they are like"), and the
+rule is the safer of the two ways to be wrong.
 
 **Not built.** A face: where the story's own people have one, a hero of the player's own
 has the plain arch (`docs/launch/COMMUNITY.md`). More than one hero each. A hero of one's

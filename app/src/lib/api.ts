@@ -144,6 +144,8 @@ export type Home = {
       write?: string;
       write_again?: string;
       make?: string;
+      /** Whether the button above says "I am 18 or over" for this player. */
+      agree?: boolean;
       write_ask?: string;
       placeholder?: string;
     };
@@ -511,8 +513,16 @@ export class Api {
    * Make a hero of the player's own from a sentence they wrote. Answers with the hero, or
    * with nobody and the Game Master's word on why not.
    */
-  async describeHero(sentence: string): Promise<{ hero: Playable | null; words: string }> {
-    return (await this.call<{ hero: Playable | null; words: string }>('POST', '/v1/hero', { sentence })).body;
+  async describeHero(
+    sentence: string,
+    agree: boolean = false,
+    id: string = newId(),
+  ): Promise<{ hero: Playable | null; words: string }> {
+    // A move like any other: it has an id of its own, so that one request sent twice
+    // makes one hero. ``agree`` says the button pressed was the one that says "I am 18
+    // or over", which the game shows to whoever has yet to say so.
+    const asked = { id, sentence, agree };
+    return (await this.call<{ hero: Playable | null; words: string }>('POST', '/v1/hero', asked)).body;
   }
 
   /** What to hand Apple, so that its answer is good for this install alone. */

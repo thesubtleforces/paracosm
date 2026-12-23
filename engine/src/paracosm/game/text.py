@@ -71,6 +71,20 @@ def clean_prose(text: str) -> str:
     return _BLANK_LINES_RE.sub("\n\n", out).strip()
 
 
+# Words that stand before a name and are not the person's own: a rank, an office, a
+# calling, a kinship, an age. Two people may share one, and neither is known by it alone.
+TITLES = frozenset({
+    "mr", "mrs", "ms", "miss", "dr", "doctor", "sir", "dame", "lady", "lord", "madame", "madam",
+    "master", "mistress", "captain", "corporal", "sergeant", "marshal", "general", "colonel",
+    "major", "lieutenant", "commander", "admiral", "inspector", "constable", "detective",
+    "officer", "sheriff", "deputy", "warden", "keeper", "sister", "brother", "father", "mother",
+    "abbot", "abbess", "reverend", "old", "young", "aunt", "auntie", "uncle", "granny", "widow",
+    "king", "queen", "prince", "princess", "duke", "duchess", "baron", "baroness", "count",
+    "countess", "professor", "chief", "judge", "mayor", "saint", "governor", "chancellor",
+    "magistrate", "councillor", "senator", "ambassador", "nurse", "matron", "harbourmaster",
+    "quartermaster",
+})  # fmt: skip
+
 # Words a person may be called by that are not theirs alone.
 _NOT_A_NAME = frozenset({
     "old", "young", "captain", "doctor", "sister", "brother", "father", "mother", "master",
@@ -432,7 +446,15 @@ _SPEAKS = (
     "manage|blurt|hiss|growl|yell|cry|plead|lie|confess|explain|repeat|echo|croak|rasp|demand|"
     "suggest|finish"
 )
-_WORDS_ON = r"(?:[ \t]+[\w’'-]+){0,8}"  # "you tell the old keeper", "you say at last"
+# "you tell the old keeper", "you say at last". A word that begins another clause ends
+# it: in "You ask about the fire and he spits," what follows is his line and not the hero's.
+_NEW_CLAUSE = "and|but|while|as|when|before|until|then|so|who|which|that|he|she|they|it"
+_WORDS_ON = rf"(?:[ \t]+(?!(?:{_NEW_CLAUSE})\b)[\w’'-]+){{0,8}}"
+# The words that are speech and nothing else: with these a line may follow with no comma.
+_SAYS = (
+    "say|ask|answer|reply|whisper|shout|murmur|mutter|yell|hiss|growl|blurt|croak|rasp|"
+    "respond|insist|declare|announce|warn|plead|demand"
+)
 # After the mark that closes it: “No,” you say. A sentence of its own does not count ("Hold
 # still." You lie flat.): a tag carries on in lower case from the words it tags.
 _SAID_AFTER = re.compile(
@@ -440,9 +462,13 @@ _SAID_AFTER = re.compile(
 )
 # What goes on after such a tag, in marks of its own: “No,” you say. “I work alone.”
 _SAID_ON = re.compile(rf"{_WORDS_ON}[.,][ \t]+([“\"‘'])(?=\S)")
-# Before the mark that opens it: You tell the keeper, “Then I walk.”
+# Before the mark that opens it: You tell the keeper, “Then I walk.” The comma or the colon
+# is what makes it speech: "you begin toward the door marked “Keeper”" names a door. With
+# none, only a word that is speech and nothing else, and the line straight after it:
+# You say “No.”
 _SAID_BEFORE = re.compile(
-    rf"\b[Yy]ou[ \t]+(?:hear yourself[ \t]+)?(?:{_SPEAKS}){_WORDS_ON}[,:]?[ \t]+([“\"‘'])(?=\S)"
+    rf"\b[Yy]ou[ \t]+(?:hear yourself[ \t]+)?"
+    rf"(?:(?:{_SPEAKS}){_WORDS_ON}[,:]|(?:{_SAYS}))[ \t]+([“\"‘'])(?=\S)"
 )
 _OPENS = {"”": "“", "’": "‘", '"': '"', "'": "'"}
 _CLOSES = {opening: closing for closing, opening in _OPENS.items()}
@@ -473,12 +499,13 @@ def hero_speech(narration: str, typed: str = "") -> list[str]:
     ``typed`` is what the player wrote for this turn: words they put there themselves
     are theirs, and a scene may say them back.
     """
-    theirs = _NOT_LETTERS.sub(" ", typed.lower())
+    # Whole words: "No" is not the player's because they wrote "I know nothing".
+    theirs = f" {_NOT_LETTERS.sub(' ', typed.lower()).strip()} "
     found: list[str] = []
 
     def keep(line: str) -> None:
         said = _NOT_LETTERS.sub(" ", line.lower()).strip()
-        if said and said not in theirs and line not in found:
+        if said and f" {said} " not in theirs and line not in found:
             found.append(line)
 
     for tag in _SAID_AFTER.finditer(narration):
@@ -492,18 +519,35 @@ def hero_speech(narration: str, typed: str = "") -> list[str]:
 
 
 _SAID_ALOUD = re.compile(r"“[^”]*”|\"[^\"]*\"")
+# The word before "you" that makes what follows something asked for, or still to come, and
+# not something done: "until you promise", "if you agree", "would have you swear".
+_NOT_YET = frozenset({
+    "until", "till", "unless", "if", "whether", "before", "lest", "should", "would", "will",
+    "can", "could", "may", "might", "must", "shall", "do", "did", "that", "make", "makes",
+    "have", "has", "let", "lets", "once", "or", "either",
+})  # fmt: skip
+# Done at something is a gesture and no answer: "you nod toward the cove". ("At once" is not.)
+_AT_SOMETHING = r"(?!\s+(?:towards?\b|at\s+(?!once\b|last\b|length\b)))"
 
 
 def hero_did(narration: str, acts: Iterable[str]) -> list[str]:
     """Which of ``acts`` a scene has the hero do, outside anything said aloud: "you
     promise", "you quietly agree". For a scene in which the hero has been asked for
-    something and the player has not answered: whichever way it went, it was theirs."""
+    something and the player has not answered: whichever way it went, it was theirs.
+
+    What a scene only asks for is not done ("he will say no more until you promise"),
+    and nor is a gesture at something ("you nod toward the cove").
+    """
     told = _SAID_ALOUD.sub(" ", narration)
-    return [
-        act
-        for act in acts
-        if re.search(rf"\byou\s+(?:\w+ly\s+)?{re.escape(act)}\b", told, re.IGNORECASE)
-    ]
+    done = []
+    for act in acts:
+        found = re.finditer(
+            rf"(?:\b(\w+)\s+)?\byou\s+(?:\w+ly\s+)?{re.escape(act)}\b{_AT_SOMETHING}",
+            told, re.IGNORECASE,
+        )  # fmt: skip
+        if any((match.group(1) or "").lower() not in _NOT_YET for match in found):
+            done.append(act)
+    return done
 
 
 _OPEN_ENDING = re.compile(

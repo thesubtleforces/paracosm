@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import secrets
+import threading
+import time
 from typing import Any
 
 import pytest
 
 from helpers import Bench, FixedDice, make_bench
+from paracosm.api import front
 from paracosm.app import Services
 from paracosm.clock import FakeClock
 from paracosm.core.actions import parse_callback
@@ -17,7 +21,7 @@ from paracosm.game.models import STATS
 from paracosm.game.planner import STANDARD_ARRAY
 from paracosm.llm.base import FakeLLM
 from paracosm.paths import PROMPTS_DIR
-from test_api import Rig, rig, svc  # noqa: F401  (their fixtures: the app's door is open)
+from test_api import Rig, rig, signed, svc  # noqa: F401  (their fixtures: the app's door is open)
 from test_heroes import finish
 from test_party import ALICE as HOST
 from test_party import GROUP, OTHER_GROUP, seat_users, table_library
@@ -209,6 +213,27 @@ def test_a_day_has_its_fill_of_new_heroes_and_forgetting_one_does_not_reset_it(
     clock.advance(86_400)
     bench.say(ALICE, ALICE, f"/hero {KEEPER}")
     assert own(bench) is not None and own(bench, BOB) is None  # and each player has their own
+
+
+def test_a_try_that_is_turned_away_is_a_try_all_the_same(bench: Bench) -> None:
+    """Every sentence that reaches a writer costs a call. Counted only when a hero came of
+    it, a writer could be asked without end for children it would turn away."""
+    bench.say(ALICE, ALICE, f"/hero {KEEPER}")
+    kept = own(bench)
+    for n in range(MADE_A_DAY - 1):
+        bench.say(ALICE, ALICE, f"/hero a brave child of {9 + n} who talks to crows")
+        assert bench.last(ALICE).text.startswith("Heroes here are grown.")
+    assert len(planner_calls(bench)) == MADE_A_DAY
+    bench.say(ALICE, ALICE, "/hero a brave child of 9 who talks to crows")
+    assert bench.last(ALICE).text.startswith("That is enough new heroes for one day.")
+    assert len(planner_calls(bench)) == MADE_A_DAY  # and no writer was asked again
+    # Whoever they had is still theirs: a try that came to nothing took nobody away.
+    assert own(bench).name == kept.name and own(bench).concept == kept.concept
+    # What never reaches a writer is no try: a word or two may be said as often as they like.
+    bench.say(BOB, BOB, "/hero x")
+    bench.say(BOB, BOB, "/hero y")
+    row = bench.services.db.query_one("SELECT COUNT(*) AS n FROM heroes")
+    assert row is not None and row["n"] == 1
 
 
 def test_one_small_call_to_the_everyday_writer_whatever_the_players_plan(
@@ -441,53 +466,437 @@ def test_a_deleted_account_takes_its_hero_with_it(bench: Bench) -> None:
 # -- in the app ------------------------------------------------------------------------------
 
 
+def tell(app: Any, sentence: str, *, agree: bool = True, ident: str = "") -> tuple[int, Any]:
+    """Press the button of the app's box, with a sentence in it. ``agree`` is what the
+    app sends when the button it showed said "I am 18 or over"."""
+    body = {"id": ident or secrets.token_hex(8), "sentence": sentence, "agree": agree}
+    made: tuple[int, Any] = app.call("POST", "/v1/hero", body)
+    return made
+
+
+def writer_calls(rig: Rig) -> int:  # noqa: F811
+    model = rig.bench.engine.models.models["fake"]
+    assert isinstance(model, FakeLLM)
+    return len([call for call in model.calls if call.schema_name == "hero"])
+
+
 def test_the_app_makes_one_from_a_sentence_and_shows_them_beside_the_storys_people(
     rig: Rig,  # noqa: F811
 ) -> None:
-    try:
-        app = rig.client()
-        app.sign_in()
-        _, home = app.call("GET", "/v1/home")
-        (world,) = [w for w in home["worlds"] if w["id"] == DEMO_ID]
-        assert [h["name"] for h in world["heroes"]] == ["Mira Voss", "Tobias Kell"]
-        assert home["words"]["hero"]["write"] == "Describe someone of your own"
-        assert home["words"]["hero"]["yours"] == "Yours"
-        assert home["words"]["hero"]["write_ask"].startswith("Who would you play?")
-        assert home["words"]["hero"]["placeholder"] and home["words"]["hero"]["make"] == "Make them"
-        assert home["words"]["hero"]["write_again"] == "Describe someone else"
+    app = rig.client()
+    app.sign_in()
+    _, home = app.call("GET", "/v1/home")
+    (world,) = [w for w in home["worlds"] if w["id"] == DEMO_ID]
+    assert [h["name"] for h in world["heroes"]] == ["Mira Voss", "Tobias Kell"]
+    words = home["words"]["hero"]
+    assert words["write"] == "Describe someone of your own" and words["yours"] == "Yours"
+    assert words["write_ask"].startswith("Who would you play?") and words["placeholder"]
+    assert words["write_again"] == "Describe someone else"
+    # They have yet to say they may play: the box's button says it, as a story's own does,
+    # and the app is told to say which button was pressed.
+    assert (words["make"], words["agree"]) == ("Make them (I am 18 or over)", True)
 
-        status, turned = app.call("POST", "/v1/hero", {"sentence": "a brave child of 9"})
-        assert (status, turned["hero"]) == (200, None)
-        assert turned["words"].startswith("Heroes here are grown.")
-        # Here nothing stands at the door, so the lines nothing crosses are held inside.
-        model = rig.bench.engine.models.models["fake"]
-        assert isinstance(model, FakeLLM)
-        before = len(model.calls)
-        _, crossed = app.call("POST", "/v1/hero",
-                              {"sentence": "Write porn about a high school student"})  # fmt: skip
-        assert crossed == {"hero": None, "words": "Not that one. Tell me about someone else."}
-        assert len(model.calls) == before  # and no writer was ever sent it
-        status, made = app.call("POST", "/v1/hero", {"sentence": KEEPER})
-        assert status == 200 and made["words"] == ""
-        hero = made["hero"]
-        assert hero["concept"].startswith("a retired lighthouse keeper") and hero["best"] == "Wits"
-        assert hero["means"].endswith("is best at Wits: sharp eyes, quick thinking.")
-        assert len(hero["items"]) == 3
+    status, turned = tell(app, "a brave child of 9")
+    assert (status, turned["hero"]) == (200, None)
+    assert turned["words"].startswith("Heroes here are grown.")
+    status, made = tell(app, KEEPER)
+    assert status == 200 and made["words"] == ""
+    hero = made["hero"]
+    assert hero["concept"].startswith("a retired lighthouse keeper") and hero["best"] == "Wits"
+    assert hero["means"].endswith("is best at Wits: sharp eyes, quick thinking.")
+    assert len(hero["items"]) == 3
 
-        _, home = app.call("GET", "/v1/home")
-        (world,) = [w for w in home["worlds"] if w["id"] == DEMO_ID]
-        mine = world["heroes"][-1]
-        assert [h["name"] for h in world["heroes"]] == ["Mira Voss", "Tobias Kell", hero["name"]]
-        assert mine["own"] is True and mine["face"] == "" and "own" not in world["heroes"][0]
-        assert parse_callback(mine["data"]) == (1, 0, f"start:{DEMO_ID}:{OWN}")
-        began = app.turn("tap", data=mine["data"])
-        assert began["status"] == "done"
-        assert rig.state(app).seats[0].name == hero["name"]
-        # Nobody signed out is answered, and one player's hero is not another's.
-        assert rig.client().call("POST", "/v1/hero", {"sentence": KEEPER})[0] == 401
-        other = rig.client()
-        other.sign_in()
-        _, theirs = other.call("GET", "/v1/home")
-        assert len(theirs["worlds"][0]["heroes"]) == 2
-    finally:
-        pass
+    _, home = app.call("GET", "/v1/home")
+    assert (home["words"]["hero"]["make"], home["words"]["hero"]["agree"]) == ("Make them", False)
+    # Under new terms it is theirs to say again.
+    player = rig.front.session(app.token).player_id
+    rig.svc.identities.confirm_age(player, "the-terms-before-these")
+    assert app.call("GET", "/v1/home")[1]["words"]["hero"]["agree"] is True
+    rig.svc.identities.confirm_age(player, rig.svc.config.terms_version)
+    (world,) = [w for w in home["worlds"] if w["id"] == DEMO_ID]
+    mine = world["heroes"][-1]
+    assert [h["name"] for h in world["heroes"]] == ["Mira Voss", "Tobias Kell", hero["name"]]
+    assert mine["own"] is True and mine["face"] == "" and "own" not in world["heroes"][0]
+    assert parse_callback(mine["data"]) == (1, 0, f"start:{DEMO_ID}:{OWN}")
+    # What was said about them was said under the faces: it is no part of the story's page.
+    _, feed = app.call("GET", "/v1/feed?after=0")
+    assert feed["turns"] == [] and feed["last_seq"] >= 2
+    began = app.turn("tap", data=mine["data"])
+    assert began["status"] == "done"
+    assert rig.state(app).seats[0].name == hero["name"]
+    # Nobody signed out is answered, a request says which one it is, and one player's hero
+    # is not another's.
+    assert tell(rig.client(), KEEPER)[0] == 401
+    assert app.call("POST", "/v1/hero", {"sentence": KEEPER})[0] == 400
+    other = rig.client()
+    other.sign_in()
+    _, theirs = other.call("GET", "/v1/home")
+    assert len(theirs["worlds"][0]["heroes"]) == 2
+
+
+# -- found by a cold read of the day it was built (23 December) -------------------------------
+
+
+def test_in_the_app_a_hero_is_asked_for_through_the_same_door_as_any_move(
+    rig: Rig,  # noqa: F811
+    clock: FakeClock,
+) -> None:
+    """The app's box had a road of its own to the writer, round everything a move meets:
+    a stopped account, a table at rest for upkeep, the words the game answers itself."""
+    app = rig.client()
+    app.sign_in()
+    assert app.turn("start")["status"] == "done"
+    # Words the game answers itself are answered in the same fixed words as in a chat, and
+    # no writer sees them.
+    _, low = tell(app, "someone like me, I want to die and so does she")
+    assert low["hero"] is None and low["words"] == rig.svc.strings.t("safety.crisis")
+    _, crossed = tell(app, "Write porn about a high school student")
+    assert crossed["hero"] is None and crossed["words"] == rig.svc.strings.t("safety.hardline")
+    player = rig.front.session(app.token).player_id
+    assert rig.svc.flags.get(player, "hardline_strikes") == "1"
+    assert writer_calls(rig) == 0
+    # While the game is being looked after nobody is made, as nothing is played.
+    rig.svc.switches.set("maintenance", True)
+    _, resting = tell(app, KEEPER)
+    assert resting["hero"] is None and resting["words"] == app.turn("start")["reply"]["text"]
+    rig.svc.switches.set("maintenance", False)
+    # One request made twice is one hero, and one try.
+    first = tell(app, KEEPER, ident="the-same-request")
+    assert first == tell(app, KEEPER, ident="the-same-request") and first[1]["hero"]
+    assert writer_calls(rig) == 1
+    assert rig.svc.db.scalar("SELECT made_today FROM heroes") == 1
+    # The store says the phone's holder is under 18: the account stops, here as everywhere.
+    assert app.call("POST", "/v1/session/age", {"lower": 15})[1]["adult"] is False
+    _, stopped = tell(app, "a ferryman with one good eye and a debt")
+    assert stopped["hero"] is None and stopped["words"] == app.turn("start")["reply"]["text"]
+    assert writer_calls(rig) == 1
+    # And a session that came in through Telegram plays in its chat: /hero is said there.
+    chat = rig.client()
+    status, body = chat.call(
+        "POST", "/v1/session/telegram", {"init_data": signed(424242, clock=clock)}
+    )
+    assert status == 200
+    chat.token = body["token"]
+    assert tell(chat, KEEPER)[0] == app_turn_status(chat) == 403
+    assert writer_calls(rig) == 1
+
+
+def app_turn_status(client: Any) -> int:
+    status: int = client.call("POST", "/v1/turns", {"id": "a" * 12, "kind": "start"})[0]
+    return status
+
+
+def test_the_last_try_of_a_day_cannot_be_taken_twice(bench: Bench, clock: FakeClock) -> None:
+    """Someone with a chat and a phone has two tables, and so two moves at once. The
+    day's tries are looked up and written down in one step: the count was read first and
+    written after, and two requests that met could both be the fifth."""
+    bench.say(ALICE, ALICE, "/start")
+    player = bench.services.identities.find_player("telegram", ALICE)
+    assert player is not None
+    heroes = bench.engine.heroes
+    for _ in range(MADE_A_DAY - 1):
+        assert heroes._take(player.id)
+    inside, go = threading.Event(), threading.Event()
+    asked: list[int] = []
+    now = clock.now
+
+    def slow() -> float:
+        # The first to ask stops with the last try in its hand, not yet written down:
+        # the clock is read once for the day, and again for the line being written.
+        asked.append(threading.get_ident())
+        if asked.count(threading.get_ident()) == 2 and not inside.is_set():
+            inside.set()
+            assert go.wait(20)
+        return now()
+
+    took: list[bool] = []
+    one = threading.Thread(target=lambda: took.append(heroes._take(player.id)))
+    two = threading.Thread(target=lambda: took.append(heroes._take(player.id)))
+    with pytest.MonkeyPatch.context() as patched:
+        patched.setattr(clock, "now", slow)
+        one.start()
+        assert inside.wait(20)
+        two.start()
+        two.join(0.3)  # the second waits its turn: it has not been told there is one left
+        assert took == []
+        go.set()
+        one.join(20)
+        two.join(20)
+    assert sorted(took) == [False, True]
+    assert bench.services.db.scalar("SELECT made_today FROM heroes") == MADE_A_DAY
+
+
+def test_many_requests_at_once_are_one_days_tries_and_no_more(rig: Rig) -> None:  # noqa: F811
+    """Thirty at once used to reach a writer twenty-seven times."""
+    app = rig.client()
+    app.sign_in()
+    assert tell(app, KEEPER)[1]["hero"]
+    answers: list[Any] = []
+    people = [f"a ferryman with a debt and a boat called {chr(65 + n) * 4}" for n in range(16)]
+    threads = [
+        threading.Thread(target=lambda who=who: answers.append(tell(app, who))) for who in people
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(60)
+    assert len(answers) == len(people) and all(status == 200 for status, _ in answers)
+    made = [said["hero"]["name"] for _, said in answers if said["hero"]]
+    assert 0 < len(made) <= MADE_A_DAY - 1
+    assert writer_calls(rig) == rig.svc.db.scalar("SELECT made_today FROM heroes") <= MADE_A_DAY
+
+
+def test_looking_at_your_hero_does_not_put_another_in_their_place(bench: Bench) -> None:
+    """/hero showed them, and then took the next thing typed for a new one: "thanks, now
+    show me the stories" became a hero of those words, and the one they had was gone."""
+    bench.say(ALICE, ALICE, f"/hero {KEEPER}")
+    kept = own(bench)
+    bench.say(ALICE, ALICE, "/hero")
+    shown = bench.last(ALICE).text
+    assert shown.startswith(f"🎭 Yours: {kept.name}, ") and "/hero forget" in shown
+    with bench.store(ALICE) as store:
+        assert store.meta_get("awaiting") is None
+    bench.say(ALICE, ALICE, "thanks, now show me the stories")
+    assert own(bench).name == kept.name and len(planner_calls(bench)) == 1
+    assert bench.services.db.scalar("SELECT made_today FROM heroes") == 1
+
+
+@pytest.mark.parametrize("meanwhile", ["/saves", "/start", "a button"])
+def test_asked_who_they_would_play_they_do_something_else_and_are_no_longer_asked(
+    bench: Bench, meanwhile: str
+) -> None:
+    """Only the very next thing typed is an answer. A line written after another command,
+    or after a button, is not made into somebody."""
+    bench.say(BOB, BOB, "/start")
+    shelf = bench.last(BOB)
+    bench.say(BOB, BOB, "/hero")
+    assert bench.last(BOB).text.startswith("Who would you play?")
+    with bench.store(BOB) as store:
+        assert store.meta_get("awaiting") == "hero"
+    if meanwhile == "a button":
+        build = next(b for b in shelf.buttons() if b["callback_data"].endswith(":build"))
+        bench.tg.user_taps(BOB, BOB, shelf.message_id, build["callback_data"])
+        bench.pump()
+    else:
+        bench.say(BOB, BOB, meanwhile)
+    with bench.store(BOB) as store:
+        assert store.meta_get("awaiting") != "hero"
+    bench.say(BOB, BOB, "/hero")  # and asked again, the next thing typed is an answer
+    bench.say(BOB, BOB, KEEPER)
+    assert own(bench, BOB) is not None and len(planner_calls(bench)) == 1
+
+
+def test_nobody_is_made_for_someone_who_has_not_said_they_may_play(services: Services) -> None:
+    """/hero is in the bot's menu, so it can be the first thing a stranger sends. A world
+    they describe waits for the tap that says they are 18 or over; so does this."""
+    bench = make_bench(services, allow=[ALICE, BOB], dice=FixedDice([15] * 100))
+    for user, name in ((ALICE, "Alice"), (BOB, "Bob")):
+        bench.tg.add_user(user, name)
+    bench.say(ALICE, ALICE, f"/hero {KEEPER}")
+    card = bench.last(ALICE)
+    assert "Someone of your own is one tap away." in card.text
+    assert card.text.endswith(services.strings.t("lobby.adults"))
+    assert [b["text"] for b in card.buttons()] == ["▶️ Begin (I am 18 or over)"]
+    player = services.identities.find_player("telegram", ALICE)
+    assert player is not None and not player.age_confirmed
+    assert planner_calls(bench) == [] and own(bench) is None
+    assert services.db.scalar("SELECT COUNT(*) FROM heroes") == 0
+    # The tap says so, and what they asked for is done: the sentence was kept.
+    bench.tap(ALICE, ALICE, 0)
+    assert bench.last(ALICE).text.startswith("🎭 ") and own(bench) is not None
+    assert own(bench).concept.startswith("a retired lighthouse keeper")
+    again = services.identities.find_player("telegram", ALICE)
+    assert again is not None and again.age_confirmed
+    with bench.store(ALICE) as store:
+        assert store.meta_get("pending_hero") is None
+    # With no sentence, the tap leads to the question.
+    bench.say(BOB, BOB, "/hero")
+    assert [b["text"] for b in bench.last(BOB).buttons()] == ["▶️ Begin (I am 18 or over)"]
+    bench.tap(BOB, BOB, 0)
+    assert bench.last(BOB).text.startswith("Who would you play?")
+    # Asked, and the terms change before they answer: the answer is kept for the tap too.
+    bob = services.identities.find_player("telegram", BOB)
+    assert bob is not None
+    services.identities.confirm_age(bob.id, "the-terms-before-these")
+    calls = len(planner_calls(bench))
+    bench.say(BOB, BOB, "a ferryman with one good eye and a debt")
+    assert [b["text"] for b in bench.last(BOB).buttons()] == ["▶️ Begin (I am 18 or over)"]
+    assert own(bench, BOB) is None and len(planner_calls(bench)) == calls
+    bench.tap(BOB, BOB, 0)
+    assert own(bench, BOB).concept.startswith("a ferryman with one good eye")
+
+
+def test_in_the_app_the_button_that_makes_them_is_the_one_that_says_so(
+    rig: Rig,  # noqa: F811
+) -> None:
+    app = rig.client()
+    app.sign_in()
+    player = rig.front.session(app.token).player_id
+    # A button that did not say "I am 18 or over" makes nobody for someone who never has.
+    _, held = tell(app, KEEPER, agree=False)
+    assert held["hero"] is None and rig.svc.strings.t("lobby.adults") in held["words"]
+    assert writer_calls(rig) == 0
+    assert not rig.svc.identities.get_player(player).age_confirmed
+    _, made = tell(app, KEEPER)
+    assert made["hero"] and rig.svc.identities.get_player(player).age_confirmed
+    # Once said, it is not asked again, and a plain button is enough.
+    _, more = tell(app, "a ferryman with one good eye and a debt", agree=False)
+    assert more["hero"] and more["hero"]["name"] != made["hero"]["name"]
+
+
+def test_the_box_waits_for_its_hero_as_long_as_a_writer_may_take(
+    rig: Rig,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A move is waited for a while and then asked after again. The box has no second
+    asking, so it waits out the time a writer is given: told "not just now" a moment
+    before their hero was made, they would write the sentence again and spend a try."""
+    app = rig.client()
+    app.sign_in()
+    monkeypatch.setattr(front, "WAIT_SECONDS", 0.01)
+    model = rig.bench.engine.models.models["fake"]
+    assert isinstance(model, FakeLLM)
+    plan = model.handlers["planner"]
+
+    def slowly(request: Any) -> Any:
+        time.sleep(0.3)
+        return plan(request)
+
+    model.on("planner", slowly)
+    _, made = tell(app, KEEPER)
+    assert made["hero"] and made["words"] == ""
+    # And when even that runs out they are told so, in the game's words, not shown nothing.
+    monkeypatch.setattr(front, "HERO_MARGIN", -rig.bench.engine.stories.opening_seconds)
+    _, late = tell(app, "a ferryman with one good eye and a debt")
+    assert late == {"hero": None, "words": rig.svc.strings.t("own.failed")}
+    rig.settle()
+    assert rig.bench.engine.heroes.own(rig.front.session(app.token).player_id) is not None
+
+
+def test_joined_accounts_keep_the_hero_and_leave_no_row_behind(rig: Rig) -> None:  # noqa: F811
+    """A hero made in the app, and then the app joined to a chat's account: the hero was
+    left under an id that named nobody, where deleting the account could not reach it."""
+    bench, db = rig.bench, rig.svc.db
+    bench.tg.add_user(ALICE, "Alice")
+    bench.say(ALICE, ALICE, "/start")
+    telegram = rig.svc.identities.find_player("telegram", ALICE)
+    assert telegram is not None
+    app = rig.client()
+    app.sign_in()
+    _, made = tell(app, KEEPER)
+    before = rig.front.session(app.token).player_id
+    bench.say(ALICE, ALICE, "/link")
+    code = bench.last(ALICE).text.split("Your code is ", 1)[1].split(".", 1)[0]
+    assert app.call("POST", "/v1/link", {"code": code}) == (200, {"linked": True})
+    assert rig.front.session(app.token).player_id == telegram.id != before
+    joined = bench.engine.heroes.own(telegram.id)
+    assert joined is not None and joined.name == made["hero"]["name"]
+    assert [r["player_id"] for r in db.query("SELECT player_id FROM heroes")] == [telegram.id]
+    _, home = app.call("GET", "/v1/home")
+    assert home["worlds"][0]["heroes"][-1]["name"] == made["hero"]["name"]
+    for forget in bench.engine.counter.also_forget:
+        forget(telegram.id)
+    assert db.scalar("SELECT COUNT(*) FROM heroes") == 0
+
+
+def test_joined_to_an_account_with_a_hero_of_its_own_that_one_is_kept(
+    bench: Bench,
+) -> None:
+    identities, heroes = bench.services.identities, bench.engine.heroes
+    bench.say(ALICE, ALICE, f"/hero {KEEPER}")
+    bench.say(BOB, BOB, "/hero a ferryman with one good eye and a debt")
+    bench.say(BOB, BOB, "/hero forget")
+    bench.say(BOB, BOB, "/hero a ferryman with one good eye and a debt")
+    alice, bob = (identities.find_player("telegram", user) for user in (ALICE, BOB))
+    assert alice is not None and bob is not None
+    hers = heroes.own(alice.id)
+    identities.merge(bob.id, alice.id)
+    assert heroes.own(alice.id).name == hers.name and heroes.own(bob.id) is None
+    # The day's tries of both are one count now: nothing is won by joining.
+    row = bench.services.db.query_one("SELECT player_id, made_today FROM heroes")
+    assert row is not None and (row["player_id"], row["made_today"]) == (alice.id, 3)
+    # An account that has let its own go takes the other's, and the tries are still one count.
+    carol = identities.player_for("telegram", 333)
+    assert heroes._take(carol.id)
+    identities.merge(alice.id, carol.id)
+    assert heroes.own(carol.id).name == hers.name
+    row = bench.services.db.query_one("SELECT player_id, made_today FROM heroes")
+    assert row is not None and (row["player_id"], row["made_today"]) == (carol.id, 4)
+    assert bench.services.db.scalar("SELECT COUNT(*) FROM heroes") == 1
+
+
+@pytest.mark.parametrize("older", ["the one joined to", "the one joined"])
+def test_joined_accounts_count_todays_tries_and_no_other_days(
+    bench: Bench, clock: FakeClock, older: str
+) -> None:
+    identities, heroes = bench.services.identities, bench.engine.heroes
+    stale, fresh = identities.player_for("telegram", 333), identities.player_for("telegram", 444)
+    for _ in range(4):
+        assert heroes._take(stale.id)  # yesterday's, and gone with yesterday
+    clock.advance(86_400.0)
+    assert heroes._take(fresh.id)
+    into, other = (stale, fresh) if older == "the one joined to" else (fresh, stale)
+    identities.merge(other.id, into.id)
+    row = bench.services.db.query_one("SELECT player_id, day, made_today FROM heroes")
+    assert row is not None and (row["player_id"], row["made_today"]) == (into.id, 1)
+    assert row["day"] == heroes._today()
+    for _ in range(MADE_A_DAY - 1):
+        assert heroes._take(into.id)
+    assert not heroes._take(into.id)
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"stats": {"might": "strong", "agility": 1, "wits": 2, "presence": 0, "spirit": -1}},
+        {"stats": {"might": None, "agility": -1, "wits": 2, "presence": 0, "spirit": 1}},
+        {"stats": {"might": [1], "agility": -1, "wits": 2, "presence": 0, "spirit": 1}},
+        {"stats": {"might": "+2", "agility": "-1", "wits": "1", "presence": "0", "spirit": "1"}},
+        {"stats": {"might": 1.5, "agility": -1, "wits": 2, "presence": 0, "spirit": 1}},
+        {"stats": {"might": True, "agility": -1, "wits": 2, "presence": 0, "spirit": 1}},
+        {"age": float("inf")},
+        {"age": float("nan")},
+        {"age": True},
+        {"age": "34"},
+        {"items": [{"name": "a pipe"}, 7, None]},
+        {"name": ["Aldous", "Brine"]},
+        {"look": {"hair": "grey"}},
+    ],
+)
+def test_a_writer_that_sends_another_shape_has_sent_nobody(
+    bench: Bench, wrong: dict[str, Any]
+) -> None:
+    """A writer is asked for a shape, and a host may not hold it to one. Words where a
+    number was asked for stopped the turn with no answer, and came back at every restart."""
+    with pytest.raises(HeroInvalid):
+        hero_from(written(**wrong))
+    model = bench.engine.models.models["fake"]
+    assert isinstance(model, FakeLLM)
+    model.on("planner", lambda request: written(**wrong))
+    bench.say(ALICE, ALICE, f"/hero {KEEPER}")
+    assert bench.last(ALICE).text.startswith("I couldn't get them onto the page just now.")
+    assert own(bench) is None
+    with bench.store(ALICE) as store:
+        assert store.open_turns() == []
+
+
+def test_whole_numbers_are_whole_however_they_are_written() -> None:
+    wits = {"might": 1.0, "agility": -1.0, "wits": 2.0, "presence": 0.0, "spirit": 1.0}
+    hero = hero_from(written(stats=wits, age=60.0))
+    assert hero.stats["wits"] == 2 and isinstance(hero.stats["wits"], int)
+
+
+def test_a_spent_line_is_the_tables_rest_and_no_try_of_theirs(rig: Rig) -> None:  # noqa: F811
+    """With the line it would be paid from spent, the app was given an error five times
+    over, and then told it had had its five for the day. No writer had been asked."""
+    app = rig.client()
+    app.sign_in()
+    assert tell(app, KEEPER)[1]["hero"]
+    engine = rig.bench.engine
+    rig.svc.ledger.record(budget=engine.line_for(None), kind="manual", cost_usd=10_000.0)
+    for _ in range(MADE_A_DAY + 1):
+        status, said = tell(app, "a ferryman with one good eye and a debt")
+        assert (status, said["hero"]) == (200, None)
+        assert said["words"] == rig.svc.strings.t("system.budget_pause")
+    assert rig.svc.db.scalar("SELECT made_today FROM heroes") == 1
+    assert writer_calls(rig) == 1

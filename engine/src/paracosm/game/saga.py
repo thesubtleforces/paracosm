@@ -13,7 +13,7 @@ from typing import Any
 
 from paracosm.game.models import CampaignState, Faction, Known, Saga
 from paracosm.game.spine import Ending, SpinePerson
-from paracosm.game.text import clean_prose, plumbing_in, shorten
+from paracosm.game.text import TITLES, clean_prose, plumbing_in, shorten
 from paracosm.llm.base import LLMRequest, SystemBlock
 from paracosm.paths import PROMPTS_DIR
 
@@ -24,11 +24,8 @@ MAX_SUMMARIES = 6
 MAX_SUMMARY = 400
 MAX_SKETCH = 230  # of a summary: how the arc was planned to end
 MAX_CAST = 6  # how many of a saga's people are carried from arc to arc
-# A first word that is no part of anyone's own name: two people may share it.
-_NOT_A_FIRST_NAME = frozenset(
-    ["the", "old", "young", "mr", "mrs", "ms", "miss", "dr", "captain", "sister", "brother",
-     "father", "mother", "lady", "lord"]
-)  # fmt: skip
+# A name that begins with one of these is a description and not a name: "The Drawer".
+_ARTICLES = frozenset(["the", "a", "an"])
 MAX_FACTIONS = 3
 FACTION_STEPS = 4
 
@@ -84,52 +81,112 @@ def _key(name: str) -> str:
     return " ".join(name.lower().split())
 
 
+def _parts(name: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """What stands before a name, and the words that are the person's own: ("warden",)
+    and ("corvane", "hask"). A title is one only in front: "Martin King" has none. A
+    description ("The Drawer", "A woman in house grey") has neither."""
+    # A full stop is no part of a name: "Dr. Reyes" is "Dr Reyes".
+    words = [word for word in (said.strip(".,") for said in _key(name).split()) if word]
+    if not words or words[0] in _ARTICLES:
+        return (), ()
+    cut = 0
+    while cut < len(words) and words[cut] in TITLES:
+        cut += 1
+    return tuple(words[:cut]), tuple(words[cut:])
+
+
 def _first_name(name: str) -> str:
-    """The word that is someone's own, when their name has one: nothing for "The Drawer"."""
-    first = _key(name).split(" ")[0].rstrip(".") if name.strip() else ""
-    return "" if first in _NOT_A_FIRST_NAME else first
+    """Someone's own first name, where their name shows one. Nothing for a description,
+    and nothing for a title and one word, which may be a surname ("Inspector Marlow")."""
+    titles, own = _parts(name)
+    return "" if not own or (titles and len(own) == 1) else own[0]
+
+
+def _alike(one: str, other: str) -> bool:
+    """Whether two names are one person's, written with a little more or a little less.
+
+    A title is never what makes them so: "Warden Idris Pell" is not "Warden Corvane Hask",
+    and "Inspector Marlow" is not "Inspector Hale". Nor is a surname: "Mira Voss" and
+    "Captain Voss" may be mother and son.
+    """
+    first, second = sorted((_key(one).split(), _key(other).split()), key=len)
+    if len(first) >= 2 and second[: len(first)] == first:
+        return True  # the same words, and more after them: "The Drawer", "The Drawer of Lots"
+    (titles, own), (their_titles, their_own) = _parts(one), _parts(other)
+    mine, theirs = set(own), set(their_own)
+    if not mine or not theirs or not (mine <= theirs or theirs <= mine):
+        return False
+    if len(mine & theirs) >= 2:
+        return True  # a title or a middle name more or less: "Warden Corvane Hask", "Corvane Hask"
+    if mine == theirs:
+        # One word of their own, with a title or without: "Sister Ysolde", "Ysolde". Two
+        # different titles are two people: "Captain Voss", "Doctor Voss".
+        return not (titles and their_titles and set(titles).isdisjoint(their_titles))
+    # One word shared, and more on one side: only with a title in common. "Warden Hask" is
+    # "Warden Corvane Hask"; "Hask" alone may be his brother.
+    return bool(set(titles) & set(their_titles))
 
 
 def _known(name: str, cast: Sequence[Known]) -> Known | None:
-    """Whoever of a saga's people a name is: theirs in full; theirs with a title more or
-    less ("Warden Corvane Hask", "Corvane Hask"); or their first name with another
-    surname or none, where only one of them has it."""
-    key, words = _key(name), set(_key(name).split())
+    """Whoever of a saga's people a name is: theirs in full; theirs with a title or a
+    middle name more or less ("Warden Corvane Hask", "Corvane Hask", "Warden Hask"); or
+    their first name with another surname or none ("Corvane Dell"). Where a name could
+    be two of them it is neither: nobody is made into somebody else on a guess."""
+    key = _key(name)
+    if not key:
+        return None
     for known in cast:
-        other = set(_key(known.name).split())
-        if key == _key(known.name) or (
-            len(words & other) >= 2 and (words <= other or other <= words)
-        ):
+        if key == _key(known.name):
             return known
+    alike = [known for known in cast if _alike(name, known.name)]
+    if alike:
+        return alike[0] if len(alike) == 1 else None
     first = _first_name(name)
     same = [known for known in cast if first and _first_name(known.name) == first]
     return same[0] if len(same) == 1 else None
 
 
 def carried(saga: Saga, state: CampaignState, people: Sequence[SpinePerson] = ()) -> list[Known]:
-    """The saga's people as its next arc begins: those this arc met, then those from
-    before it, to a fixed number.
+    """The saga's people as its next arc begins, to a fixed number: of those this arc
+    met, the saga's own and then its plan's; then those from before it; and last whoever
+    else the arc met in passing.
 
     Played for real, an Epic kept its plot and its hero from arc to arc and not its
     people: one man had three surnames and four faces in five arcs, because all that
     crossed from one arc to the next was a line about how it ended. Someone met again
     keeps the name, the face and the place in the world the saga first gave them.
+
+    The order is by who they are to the story and never by how their names sort: a
+    story's people are kept by name, and an arc that met its plan's three people and six
+    passers-by would otherwise carry the first six in the alphabet.
     """
-    planned = {_key(person.name): person for person in people}
-    now: list[Known] = []
+    planned = {_key(person.name): (place, person) for place, person in enumerate(people)}
+    met: list[tuple[tuple[int, int, str], str, str, Known | None, SpinePerson | None]] = []
     for name, said in state.people.items():
-        old, plan = _known(name, saga.cast), planned.get(_key(name))
+        old, placed = _known(name, saga.cast), planned.get(_key(name))
+        if old is not None:
+            order = (0, saga.cast.index(old), "")
+        elif placed is not None:
+            order = (1, placed[0], "")
+        else:
+            order = (2, 0, _key(name))
+        met.append((order, name, said, old, placed[1] if placed else None))
+    met.sort(key=lambda found: found[0])
+    now: list[Known] = []
+    passing: list[Known] = []
+    for order, name, said, old, plan in met:
         if old is not None and any(known.name == old.name for known in now):
             continue  # met under two forms of one name: once is enough
         who = (old.who if old else "") or (plan.role if plan else "") or said
         look = (old.look if old else "") or (plan.look if plan else "")
-        now.append(
+        (now if order[0] < 2 else passing).append(
             Known(name=old.name if old else shorten(clean_prose(name), 60),
                   who=shorten(clean_prose(who), 120), look=shorten(clean_prose(look), 200),
                   arc=saga.arc)
         )  # fmt: skip
-    met = {known.name for known in now}
-    return [*now, *(known for known in saga.cast if known.name not in met)][:MAX_CAST]
+    again = {known.name for known in now}
+    before = [known for known in saga.cast if known.name not in again]
+    return [*now, *before, *passing][:MAX_CAST]
 
 
 def recognise(people: list[SpinePerson], cast: Sequence[Known]) -> list[str]:
@@ -141,10 +198,12 @@ def recognise(people: list[SpinePerson], cast: Sequence[Known]) -> list[str]:
     The plan writer is told who they are and to keep them. This is for when it does not.
     """
     righted = []
+    taken: set[str] = set()
     for person in people:
         known = _known(person.name, cast)
-        if known is None:
-            continue
+        if known is None or known.name in taken:
+            continue  # nobody the saga knows, or somebody this plan already has
+        taken.add(known.name)
         if person.name != known.name or (known.look and person.look != known.look):
             righted.append(known.name)
         person.name = known.name
@@ -152,13 +211,14 @@ def recognise(people: list[SpinePerson], cast: Sequence[Known]) -> list[str]:
     return righted
 
 
-def _cast_lines(cast: Sequence[Known]) -> list[str]:
+def _cast_lines(saga: Saga) -> list[str]:
+    part = arc_word(saga).lower()  # an Epic has arcs; a world without end has seasons
     return [
         f"- {known.name}"
         + (f", {known.who}" if known.who else "")
         + (f": {known.look}" if known.look else "")
-        + (f" (last in arc {known.arc})" if known.arc else "")
-        for known in cast[:MAX_CAST]
+        + (f" (last in {part} {known.arc})" if known.arc else "")
+        for known in saga.cast[:MAX_CAST]
     ]
 
 
@@ -252,7 +312,7 @@ def frame(saga: Saga, goal: str = "", news: tuple[str, ...] = ()) -> str:
             "this name in full, this look, this place in the world, changed only by what has "
             "happened to them. Nobody new is given a name on this list, or its first name."
         )
-        lines.extend(_cast_lines(saga.cast))
+        lines.extend(_cast_lines(saga))
     if goal:
         lines.append(f"The player has said what they are after this time: {shorten(goal, 200)}")
     for faction in saga.factions[:MAX_FACTIONS]:
@@ -279,7 +339,7 @@ def notes(saga: Saga) -> list[str]:
         lines.append(
             "PEOPLE OF THE ARCS BEFORE (one who appears is as they were: this name, this look)"
         )
-        lines.extend(_cast_lines(saga.cast))
+        lines.extend(_cast_lines(saga))
     if saga.factions:
         lines.append("OTHERS AT WORK IN THIS WORLD (never name their progress; let it be felt)")
         lines.extend(

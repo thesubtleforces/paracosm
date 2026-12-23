@@ -7,6 +7,7 @@ is an adult.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from typing import Any
 
@@ -70,19 +71,35 @@ def hero_request(
     )
 
 
+def _whole(value: Any) -> bool:
+    """A whole number, as a writer's JSON may give one: 2, or 2.0."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    return math.isfinite(value) and float(value).is_integer()
+
+
 def hero_from(data: Any) -> Character:
     """Check and trim what came back. Raises HeroInvalid, or HeroTooYoung."""
     if not isinstance(data, Mapping) or not isinstance(data.get("stats"), Mapping):
         raise HeroInvalid("no hero")
-    try:
-        age = int(data.get("age"))  # type: ignore[arg-type]
-    except (TypeError, ValueError) as bad:
-        raise HeroInvalid("no age") from bad
+    # A writer is asked for a shape and does not always send it. Whatever is not what was
+    # asked for is no hero: nothing here is guessed at, and nothing but HeroInvalid or
+    # HeroTooYoung leaves this function.
+    said = data.get("age")
+    if isinstance(said, bool) or not isinstance(said, (int, float)) or not math.isfinite(said):
+        raise HeroInvalid("no age")
+    age = int(said)
     if age < ADULT:
         raise HeroTooYoung(str(age))
-    raw = {**data, "items": data.get("items") if isinstance(data.get("items"), list) else []}
-    for key in ("name", "concept", "look"):
-        raw[key] = str(data.get(key) or "")
+    if any(not isinstance(data.get(key), str) for key in ("name", "concept", "look")):
+        raise HeroInvalid("a hero needs a name, who they are and how they look")
+    if not all(_whole(data["stats"].get(stat)) for stat in STATS):
+        raise HeroInvalid("five numbers")
+    items = data.get("items")
+    raw = {
+        **data,
+        "items": [i for i in items if isinstance(i, str)] if isinstance(items, list) else [],
+    }
     hero = _hero(raw, "")
     if not hero.name or not hero.concept or count_words(hero.look) < 4:
         raise HeroInvalid("a hero needs a name, who they are and how they look")

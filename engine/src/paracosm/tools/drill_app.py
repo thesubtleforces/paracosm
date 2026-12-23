@@ -194,9 +194,9 @@ class AppSide:
         self.front.who_at_apple = self._apple
         act = self.front.act
 
-        def guarded(session: Session, body: Any) -> dict[str, Any]:
+        def guarded(session: Session, body: Any, **how: Any) -> dict[str, Any]:
             try:
-                return act(session, body)
+                return act(session, body, **how)
             except BaseException as died:
                 if type(died).__name__ != "Crash":
                     raise

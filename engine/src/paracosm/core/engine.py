@@ -42,6 +42,7 @@ from paracosm.core.daily import DAILY, DailyRoom
 from paracosm.core.deadline import Deadline
 from paracosm.core.guard import Guard
 from paracosm.core.heroes import AWAITING as AWAITING_HERO
+from paracosm.core.heroes import BEGIN as BEGIN_HERO
 from paracosm.core.heroes import OWN, PENDING_AS, Heroes
 from paracosm.core.jobs import Job, Jobs, owed_a_picture
 from paracosm.core.nudges import NUDGE, Nudges
@@ -149,6 +150,13 @@ BUILD_COMMANDS = {"build", "emulate"}  # /emulate is kept from the classic editi
 # Commands that carry words for the maker: answered however late they are handled.
 KEPT_WHEN_LATE = ("feedback", "support", "paysupport")
 NEXT_ARC = "season_goal"  # what a table is waiting for after a season of a world without end
+PENDING_GOAL = "pending_goal"  # what the hero is after next, kept across the confirming tap
+# The taps that say "I am 18 or over": each begins what the card above it was about.
+BEGIN = "begin"  # the world they described
+BEGIN_SEQUEL = "begin:sequel"  # the story they were carrying on
+BEGIN_ARC = "begin:arc"  # the saga's next part
+BEGINS = (BEGIN, BEGIN_HERO, BEGIN_SEQUEL, BEGIN_ARC)
+CARRIES_AN_IDEA = (BEGIN, "as:own", "as:world")  # and every "len:" button
 # The lengths a player may choose between, and the mark on each one's button.
 LENGTHS = {"short": "🕯", "full": "📖", "feature": "🎬", "epic": "⚔️", "infinite": "♾"}
 
@@ -671,6 +679,7 @@ class Engine:
             return self.party.play(store, turn, action, deliverer, delivery, table)
         if action.kind == "tap":
             self.counter.tapped(store)
+        self.heroes.moved_on(store, action)
         if action.kind == "start":
             # What came with /start is a world's id, the code on a friend's share card, or
             # only a word that says where someone came from (an invitation, a channel).
@@ -1064,7 +1073,7 @@ class Engine:
                 # for the one tap that confirms who may play.
                 store.meta_set(PENDING_PROMPT, prompt[:MAX_PROMPT])
                 store.meta_set("awaiting", None)
-                return self._confirm_card("begin")
+                return self._confirm_card(BEGIN)
             player = self.svc.identities.get_player(action.player_id)
             # Whoever has a hero of their own is asked who they will be in this world:
             # them, or someone the world makes. A story that carries one on is not asked.
@@ -1080,8 +1089,6 @@ class Engine:
                 store.meta_set(PENDING_PROMPT, prompt[:MAX_PROMPT])
                 store.meta_set("awaiting", None)
                 return self._length_card(lengths)
-            store.meta_set(PENDING_PROMPT, None)
-            store.meta_set(PENDING_AS, None)
             rating = player.rating_pref if player else "PG-13"
             if group:
                 rating = cap_rating(rating, TABLE_MAX_RATING)
@@ -1103,10 +1110,12 @@ class Engine:
                 )  # fmt: skip
             except BuildRefused:
                 self._event("turn.refused", action, where="world_prompt")
+                self._idea_spent(store)
                 store.meta_set("awaiting", "world_prompt")
                 return TurnOutcome(Reply(kind="notice", text=self._t("build.refused")))
             except BuildFailed as failed:
                 self._event("turn.over_budget", action, where="opening", why=str(failed)[:200])
+                self._idea_spent(store)
                 store.meta_set("awaiting", "world_prompt")
                 return TurnOutcome(Reply(kind="notice", text=self._t("build.failed")))
             if inspired_by and self.check_world_prompt(inspired_by) is not None:
@@ -1133,6 +1142,9 @@ class Engine:
                 form=form, rating=rating, brief=brief, hero=hero,
             )  # fmt: skip
             state.saga = saga
+        # The idea is spent now, and not before: a tap that carried it here finds it again
+        # if the game stops while the opening is being written, and builds once it is back.
+        self._idea_spent(store)
         store.meta_set("awaiting", None)
         if table is not None and group:
             # At a table the story waits for its players to take their seats.
@@ -1182,10 +1194,17 @@ class Engine:
             outbox=outbox,
         )
 
+    @staticmethod
+    def _idea_spent(store: TableStore) -> None:
+        """Forget the idea a card was holding, who it was to be played as, and what the
+        hero was to be after: its story is made, or will not be."""
+        for kept in (PENDING_PROMPT, PENDING_AS, PENDING_GOAL):
+            store.meta_set(kept, None)
+
     def _blocked(self, store: TableStore, action: Action) -> TurnOutcome:
         """The idea names a property on the takedown list. Nothing is built from it."""
         self._event("turn.refused", action, where="takedown")
-        store.meta_set(PENDING_PROMPT, None)
+        self._idea_spent(store)
         store.meta_set("awaiting", "world_prompt")
         return TurnOutcome(Reply(kind="notice", text=self._t("build.blocked")))
 
@@ -1219,6 +1238,12 @@ class Engine:
             (e.title for e in (spine.endings if spine else []) if e.id == state.ending_id),
             self._t("ending.title"),
         )
+        if not self._confirmed(action):
+            # The terms have changed since they last agreed. One tap, and the story is
+            # carried on from here: the same hero, and no new world.
+            return self._confirm_card(
+                BEGIN_SEQUEL, lead=self._t("lobby.goes_on", title=state.title)
+            )
         prompt, previously = self.stories.sequel_prompt(state, ending)
         return self._build(
             store, turn, action, prompt, form="full", hero=self.stories.carried_hero(state),
@@ -1286,6 +1311,10 @@ class Engine:
             return TurnOutcome(Reply(kind="notice", text=self._t("saga.waits")))
         if goal and (classify(goal, "world_prompt") is not None or self.check_world_prompt(goal)):
             return TurnOutcome(Reply(kind="notice", text=self._t("build.refused")))
+        if not self._confirmed(action):
+            # As above. What they said they were after is kept for the tap.
+            store.meta_set(PENDING_GOAL, goal or None)
+            return self._confirm_card(BEGIN_ARC, lead=self._t("lobby.goes_on", title=state.title))
         spine = Spine.from_json(campaign.spine) if campaign.spine else None
         ending = next((e for e in (spine.endings if spine else []) if e.id == state.ending_id),
                       None)  # fmt: skip
@@ -1424,10 +1453,21 @@ class Engine:
         )
         if asked is not None:
             return asked
-        if key.startswith("start:") or key in ("build", "surprise", "begin", DAILY):
+        if key.startswith("start:") or key in ("build", "surprise", DAILY, *BEGINS):
             # These buttons sit under the line that says who may play: tapping one is the
             # player's confirmation that they are 18 or over and accept the terms.
             self._confirm(action)
+        if key == BEGIN_HERO:
+            return self.heroes.begin(store, action)
+        if key == BEGIN_SEQUEL:
+            return self._continue(store, turn, action)
+        if key == BEGIN_ARC:
+            return self._next_arc(store, turn, action, goal=store.meta_get(PENDING_GOAL) or "")
+        carries_an_idea = key in CARRIES_AN_IDEA or key.startswith("len:")
+        if carries_an_idea and store.campaign(campaign_id_for(turn)) is not None:
+            # This tap already built its world before a restart: the idea it carried is
+            # spent, and the turn still shows its first scene and queues its plan.
+            return self._build(store, turn, action, "")
         if key == DAILY:
             return self.daily.open(store, turn, action)
         if key.startswith("start:"):
@@ -1439,7 +1479,7 @@ class Engine:
             return self._ask_for_idea(store)
         if key == "surprise":
             return self._surprise(store, turn, action)
-        if key == "begin":
+        if key == BEGIN:
             idea = store.meta_get(PENDING_PROMPT)
             if not idea:
                 return self._lobby()

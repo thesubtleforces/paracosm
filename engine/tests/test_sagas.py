@@ -21,6 +21,7 @@ from paracosm.game.saga import (
     MAX_SUMMARIES,
     MAX_SUMMARY,
     FactionsInvalid,
+    _known,
     begin,
     carried,
     factions_from,
@@ -541,6 +542,10 @@ def test_the_plan_writer_and_the_narrator_are_told_who_the_saga_already_knows() 
     assert "none of them settles it, and none puts its danger to rest" in told
     last = frame(Saga("epic", "T", "A", arc=5, arcs=5, cast=cast))
     assert "settles it" not in last and line in last
+    # A world without end has seasons, and says so.
+    world = Saga("infinite", "T", "A", arc=3, cast=cast)
+    assert f"{BRINE.look} (last in season 1)" in frame(world)
+    assert f"{BRINE.look} (last in season 1)" in "\n".join(notes(world))
     # A saga saved before its people were kept says nothing of them.
     bare = Saga("epic", "T", "A", arc=2, arcs=5)
     assert "people of the earlier arcs" not in frame(bare).lower()
@@ -566,6 +571,122 @@ def test_an_arcs_line_says_how_its_last_scene_left_things() -> None:
     long = Ending(id="x", title="T", sketch="word " * 120)
     assert len(summary(arc_ended(saga, {}, left), long)) <= MAX_SUMMARY
     assert "As it was left: Mira has sailed" in summary(arc_ended(saga, {}, left), long)
+
+
+# -- found by a cold read of the day it was built (23 December) -------------------------------
+
+HASK = Known("Warden Corvane Hask", who="the old warden", look="a grey man with a split lip")
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Warden Idris Pell",  # another warden
+        "Warden Pell",
+        "Inspector Marlow",  # another office
+        "Doctor Lucan Reyes",
+        "Sir Roland Ashe",
+        "Aunt Mabel",
+        "Hask",  # a surname alone may be his brother
+        "Mara Hask",
+        "Captain Hask",  # and so may the same surname under another title
+    ],
+)
+def test_nobody_is_somebody_else_because_they_share_a_title_or_a_surname(name: str) -> None:
+    """Any first word off a short list was read as a first name, "Warden" among them: a
+    new warden in a new arc's plan became the old one, under his name and with his face."""
+    assert _known(name, [HASK]) is None
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Warden Corvane Hask",
+        "warden  corvane hask",
+        "Corvane Hask",  # a title less
+        "Old Corvane Hask",  # another title
+        "Warden Hask",  # the title, and one word of his own
+        "Corvane",  # his first name alone
+        "Corvane Dell",  # and with another surname: a writer changed one man's three times
+    ],
+)
+def test_someone_written_with_a_little_more_or_a_little_less_is_still_themselves(
+    name: str,
+) -> None:
+    assert _known(name, [HASK]) is HASK
+
+
+def test_a_name_that_could_be_two_of_them_is_neither() -> None:
+    pell = Known("Warden Idris Pell", who="the new warden")
+    assert _known("Warden Hask", [HASK, pell]) is HASK
+    assert _known("Warden Pell", [HASK, pell]) is pell
+    brother = Known("Warden Edric Hask", who="his brother")
+    assert _known("Warden Hask", [HASK, brother]) is None
+    assert _known("Corvane", [HASK, Known("Corvane Dell", who="a clerk")]) is None
+
+
+def test_a_description_is_known_by_its_own_words_and_never_by_its_article() -> None:
+    cast = [
+        Known("A woman in house grey", who="a servant"),
+        Known("The Keeper of Bells", who="who rings them"),
+        Known("The Drawer", who="who draws the lots"),
+    ]
+    assert _known("A stranger", cast) is None and _known("A boy with a kite", cast) is None
+    assert _known("The Bells", cast) is None and _known("The Keeper of Keys", cast) is None
+    assert _known("The Keeper", cast) is cast[1]
+    assert _known("The Drawer of Lots", cast) is cast[2]
+    # A name that is only a title, or nothing at all, is nobody's.
+    voss = [Known("Captain Voss", who="of the ferry")]
+    assert _known("Captain", voss) is None and _known("The Captain", voss) is None
+    assert _known("", voss) is None and _known("  ", [Known("", who="")]) is None
+    # One word of their own, with a title or without, is one person; under two different
+    # titles it is two.
+    assert _known("Voss", voss) is voss[0] and _known("Doctor Voss", voss) is None
+    assert _known("Ysolde", [Known("Sister Ysolde", who="of the hospice")]) is not None
+    # A full stop is no part of a name, and a stray one is no word of it.
+    reyes = [Known("Dr Reyes", who="of the infirmary")]
+    assert _known("Dr. Reyes", reyes) is reyes[0] and _known("Reyes .", reyes) is reyes[0]
+
+
+def test_a_plan_that_brings_one_back_beside_a_newcomer_keeps_them_two_people() -> None:
+    people = [
+        SpinePerson("Corvane Hask", role="the old warden, disgraced", look="a tired man"),
+        SpinePerson("Warden Idris Pell", role="the new warden", look="a tall woman of thirty"),
+        SpinePerson("Warden Hask", role="said twice by the writer", look="an old man"),
+    ]
+    assert recognise(people, [HASK]) == ["Warden Corvane Hask"]
+    assert [(p.name, p.look) for p in people] == [
+        ("Warden Corvane Hask", HASK.look),
+        ("Warden Idris Pell", "a tall woman of thirty"),
+        ("Warden Hask", "an old man"),  # the plan has him already: never two of one name
+    ]
+
+
+def test_which_of_its_people_a_saga_carries_is_not_decided_by_the_alphabet() -> None:
+    """A story's people are kept by name, and come back in the order their names sort.
+    An arc that met its plan's three and six passers-by carried the first six of the
+    alphabet, with no looks, and dropped everyone the story was about."""
+    plan = [
+        SpinePerson("Warden Corvane Hask", role="the old warden", look="a grey man"),
+        SpinePerson("Sister Ysolde", role="of the hospice", look="a small woman in blue"),
+        SpinePerson("Tobias Kell", role="a pilot", look="a broad man in oilskins"),
+    ]
+    passing = ["Anna", "Bram Oakes", "Cole", "Dara Finch", "Edda", "Finn Marsh"]
+    met = dict.fromkeys([*passing, *(person.name for person in plan)], "met on the way")
+    old = Known("Old Wen", who="a net-mender", look="a bent woman", arc=1)
+    ours = [old, Known("Tobias Kell", who="a pilot", arc=1), Known("Cole", who="a boy", arc=1)]
+    saga = Saga("epic", "T", "A", arc=2, cast=ours)
+    # As a saved story gives them back: by name.
+    kept = carried(saga, arc_ended(saga, dict(sorted(met.items()))), plan)
+    assert [known.name for known in kept] == [
+        "Tobias Kell",  # the saga's own, met again, in the order the saga has them
+        "Cole",
+        "Warden Corvane Hask",  # this arc's plan's people, in the plan's order
+        "Sister Ysolde",
+        "Old Wen",  # the saga's own from before, not met this time
+        "Anna",  # and only then whoever else was met
+    ]
+    assert kept[2].look == "a grey man" and kept[4].arc == 1 and kept[0].arc == 2
 
 
 def test_an_epic_played_on_carries_the_people_it_met_into_the_plan_of_its_next_arc(

@@ -91,8 +91,8 @@ export default function HomeScreen() {
         onBack={() => setChoosing(null)}
         // Someone of their own, from a sentence. Once made, the shelf is read again, and
         // this story's people come back with theirs among them.
-        onDescribe={async (sentence) => {
-          const made = await api.describeHero(sentence);
+        onDescribe={async (sentence, agree) => {
+          const made = await api.describeHero(sentence, agree);
           if (!made.hero) return made.words || 'Not that one. Tell me about someone else.';
           const fresh = await load();
           setChoosing(fresh.worlds.find((world) => world.id === choosing.id) ?? choosing);

@@ -137,12 +137,15 @@ yours = "Yours"
 write = "Describe someone of your own"
 write_again = "Describe someone else"
 make = "Make them"
+make_adult = "Make them (I am 18 or over)"
 
 [own]
 # A hero of the player's own, made from one sentence (/hero in a chat, a box in the app).
 ask = "Who would you play? Tell me in a sentence: who they are and what they are like."
 placeholder = "A retired lighthouse keeper with a bad knee"
 how = "To play someone else, tell me about them in one message, like this: /hero a retired lighthouse keeper with a bad knee. To have nobody of your own: /hero forget"
+# Asked for by someone who has not yet said they may play: over the button that says so.
+first = "Someone of your own is one tap away."
 yours = "🎭 Yours: {name}, {concept}.\n{look}.\nBest at {stat}: {what}. Carries: {items}."
 made = "🎭 {name}, {concept}.\n{look}.\nBest at {stat}: {what}. Carries: {items}.\n\nYours now, in any story. Choose one from the shelf or describe a world, and I'll ask who you will be. To play someone else, tell me about them: /hero"
 too_short = "Tell me a little more than that: a sentence about who they are."
@@ -192,6 +195,8 @@ adults = "Stories can turn dark. By choosing one you confirm you are 18 or older
 pick = "Describe a world of your own below and I'll build it, or let me surprise you."
 ready = "Your story is ready."
 ready_world = "Your story is ready: {title}."
+# A story being carried on, when the terms have changed since they last agreed to them.
+goes_on = "{title} goes on from where it ended."
 begin = "Begin (I am 18 or over)"
 begin_world = "Begin {title} (I am 18 or over)"
 card = "{emoji} {title} · {genre}\n{pitch}"

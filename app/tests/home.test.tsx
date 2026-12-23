@@ -468,8 +468,12 @@ test('under the faces is a line that opens a box, and a sentence written there b
   await fireEvent.press(screen.getByTestId('describe-make'));
   // The game is asked once, with the sentence as it was written.
   await waitFor(() => screen.getByTestId('hero-2'));
+  // It is a move like any other, with an id of its own: sent twice, it is made once.
   const asked = calls.filter((call) => call.url.endsWith('/v1/hero'));
-  expect(asked.map((call) => call.body)).toEqual([{ sentence: 'a retired lighthouse keeper with a bad knee' }]);
+  expect(asked.map((call) => call.body)).toEqual([
+    { id: expect.stringMatching(/^[A-Za-z0-9_-]{8,64}$/), sentence: 'a retired lighthouse keeper with a bad knee', agree: false },
+  ]);
+  expect(screen.queryByText('Make them (I am 18 or over)')).toBeNull();
   // They stand last, marked as theirs, and are the one chosen. The box has shut.
   expect(screen.getByText('Aldous Brine')).toBeTruthy();
   expect(screen.getByText('Yours · Best at Wits')).toBeTruthy();
@@ -503,6 +507,25 @@ test('when the game will not make them it says why in its own words, and the box
   expect(screen.queryByTestId('hero-2')).toBeNull();
   expect(screen.getByTestId('hero-0')).toBeSelected();
   expect(calls.filter((call) => call.url.endsWith('/v1/home')).length).toBe(2); // nothing to read again
+});
+
+test('for someone who has yet to say they may play, the button says it and the game is told it was pressed', async () => {
+  const fresh = making([MIRA, TOBIAS]);
+  const unsaid: Home = {
+    ...fresh,
+    words: { ...fresh.words, hero: { ...fresh.words.hero!, make: 'Make them (I am 18 or over)', agree: true } },
+  };
+  const { calls } = await openMaking(unsaid, [making([MIRA, TOBIAS, KEEPER])], {
+    'POST /v1/hero': [{ status: 200, body: { hero: KEEPER, words: '' } }],
+  });
+  await fireEvent.press(screen.getByTestId('describe-own'));
+  await fireEvent.changeText(screen.getByTestId('describe-input'), 'a retired lighthouse keeper');
+  // The game's own words for it, as a story's own button has: nothing is said for them.
+  expect(screen.getByTestId('describe-make')).toHaveTextContent('Make them (I am 18 or over)');
+  await fireEvent.press(screen.getByTestId('describe-make'));
+  await waitFor(() => screen.getByTestId('hero-2'));
+  const asked = calls.filter((call) => call.url.endsWith('/v1/hero')).map((call) => call.body);
+  expect(asked).toEqual([expect.objectContaining({ sentence: 'a retired lighthouse keeper', agree: true })]);
 });
 
 test('a game that cannot make one offers nothing, and one that has made one offers another', async () => {

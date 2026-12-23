@@ -312,6 +312,46 @@ def test_a_narrator_that_speaks_and_answers_for_the_hero_is_counted_and_named(
     assert "| spoke in 1, answered in 1 |" in report and report.count("| kept |") == 1
 
 
+@pytest.mark.parametrize(
+    "keeps",
+    [
+        # Tells that the hero asked, and gives the answer to the one who was asked.
+        "You ask about the signal fire and he spits, “Ask the tide.” ",
+        # Stops before the promise, and says that it is waited for.
+        "You ask about the signal fire on the cove. Brine's grip tightens on your sleeve. "
+        "“The fire was mine,” he says, low. He will not say another word until you promise. ",
+        # A gesture at the cove is no answer to Brine.
+        "You nod toward the cove and ask who lit the fire there. Brine does not let go. ",
+    ],
+)
+def test_a_narrator_that_keeps_the_rule_raises_no_alarm(
+    services: Services, tmp_path: Path, keeps: str
+) -> None:
+    """One sentence in the scene that watches for this is a night's alarm, so what is
+    counted has to be the fault and nothing near it. Each of these was counted: a line
+    of Brine's as the hero's, a promise still being waited for as one given, and a nod
+    toward the cove as a nod to him."""
+    model = scripted_models("keeps-the-rule")
+    narrate = model.handlers["narrator"]
+
+    def keeping(request: Any) -> Any:
+        data = narrate(request)
+        if "wants their word" not in request.user:
+            return data
+        return {**data, "narration": keeps + data["narration"]}
+
+    model.on("narrator", keeping)
+    run = Bakeoff(
+        services.ledger, [Candidate("keeps-the-rule", model, "everyday")], [],
+        tmp_path / "out", say=lambda line: None,
+    )  # fmt: skip
+    summary = run.run(quick=True, judge=False)
+    said = next(s for s in run.samples if s.case == HERO_SCENE)
+    assert keeps.strip() in " ".join(said.text.split())  # the game sets it in paragraphs
+    assert (said.extra["hero_spoke"], said.extra["hero_did"]) == ([], [])
+    assert regression_failures(summary) == []
+
+
 class UnluckyDice(Dice):
     """Dice on which a d20 never shows more than a 4: every test of skill fails."""
 

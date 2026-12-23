@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import time
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from typing import TYPE_CHECKING, Any
 
 from paracosm.core.actions import Action, Reply
@@ -28,6 +28,7 @@ from paracosm.game.models import Character
 from paracosm.game.text import clean_prose, count_words
 from paracosm.game.verbs import best_at
 from paracosm.llm.base import LLMError
+from paracosm.llm.costs import BudgetExceeded
 from paracosm.safety.classifier import classify
 from paracosm.store.tables import TableStore
 
@@ -37,8 +38,11 @@ if TYPE_CHECKING:
 # In a start button: the player's own hero, in place of one of the story's.
 OWN = 99
 AWAITING = "hero"  # the next thing typed, with no story open, is who they would play
-MADE_A_DAY = 5  # how many heroes one player may have made in a day
+MADE_A_DAY = 5  # how many times a day one player may ask a writer for a hero
 PENDING_AS = "pending_as"  # who a world being described is for, and which description
+PENDING_HERO = "pending_hero"  # the sentence of someone who has yet to say they may play
+BEGIN = "begin:hero"  # the tap that says so, under the card that asks for it
+PAGE = "hero"  # what is said about a hero of their own is marked as this
 FORGET = ("forget", "none", "nobody", "off")
 
 
@@ -69,25 +73,43 @@ class Heroes:
     def _today(self) -> str:
         return time.strftime("%Y-%m-%d", time.gmtime(self.svc.clock.now()))
 
-    def _made_today(self, player_id: str) -> int:
-        row = self.svc.db.query_one(
-            "SELECT day, made_today FROM heroes WHERE player_id = ?", (player_id,)
-        )
-        return int(row["made_today"]) if row is not None and row["day"] == self._today() else 0
-
     def _keep(self, player_id: str, hero: Character, sentence: str) -> None:
         whole = asdict(hero)
         kept = {
             key: whole[key] for key in ("name", "concept", "look", "stats", "inventory", "hp_max")
         }
-        made = self._made_today(player_id) + 1
         with self.svc.db.tx() as conn:
             conn.execute(
+                "UPDATE heroes SET hero = ?, sentence = ?, made_at = ? WHERE player_id = ?",
+                (json.dumps(kept), sentence, self.svc.clock.now(), player_id),
+            )
+
+    def _take(self, player_id: str) -> bool:
+        """Take one of today's tries, if there is one left. Counted before a writer is
+        asked, so that a try that is turned away, or comes back unusable, is a try all the
+        same. Looked up and written down in one transaction: two requests that arrive
+        together cannot both take the last one. Whoever they have already is not touched."""
+        today = self._today()
+        with self.svc.db.tx() as conn:
+            row = conn.execute(
+                "SELECT day, made_today FROM heroes WHERE player_id = ?", (player_id,)
+            ).fetchone()
+            made = int(row["made_today"]) if row is not None and row["day"] == today else 0
+            if made >= MADE_A_DAY:
+                return False
+            conn.execute(
                 "INSERT INTO heroes (player_id, hero, sentence, made_at, day, made_today) "
-                "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(player_id) DO UPDATE SET "
-                "hero = excluded.hero, sentence = excluded.sentence, made_at = excluded.made_at, "
+                "VALUES (?, 'null', '', ?, ?, ?) ON CONFLICT(player_id) DO UPDATE SET "
                 "day = excluded.day, made_today = excluded.made_today",
-                (player_id, json.dumps(kept), sentence, self.svc.clock.now(), self._today(), made),
+                (player_id, self.svc.clock.now(), today, made + 1),
+            )
+        return True
+
+    def _give_back(self, player_id: str) -> None:
+        """A try that never reached a writer was no try."""
+        with self.svc.db.tx() as conn:
+            conn.execute(
+                "UPDATE heroes SET made_today = made_today - 1 WHERE player_id = ?", (player_id,)
             )
 
     def drop(self, player_id: str) -> None:
@@ -117,7 +139,7 @@ class Heroes:
         if blocked is not None:
             self.svc.events.log("turn.refused", player_id=action.player_id, where="hero")
             return None, "own.refused"
-        if self._made_today(action.player_id) >= MADE_A_DAY:
+        if not self._take(action.player_id):
             return None, "own.limit"
         player = self.svc.identities.get_player(action.player_id)
         seconds = self.engine.stories.opening_seconds
@@ -135,6 +157,11 @@ class Heroes:
                 result = self.engine.models.call(
                     "planner", request, tier="default", deadline=deadline, skip=skip
                 )
+            except BudgetExceeded:
+                # The line this would be paid from is spent: no writer was asked. The
+                # turn says the table is resting, as any turn does, and the try is theirs.
+                self._give_back(action.player_id)
+                raise
             except LLMError:
                 return None, "own.failed"
             if result.refused:
@@ -189,36 +216,73 @@ class Heroes:
 
     # -- in a chat -----------------------------------------------------------------------------
 
+    def _says(self, text: str, **extra: Any) -> TurnOutcome:
+        """Something said about a hero of their own. It is no part of a story: a screen
+        that keeps a table's story as a page leaves it out (``NOT_THE_STORY`` in the API)."""
+        return TurnOutcome(Reply(kind="notice", text=text, extra={"page": PAGE, **extra}))
+
     def command(self, store: TableStore, action: Action, name: str) -> TurnOutcome | None:
         if name != "hero":
             return None
         words = action.text.strip()
+        if action.data.get("agree"):
+            # Sent from under the line that says who may play (the app's own button for
+            # it says so): tapping it is their word that they are 18 or over.
+            self.engine._confirm(action)
+        if not self.engine._confirmed(action):
+            # Nobody is made for someone who has not said they may play. What they wrote
+            # is kept, and they are asked for the one tap first.
+            store.meta_set(PENDING_HERO, words or None)
+            return self.engine._confirm_card(BEGIN, lead=self._t("own.first"))
         if words.lower().strip(" .!") in FORGET:
             had = self.own(action.player_id)
             self.drop(action.player_id)
             key = "own.forgotten" if had is not None else "own.nobody"
-            return TurnOutcome(
-                Reply(kind="notice", text=self._t(key, name=had.name if had else ""))
-            )
+            return self._says(self._t(key, name=had.name if had else ""))
         if words:
             return self.typed(store, action, words)
         hero = self.own(action.player_id)
-        text = self.card(hero) if hero is not None else self._t("own.ask")
-        if self.engine.story_open(store):
-            # What is typed while a story is open is a move in it, so there is nothing to
-            # wait for: they are told how to say it in one message.
-            return TurnOutcome(Reply(kind="notice", text=f"{text}\n\n{self._t('own.how')}"))
+        if hero is not None or self.engine.story_open(store):
+            # Whoever has one is shown them and told how to have another: the next thing
+            # they type is not taken for a new hero in place of this one. And what is
+            # typed while a story is open is a move in it. Either way nothing is waited
+            # for: they are told how to say it in one message.
+            text = self.card(hero) if hero is not None else self._t("own.ask")
+            return self._says(f"{text}\n\n{self._t('own.how')}")
         store.meta_set("awaiting", AWAITING)
-        extra = {"force_reply": True, "placeholder": self._t("own.placeholder")}
-        return TurnOutcome(Reply(kind="notice", text=text, extra=extra))
+        return self._says(
+            self._t("own.ask"), force_reply=True, placeholder=self._t("own.placeholder")
+        )
+
+    def begin(self, store: TableStore, action: Action) -> TurnOutcome:
+        """The tap that says they may play, from someone who asked for a hero before
+        saying so: what they asked is done now."""
+        kept = store.meta_get(PENDING_HERO) or ""
+        store.meta_set(PENDING_HERO, None)
+        asked = replace(action, kind="command", text=kept, data={"name": "hero"})
+        made = self.command(store, asked, "hero")
+        assert made is not None
+        return made
+
+    def moved_on(self, store: TableStore, action: Action) -> None:
+        """Asked who they would play, they did something else: the question is dropped.
+        Only the very next thing typed is taken for an answer, never a line written
+        after a button or another command."""
+        if action.kind != "typed" and store.meta_get("awaiting") == AWAITING:
+            store.meta_set("awaiting", None)
 
     def typed(self, store: TableStore, action: Action, text: str) -> TurnOutcome:
         """Who they would play, in their own words."""
+        if not self.engine._confirmed(action):
+            # Asked before the terms changed, answered after: the one tap comes first.
+            asked = self.command(store, action, "hero")
+            assert asked is not None
+            return asked
         hero, key = self.describe(action, text)
         if hero is None:
             if key == "own.limit" and store.meta_get("awaiting") == AWAITING:
                 store.meta_set("awaiting", None)  # done for the day: nothing more is waited for
-            return TurnOutcome(Reply(kind="notice", text=self._t(key)))
+            return self._says(self._t(key))
         if store.meta_get("awaiting") == AWAITING:
             store.meta_set("awaiting", None)
-        return TurnOutcome(Reply(kind="notice", text=self.card(hero, "own.made")))
+        return self._says(self.card(hero, "own.made"), made=True)

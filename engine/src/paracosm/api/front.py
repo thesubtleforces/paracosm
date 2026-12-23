@@ -59,8 +59,12 @@ PLATFORM = "app"
 # What a chat shows as a card and the app shows on a screen of its own. A chat's story, read
 # through the app inside Telegram, leaves these out: they are not part of the story.
 OWN_PAGES = ("passport",)
+# What is said about a hero of the player's own: said where it was asked (under the faces,
+# or in the chat), and left out of the story's page at every table.
+NOT_THE_STORY = ("hero",)
 SHARED_TABLE = "apptable:"  # an install that plays at its account's first table
 WAIT_SECONDS = 25.0  # how long a request waits for its turn before saying "still coming"
+HERO_MARGIN = 10.0  # how long past a writer's own time the box waits for a hero
 CLIENT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 KINDS = {"start": "start", "tap": "tap", "text": "typed", "command": "command"}
 TOOL_KEYS = ("t:say", "t:x")
@@ -376,9 +380,19 @@ class AppFrontend:
 
     # -- turns ---------------------------------------------------------------------------------
 
-    def act(self, session: Session, body: Mapping[str, Any]) -> dict[str, Any]:
+    def act(
+        self,
+        session: Session,
+        body: Mapping[str, Any],
+        *,
+        wait: float | None = None,
+        more: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
         """Make one move and wait a while for its turn. Asking again with the same id
-        returns the same turn, whether or not it had finished the first time."""
+        returns the same turn, whether or not it had finished the first time.
+
+        ``more`` is what one of the game's own screens adds to a move it makes for the
+        player. It is never read from what an app sends as a turn."""
         if session.platform != PLATFORM:
             raise Refused(403, "play_in_chat", "in Telegram, play happens in the chat")
         client_id = str(body.get("id") or "")
@@ -417,6 +431,7 @@ class AppFrontend:
             if not re.fullmatch(r"[a-z][a-z0-9_]{0,31}", name):
                 raise Refused(400, "bad_turn", "that is not a command")
             data["name"] = name
+        data.update(more or {})
         action = Action(
             id=action_id, platform=PLATFORM, player_id=player.id, table_id=table.id, kind=kind,
             text=text, data=data, received_at=self.svc.clock.now(),
@@ -424,7 +439,7 @@ class AppFrontend:
         )  # fmt: skip
         future = self.engine.submit(action)
         try:
-            future.result(timeout=WAIT_SECONDS)
+            future.result(timeout=WAIT_SECONDS if wait is None else wait)
         except FutureTimeout:
             pass
         return self.turn(session, client_id)
@@ -475,11 +490,14 @@ class AppFrontend:
             client_id = turn.action_id[len(mine) :] if turn.action_id.startswith(mine) else ""
             made = record(turn, client_id)
             said = made["reply"]
+            page = (turn.reply or {}).get("extra", {}).get("page")
+            if page in NOT_THE_STORY:
+                continue  # said where it was asked, and no part of the story's page
             if table.platform != PLATFORM:
                 # In a chat a picture follows its scene as a message of its own, and is no
                 # turn of this feed: a place kept for it here would never be filled.
                 said["pictured"] = False
-                if (turn.reply or {}).get("extra", {}).get("page") in OWN_PAGES:
+                if page in OWN_PAGES:
                     # Asked for in the chat, where it is a card. Here it has a tab of its
                     # own, and in the middle of the story it is one more thing to read past.
                     continue
@@ -767,20 +785,40 @@ class AppFrontend:
             "items": list(hero.inventory),
         }  # fmt: skip
 
-    def describe_hero(self, session: Session, sentence: str) -> dict[str, Any]:
-        """Make a hero of the player's own from a sentence they wrote in the app. Answers
-        with the hero, or with nobody and the Game Master's word on why not."""
+    def describe_hero(self, session: Session, body: Mapping[str, Any]) -> dict[str, Any]:
+        """Make a hero of the player's own from a sentence they wrote in the app.
+
+        It is a move at their table like any other, and takes the same road: the door,
+        the pace, the lines nothing crosses, the day's limit, one at a time in the
+        table's own order, and made once however often one request is sent. Answers
+        with the hero, or with nobody and the Game Master's word on why not.
+        """
+        client_id = str(body.get("id") or "")
+        move = {"id": client_id, "kind": "command", "name": "hero",
+                "text": str(body.get("sentence") or "")}  # fmt: skip
+        # The button says "I am 18 or over" for whoever has yet to say so, and the app
+        # says when that was the button pressed.
+        agreed = {"agree": True} if body.get("agree") is True else None
+        # The box has no second asking, so it waits out the time a writer is given.
+        wait = self.engine.stories.opening_seconds + HERO_MARGIN
+        made = self.act(session, move, wait=wait, more=agreed)
         player = self._player(session)
-        table = self._table(session, player, create=True)
-        action = Action(
-            id=f"app:hero:{player.id}:{int(self.svc.clock.now() * 1000)}", platform="app",
-            player_id=player.id, table_id=table.id if table else "", kind="command", text=sentence,
-            data={"name": "hero"}, received_at=self.svc.clock.now(),
-        )  # fmt: skip
-        hero, key = self.engine.heroes.describe(action, sentence)
-        if hero is None:
-            return {"hero": None, "words": self._t(key)}
-        return {"hero": self.own_hero(hero), "words": ""}
+        hero = self.engine.heroes.own(player.id) if self._made(session, player, client_id) else None
+        if hero is not None:
+            return {"hero": self.own_hero(hero), "words": ""}
+        # Nobody: the Game Master's word on why not. A move still being made when the wait
+        # ran out has said nothing yet, and is told of as one that did not work.
+        said = made.get("reply") or {}
+        return {"hero": None, "words": str(said.get("text") or "") or self._t("own.failed")}
+
+    def _made(self, session: Session, player: Player, client_id: str) -> bool:
+        """Whether the move with this id made a hero: its own reply says so."""
+        table = self._table(session, player, create=False)
+        if table is None or not TableStore.exists(self.svc.config.home, table.id):
+            return False
+        with TableStore(self.svc.config.home, table.id, self.svc.clock) as store:
+            turn = store.turn_by_action(f"app:{player.id}:{client_id}")
+        return bool(turn is not None and ((turn.reply or {}).get("extra") or {}).get("made"))
 
     # -- what the app's own screens show --------------------------------------------------------
 
@@ -793,6 +831,8 @@ class AppFrontend:
         founder = svc.sales.founder(player.id)
         worlds = []
         own = self.engine.heroes.own(player.id)
+        # Whether they have said they may play, under the terms now in force.
+        agreed = player.age_confirmed and player.terms_version == svc.config.terms_version
         for world in self.engine.worlds.playable():
             has_art = self.art(world.id, ART_FILE) is not None
             # ``data`` is what the shelf's own button for this world sends: tapping it is
@@ -848,7 +888,10 @@ class AppFrontend:
                                "yours": self._t("hero.yours"),
                                "write": self._t("hero.write"),
                                "write_again": self._t("hero.write_again"),
-                               "make": self._t("hero.make"),
+                               # The box's button, which for whoever has yet to say
+                               # they may play says that too, as a story's own does.
+                               "make": self._t("hero.make" if agreed else "hero.make_adult"),
+                               "agree": not agreed,
                                "write_ask": self._t("own.ask"),
                                "placeholder": self._t("own.placeholder")}},
         }  # fmt: skip

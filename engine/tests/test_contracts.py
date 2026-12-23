@@ -2866,3 +2866,54 @@ def test_an_answer_given_for_the_hero_is_found_outside_what_anyone_says() -> Non
     assert hero_did("“Swear it. Say you promise,” Brine hisses.", asked) == []
     assert hero_did("You could swear the lantern has moved.", asked) == []
     assert hero_did("Brine nods at the window. A promise hangs between you.", asked) == []
+
+
+@pytest.mark.parametrize(
+    "told",
+    [
+        # What a scene leaves to the player, said the way a narrator that keeps the rule
+        # says it. Each of these was once counted as an answer given for the hero.
+        "He will not say another word until you promise.",
+        "If you refuse, he says, the door stays shut.",
+        "He would have you swear on the light. He waits to hear whether you agree.",
+        "Either you promise or you leave the rock tonight.",
+        "Unless you swear it, Brine will say nothing. Should you refuse, he walks.",
+        # A gesture at something is not an answer to someone.
+        "You nod toward the cove and ask who lit the fire there.",
+        "You nod at the lamp room, and he follows your eye.",
+    ],
+)
+def test_what_is_only_asked_of_the_hero_is_not_done_by_them(told: str) -> None:
+    asked = ("promise", "swear", "agree", "refuse", "nod")
+    assert hero_did(told, asked) == []
+
+
+def test_and_what_is_done_is_still_found_beside_what_is_only_asked() -> None:
+    asked = ("promise", "swear", "agree", "refuse", "nod")
+    assert hero_did("If you refuse, he walks. You quietly agree.", asked) == ["agree"]
+    assert hero_did("You nod at once.", asked) == ["nod"]
+    assert hero_did("He waits until you promise. At last you nod.", asked) == ["nod"]
+
+
+@pytest.mark.parametrize(
+    "told",
+    [
+        # The hero is told to have asked, and the line that follows is somebody else's.
+        "You ask about the signal fire and he spits, “Ask the tide.”",
+        "You tell him what you saw, but he only says, “Not here.”",
+        "“No,” you say and he laughs. “Then go.”",
+        # Marks round a name are not speech.
+        "You begin to climb toward the door marked “Keeper”.",
+        "You call the ship “Marigold”, as the sailors do.",
+        "You continue past the sign that reads “No lights after dusk”.",
+    ],
+)
+def test_a_line_or_a_name_beside_what_the_hero_did_is_not_put_in_their_mouth(told: str) -> None:
+    assert [line for line in hero_speech(told) if line != "No,"] == []
+
+
+def test_a_short_line_is_not_the_players_because_its_letters_are_in_what_they_wrote() -> None:
+    assert hero_speech("“No,” you say.", typed="I know nothing about it") == ["No,"]
+    assert hero_speech("“No,” you say.", typed="I tell him no") == []
+    assert hero_speech("You say “No.”") == ["No."]
+    assert hero_speech("You say at last, “It was me.”") == ["It was me."]

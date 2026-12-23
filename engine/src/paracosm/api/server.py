@@ -359,8 +359,7 @@ class ApiServer:
             return 200, front.link(session, str(self._body(request).get("code") or ""))
         if what == "hero" and method == "POST" and not first:
             # A hero of the player's own, from a sentence they wrote.
-            words = str(self._body(request).get("sentence") or "")
-            return 200, front.describe_hero(session, words)
+            return 200, front.describe_hero(session, self._body(request))
         if what == "plans" and method == "GET":
             return 200, front.plans(session)
         if what == "store" and first == "sync" and method == "POST":

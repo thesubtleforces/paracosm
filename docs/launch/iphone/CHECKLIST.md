@@ -29,7 +29,9 @@ failing rarely stops the others.
 
 | Do | You should see |
 | --- | --- |
-| Start a world | A picture, a scene of a few sentences, the goal at the top, and choices. Within a few seconds |
+| Tap a world | "Who will you be?": the story's people, each with a face, and the first of them chosen |
+| Tap "Describe someone of your own", write a sentence, tap the button under it | On a new install the button reads "Make them (I am 18 or over)", and after that "Make them". The keyboard does not cover the box or the button. In a second or two someone new stands last, marked "Yours", with no face, and is the one chosen. Not yet seen on a phone: tell me if the box hides under the keyboard |
+| Start the world | A picture, a scene of a few sentences, the goal at the top, and choices. Within a few seconds |
 | Tap a choice | "Rolling", then the next scene. The goal stays at the top |
 | Type an action of your own and send it | The keyboard does not cover what you are typing. A scene that answers what you wrote |
 | Make a move that needs a roll | The difficulty, the die and what it changed. **The phone taps your hand as the die lands** |

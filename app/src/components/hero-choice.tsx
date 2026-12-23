@@ -42,7 +42,7 @@ type Props = {
   /** Make a hero of the player's own from a sentence. Answers with nothing when they
    *  were made (the story's people then come again with theirs among them), or with the
    *  Game Master's word on why not. Left out, nobody is offered one. */
-  onDescribe?: (sentence: string) => Promise<string>;
+  onDescribe?: (sentence: string, agree: boolean) => Promise<string>;
 };
 
 /** A sentence shorter than this says too little to make anyone of. */
@@ -77,7 +77,9 @@ export function HeroChoice({
     setMaking(true);
     setSaid('');
     try {
-      const why = await onDescribe(sentence.trim());
+      // Whether the button they pressed was the one that says they may play: the game
+      // words it so for whoever has yet to say it, and is told that it was pressed.
+      const why = await onDescribe(sentence.trim(), words.hero?.agree === true);
       if (why) setSaid(why);
       else setMade(true);
     } catch (error) {
