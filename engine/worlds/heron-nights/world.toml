@@ -1,0 +1,123 @@
+id = "heron-nights"
+title = "Three Nights at the Heron"
+emoji = "💌"
+shape = "romance"
+rating = "PG-13"
+genre = "seaside romance"
+pitch = "You belong to a failing inn on a lemon coast, three nights before the Lantern Regatta. Keep it open, and choose between the stranger sent to close it and the friend who left without a word, before the lanterns go out."
+# Two lines that have already begun this story. One opens the shelf, a different one
+# each time. It tells only what the first scene shows.
+hook = "A stranger with a leather folder has come about the inn. On the hall table lies a letter in a hand you have not seen for six years."
+goal = "Keep the Heron open past regatta night, and know your own heart before the lanterns go out."
+stakes = "The inn three generations kept, and whose hand you are holding when the season ends."
+tone = "warm, witty slow-burn romance by the sea: glances, letters and bad timing, never explicit"
+# How its pictures are drawn: one of the five house styles, and then the story's own
+# colours and light. The house style's own sentence leads every picture's prompt, and
+# these words follow it into every picture, a face included: so they name colours and
+# light, and nothing that could be drawn.
+house = "gouache"
+style = "lemon yellow and sea blue, long golden evening light"
+
+# The story's own colours: the app wears them while it is played. Each is read
+# against the others before it is used, and a set whose words could not be read is
+# left for the quiet look.
+# Evening on a whitewashed terrace: blush plaster, and the deep rose of a paper lantern.
+# The second story that is light where the others are dark.
+[look]
+ground = "#FCEEE8"
+surface = "#FFF8F4"
+line = "#EBCDC2"
+text = "#33201F"
+muted = "#735559"
+accent = "#A12A4A"
+on_accent = "#FFFFFF"
+
+[clock]
+unit = "nights"
+until = "the lanterns go out"
+steps = 3
+
+[first_chapter]
+title = "A Full House"
+
+[[first_chapter.objectives]]
+id = "good_impressions"
+label = "good impressions made"
+total = 3
+lead = "Show the stranger the terrace"
+
+[opening]
+location = "The terrace of the Heron, above the harbour"
+situation = "Three nights before the Lantern Regatta, a stranger has arrived at a failing seaside inn with a leather folder from the people who hold its debt. On the hall table is a letter in a hand not seen for six years."
+picture = "The terrace of a whitewashed seaside inn at golden evening, strings of unlit paper lanterns overhead, lemon trees in clay pots, a single suitcase set down at the top of the steps. Below, a small harbour with sailing boats at anchor."
+narration = """
+Three nights before the regatta, the Heron has four guests, two working taps and a roof nobody mentions. You are stringing paper lanterns along the terrace when a stranger sets a suitcase down at the top of the steps: city shoes, a leather folder, a careful smile. "I am here about the inn," they say. Behind you, on the hall table, the post has brought a letter in a hand you have not seen for six years. In the kitchen, the kettle begins to scream.
+"""
+
+[[opening.choices]]
+label = "Win the stranger over with lemonade"
+kind = "persuade"
+stat = "presence"
+difficulty = "routine"
+risk = "time"
+objective = "good_impressions"
+
+[[opening.choices]]
+label = "Carry the suitcase up yourself"
+kind = "use"
+stat = "might"
+difficulty = "routine"
+risk = "trouble"
+objective = "good_impressions"
+
+[[opening.choices]]
+label = "Read the letter first"
+kind = "read"
+
+[[cast]]
+name = "Elena Marsh"
+concept = "the keeper of the Heron, third of her line"
+look = "a warm, quick woman of thirty-two in a linen apron with her sleeves rolled, flour on one cheek, a pencil pushed through her dark hair"
+hp = 9
+inventory = ["ring of room keys", "her grandmother's ledger"]
+stats = { presence = 2, wits = 1, spirit = 1, agility = 0, might = -1 }
+
+[[cast]]
+name = "Rafael Costa"
+concept = "the Heron's cook, who notices everything"
+look = "a lean man of forty with a greying beard and an easy grin, a striped apron, old burn scars on his forearms"
+hp = 9
+inventory = ["roll of kitchen knives", "jar of preserved lemons"]
+stats = { wits = 2, presence = 1, agility = 1, spirit = 0, might = -1 }
+
+[[cast]]
+name = "Nessa Quill"
+concept = "a ferry pilot who means to win the regatta"
+look = "a wind-tanned woman of twenty-eight in a faded blue sailing smock, salt in her cropped hair, a rope bracelet on one wrist"
+hp = 11
+inventory = ["tide tables", "coil of mooring line"]
+stats = { agility = 2, spirit = 1, might = 1, wits = 0, presence = -1 }
+
+[[cast]]
+name = "Bruno Adair"
+concept = "a boatwright who can mend anything but a silence"
+look = "a big, gentle man of thirty-five with sawdust in his dark curls, in a canvas work shirt, a carpenter's pencil behind one ear"
+hp = 12
+inventory = ["caulking mallet", "tin of varnish"]
+stats = { might = 2, spirit = 1, wits = 1, agility = 0, presence = -1 }
+
+[[cast]]
+name = "Odile Renard"
+concept = "a travelling violinist booked for the regatta ball"
+look = "a graceful woman of thirty with pinned-up auburn hair, in a moss-green dress and travelling boots, a violin case on her back"
+hp = 10
+inventory = ["violin in a battered case", "book of pressed flowers"]
+stats = { spirit = 2, presence = 1, agility = 1, might = 0, wits = -1 }
+
+[[cast]]
+name = "Samir Haddad"
+concept = "the lighthouse keeper's son, home with letters he never sent"
+look = "a tall, soft-spoken man of thirty with olive skin and black hair, in a good coat gone shabby, wire spectacles, an ink stain on one cuff"
+hp = 10
+inventory = ["bundle of unsent letters", "brass spyglass"]
+stats = { wits = 2, spirit = 1, presence = 1, might = 0, agility = -1 }

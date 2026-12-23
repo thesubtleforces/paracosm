@@ -15,7 +15,7 @@ from paracosm.admin import cli
 from paracosm.admin import doctor as doctoring
 from paracosm.app import Services
 from paracosm.game.pacing import finale_room
-from paracosm.game.planner import STANDARD_ARRAY, plan_request, turn_budget
+from paracosm.game.planner import STANDARD_ARRAY, plan_request, plan_schema, turn_budget
 from paracosm.game.spine import SHAPES, Spine
 from paracosm.game.text import count_words
 from paracosm.game.worlds import (
@@ -33,12 +33,12 @@ from paracosm.game.worlds import (
 )
 from paracosm.llm.base import FakeLLM, LLMError, LLMRequest
 from paracosm.llm.fakes import fake_narrator, fake_plan, fake_planner, fake_referee
-from paracosm.paths import ENGINE_ROOT, WORLDS_DIR
+from paracosm.paths import ENGINE_ROOT, PROMPTS_DIR, WORLDS_DIR
 from paracosm.terminal import TerminalSession
 from paracosm.tools.worldbuild import build_plans
 
-STARTERS = ("glass-ledger", "karrow-ford", "saffron-gate", "silent-bell", "six-lights-below",
-            "wither-hollow")  # fmt: skip
+STARTERS = ("glass-ledger", "hawthorn-door", "heron-nights", "karrow-ford", "saffron-gate",
+            "silent-bell", "six-lights-below", "wither-hollow")  # fmt: skip
 
 
 def briefs() -> WorldLibrary:
@@ -59,7 +59,7 @@ def planned(services: Services) -> tuple[WorldLibrary, Path]:
 # -- the public briefs ---------------------------------------------------------------------------
 
 
-def test_there_are_six_starter_worlds_one_for_each_story_shape() -> None:
+def test_there_are_eight_starter_worlds_one_for_each_story_shape() -> None:
     library = briefs()
     assert tuple(w.id for w in library.all()) == STARTERS
     assert sorted(w.shape for w in library.all()) == sorted(SHAPES)
@@ -137,6 +137,37 @@ def test_the_planner_is_told_about_every_hero_and_the_fixed_shape() -> None:
     assert "Chapters to plan: 3 (they will run about 7, 9, 8 turns)" in request.user
 
 
+def test_the_plan_writer_is_told_every_kind_of_story_and_what_a_romance_may_be() -> None:
+    told = (PROMPTS_DIR / "planner.md").read_text(encoding="utf-8")
+    (line,) = [row for row in told.splitlines() if row.startswith('"shape":')]
+    # The same kinds the code knows, and no other: a plan names one of them.
+    named = line.split(":", 2)[2].split(".")[0].replace(" or ", ", ")
+    assert tuple(kind.strip() for kind in named.split(",")) == SHAPES
+    assert plan_schema()["properties"]["shape"]["enum"] == list(SHAPES)
+    assert ("quest" in SHAPES and "romance" in SHAPES) and len(SHAPES) == 8
+    # A quest and a romance are said in a sentence each, since their names alone say little
+    # of what the plan must hold.
+    assert "A quest wins something from a guarded place and carries it back" in line
+    assert "its two flags are choices about whom the hero lets close" in line
+    assert "the goal the hero is given runs beside it" in line
+    # Whoever may be loved: an adult, free to say no, there for any hero, and never two of
+    # one kind. And nothing explicit, in a romance as anywhere.
+    for rule in (
+        'anyone the hero may come to love is in "people": an adult',
+        "whose look says their age and whether they are a man or a woman",
+        "free to say no",
+        "drawn to the hero whoever the hero is",
+        "Where there are two of them, one is a man and one is a woman.",
+        "Nothing in a romance is explicit.",
+    ):
+        assert rule in line, rule
+    # The two that ship are one of each.
+    door, heron = briefs().get("hawthorn-door"), briefs().get("heron-nights")
+    assert door is not None and heron is not None
+    assert (door.shape, heron.shape) == ("quest", "romance")
+    assert "never explicit" in heron.tone and heron.rating == "PG-13"
+
+
 # -- hidden plans in the data folder -------------------------------------------------------------
 
 
@@ -148,8 +179,8 @@ def test_plans_are_written_to_the_data_folder_and_make_the_worlds_playable(
     assert services.config.home in spines_dir.parents and ENGINE_ROOT not in spines_dir.parents
 
     fresh = WorldLibrary()
-    assert fresh.load(WORLDS_DIR, spines_dir) == 6
-    assert len(fresh.playable()) == 6 and fresh.problems == {}
+    assert fresh.load(WORLDS_DIR, spines_dir) == len(STARTERS)
+    assert len(fresh.playable()) == len(STARTERS) and fresh.problems == {}
     for world in fresh.all():
         spine = fresh.spine(world.id)
         assert spine is not None and spine.shape == world.shape  # the brief's shape wins
@@ -177,7 +208,7 @@ def test_building_again_keeps_good_plans_unless_forced(services: Services) -> No
     with pytest.raises(KeyError, match="no such world: atlantis"):
         build_plans(router, library, spines_dir, services.clock, only=["atlantis"])
     rows = services.db.query("SELECT budget FROM usage_ledger WHERE role = 'planner'")
-    assert len(rows) == 7 and {r["budget"] for r in rows} == {"starter_content"}
+    assert len(rows) == len(STARTERS) + 1 and {r["budget"] for r in rows} == {"starter_content"}
 
 
 def test_building_a_plan_says_when_its_finale_would_decide_nothing_one_way(
@@ -233,7 +264,9 @@ def test_plans_written_for_an_older_version_of_the_game_are_written_again_when_a
     assert not plan_stale(spines_dir, "nowhere")  # no plan is not an old plan
 
     fresh = WorldLibrary()
-    assert fresh.load(WORLDS_DIR, spines_dir) == 6 and len(fresh.playable()) == 6  # they play
+    assert fresh.load(WORLDS_DIR, spines_dir) == len(STARTERS) and len(fresh.playable()) == len(
+        STARTERS
+    )  # they play
     checks = doctoring.Doctor(services, fresh, env={}).run()
     (old,) = [c for c in checks if c.name == "starter plans"]
     assert old.status == doctoring.WARN and "2 were written for an older version" in old.detail
@@ -249,7 +282,7 @@ def test_plans_written_for_an_older_version_of_the_game_are_written_again_when_a
     again = build_plans(router, library, spines_dir, services.clock, stale=True, say=said.append)
     rewritten = sorted(r.world_id for r in again if r.status == "planned")
     assert rewritten == ["karrow-ford", "silent-bell"]
-    assert sum(r.status == "kept" for r in again) == 4
+    assert sum(r.status == "kept" for r in again) == len(STARTERS) - 2
     assert not any(plan_stale(spines_dir, world_id) for world_id in STARTERS)
     checks = doctoring.Doctor(services, library, env={}).run()
     assert not [c for c in checks if c.name == "starter plans"]
@@ -343,7 +376,8 @@ def test_a_stored_plan_that_no_longer_fits_its_brief_is_not_played(services: Ser
     reloaded = WorldLibrary()
     reloaded.load(WORLDS_DIR, spines_dir)
     assert (
-        "wither-hollow" not in [w.id for w in reloaded.playable()] and len(reloaded.playable()) == 5
+        "wither-hollow" not in [w.id for w in reloaded.playable()]
+        and len(reloaded.playable()) == len(STARTERS) - 1
     )
 
 
@@ -405,17 +439,21 @@ def test_the_worlds_command_lists_and_builds(
     services: Services, capsys: pytest.CaptureFixture[str]
 ) -> None:
     code, out = run_cli(services, capsys, "worlds")
-    assert code == 0 and out.count("NOT PLAYABLE: no plan yet") == 6
+    assert code == 0 and out.count("NOT PLAYABLE: no plan yet") == len(STARTERS)
 
     code, out = run_cli(services, capsys, "worlds", "build", "silent-bell", "--fake-llm")
     assert code == 0 and (
         "silent-bell          planned by fake: 3 chapters, 3 endings, a choice where "
         "chapter 1 closes, 4 places" in out
     )
-    assert out.count("NOT PLAYABLE") == 5 and "SCRIPTED: development only" in out
+    assert out.count("NOT PLAYABLE") == len(STARTERS) - 1 and "SCRIPTED: development only" in out
 
     code, out = run_cli(services, capsys, "worlds", "build", "--fake-llm")
-    assert code == 0 and out.count("planned by fake") == 5 and "NOT PLAYABLE" not in out
+    assert (
+        code == 0
+        and out.count("planned by fake") == len(STARTERS) - 1
+        and "NOT PLAYABLE" not in out
+    )
     assert (
         Spine.from_json(
             json.loads((services.config.home / "worlds" / "karrow-ford" / "spine.json").read_text())
@@ -425,4 +463,4 @@ def test_the_worlds_command_lists_and_builds(
 
     code, _ = run_cli(services, capsys, "worlds", "build", "nowhere", "--fake-llm")
     assert code == 2
-    assert len(cli.build_engine(services, fake=True).worlds.playable()) == 6
+    assert len(cli.build_engine(services, fake=True).worlds.playable()) == len(STARTERS)

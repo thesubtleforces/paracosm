@@ -2542,3 +2542,41 @@ utc,line,kind,role,model,tokens_in,tokens_out,tokens_cached,tokens_reasoning,cos
 2026-12-23T18:20:57Z,starter_content,image,map,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,map: six-lights-below
 2026-12-23T18:21:01Z,starter_content,image,map,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,map: wither-hollow
 2026-12-23T18:39:31Z,prompt_tuning,manual,,,0,0,0,0,0.527700,0,"three real play-throughs with the early choice turned down (glass-ledger, silent-bell, wither-hollow), 23 Dec"
+2026-12-23T19:29:23Z,starter_content,image,key_art,blackforestlabs/flux-3/text-to-image,0,0,0,0,0.048000,0,opening: hawthorn-door/opening.jpg
+2026-12-23T19:29:27Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: hawthorn-door/hero-1.jpg
+2026-12-23T19:29:30Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: hawthorn-door/hero-2.jpg
+2026-12-23T19:29:32Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: hawthorn-door/hero-3.jpg
+2026-12-23T19:29:35Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: hawthorn-door/hero-4.jpg
+2026-12-23T19:29:40Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: hawthorn-door/hero-5.jpg
+2026-12-23T19:29:42Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: hawthorn-door/hero-6.jpg
+2026-12-23T19:30:01Z,starter_content,image,key_art,blackforestlabs/flux-3/text-to-image,0,0,0,0,0.048000,0,opening: heron-nights/opening.jpg
+2026-12-23T19:30:03Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: heron-nights/hero-1.jpg
+2026-12-23T19:30:07Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: heron-nights/hero-2.jpg
+2026-12-23T19:30:09Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: heron-nights/hero-3.jpg
+2026-12-23T19:30:13Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: heron-nights/hero-4.jpg
+2026-12-23T19:30:18Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: heron-nights/hero-5.jpg
+2026-12-23T19:30:22Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: heron-nights/hero-6.jpg
+2026-12-23T19:31:43Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: hawthorn-door/hero-1.jpg
+2026-12-23T19:31:46Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: hawthorn-door/hero-6.jpg
+2026-12-23T19:31:48Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: heron-nights/hero-4.jpg
+2026-12-23T19:31:53Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: heron-nights/hero-5.jpg
+2026-12-23T19:31:57Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: heron-nights/hero-6.jpg
+2026-12-23T19:32:16Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: hawthorn-door/hero-6.jpg
+2026-12-23T19:33:01Z,starter_content,llm,planner,anthropic/claude-fable-5.2,659,2947,4424,0,0.167392,1,
+2026-12-23T19:33:36Z,starter_content,llm,planner,anthropic/claude-fable-5.2,655,3119,4424,0,0.130885,1,
+2026-12-23T19:34:02Z,starter_content,image,map,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,map: hawthorn-door
+2026-12-23T19:34:04Z,starter_content,image,map,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,map: heron-nights
+2026-12-23T19:34:06Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: hawthorn-door, person 1"
+2026-12-23T19:34:11Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: hawthorn-door, person 2"
+2026-12-23T19:34:13Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: hawthorn-door, person 3"
+2026-12-23T19:34:17Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: hawthorn-door, person 4"
+2026-12-23T19:34:20Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: heron-nights, person 1"
+2026-12-23T19:34:23Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: heron-nights, person 2"
+2026-12-23T19:34:27Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: heron-nights, person 3"
+2026-12-23T19:34:31Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: heron-nights, person 4"
+2026-12-23T19:36:04Z,reserve,llm,planner,anthropic/claude-fable-5.2,655,2867,4468,0,0.164600,1,
+2026-12-23T19:36:21Z,reserve,image,map,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,map: heron-nights
+2026-12-23T19:36:28Z,reserve,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: heron-nights, person 1"
+2026-12-23T19:36:32Z,reserve,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: heron-nights, person 2"
+2026-12-23T19:36:35Z,reserve,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: heron-nights, person 3"
+2026-12-23T19:40:35Z,prompt_tuning,manual,,,0,0,0,0,0.331500,0,"one real play-through each of the two new starter stories (hawthorn-door, heron-nights) as a pilot player, 23 Dec"

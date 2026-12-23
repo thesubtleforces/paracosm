@@ -56,6 +56,11 @@ FACE_WIDTH = 512
 FACE_QUALITY = 82
 FACE_TRIM = 0.08  # of each side
 MAX_FACES = 9  # hero-1.jpg to hero-9.jpg: what the app is ever served
+# A map is kept at the size it was drawn, and lighter where the means are to hand: the
+# vendor's own file is three quarters of a megabyte, and every phone that opens the
+# story's table fetches it whole.
+MAP_WIDTH = 768
+MAP_QUALITY = 84
 
 
 def face_file(n: int) -> str:
@@ -448,8 +453,8 @@ def make_maps(
             continue
         began = svc.clock.monotonic()
         try:
-            # Kept as the vendor made it: it is asked for at the size it is shown.
-            data = _draw(svc, fal, config, piece, prompt, line, download)
+            data = lighter(_draw(svc, fal, config, piece, prompt, line, download),
+                           MAP_WIDTH, MAP_QUALITY)  # fmt: skip
         except (MediaError, BudgetExceeded, OSError) as exc:
             results.append(Art(world.id, "failed", _why(exc), file))
             say(f"{world.id}: the map not drawn ({_why(exc)})")

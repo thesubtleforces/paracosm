@@ -68,13 +68,13 @@ moved on is paid for and never shown, as before; the app gives up the place it k
 
 A stranger's first scene should have a picture, and showing it should cost nothing however
 many strangers there are. So each starter world's opening picture was made once
-(`paracosm worlds art`, key-art quality, $0.29 for the six) and ships with the world
-(`engine/worlds/<id>/opening.jpg`, 1.7 MB in all). The game hands the file to Telegram the
+(`paracosm worlds art`, key-art quality, $0.29 for the first six and 10 cents for the two
+added on 23 Dec) and ships with the world (`engine/worlds/<id>/opening.jpg`, 2.2 MB in all). The game hands the file to Telegram the
 first time it is needed and uses Telegram's own file id ever after. A game with no key at
 all still opens every starter story with its picture.
 
 So is the face of each of a starter world's ready heroes (`hero-1.jpg` to `hero-6.jpg`
-beside it, 2.4 MB for the thirty-six, a cent each): the app shows them where a player
+beside it, 2.8 MB for the forty-eight, a cent each): the app shows them where a player
 chooses who to play, and on the hero's sheet. `paracosm worlds art` makes whatever
 picture a world has not got yet; `--faces` or `--openings` names one kind, and `--force`
 makes them again. A face is asked for from the hero's look in the world's file, in the
@@ -119,6 +119,19 @@ What the private test showed, and the third drawing (20 Dec, 39 cents):
   under age with the wider framing. Their looks now state an age in the twenties ("a
   slight, quick woman of twenty-five"), and those four were drawn again. All thirty-six
   were then looked at as the app hangs them, one by one.
+
+What drawing the two new stories' pictures showed (23 Dec, 24 cents with the redrawing):
+
+- **Both openings were right at the first asking.** One came back with the paper's edge
+  round it, which was trimmed away so that it fills an arch to its edge, as the three
+  redrawn on the board were.
+- **Six of the twelve faces were drawn again.** Two were of people whose names say where
+  their families are from, and whose looks did not: the picture model drew what it draws
+  when it is told nothing. A look now says it, in what is seen (skin, hair). One came back
+  closer than it was asked for, with its hair at the arch's curve. One, of a woman of
+  twenty-six, did not look plainly adult, and is now thirty. And a backpack "covered in
+  badges" came back with marks on the badges that read as lettering, twice, until the
+  badges were taken out of the look.
 
 ## The faces of the people a hero meets
 
@@ -253,13 +266,14 @@ the machine that wrote it.
   white lighthouse tower on a black rock"); and that nothing is written on it. No place's
   name goes to the vendor.
 - After it has written the plans and drawn the faces, an update draws the maps that are
-  missing (`tools/starterart.py`): six for the six starter stories, 5 cents. It needs the
+  missing (`tools/starterart.py`): eight for the eight starter stories, 6 cents. It needs the
   picture key; `paracosm media on` draws them when the key arrives, and
   `paracosm worlds art --maps` draws whatever is missing (with `--force`, all of them
   again).
-- A map is kept in the data folder beside the plan (`worlds/<story>/map/`), as the vendor
-  made it, named from the words it was drawn from: the style, and each place's cell and
-  look. A plan written again that kept its places finds its map. One whose places changed
+- A map is kept in the data folder beside the plan (`worlds/<story>/map/`), named from
+  the words it was drawn from: the style, and each place's cell and look. Where the
+  machine has the means it is kept lighter, at the size it was drawn: the vendor's own
+  file is three quarters of a megabyte, and every phone that opens the table fetches it. A plan written again that kept its places finds its map. One whose places changed
   has a new map drawn, and a story still being played on the older plan keeps the map it
   began with.
 - Its address (`/v1/map/<story>/<name>.jpg`) is sent only to someone playing that story,

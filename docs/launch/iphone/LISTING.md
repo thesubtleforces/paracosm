@@ -30,7 +30,7 @@ Where a line says `<your address>`, put the address your game is at, as in
 | --- | --- |
 | Name (30 characters) | `Paracosm` |
 | Subtitle (30) | `Many endings. Find yours.` |
-| Promotional text (170) | `Evening. I'm your Game Master. Six worlds are open tonight, and each story has more than one ending. You choose, the dice have their say, and we both find out.` |
+| Promotional text (170) | `Evening. I'm your Game Master. Eight worlds are open tonight, and each story has more than one ending. You choose, the dice have their say, and we both find out.` |
 | Keywords (100, commas and no spaces) | `text adventure,interactive fiction,game master,rpg,story,endings,dice,solo,tabletop,choices,ai` |
 | Primary category | Games. Subcategories: Role Playing, then Adventure |
 | Price | Free |
@@ -39,18 +39,18 @@ Where a line says `<your address>`, put the address your game is at, as in
 | Marketing URL | `<your address>/` |
 | Privacy Policy URL | `<your address>/privacy` |
 | Copyright | `2027 <the seller's name>` |
-| What's New (first version) | `The first version. Six worlds are ready, and there is a chair for you.` |
+| What's New (first version) | `The first version. Eight worlds are ready, and there is a chair for you.` |
 
 The name has not been searched for in the App Store or in a trademark register: doing so
 would have sent the project's name to outside services. Search both yourself before you
 make the app's record, because a name cannot be reused once another app holds it.
 
-## The description (4,000 characters; this is about 3,200)
+## The description (4,000 characters; this is about 3,300)
 
 ```text
 Evening. I'm your Game Master.
 
-I have six worlds open tonight, and room for any world you can describe. Sit down, tell me what you do, and I will tell you what happens.
+I have eight worlds open tonight, and room for any world you can describe. Sit down, tell me what you do, and I will tell you what happens.
 
 MANY ENDINGS. FIND YOURS.
 Every story on my shelf has more than one ending, and I do not know which is yours. What you choose, and how your luck runs, decides it. When a story ends I tell you how many endings it has and how many of them you have found. The others are still in there.
@@ -61,8 +61,8 @@ Before you take a risk I tell you your chance, in plain numbers, and what it cou
 A WHOLE STORY IN TEN MINUTES
 Your goal, what is at stake and how much time is left stay at the top of the screen, so you always know what you are doing and why. Your first story takes about ten minutes and ends properly. Each one you finish goes in your passport, with one thing your hero kept from it.
 
-SIX WORLDS, OR ONE OF YOUR OWN
-A heist on the canals. A bridge to hold until dawn. A locked house where every clock is counting down. A silent bell in a mountain town. A race across a desert of glass. A rescue on the sea floor. Or give me a sentence or two about a world of your own, and I will build a story in it, with its own plot and its own people.
+EIGHT WORLDS, OR ONE OF YOUR OWN
+A door in a hedge that opens on another world. Three nights to save an inn, and two people worth losing your heart to. A heist on the canals. A bridge to hold until dawn. A locked house where every clock is counting down. A silent bell in a mountain town. A race across a desert of glass. A rescue on the sea floor. Or give me a sentence or two about a world of your own, and I will build a story in it, with its own plot and its own people.
 
 YOU NEED NO RULEBOOK
 If you have never played anything like this, good. Tap a choice, or tell me in your own words what you would rather do. The menu is a courtesy, never a cage.
@@ -151,7 +151,7 @@ before it takes a moment inside a story. `SHOTS_DRY=1` tries the script itself o
 stand-in models and pictures, for nothing, and writes somewhere other than the kit.
 
 Apple's rule for them (2.3.8) is that they suit every age even though the app does not,
-so the story in them is the mildest of the six, and no picture in them shows a weapon or
+so the story in them is among the mildest of the eight, and no picture in them shows a weapon or
 a wound. (One line of the hero's sheet says, in words, that she is wounded.) None shows a
 price (2.3.7), a real person's name (2.3.9), or any other place to play (2.3.10).
 

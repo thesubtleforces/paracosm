@@ -65,6 +65,9 @@ START_WAIT_SECONDS = 40.0
 PROBE_SECONDS = 4
 TRIES = 3
 LOW_CREDIT_USD = 2.0
+# What the top writer costs for one starter story's plan: 96 cents for six, measured on
+# 21 December 2026. What the setup says a number of plans will cost is reckoned from it.
+PLAN_USD = 0.16
 # What is copied onto the machine: the game, its service files, this script, the
 # documents (the terms and notices are sent to players from there; the runbook is for
 # you), and the list of what changed, which an update reads to say what is new.
@@ -235,6 +238,24 @@ def write_env(path: Path, values: Mapping[str, str]) -> None:
         fh.write(body)
     os.chmod(partial, 0o600)
     partial.replace(path)
+
+
+def plans_cost(count: int, cheap: bool = False) -> str:
+    """What writing that many starter stories' plans costs, in words to say before it is
+    spent: "about 30 cents", "about $1.30". With the everyday model it is about a cent."""
+    if cheap:
+        return "about a cent"
+    cents = count * PLAN_USD * 100
+    if cents < 95:
+        return f"about {round(cents / 5) * 5} cents"
+    return "about $" + f"{round(cents / 10) / 10:.2f}".removesuffix(".00")
+
+
+def starters() -> int:
+    """How many starter stories this copy of the game ships with."""
+    from paracosm.paths import WORLDS_DIR
+
+    return len(list(WORLDS_DIR.glob("*/world.toml")))
 
 
 def money(value: float) -> str:
@@ -574,7 +595,7 @@ class Setup:
         )
 
     def _welcome(self) -> None:
-        plans = "about a cent" if self.cheap else "about $1"
+        plans = plans_cost(starters(), self.cheap)
         where = (
             "It then keeps running as a service, so you can close this window."
             if self.as_service
@@ -588,7 +609,7 @@ class Setup:
             "     bot a name and a username. Use a new bot, not one that is in use.\n"
             "  2. your OpenRouter key.\n\n"
             "Both are hidden as you paste them, checked at once, and kept in a file that only\n"
-            f"the game can read. Writing the six starter stories costs {plans} on that key,\n"
+            f"the game can read. Writing the starter stories costs {plans} on that key,\n"
             "once. After that, playing costs roughly ten cents a story, and the game stops\n"
             f"spending at a limit you can see with `paracosm budget`.\n\n{where}\n"
         )
@@ -611,8 +632,12 @@ class Setup:
                 if self.test_payments
                 else []
             ),
-            "write the six starter stories' hidden plans"
-            + (" with the everyday model" if self.cheap else " with the top writer (about $1)"),
+            f"write the {starters()} starter stories' hidden plans"
+            + (
+                " with the everyday model"
+                if self.cheap
+                else f" with the top writer ({plans_cost(starters())})"
+            ),
             "run the doctor and set the bot's command menu",
             service,
             f"leave the short command at {lay.command}",
@@ -840,7 +865,8 @@ class Setup:
             if isinstance(left, int | float):
                 self.say(f"  accepted, with {money(float(left))} left to spend ✓")
                 if float(left) < LOW_CREDIT_USD and not self.cheap:
-                    self.say("  That is little. The starter stories need about $1 of it.")
+                    need = plans_cost(starters())
+                    self.say(f"  That is little. The starter stories need {need} of it.")
             else:
                 self.say("  accepted ✓ (this key has no spending limit set)")
             return key
@@ -948,7 +974,7 @@ class Setup:
             ]  # fmt: skip
             if not missing and not stale:
                 return
-            cost = "about a cent" if self.cheap else "about $1"
+            cost = plans_cost(len(missing) + len(stale), self.cheap)
             if missing:
                 count = len(missing) + len(stale)
                 self.say(f"\nWriting {count} starter stories ({cost}, about a minute)...")

@@ -926,7 +926,7 @@ def test_every_starter_world_ships_with_its_opening_picture() -> None:
     from paracosm.paths import WORLDS_DIR
 
     worlds = [p.parent for p in WORLDS_DIR.glob("*/world.toml")]
-    assert len(worlds) == 6
+    assert len(worlds) == 8
     for world in worlds:
         picture = world / "opening.jpg"
         assert picture.is_file(), f"{world.name} has no opening picture"
@@ -959,7 +959,7 @@ def test_the_doctor_says_what_there_is_by_way_of_pictures(table: Table) -> None:
         return {c.name: f"{c.status} {c.detail}" for c in checks}
 
     without = said({})
-    assert without["starter pictures"] == "PASS 6 of 6 worlds open with one"
+    assert without["starter pictures"] == "PASS 8 of 8 worlds open with one"
     assert without["pictures"].startswith("PASS no FAL_KEY") and "media on" in without["pictures"]
     assert "pictures, clips" not in without.get("never run for real", "")
     with_key = said({"FAL_KEY": "k"})

@@ -21,7 +21,12 @@ from paracosm.game.models import (
 )
 
 SPINE_VERSION = 1
-SHAPES: tuple[str, ...] = ("mystery", "heist", "escape", "siege", "journey", "rescue")
+# The kinds of story a plan may be. The last two were added for the two kinds most people
+# come to a game like this for: a quest (something won from a guarded place and carried
+# back), and a romance (a story whose endings turn on whom the hero lets close).
+SHAPES: tuple[str, ...] = (
+    "mystery", "heist", "escape", "siege", "journey", "rescue", "quest", "romance",
+)  # fmt: skip
 # Where a place lies on its story's map: nine cells, each by the middle of it, as shares
 # of the picture's width and height from its top left corner.
 CELLS: dict[str, tuple[float, float]] = {

@@ -148,7 +148,7 @@ def test_every_starter_hero_ships_with_a_face_and_nobody_else_does() -> None:
     """Drawn once by the maker and kept beside the story, as its opening picture is, so
     that showing them costs nothing however many players there are."""
     library = WorldLibrary()
-    assert library.load(WORLDS_DIR) == 6
+    assert library.load(WORLDS_DIR) == 8
     for world in library.all():
         assert 2 <= len(world.cast) <= MAX_FACES, world.id
         for n, hero in enumerate(world.cast):

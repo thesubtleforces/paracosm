@@ -173,9 +173,9 @@ def test_the_apps_own_copy_of_the_front_page_is_the_catalogues_word_for_word() -
 
 def test_each_starter_story_has_two_lines_of_its_own_and_its_plan_does_not_depend_on_them() -> None:
     worlds = starter_worlds()
-    assert len(worlds) == 6
+    assert len(worlds) == 8
     hooks = [world.hook for world in worlds]
-    assert len(set(hooks)) == 6
+    assert len(set(hooks)) == 8
     own = Catalogue().t("lobby.opening")
     for world in worlds:
         hook = world.hook

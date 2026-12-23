@@ -1,0 +1,122 @@
+id = "hawthorn-door"
+title = "The Door in the Hawthorn"
+emoji = "🚪"
+shape = "quest"
+rating = "PG-13"
+genre = "another-world fantasy quest"
+pitch = "You are someone ordinary from our own world, and the door you stepped through has shut behind you. Win its key back from the Hollow Keep before the third dawn, or the door is gone and you stay for good."
+# Two lines that have already begun this story. One opens the shelf, a different one
+# each time. It tells only what the first scene shows.
+hook = "The door in the hedge was not there yesterday. It has shut behind you, and your phone has no signal here."
+goal = "Win the door's key back from the Hollow Keep and reach the hawthorn before the third dawn."
+stakes = "Your way home. And Thornwick, the village under the hedge, which the Keep bleeds a little more each season."
+tone = "warm sword-and-sorcery seen with an outsider's eye: mud, wonder and dry humour"
+# How its pictures are drawn: one of the five house styles, and then the story's own
+# colours and light. The house style's own sentence leads every picture's prompt, and
+# these words follow it into every picture, a face included: so they name colours and
+# light, and nothing that could be drawn.
+house = "ink"
+style = "hedge greens and blossom white, low gold morning light"
+
+# The story's own colours: the app wears them while it is played. Each is read
+# against the others before it is used, and a set whose words could not be read is
+# left for the quiet look.
+# A hedge at first light: deep leaf green, and the pale green-gold of new may.
+[look]
+ground = "#0F2118"
+surface = "#183023"
+line = "#2C4A39"
+text = "#EEF4EA"
+muted = "#A8BBAA"
+accent = "#DDEB9A"
+on_accent = "#1B2408"
+
+[clock]
+unit = "dawns"
+until = "the door closes"
+steps = 3
+
+[first_chapter]
+title = "The Wrong Side of the Hedge"
+
+[[first_chapter.objectives]]
+id = "door_secrets"
+label = "door secrets"
+total = 3
+lead = "Ask in the village about the door"
+
+[opening]
+location = "The hawthorn hedge above Thornwick"
+situation = "Someone from our own world has stepped through a door in a hedge into another. The door has shut and its latch will not lift. A village lies below, and a horn is sounding from a broken keep on the ridge."
+picture = "A weathered green wooden door standing shut in a thick hawthorn hedge in white blossom on a hillside at dawn, no wall or house around it. Below, a village of thatched roofs with smoke rising, and a broken stone keep on a far ridge showing one red light."
+narration = """
+The door clicks shut behind you, and when you turn there is no alley: only a hawthorn hedge in white blossom, and a green door whose latch will not lift. Your phone says no signal. Below, smoke rises from a village of thatch, and on the far ridge a broken keep shows one red light. A horn sounds from it, twice. A girl leading a goat has stopped to stare at your shoes. Cut into the door: back by the third dawn, with the key.
+"""
+
+[[opening.choices]]
+label = "Ask the goat girl where you are"
+kind = "talk"
+stat = "presence"
+difficulty = "routine"
+risk = "trouble"
+objective = "door_secrets"
+
+[[opening.choices]]
+label = "Study what is cut into the door"
+kind = "read"
+stat = "wits"
+difficulty = "routine"
+risk = "time"
+objective = "door_secrets"
+
+[[opening.choices]]
+label = "Try your phone once more"
+kind = "use"
+
+[[cast]]
+name = "Maya Okafor"
+concept = "a night-shift nurse on her way home"
+look = "a tired woman of thirty with dark brown skin and short braids, in blue hospital scrubs under a rain jacket, a lanyard round her neck"
+hp = 9
+inventory = ["first-aid pouch", "pen torch"]
+stats = { spirit = 2, wits = 1, presence = 1, agility = 0, might = -1 }
+
+[[cast]]
+name = "Dev Marlowe"
+concept = "a locksmith with a van full of keys"
+look = "a wiry man of forty in a plain work fleece, tool pouches on his belt, reading glasses pushed up into grey-flecked hair"
+hp = 11
+inventory = ["ring of lock picks", "pocket multi-tool"]
+stats = { agility = 2, wits = 1, might = 1, spirit = 0, presence = -1 }
+
+[[cast]]
+name = "Imogen Hartley"
+concept = "a history teacher who has read too many sagas"
+look = "a brisk woman of fifty in a tweed coat and a bright scarf, a canvas bag of exercise books on her shoulder"
+hp = 9
+inventory = ["red marking pen", "paperback of old sagas"]
+stats = { wits = 2, presence = 1, spirit = 1, agility = 0, might = -1 }
+
+[[cast]]
+name = "Caz Reyes"
+concept = "a market trader who can sell anything to anyone"
+look = "a cheerful, round man of thirty-five in a puffer jacket and a flat cap, a money belt at his waist"
+hp = 10
+inventory = ["bag of boiled sweets", "roll of bright tape"]
+stats = { presence = 2, agility = 1, wits = 1, might = 0, spirit = -1 }
+
+[[cast]]
+name = "Bronagh Kelly"
+concept = "a scaffolder with no fear of heights"
+look = "a tall, broad woman of twenty-eight in a yellow high-visibility vest and steel-toed boots, a hard hat clipped to her belt"
+hp = 12
+inventory = ["scaffold spanner", "coil of rope"]
+stats = { might = 2, agility = 1, spirit = 1, wits = 0, presence = -1 }
+
+[[cast]]
+name = "Jun Park"
+concept = "a student who knows how quests are supposed to go"
+look = "a slight East Asian woman of twenty-three with a black ponytail, in an oversized grey hoodie, headphones round her neck, a plain canvas backpack on both shoulders"
+hp = 9
+inventory = ["set of dice", "phone at nine per cent"]
+stats = { wits = 2, agility = 1, presence = 1, spirit = 0, might = -1 }

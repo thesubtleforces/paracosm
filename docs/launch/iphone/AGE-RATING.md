@@ -38,7 +38,7 @@ what it changes. It does not linger on suffering or draw out cruelty for its own
 | Profanity or Crude Humor | Frequent | At R, characters swear when they would |
 | Horror/Fear Themes | Frequent | Horror is one of the things a player can ask for |
 | Alcohol, Tobacco, or Drug Use or References | Frequent | A story may be set in a tavern from start to end. The game never gives a recipe or a dose |
-| Dating and Relationships | None | The game has no companion and no matchmaking. A story may hold a romance; the scene fades to black |
+| Dating and Relationships | None | The game has no companion and no matchmaking. A story may hold a romance, and one of the eight that ship is one: it is told at PG-13, and the scene fades to black |
 | **Medical or wellness** | | |
 | Medical or Treatment Information | None | |
 | Health or Wellness Topics | None | |

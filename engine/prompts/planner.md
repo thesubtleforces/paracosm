@@ -6,7 +6,7 @@ A good plan lets a player always know what they are doing and why, and guarantee
 
 "truth": what is really going on, in two or three sentences. It must make the opening scene make sense and be discoverable through play.
 
-"shape": the kind of story: mystery, heist, escape, siege, journey or rescue.
+"shape": the kind of story: mystery, heist, escape, siege, journey, rescue, quest or romance. A quest wins something from a guarded place and carries it back: the hero gathers what the road needs, crosses dangerous country, and faces whoever keeps the thing. A romance turns on the heart: its two flags are choices about whom the hero lets close and what they say or keep back, its endings are told by them, and the goal the hero is given runs beside it. In a romance anyone the hero may come to love is in "people": an adult, whose look says their age and whether they are a man or a woman, free to say no, and drawn to the hero whoever the hero is. Where there are two of them, one is a man and one is a woman. Nothing in a romance is explicit.
 
 "places": four to six places the story goes, for its map. Between them they are where the chapters and the finale are played. Each has a "name", a "look" and "at".
 - "name": what a scene there is headed with, at most 4 words ("The lamp room", "Cutler's Wharf"). It is what the place is called by people who know nothing of the truth, and gives nothing away. The FIRST place is where the story opens, under a short name for it.

@@ -348,10 +348,15 @@ def test_a_first_run_leaves_a_game_that_is_ready_to_play(machine: Machine) -> No
     svc = build_services(load_config(machine.layout.config))
     try:
         library = load_library(svc)
-        assert len(library.all()) == 6
+        assert len(library.all()) == 8
         assert all(library.spine(world.id) is not None for world in library.all())
     finally:
         svc.close()
+    # What the stories' plans cost is said before a key is asked for, and again as they
+    # are written: for as many as there are, at what the top writer costs for one.
+    said = machine.console.text
+    assert "Writing the starter stories costs about $1.30 on that key,\nonce." in said
+    assert "Writing 8 starter stories (about $1.30, about a minute)..." in said
     assert machine.tg.commands, "the bot's command menu was not set"
     # With no service to hand over to, setup becomes the game, on the settings it wrote.
     (argv, env), = machine.system.replaced  # fmt: skip
@@ -457,6 +462,19 @@ def test_a_wrong_key_gets_a_plain_answer(machine: Machine) -> None:
     assert "OpenRouter does not accept that key" in machine.console.text
     assert read_env(machine.layout.keys)[MODEL_KEY] == OTHER_KEY
     assert "$9.50 left to spend" in machine.console.text
+
+
+def test_a_key_with_little_left_is_told_what_the_stories_need(machine: Machine) -> None:
+    machine.vendor.left = 1.2
+    assert machine.first_run() == 0
+    said = machine.console.text
+    assert "accepted, with $1.20 left to spend" in said
+    assert "That is little. The starter stories need about $1.30 of it." in said
+    # With the everyday model they need next to nothing, and nothing is said.
+    other = Machine(machine.tmp / "other")
+    other.vendor.left = 1.2
+    assert other.first_run(cheap=True) == 0
+    assert "That is little" not in other.console.text
 
 
 def test_three_wrong_answers_stop_setup(machine: Machine) -> None:
@@ -587,12 +605,12 @@ def test_an_update_writes_again_the_plans_an_older_version_of_the_game_wrote(
         told.pop("version")
         meta.write_text(json.dumps(told))
     plans = {plan.parent.name: plan.stat().st_mtime_ns for plan in worlds.glob("*/spine.json")}
-    assert len(plans) == 6
+    assert len(plans) == 8
 
     assert machine.run([]) == 0
 
     said = machine.console.text
-    assert "Writing the 2 starter stories again (about $1, about a minute)" in said
+    assert "Writing the 2 starter stories again (about 30 cents, about a minute)" in said
     assert "A story someone is already playing keeps the plan it began with" in said
     assert "The Silent Bell ✓" in said and "The Bridge at Karrow Ford ✓" in said
     after = {plan.parent.name: plan.stat().st_mtime_ns for plan in worlds.glob("*/spine.json")}
@@ -641,19 +659,19 @@ def test_an_update_draws_the_faces_of_the_people_in_the_stories_where_there_is_a
     assert machine.run([], pictures=pictures) == 0
     said = machine.console.text
     assert (
-        "Drawing the faces of the people in the stories (12 faces, about 10 cents). "
+        "Drawing the faces of the people in the stories (16 faces, about 13 cents). "
         "Each is shown once a story has met them..." in said
     )
-    assert "  12 drawn." in said and "fal-secret" not in said
+    assert "  16 drawn." in said and "fal-secret" not in said
     # Then the maps, one to a story, said the same way: a line before and a line after.
     assert (
-        "Drawing the stories' maps (6 maps, about 5 cents). Each is lit in the app as its "
+        "Drawing the stories' maps (8 maps, about 6 cents). Each is lit in the app as its "
         "places are reached..." in said
     )
-    assert "  6 drawn." in said and said.index("  12 drawn.") < said.index(
+    assert "  8 drawn." in said and said.index("  16 drawn.") < said.index(
         "Drawing the stories' maps"
     )
-    assert len(drawn()) == 12 and len(charted()) == 6 and len(vendor.asked_for()) == 18
+    assert len(drawn()) == 16 and len(charted()) == 8 and len(vendor.asked_for()) == 24
     stories = {p.parent.name for p in worlds.glob("*/spine.json")}
     assert {path.parent.parent.name for path in drawn()} == stories
     assert {path.parent.parent.name for path in charted()} == stories
@@ -663,7 +681,7 @@ def test_an_update_draws_the_faces_of_the_people_in_the_stories_where_there_is_a
 
     # They are there now: the next update draws nothing, and says nothing of them.
     assert machine.run([], pictures=pictures) == 0
-    assert "Drawing the faces" not in machine.console.text and len(vendor.asked_for()) == 18
+    assert "Drawing the faces" not in machine.console.text and len(vendor.asked_for()) == 24
     assert "Drawing the stories' maps" not in machine.console.text
 
     # A picture service that is away does not stop an update: it says so, and the game runs.
@@ -706,14 +724,14 @@ def test_an_update_draws_the_faces_of_the_people_in_the_stories_where_there_is_a
     # The map that went missing above is drawn again by that same update: one fails or is
     # switched off, and the other is still done.
     assert "Drawing the stories' maps (1 map, about 1 cent)." in machine.console.text
-    assert len(charted()) == 6 and len(vendor.asked_for()) == asked + 1
+    assert len(charted()) == 8 and len(vendor.asked_for()) == asked + 1
 
     # And where the maker has said maps are not drawn here, they are not.
     charted()[0].unlink()
     config.write_text(config.read_text() + "\n[maps]\ndrawn = false\n")
     assert machine.run([], pictures=pictures) == 0
     assert "Drawing the stories' maps" not in machine.console.text
-    assert len(charted()) == 5 and len(vendor.asked_for()) == asked + 1
+    assert len(charted()) == 7 and len(vendor.asked_for()) == asked + 1
 
 
 def test_a_saved_token_that_stopped_working_is_asked_for_again(machine: Machine) -> None:
@@ -1073,6 +1091,9 @@ def test_a_dry_run_says_what_it_would_do_and_changes_nothing(server: Machine) ->
     said = server.console.text
     assert "would put the game in" in said and "nothing was changed" in said
     assert "would install and start the service" in said
+    assert (
+        "would write the 8 starter stories' hidden plans with the top writer (about $1.30)" in said
+    )
     assert server.console.asked == []
     assert server.system.commands == [] and server.system.replaced == []
     assert not (server.tmp / "root").exists()
@@ -1093,8 +1114,9 @@ def test_cheap_writes_the_starter_stories_with_the_everyday_model(
 
     monkeypatch.setattr(worldbuild, "build_plans", watching)
     assert machine.first_run(cheap=True) == 0
-    assert seen["tier"] == "default" and seen["parallel"] == 6
-    assert "about a cent" in machine.console.text
+    assert seen["tier"] == "default" and seen["parallel"] == 8
+    assert "Writing the starter stories costs about a cent on that key" in machine.console.text
+    assert "Writing 8 starter stories (about a cent, about a minute)..." in machine.console.text
 
 
 def test_the_payment_test_can_be_switched_on_as_the_game_is_set_up(machine: Machine) -> None:

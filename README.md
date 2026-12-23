@@ -66,9 +66,10 @@ is not proven is listed under "Where it stands", further down.
 It is for adults. Stories are PG-13 unless a player asks for R in a private chat, and
 never explicit. It is written by an AI and says so on the first screen.
 
-Six worlds ship with it, all original: a mountain town's silenced bell, a house that has
+Eight worlds ship with it, all original: a mountain town's silenced bell, a house that has
 locked its doors, a ledger of every debt going under the hammer, twelve soldiers and one
-bridge, a race across a glass desert, and six lights on the sea floor.
+bridge, a race across a glass desert, six lights on the sea floor, a door in a hedge that
+opens on another world, and three nights to save an inn and know your own heart.
 
 ## Run it: one command
 
@@ -88,9 +89,9 @@ Pi:
 
 The game then runs as a service: you can close the window, and it comes back by itself
 after a restart. Pasting the same line again later updates it and asks nothing. It costs
-about $1 once, on your OpenRouter key, to write the six starter stories, and roughly ten
-cents a story to play. An update that changes how stories are planned writes those six
-again, for about $1 more, and says so as it does; a story someone is in the middle of
+about $1.30 once, on your OpenRouter key, to write the eight starter stories, and roughly
+ten cents a story to play. An update that changes how stories are planned writes them
+again, for about $1.30 more, and says so as it does; a story someone is in the middle of
 keeps the plan it began with. To see that it runs on your machine first, with no keys and
 nothing installed, add ` -s -- --demo` to the end of the line.
 
@@ -154,7 +155,7 @@ hermes/, templates/, install.sh, IMPLEMENTATION.md
 | | |
 | --- | --- |
 | Built | The game on Telegram, alone and in groups; story structure with goals, clocks and endings; real models with fallbacks; safety and limits in code; Stars payments (switched off); pictures, clips and voice; the board, the desk and Founders; the Daily, the passport and the chronicle; long campaigns; the app's API; the app's pages, served by the engine; a look of its own (each story's colours, five hand-made styles of picture, the faces of a story's heroes and of the people they meet, a drawn map of each story that is lit as its places are reached, and a story that opens and ends under its own picture); the iPhone app, with purchases through Apple (switched off), Sign in with Apple, notifications, and one command that builds it; the store kit for the App Store ([`docs/launch/IPHONE.md`](docs/launch/IPHONE.md)); a scene to step into where a story ends, a cutscene where a chapter closes, and a longer cutscene made at the video vendor (all switched off: [`docs/design/WALK.md`](docs/design/WALK.md)) |
-| Checked | 1,574 engine tests; a drill of 200 chats, 50 phones and 140 links to a scene at once, with crashes and outages injected, and shown failing when isolation is broken on purpose; 226 tests of the app's screens; a real browser playing a story through the pages to its ending, opening them the way Telegram opens a Mini App, and stepping into a scene with two thumbs at once, from a phone's own browser and from the one inside Telegram (196 checks); what the iPhone build will declare to Apple, held line by line |
+| Checked | 1,584 engine tests; a drill of 200 chats, 50 phones and 140 links to a scene at once, with crashes and outages injected, and shown failing when isolation is broken on purpose; 226 tests of the app's screens; a real browser playing a story through the pages to its ending, opening them the way Telegram opens a Mini App, and stepping into a scene with two thumbs at once, from a phone's own browser and from the one inside Telegram (196 checks); what the iPhone build will declare to Apple, held line by line |
 | Proven on real services | The models (a bake-off across the roles), pictures, an illustrated chronicle, the Daily's first week (written twice), whole stories played to their endings through the app's pages on real models and real pictures (the App Store's eight screenshots are the latest of them), and at the video vendor, on the first model scenes ran on: a scene written from a real story, started, ended and booked to the second, the daily check of the game's books against the vendor's, and a 22-second cutscene. The faces of the people in the starter stories: the plan writer gave each of 23 people a look, they were drawn from those, four stories were played through the pages until their heroes met them, and two more to their endings, the first of which showed three faults in how people are met and told of (mended, and not seen in the second). Every scene model the vendor offers was then run and compared ([`docs/research/2026-12-15-scene-models.md`](docs/research/2026-12-15-scene-models.md)). The six starter stories' maps were drawn from their plans (23 December), and each of the thirty-four places was drawn where its plan put it |
 | Run on the maker's own machine | The game on the real Telegram, as a service; an update in place; the site at an address of its own through one Cloudflare tunnel; the video vendor's key taken (12 to 15 December 2026) |
 | Not yet proven | A Raspberry Pi, real Stars, and a scene on the model scenes now run on. On the maker's phone the first model's scenes loaded and could not be played, so scenes were moved to a world model the maker chose by playing each one. Nothing of that model has been run for real: the network this was built on carries no live video. Also everything about a real phone: Apple, the build service, the purchase provider, a notification, a purchase |

@@ -704,7 +704,7 @@ class Engine:
         It opens on the Game Master, and nothing stands above it: at length to someone
         new, who is told in its first breath that it is an AI and how the game is played,
         and in a line to someone who has been before. A story's own two lines are not
-        here: six stories' worth would bury the question. They are shown where one story
+        here: eight stories' worth would bury the question. They are shown where one story
         is spoken of (a card a friend passed on, the story's card in the app).
         """
         worlds = self.worlds.playable()

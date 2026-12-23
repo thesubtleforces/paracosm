@@ -123,12 +123,12 @@ def test_a_set_is_kept_as_written_apart_from_its_case() -> None:
     assert checked({**BELL, "second": "#F070C8"}) == BELL  # a colour with no work is dropped
 
 
-# -- the six stories that ship ------------------------------------------------------------------
+# -- the eight stories that ship -----------------------------------------------------------------
 
 
 def starters() -> list[Any]:
     library = WorldLibrary()
-    assert library.load(WORLDS_DIR) == 6
+    assert library.load(WORLDS_DIR) == 8
     return list(library.all())
 
 
@@ -138,11 +138,14 @@ def test_every_starter_story_has_colours_of_its_own_that_can_be_read() -> None:
         assert list(world.look) == list(ROLES), world.id
         assert unreadable(world.look) == [] and lowest(world.look) >= 5.0, world.id
     # Its own: no two stories stand on the same ground or carry the same light.
-    assert len({world.look["ground"] for world in worlds}) == 6
-    assert len({world.look["accent"] for world in worlds}) == 6
+    assert len({world.look["ground"] for world in worlds}) == 8
+    assert len({world.look["accent"] for world in worlds}) == 8
     assert QUIET["ground"] not in {world.look["ground"] for world in worlds}
-    # One is a sunlit story, light where the others are dark.
-    assert [world.id for world in worlds if is_light(world.look)] == ["saffron-gate"]
+    # Two are sunlit stories, light where the others are dark: a desert at noon, and a
+    # whitewashed terrace at evening.
+    assert [world.id for world in worlds if is_light(world.look)] == [
+        "heron-nights", "saffron-gate",
+    ]  # fmt: skip
 
 
 def test_three_of_them_are_as_they_were_drawn_on_the_board() -> None:

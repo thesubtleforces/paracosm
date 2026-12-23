@@ -54,7 +54,7 @@ In order, the command:
    in no message and no log.
 4. Waits for you to press Start on the bot, and writes the settings with you as the owner
    and the doors closed to everyone else.
-5. Writes the six starter stories' hidden plans (about $1 on your key, once).
+5. Writes the eight starter stories' hidden plans (about $1.30 on your key, once).
 6. Runs the doctor and sets the bot's command menu.
 7. Installs and starts the service, which answers the Start you pressed. It restarts if
    it stops or hangs, comes back after a reboot, and is backed up every night.
@@ -135,7 +135,7 @@ printf 'PARACOSM_BOT_TOKEN=%s\nOPENROUTER_API_KEY=%s\n' '<the bot token>' '<the 
 chmod 600 paracosm.env
 
 game="--env-file paracosm.env -v $PWD/paracosm-config:/config:ro -v paracosm-data:/data paracosm"
-docker run --rm $game worlds build      # the six starter stories' plans: about $1, once
+docker run --rm $game worlds build      # the eight starter stories' plans: about $1.30, once
 docker run -d --name paracosm --restart unless-stopped $game
 docker logs -f paracosm
 ```

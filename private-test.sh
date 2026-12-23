@@ -521,17 +521,37 @@ look_settings() {
   fi
 }
 
+# What the top writer costs for that many stories' plans, in words: about 16 cents each
+# (measured on 21 December 2026: 96 cents for six).
+plans_cost() {
+  if [ "$CHEAP" -eq 1 ]; then
+    echo "about a cent, with --cheap"
+    return
+  fi
+  cents=$(( $1 * 16 ))
+  if [ "$cents" -lt 95 ]; then
+    echo "about $(( (cents + 2) / 5 * 5 )) cents on your OpenRouter key"
+  else
+    tenths=$(( (cents + 5) / 10 ))
+    if [ $(( tenths % 10 )) -eq 0 ]; then
+      echo "about \$$(( tenths / 10 )) on your OpenRouter key"
+    else
+      echo "about \$$(( tenths / 10 )).$(( tenths % 10 ))0 on your OpenRouter key"
+    fi
+  fi
+}
+
 look_stories() {
   title="The starter stories' hidden plans"
-  cost="about \$1 on your OpenRouter key, once"
-  [ "$CHEAP" -eq 1 ] && cost="about a cent, with --cheap"
-  worlds=6
+  worlds=8
   if [ -d "$APP/engine/worlds" ]; then
     counted=$(find "$APP/engine/worlds" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l | tr -d ' ')
     [ "$counted" -gt 0 ] && worlds="$counted"
   fi
   if [ ! -e "$DATA" ]; then
-    row todo "$title" "--apply writes all $worlds ($cost; about a minute)."
+    first="$(plans_cost "$worlds")"
+    [ "$CHEAP" -eq 1 ] || first="$first, once"
+    row todo "$title" "--apply writes all $worlds ($first; about a minute)."
   elif [ ! -r "$DATA" ] || [ ! -x "$DATA" ]; then
     row unseen "$title" "They are in $DATA, which only the game can read." \
       "The game checks them each time it starts; --apply writes any that are missing."
@@ -545,10 +565,9 @@ look_stories() {
       made=$(sed -n 's/.*"version"[^0-9]*\([0-9][0-9]*\).*/\1/p' "$(dirname "$plan")/plan-meta.json" 2>/dev/null | head -1)
       [ "${made:-1}" -lt "$PLAN_VERSION" ] && older=$((older + 1))
     done
-    again="about \$1 on your OpenRouter key"
-    [ "$CHEAP" -eq 1 ] && again="about a cent, with --cheap"
+    again="$(plans_cost "$older")"
     if [ "$written" -lt "$worlds" ]; then
-      row todo "$title" "$written of $worlds are written. --apply writes the rest ($cost)."
+      row todo "$title" "$written of $worlds are written. --apply writes the rest ($(plans_cost $((worlds - written))))."
     elif [ "$older" -gt 0 ]; then
       row todo "$title" "All $worlds are written, $older of them for an older version of the game." \
         "They play as they are. --apply writes them again, as this version plans a story" \

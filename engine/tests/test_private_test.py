@@ -33,8 +33,8 @@ OLD = "a" * 40
 NEW = "b" * 40
 NETWORK = "The network: the code, Telegram, the model service"
 SERVICE = "The service: started with the machine, restarted if it stops, backed up nightly"
-WORLDS = ("glass-ledger", "karrow-ford", "saffron-gate", "silent-bell", "six-lights-below",
-          "wither-hollow")  # fmt: skip
+WORLDS = ("glass-ledger", "hawthorn-door", "heron-nights", "karrow-ford", "saffron-gate",
+          "silent-bell", "six-lights-below", "wither-hollow")  # fmt: skip
 
 pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="no bash here")
 
@@ -69,7 +69,9 @@ main() {
     echo active > "$STATE/active-paracosm-backup.timer"
   fi
   mkdir -p "$app/engine/src/paracosm" "$(dirname "$config")" "$(dirname "$command")"
-  for world in glass-ledger karrow-ford saffron-gate silent-bell six-lights-below wither-hollow; do
+  stories="glass-ledger hawthorn-door heron-nights karrow-ford"
+  stories="$stories saffron-gate silent-bell six-lights-below wither-hollow"
+  for world in $stories; do
     mkdir -p "$app/engine/worlds/$world" "$data/worlds/$world"
     echo '{}' > "$data/worlds/$world/spine.json"
     echo '{"model": "stand-in", "version": __PLAN__}' > "$data/worlds/$world/plan-meta.json"
@@ -224,6 +226,14 @@ def test_a_look_changes_nothing_asks_nothing_and_says_what_is_left(box: Box) -> 
     assert stand["The two keys: a bot token and an OpenRouter key"] == "to do"
     assert stand["The settings, with you as the owner"] == "to do"
     assert stand["The starter stories' hidden plans"] == "to do"
+    # How many there are, and what the top writer costs for that many, said before it is spent.
+    assert (
+        "--apply writes all 8 (about $1.30 on your OpenRouter key, once; about a minute)."
+        in done.stdout
+    )
+    assert "--apply writes all 8 (about a cent, with --cheap; about a minute)." in (
+        box.run("--cheap").stdout
+    )
     assert stand["The short command"] == "to do"
     assert f"puts version {NEW[:7]} in {box.root}/opt/paracosm" in done.stdout
     # What to have ready, and the one line that does the rest.
@@ -421,7 +431,33 @@ def test_a_missing_starter_story_is_counted(box: Box) -> None:
     look = box.run()
 
     assert rows(look.stdout)["The starter stories' hidden plans"] == "to do"
-    assert "5 of 6 are written. --apply writes the rest" in look.stdout
+    assert "7 of 8 are written. --apply writes the rest (about 15 cents on your" in look.stdout
+
+
+def test_the_look_and_the_installer_say_the_same_cost_for_the_same_number_of_stories() -> None:
+    """Each says what the plans will cost before it is spent, one in shell and one in
+    Python. They are reckoned the same way, from what the top writer costs for one."""
+    from paracosm.admin.setup import PLAN_USD, plans_cost
+
+    script = (REPO / "private-test.sh").read_text(encoding="utf-8")
+    start = script.index("plans_cost() {")
+    function = script[start : script.index("\n}\n", start) + 3]
+    assert f"cents=$(( $1 * {round(PLAN_USD * 100)} ))" in function
+
+    def looks(count: int, cheap: int = 0) -> str:
+        said = subprocess.run(
+            ["bash", "-c", f"CHEAP={cheap}\n{function}\nplans_cost {count}"],
+            capture_output=True, text=True, check=True,
+        ).stdout.strip()  # fmt: skip
+        return said
+
+    for count in range(1, 13):
+        assert looks(count) == f"{plans_cost(count)} on your OpenRouter key", count
+    assert [plans_cost(count) for count in (1, 2, 6, 8, 12)] == [
+        "about 15 cents", "about 30 cents", "about $1", "about $1.30", "about $1.90",
+    ]  # fmt: skip
+    assert plans_cost(8, cheap=True) == "about a cent"
+    assert looks(8, cheap=1) == "about a cent, with --cheap"
 
 
 def test_plans_from_an_older_version_of_the_game_are_written_again(box: Box) -> None:
@@ -435,8 +471,9 @@ def test_plans_from_an_older_version_of_the_game_are_written_again(box: Box) -> 
     look = box.run()
 
     assert rows(look.stdout)["The starter stories' hidden plans"] == "to do"
-    assert "All 6 are written, 2 of them for an older version of the game." in look.stdout
-    assert "about $1 on your OpenRouter key" in look.stdout
+    assert "All 8 are written, 2 of them for an older version of the game." in look.stdout
+    # What it says writing them costs is for the two, at about 16 cents a story.
+    assert "(about 30 cents on your OpenRouter key; about a minute)" in look.stdout
     assert "A story already begun keeps the plan it began with." in look.stdout
     cheap = box.run("--cheap")
     assert "about a cent, with --cheap" in cheap.stdout

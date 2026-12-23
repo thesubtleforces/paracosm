@@ -5,7 +5,9 @@ nameless where it has not."""
 
 from __future__ import annotations
 
+import io
 import json
+import random
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
@@ -233,6 +235,32 @@ def test_a_plans_map_is_drawn_once_and_kept_beside_it(svc: Services) -> None:
     vendor.down = None
     draw(svc, vendor, force=True, line="media_tests")
     assert svc.ledger.line("media_tests").used == pytest.approx(0.008)
+
+
+def test_a_map_is_kept_lighter_where_the_means_are_to_hand(svc: Services) -> None:
+    """The vendor's own file is heavy, and every phone that opens a story's table fetches
+    it whole. A machine that can make it lighter keeps it at the same size in less."""
+    pillow = pytest.importorskip("PIL.Image")
+    rng = random.Random(1)
+    # A picture at the vendor's size with something in every part of it, saved as heavily
+    # as the vendor saves.
+    drawn = pillow.new("RGB", (768, 768))
+    drawn.putdata(
+        [
+            (x % 256, (x // 3 + rng.randrange(40)) % 256, rng.randrange(256))
+            for x in range(768 * 768)
+        ]
+    )
+    heavy = io.BytesIO()
+    drawn.save(heavy, "JPEG", quality=100)
+    (art,) = draw(svc, Vendor(), download=lambda url: heavy.getvalue())
+    kept = (svc.config.home / "worlds" / DEMO_ID / "map" / map_file()).read_bytes()
+    assert art.status == "made" and pillow.open(io.BytesIO(kept)).size == (768, 768)
+    assert len(kept) < 0.7 * len(heavy.getvalue())
+    # What is not a picture is kept as it came: the game is no worse for it.
+    (again,) = draw(svc, Vendor(), force=True, download=lambda url: MAP)
+    assert (svc.config.home / "worlds" / DEMO_ID / "map" / map_file()).read_bytes() == MAP
+    assert again.status == "made"
 
 
 def test_a_plan_with_no_places_or_places_not_to_be_drawn_has_no_map(svc: Services) -> None:

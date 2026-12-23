@@ -46,7 +46,7 @@ python -m paracosm play --fake-llm
 export OPENROUTER_API_KEY=...          # every model can be reached this way
 export ANTHROPIC_API_KEY=...           # optional: Claude models are then called directly
 python -m paracosm models --ping       # which route each model takes, and whether it answers
-python -m paracosm worlds build        # writes the six hidden plans (about $1, once)
+python -m paracosm worlds build        # writes the eight hidden plans (about $1.30, once)
 python -m paracosm play                # pick a world, or build your own from one sentence
 
 # To work on the engine: the test suite, the linter and the type checker.

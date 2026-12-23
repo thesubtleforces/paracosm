@@ -91,16 +91,16 @@ def test_a_word_that_is_not_one_of_the_five_is_read_as_the_plain_one(said: Any) 
     assert [settle(name) for name in HOUSE] == list(HOUSE)
 
 
-# -- the six stories that ship ------------------------------------------------------------------
+# -- the eight stories that ship -----------------------------------------------------------------
 
 
 def starters() -> list[Any]:
     library = WorldLibrary()
-    assert library.load(WORLDS_DIR) == 6
+    assert library.load(WORLDS_DIR) == 8
     return list(library.all())
 
 
-def test_every_starter_story_is_drawn_in_one_house_style_and_the_six_use_all_five() -> None:
+def test_every_starter_story_is_drawn_in_one_house_style_and_between_them_all_five() -> None:
     worlds = starters()
     for world in worlds:
         assert world.house in HOUSE, world.id

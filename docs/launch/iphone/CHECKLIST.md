@@ -22,7 +22,7 @@ failing rarely stops the others.
 | Install the build from TestFlight and open it | "Paracosm", what the game is, and "Have an invitation?" Nothing about any other place to play |
 | On the server: `paracosm invite new --note me`. Paste the code into the app, tap "Use this invitation" | The first screen: an AI writes the story; the names of the AI services; "I agree, and I am 18 or over" |
 | Tap "Read the terms", then come back | The terms, readable, and a way back |
-| Tap "I agree, and I am 18 or over" | Home: "Continue" if there is a story, the six worlds, the Daily, "Describe your own" |
+| Tap "I agree, and I am 18 or over" | Home: "Continue" if there is a story, the eight worlds, the Daily, "Describe your own" |
 | Close the app completely and open it again | Home again. You are not asked to agree twice |
 
 ## 2. A story, start to end

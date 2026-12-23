@@ -762,6 +762,50 @@ What that play showed, and what it did not:
 - The story's map is drawn from the places, and lit by them (23 Dec):
   `docs/design/MEDIA.md`.
 
+### Two more starter stories: a doorway quest and a romance (23 Dec)
+
+The owner's choice on 16 Dec, from what the market research found: the kinds of story
+most people come to a game like this for are a sword-and-sorcery quest, "you wake in
+another world", and romance, and none of the six starter stories was any of them. So
+there are eight.
+
+- **The Door in the Hawthorn.** Someone ordinary from our own world steps through a door
+  in a hedge, and it shuts. Its key is in a keep on the ridge, and the door is gone at the
+  third dawn. The six to play are people off a wet street at the end of a shift: a nurse,
+  a locksmith, a teacher, a market trader, a scaffolder, a student.
+- **Three Nights at the Heron.** A failing inn on a lemon coast, three nights before its
+  regatta, a stranger sent to close it and a friend who left without a word. Its three
+  endings turn on whom the hero lets close and whether they say so. It is told at PG-13
+  and nothing in it is explicit.
+- **Two kinds of story were added to the six a plan may be** (`spine.SHAPES`): a quest,
+  which wins something from a guarded place and carries it back, and a romance. The plan
+  writer is told what each is. Of a romance: its two choices are choices of the heart,
+  its endings are told by them, and the goal the hero is given runs beside it; anyone the
+  hero may come to love is an adult, free to say no, and drawn to the hero whoever the
+  hero is. A story a player describes may now be planned as either.
+
+**On real models**, for $1.15 of the seed budget (pictures, plans and two play-throughs).
+
+- **The top writer planned both** (30 cents, and 16 more for the second try below). Each
+  has three chapters, a choice put where an earlier chapter closes, a finale that
+  decides either way, and five or six places. The quest's early choice is whom to trust
+  as a guide and its last is what becomes of the key; the romance's early choice is whom
+  the hero gives an evening to, and its last is whether they say what they feel.
+- **Told only that both are "drawn to the hero whoever the hero is", the writer gave the
+  romance two people of no stated sex**, each "a person of about thirty", and both were
+  then drawn as men. The writer is now told that a look says whether someone is a man or
+  a woman, and that of two who may be loved one is each. Planned again, the story has a
+  woman sent to close the inn and a man come home to it.
+- **Each was played once as a pilot player gets it** (33 cents): 17 and 15 turns, each to
+  an ending its plan holds. Every place either story came to was headed with its plan's
+  name for it, and both early choices were put with both sides present. The quest read as
+  it was asked for, dry and warm; the romance was a hand held and no more.
+- **Seen on the way, and left for the rule that is next:** twice the romance's narrator
+  told what the hero said and did unasked (an explanation given, a hand taken). A hero's
+  words and choices are the player's to give.
+
+Their pictures are in `docs/design/MEDIA.md`.
+
 ### Sagas (12 Dec)
 
 One Epic arc change and one set of factions were asked of the real models on 12 Dec.
@@ -780,7 +824,7 @@ One Epic arc change and one set of factions were asked of the real models on 12 
   the list of places where the picture would be; it does not ask again.
 - **A sequel at a table.** "Continue this story" and the long forms are for a player's
   own chat. A table's story ends, and the table tells another.
-- **Choosing a long form for a starter world.** The six starter worlds have plans of
+- **Choosing a long form for a starter world.** The eight starter worlds have plans of
   three chapters. A Feature, an Epic or a world without end begins from a world the
   player describes.
 - **Timing the full-length story with a person.** Twenty-four turns was set to come out at

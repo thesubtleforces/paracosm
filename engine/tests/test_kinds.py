@@ -261,7 +261,7 @@ def test_a_story_begun_before_there_were_kinds_keeps_the_emoji_it_was_saved_with
 
 def test_every_starter_storys_opening_choices_name_a_kind_from_the_list() -> None:
     library = WorldLibrary()
-    assert library.load(WORLDS_DIR) == 6
+    assert library.load(WORLDS_DIR) == 8
     for world in library.all():
         marks = [(c.kind, c.emoji) for c in world.opening.choices]
         assert all(kind in KINDS and emoji == KINDS[kind] for kind, emoji in marks), world.id
