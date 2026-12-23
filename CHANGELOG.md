@@ -10,6 +10,21 @@ the main changes are listed.
 
 ## 23 December 2026
 
+- `862c556` Two new stories are on the shelf, which now holds eight. In The Door in the
+  Hawthorn you are someone ordinary from our own world: the door you stepped through has
+  shut behind you, and you have until the third dawn to win its key back from the keep on
+  the ridge. Three Nights at the Heron is a seaside romance: a failing inn, a stranger sent
+  to close it, a friend who left without a word, and endings that turn on whom you let
+  close. It is told at PG-13 and nothing in it is explicit. Your next paracosm update writes
+  their two plans (about 30 cents on your model key) and draws their faces and maps, and
+  says so as it does it. (Review 6)
+- `862c556` A story you describe yourself can now be planned as a quest or as a romance, as
+  well as the six kinds it could be before.
+- `862c556` For the maker: setup and the look-first script now say what the stories' plans
+  cost for as many as are being written: about 30 cents for two, about 1.30 dollars for all
+  eight. They used to say about a dollar whatever the number.
+- `862c556` For the maker: the App Store listing's draft now says eight worlds and names the
+  two new ones. It still waits for your approval (docs/launch/iphone/LISTING.md).
 - `056cccc` The Table tab's map is now a drawn map. Each story has one picture of its
   places, in the story's own style, shown dark. Each place you reach is lit and named, with
   a ring round where you are, and places you have not reached are faint marks with no names.
