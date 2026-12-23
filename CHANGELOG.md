@@ -10,6 +10,24 @@ the main changes are listed.
 
 ## 23 December 2026
 
+- `745f295` You can play someone of your own. In a chat, send /hero and a sentence about who
+  they are (for example /hero a retired lighthouse keeper with a bad knee). In the app, tap
+  Describe someone of your own under the faces where a story asks who you will be. The game
+  makes them a hero, with a name, a look, three things they carry and the same strengths
+  every hero has, and from then on asks who you will be before each story, with yours beside
+  the story's own people. A first story still begins in one tap. They have no drawn face
+  yet. /help and the bot's menu list /hero after your next paracosm update. (Review 6)
+- `745f295` Describe a world of your own and, if you have a hero of your own, you are asked
+  who you will be in it: them, or someone the world makes. With them, the world is built
+  around them.
+- `745f295` Heroes are grown: the game turns away one under eighteen and says so. Each
+  player has one hero of their own, may have five made in a day, and can have theirs
+  forgotten with /hero forget. At a group's table nobody makes one.
+- `745f295` For the maker: the privacy draft has a new line, for a hero someone describes
+  (docs/legal/privacy.md). It waits for your approval with the rest.
+- `745f295` For the maker: the browser play-through used to fail about one run in four, on a
+  check of mine written on 21 December that expected a plain roll and met a near miss.
+  Fixed.
 - `03f0f91` Epic and Without end are held back for now, from everyone. Until today they had
   been played long on stand-in models only. Describe a world and you are offered Short, Full
   and Feature; a saga already begun goes on. For the maker: they open with one command once
