@@ -8,6 +8,21 @@ list, and `paracosm update` says what is new since the version that machine had.
 The private test began on 12 December 2026. Before the first line with today's date, only
 the main changes are listed.
 
+## 23 December 2026
+
+- `056cccc` The Table tab's map is now a drawn map. Each story has one picture of its
+  places, in the story's own style, shown dark. Each place you reach is lit and named, with
+  a ring round where you are, and places you have not reached are faint marks with no names.
+  Under it: where you are, and how many places you have found. Your next `paracosm update`
+  draws the six stories' maps after the faces (about 5 cents on your picture key, and it
+  says so as it does it). A story you describe yourself gets a map on a plan with pictures.
+  It has been seen in a browser at a phone's size, and not yet on a phone. (Review 7; test
+  log 17)
+- `056cccc` For the maker: `paracosm worlds art --maps` draws any map that is missing
+  (`--force` draws them all again), `paracosm doctor` says when one is, and `paracosm set
+  maps.drawn false` turns the maps off: none is drawn or shown, and the Table tab lists the
+  places as it did.
+
 ## 21 December 2026
 
 - `1ff6b0c` A story now puts one of its two deciding choices where an earlier chapter
