@@ -16,8 +16,9 @@ from paracosm.app import Services, build_services
 from paracosm.clock import FakeClock
 from paracosm.config import load_config
 from paracosm.core.jobs import Job
-from paracosm.game.demo import DEMO_ID
+from paracosm.game.demo import DEMO_ID, demo_spine, demo_world
 from paracosm.ids import CAMPAIGN, TABLE, new_id
+from paracosm.media import maps
 from paracosm.media.fal import Fal
 from paracosm.media.keepsake import Illustrator
 from paracosm.media.studio import Studio
@@ -47,6 +48,12 @@ class Gallery:
         self.vendor = Vendor()
         worlds = tmp_path / "worlds"
         (worlds / DEMO_ID).mkdir(parents=True)
+        # The story's map, as an update leaves it on a machine with a picture key: what is
+        # counted here is the pictures a story keeps. (tests/test_maps.py has the map
+        # that is drawn for one story and kept beside it.)
+        charted = maps.folder(svc.config.home / "worlds", DEMO_ID)
+        charted.mkdir(parents=True, exist_ok=True)
+        (charted / maps.map_name(demo_world().style, demo_spine().places)).write_bytes(JPEG)
         engine = self.bench.engine
         self.studio = Studio(engine, Fal("k", http=self.vendor, clock=svc.clock),
                              worlds_dir=worlds).install()  # fmt: skip

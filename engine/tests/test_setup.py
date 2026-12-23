@@ -611,7 +611,8 @@ def test_an_update_draws_the_faces_of_the_people_in_the_stories_where_there_is_a
 ) -> None:
     """Who is in a story is in its plan, and the plans are this machine's own. So the
     faces of the people a hero meets are drawn here, once, by the same line pasted again:
-    nothing more to run, and nothing drawn where the game has no picture key."""
+    nothing more to run, and nothing drawn where the game has no picture key. So is each
+    story's map, from the places its plan lists."""
     from paracosm.media.fal import Fal
     from test_media import Vendor as PictureVendor
 
@@ -622,8 +623,12 @@ def test_an_update_draws_the_faces_of_the_people_in_the_stories_where_there_is_a
     def drawn() -> list[Path]:
         return sorted(worlds.glob("*/faces/*.jpg"))
 
+    def charted() -> list[Path]:
+        return sorted(worlds.glob("*/map/*.jpg"))
+
     assert machine.first_run() == 0
     assert "Drawing the faces" not in machine.console.text and drawn() == []
+    assert "Drawing the stories' maps" not in machine.console.text and charted() == []
     assert machine.pictures_asked == []  # with no picture key, the vendor is not gone to
 
     # As `paracosm media on` leaves it: the picture key, beside the other two.
@@ -640,17 +645,26 @@ def test_an_update_draws_the_faces_of_the_people_in_the_stories_where_there_is_a
         "Each is shown once a story has met them..." in said
     )
     assert "  12 drawn." in said and "fal-secret" not in said
-    assert len(drawn()) == 12 and len(vendor.asked_for()) == 12
-    assert {path.parent.parent.name for path in drawn()} == {
-        p.parent.name for p in worlds.glob("*/spine.json")
-    }
-    assert all(path.read_bytes() == face for path in drawn())
+    # Then the maps, one to a story, said the same way: a line before and a line after.
+    assert (
+        "Drawing the stories' maps (6 maps, about 5 cents). Each is lit in the app as its "
+        "places are reached..." in said
+    )
+    assert "  6 drawn." in said and said.index("  12 drawn.") < said.index(
+        "Drawing the stories' maps"
+    )
+    assert len(drawn()) == 12 and len(charted()) == 6 and len(vendor.asked_for()) == 18
+    stories = {p.parent.name for p in worlds.glob("*/spine.json")}
+    assert {path.parent.parent.name for path in drawn()} == stories
+    assert {path.parent.parent.name for path in charted()} == stories
+    assert all(path.read_bytes() == face for path in drawn() + charted())
     assert vendor.sent[0]["headers"]["Authorization"] == "Key fal-secret"
     assert machine.console.asked == []  # and it asked nothing
 
     # They are there now: the next update draws nothing, and says nothing of them.
     assert machine.run([], pictures=pictures) == 0
-    assert "Drawing the faces" not in machine.console.text and len(vendor.asked_for()) == 12
+    assert "Drawing the faces" not in machine.console.text and len(vendor.asked_for()) == 18
+    assert "Drawing the stories' maps" not in machine.console.text
 
     # A picture service that is away does not stop an update: it says so, and the game runs.
     for path in drawn()[:3]:
@@ -661,6 +675,7 @@ def test_an_update_draws_the_faces_of_the_people_in_the_stories_where_there_is_a
         "  0 drawn, 3 not: the picture service could not be reached. The next update tries "
         "again; `paracosm worlds art --people` does it now." in machine.console.text
     )
+    assert "maps" not in machine.console.text  # every map is there: nothing is said of them
 
     # Nor does anything else that goes wrong on the way to a picture.
     def broken(key: str) -> tuple[Any, Any]:
@@ -671,6 +686,15 @@ def test_an_update_draws_the_faces_of_the_people_in_the_stories_where_there_is_a
         "The faces could not be drawn just now (RuntimeError). The next update tries again."
         in machine.console.text
     )
+    # The maps are all there, so the picture service was not gone to for them, and
+    # nothing is said to have failed that was never tried.
+    assert "The maps could not be drawn" not in machine.console.text
+    charted()[0].unlink()
+    assert machine.run([], pictures=broken) == 0
+    assert (
+        "The maps could not be drawn just now (RuntimeError). The next update tries again."
+        in machine.console.text
+    )
 
     # And where the maker has said faces are not drawn here, they are not.
     vendor.down = None
@@ -678,7 +702,18 @@ def test_an_update_draws_the_faces_of_the_people_in_the_stories_where_there_is_a
     config.write_text(config.read_text() + '\n[faces]\npeople = "plans"\n')
     asked = len(vendor.asked_for())
     assert machine.run([], pictures=pictures) == 0
-    assert "Drawing the faces" not in machine.console.text and len(vendor.asked_for()) == asked
+    assert "Drawing the faces" not in machine.console.text
+    # The map that went missing above is drawn again by that same update: one fails or is
+    # switched off, and the other is still done.
+    assert "Drawing the stories' maps (1 map, about 1 cent)." in machine.console.text
+    assert len(charted()) == 6 and len(vendor.asked_for()) == asked + 1
+
+    # And where the maker has said maps are not drawn here, they are not.
+    charted()[0].unlink()
+    config.write_text(config.read_text() + "\n[maps]\ndrawn = false\n")
+    assert machine.run([], pictures=pictures) == 0
+    assert "Drawing the stories' maps" not in machine.console.text
+    assert len(charted()) == 5 and len(vendor.asked_for()) == asked + 1
 
 
 def test_a_saved_token_that_stopped_working_is_asked_for_again(machine: Machine) -> None:

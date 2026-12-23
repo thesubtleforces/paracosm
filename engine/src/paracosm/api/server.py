@@ -298,6 +298,13 @@ class ApiServer:
             if found is None:
                 raise Refused(404, "not_found", "there is no such picture")
             return 200, (found.read_bytes(), "image/jpeg", FACE_FOREVER)
+        if what == "map" and method == "GET":
+            # A story's map, drawn beside its plan. As with a face, the address is the
+            # secret: named from what the map was drawn from, sent only to who plays it.
+            found = front.map_picture(first, second)
+            if found is None:
+                raise Refused(404, "not_found", "there is no such picture")
+            return 200, (found.read_bytes(), "image/jpeg", FACE_FOREVER)
         if what not in KNOWN:
             raise Refused(404, "not_found", "there is nothing at that address")
         self._check_version(request)

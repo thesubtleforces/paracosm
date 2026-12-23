@@ -263,6 +263,8 @@ export type TableView = {
         clock: { left: number; unit: string; until: string; words?: string } | null;
         here: string;
         places: string[];
+        /** The story's map, where its plan lists its places. Absent from an older game. */
+        map?: StoryMap | null;
         recap: string[];
         ended: boolean;
         party: boolean;
@@ -273,6 +275,30 @@ export type TableView = {
   people?: Person[];
   /** What the screen says, in the game's own words. Absent from an older game. */
   words?: { strengths?: string };
+};
+
+/** A story's map: where its plan's places lie, and which of them it has come to. */
+export type StoryMap = {
+  /** The picture of all its places, where one was drawn. Empty: none. */
+  art: string;
+  places: MapPlace[];
+  found: number;
+  of: number;
+  /** How many have been found, in the game's own words. */
+  words: string;
+  /** Where the story is now, in the game's own words. Empty where a scene names nowhere. */
+  here: string;
+};
+
+export type MapPlace = {
+  /** Where it lies, as shares of the picture's width and height. */
+  x: number;
+  y: number;
+  found: boolean;
+  /** What it is called: told only of a place the story has come to. */
+  name?: string;
+  /** Whether the story is there now. */
+  here?: boolean;
 };
 
 /** Someone a story has introduced. Nobody it has not is ever told of. */

@@ -473,13 +473,19 @@ def cmd_worlds(args: argparse.Namespace, svc: Services) -> int:
     if args.action == "art":
         # The maker's own job, done once: the pictures are kept with the worlds.
         from paracosm.media.config import load_media
-        from paracosm.tools.starterart import make_people_faces, make_starter_art
+        from paracosm.tools.starterart import make_maps, make_people_faces, make_starter_art
 
         key = os.environ.get(FAL_KEY_ENV, "")
         if not key:
             print(f"{FAL_KEY_ENV} is not set", file=sys.stderr)
             return 2
         made = []
+        if args.maps:
+            # A story's places are in this machine's own plan too: so is its map.
+            made += make_maps(
+                svc, library, Fal(key), load_media(), spines_dir, only=args.ids,
+                force=args.force, line=args.line,
+            )  # fmt: skip
         if args.people:
             # The people a hero meets are in this machine's own plans: their faces are
             # drawn here and kept in the data folder, beside the plans.
@@ -487,7 +493,7 @@ def cmd_worlds(args: argparse.Namespace, svc: Services) -> int:
                 svc, library, Fal(key), load_media(), spines_dir, only=args.ids,
                 force=args.force, line=args.line,
             )  # fmt: skip
-        if args.openings or args.faces or not args.people:
+        if args.openings or args.faces or not (args.people or args.maps):
             made += make_starter_art(
                 svc, library, Fal(key), load_media(), WORLDS_DIR, only=args.ids,
                 force=args.force,
@@ -1698,10 +1704,12 @@ def cmd_media(args: argparse.Namespace, svc: Services) -> int:
             print("The key works." + ("" if keys_file else f" Keep it in {FAL_KEY_ENV}."))
         svc.switches.set("media_paused", False, reason="paracosm media on", by="cli")
         print("Media is on. It takes effect when the game restarts.")
-        # The people in the stories can have their faces now.
-        from paracosm.tools.starterart import draw_people
+        # The people in the stories can have their faces now, and the stories their maps.
+        from paracosm.tools.starterart import draw_maps, draw_people
 
-        draw_people(svc, load_library(svc), Fal(key), svc.config.home / "worlds", config=media)
+        library, spines_dir = load_library(svc), svc.config.home / "worlds"
+        draw_people(svc, library, Fal(key), spines_dir, config=media)
+        draw_maps(svc, library, Fal(key), spines_dir, config=media)
         return 0
     paused = svc.switches.get("media_paused")
     has_key = bool(os.environ.get(FAL_KEY_ENV))
@@ -2544,6 +2552,10 @@ def build_parser() -> argparse.ArgumentParser:
     worlds.add_argument(
         "--people", action="store_true",
         help="art: only the faces of the people in this machine's plans, kept beside them",
+    )  # fmt: skip
+    worlds.add_argument(
+        "--maps", action="store_true",
+        help="art: only the maps of this machine's plans, kept beside them",
     )  # fmt: skip
     worlds.add_argument("--line", default="starter_content", help="budget line to charge")
     worlds.add_argument("--tier", default="top", help="which planner models to use")

@@ -1430,6 +1430,7 @@ class Party:
         outbox.extend(
             e.faces(action, state, campaign.id, spine, [name for name, _ in draft.people])
         )
+        outbox.extend(e.maps(action, state, campaign.id, spine))
         reply = self._scene(
             state, draft.narration, dice="\n".join(lines),
             kind="ending" if ended else "scene", extra=extra,

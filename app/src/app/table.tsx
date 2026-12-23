@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Text, useWindowDimensions, View } from 'react-native';
 
 import { Arch } from '@/components/arch';
 import { Icon } from '@/components/icon';
 import { People } from '@/components/people';
+import { StoryMap } from '@/components/story-map';
 import { Body, Busy, Card, Muted, Screen, Title } from '@/components/ui';
-import { Fonts, Spacing } from '@/constants/theme';
+import { Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
 import { ApiError, type TableView } from '@/lib/api';
 import { makeStyles, useColours, useWear } from '@/lib/look';
 import { useSession } from '@/lib/session';
@@ -93,18 +94,7 @@ export default function TableScreen() {
         {story.ended ? <Muted>This story has ended.</Muted> : null}
       </Card>
 
-      <Card>
-        <Text style={styles.heading} accessibilityRole="header">Map</Text>
-        {story.places.length === 0 ? <Muted>Nowhere yet but where it begins.</Muted> : null}
-        {story.places.map((place, index) => (
-          <View key={place} style={styles.place}>
-            <View style={[styles.dot, place === story.here && styles.dotHere]} />
-            <Body style={place === story.here ? styles.here : undefined}>
-              {index + 1}. {place}
-            </Body>
-          </View>
-        ))}
-      </Card>
+      <Places story={story} />
 
       {(view.heroes ?? []).map((hero) => (
         <Card key={hero.name}>
@@ -176,6 +166,60 @@ export default function TableScreen() {
 }
 
 /**
+ * Where the story has been. Where the game drew a map of its places, that is the map:
+ * dark, and lit wherever the story has come to. Where it drew none (or the picture
+ * cannot be fetched) it is the places in the order they were reached, as it always was.
+ * Either way the game says how many of the story's places have been found, when its
+ * plan lists them.
+ */
+function Places({ story }: { story: NonNullable<TableView['story']> }) {
+  const styles = useStyles();
+  const { api } = useSession();
+  const { width } = useWindowDimensions();
+  // How wide the card's inside really is, once it has been laid out; until then it is
+  // reckoned from the page's column.
+  const [measured, setMeasured] = useState(0);
+  const [gone, setGone] = useState(false);
+  const map = story.map ?? null;
+  const inside = measured || Math.min(width, MaxContentWidth) - Spacing.three * 4 - 4;
+  return (
+    <Card>
+      <Text style={styles.heading} accessibilityRole="header">Map</Text>
+      {map && map.art && !gone ? (
+        <View testID="map-drawn" onLayout={(event) => setMeasured(Math.floor(event.nativeEvent.layout.width))}>
+          <StoryMap
+            map={map}
+            uri={api.absolute(map.art)}
+            token={api.token}
+            inside={inside}
+            onGone={() => setGone(true)}
+          />
+          {map.here ? (
+            <View style={[styles.place, styles.under]}>
+              <View style={[styles.dot, styles.dotHere]} />
+              <Body style={styles.fill} testID="map-here-words">{map.here}</Body>
+            </View>
+          ) : null}
+        </View>
+      ) : (
+        <>
+          {story.places.length === 0 ? <Muted>Nowhere yet but where it begins.</Muted> : null}
+          {story.places.map((place, index) => (
+            <View key={place} style={styles.place}>
+              <View style={[styles.dot, place === story.here && styles.dotHere]} />
+              <Body style={place === story.here ? styles.here : undefined}>
+                {index + 1}. {place}
+              </Body>
+            </View>
+          ))}
+        </>
+      )}
+      {map ? <Muted testID="map-count">{map.words}</Muted> : null}
+    </Card>
+  );
+}
+
+/**
  * The clock in words. The game says them, as it does under every scene; for a game too
  * old to, the app says them by the same rule: one hour, never "1 hours".
  */
@@ -200,4 +244,5 @@ const useStyles = makeStyles((colours) => ({
   dot: { width: 8, height: 8, borderRadius: 4, marginHorizontal: 6, backgroundColor: colours.line },
   dotHere: { backgroundColor: colours.accent },
   here: { fontFamily: Fonts.sansBold },
+  under: { marginTop: Spacing.two + 2 },
 }));

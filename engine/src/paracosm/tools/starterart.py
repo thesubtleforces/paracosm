@@ -17,7 +17,11 @@ that wrote the plan, and kept in its data folder beside the plan (``media/faces.
     paracosm worlds art --faces      only the heroes' faces
     paracosm worlds art --openings   only the opening pictures
     paracosm worlds art --people     only the faces of the people in this machine's plans
+    paracosm worlds art --maps       only the maps of this machine's plans
     paracosm worlds art --force      make them again
+
+A story's map is this machine's own for the same reason its people's faces are: the places
+are in its plan (``media/maps.py``).
 """
 
 from __future__ import annotations
@@ -34,9 +38,10 @@ from paracosm.app import Services
 from paracosm.game.worlds import WorldLibrary
 from paracosm.llm.costs import BudgetExceeded
 from paracosm.media import faces as people
+from paracosm.media import maps
 from paracosm.media.config import MediaConfig, Piece
 from paracosm.media.fal import Fal, MediaError, MediaRefused
-from paracosm.media.prompts import picture_prompt, portrait_prompt
+from paracosm.media.prompts import map_prompt, picture_prompt, portrait_prompt
 from paracosm.media.studio import OPENING_FILE, _url_of
 from paracosm.safety.classifier import classify
 
@@ -336,4 +341,126 @@ def make_people_faces(
             people.note_framed(spines_dir, world.id, file)
             results.append(Art(world.id, "made", f"{len(data) // 1024} KB", file))
             say(f"{name}: drawn ({len(data) // 1024} KB)")
+    return results
+
+
+# -- the maps of this machine's plans ----------------------------------------------------------
+
+
+def _map_of(library: WorldLibrary, world_id: str) -> tuple[str, str] | None:
+    """A story's map as the file it is kept in and what it is asked for with, where its
+    plan has the places to draw one from. A plan written before places has none."""
+    world, spine = library.get(world_id), library.spine(world_id)
+    if world is None or spine is None or not maps.mappable(spine.places):
+        return None
+    laid = [(maps.WHERE[place.at], place.look) for place in spine.places]
+    return maps.map_name(world.style, spine.places), map_prompt(world.style, laid)
+
+
+def maps_wanted(library: WorldLibrary, spines_dir: Path) -> int:
+    """How many of this machine's plans have places and no map drawn from them yet."""
+    wanted = 0
+    for world in library.all():
+        found = _map_of(library, world.id)
+        if found is not None and maps.find(spines_dir, world.id, found[0]) is None:
+            wanted += 1
+    return wanted
+
+
+def draw_maps(
+    svc: Services,
+    library: WorldLibrary,
+    fal: Fal,
+    spines_dir: Path,
+    *,
+    say: Callable[[str], None] = print,
+    config: MediaConfig | None = None,
+    download: Callable[[str], bytes] = fetch,
+) -> tuple[int, int]:
+    """Draw whichever maps of this machine's plans are missing, saying so in a line
+    before and a line after. Returns how many were drawn and how many were not. Nothing
+    is drawn, and nothing said, where there are none to draw or the maker has chosen
+    that maps are not drawn here (the setting ``maps.drawn``)."""
+    from paracosm.media.config import load_media
+
+    if not svc.config.maps_drawn:
+        return 0, 0
+    wanted = maps_wanted(library, spines_dir)
+    if not wanted:
+        return 0, 0
+    config = config or load_media()
+    piece = config.piece("map")
+    assert piece is not None, "the price list has no map"
+    cents = round(wanted * piece.cost() * 100)
+    say(
+        f"\nDrawing the stories' maps ({wanted} {'map' if wanted == 1 else 'maps'}, about "
+        f"{cents} {'cent' if cents == 1 else 'cents'}). Each is lit in the app as its "
+        "places are reached..."
+    )
+    made = make_maps(svc, library, fal, config, spines_dir, say=lambda line: None,
+                     download=download)  # fmt: skip
+    drawn = sum(art.status == "made" for art in made)
+    failed = [art for art in made if art.status == "failed"]
+    line = f"  {drawn} drawn"
+    if failed:
+        line += (
+            f", {len(failed)} not: {failed[0].detail}. The next update tries again; "
+            "`paracosm worlds art --maps` does it now"
+        )
+    say(line + ".")
+    return drawn, len(failed)
+
+
+def make_maps(
+    svc: Services,
+    library: WorldLibrary,
+    fal: Fal,
+    config: MediaConfig,
+    spines_dir: Path,
+    *,
+    only: Sequence[str] = (),
+    force: bool = False,
+    line: str = "starter_content",
+    download: Callable[[str], bytes] = fetch,
+    say: Callable[[str], None] = print,
+) -> list[Art]:
+    """Draw the map of each story whose plan has places, where there is none yet (or
+    again, with ``force``), and keep it in the data folder beside the plan.
+
+    Nothing of the plan is said aloud or written down on the way: a map is spoken of by
+    its story, never by a place. Places that are not ones to draw are left undrawn, as
+    a scene's picture would be.
+    """
+    piece = config.piece("map")
+    assert piece is not None, "the price list has no map"
+    results: list[Art] = []
+    for world in library.all():
+        found = _map_of(library, world.id) if not only or world.id in only else None
+        if found is None:
+            continue
+        file, prompt = found
+        if maps.find(spines_dir, world.id, file) is not None and not force:
+            results.append(Art(world.id, "kept", file=file))
+            continue
+        if classify(prompt, "world_prompt") is not None:
+            results.append(Art(world.id, "failed", "its places are not ones to draw", file))
+            say(f"{world.id}: the map not drawn (its places are not ones to draw)")
+            continue
+        began = svc.clock.monotonic()
+        try:
+            # Kept as the vendor made it: it is asked for at the size it is shown.
+            data = _draw(svc, fal, config, piece, prompt, line, download)
+        except (MediaError, BudgetExceeded, OSError) as exc:
+            results.append(Art(world.id, "failed", _why(exc), file))
+            say(f"{world.id}: the map not drawn ({_why(exc)})")
+            continue
+        svc.ledger.record(
+            budget=line, kind="image", cost_usd=piece.cost(), role="map",
+            model=piece.endpoint, units=1.0,
+            latency_ms=int((svc.clock.monotonic() - began) * 1000),
+            note=f"map: {world.id}",
+        )  # fmt: skip
+        _keep(maps.folder(spines_dir, world.id) / file, data)
+        results.append(Art(world.id, "made", f"{len(data) // 1024} KB", file))
+        say(f"{world.id}: the map drawn ({len(data) // 1024} KB)")
     return results

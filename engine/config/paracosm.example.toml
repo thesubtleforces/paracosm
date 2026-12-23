@@ -63,6 +63,9 @@ outage_hours = 4         # down for longer than this, every plan gets the days b
 [faces]                  # the faces of the people a story's hero meets, shown in the app once each is met
 # people = "everyone"    # "everyone": drawn on this machine when its plans are written (about 25 cents for the six starter stories) and shown to whoever plays; "plans": drawn as each person is met, for players whose plan keeps characters recognisable; "off": none
 
+[maps]                   # a story's map: its places as one picture, lit in the app as each is reached
+# drawn = true           # true: drawn on this machine for each starter story when its plan is written (about a cent each) and shown to whoever plays, and for a story a player describes where their plan gives pictures; false: none, and the app lists the places a story has been
+
 [legal]
 terms_version = "draft-1"   # change it when the terms change: players are asked again
 seller = ""                 # who sells the plans; payments cannot be switched on without it

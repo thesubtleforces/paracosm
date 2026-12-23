@@ -984,12 +984,13 @@ class Setup:
             svc.close()
 
     def faces(self, keys: Mapping[str, str]) -> None:
-        """The faces of the people in the starter stories. Who they are is in the plans
-        just written, which are this machine's own, so they are drawn here: once, where
-        the game has a picture key. Nothing here can stop the setup: a face that is not
-        drawn today is drawn at the next update."""
+        """The faces of the people in the starter stories, and the stories' maps. Who
+        the people are and where the places lie is in the plans just written, which are
+        this machine's own, so both are drawn here: once, where the game has a picture
+        key. Nothing here can stop the setup: what is not drawn today is drawn at the
+        next update, and one that fails does not stop the other."""
         from paracosm.admin.cli import load_library
-        from paracosm.tools.starterart import draw_people
+        from paracosm.tools.starterart import draw_maps, draw_people, maps_wanted, people_wanted
 
         key = keys.get(PICTURE_KEY) or os.environ.get(PICTURE_KEY, "")
         if not key:
@@ -999,12 +1000,19 @@ class Setup:
         except Exception:
             return
         try:
-            fal, download = self.pictures(key)
-            draw_people(svc, load_library(svc), fal, svc.config.home / "worlds",
-                        say=self.say, download=download)  # fmt: skip
-        except Exception as exc:  # whatever it was, the game is no worse for it
-            self.say(f"  The faces could not be drawn just now ({type(exc).__name__}). "
-                     "The next update tries again.")  # fmt: skip
+            library, spines_dir = None, svc.config.home / "worlds"
+            for what, draw, wanted in (
+                ("faces", draw_people, people_wanted), ("maps", draw_maps, maps_wanted),
+            ):  # fmt: skip
+                try:
+                    library = library or load_library(svc)
+                    if not wanted(library, spines_dir):
+                        continue  # all there: the picture service is not gone to
+                    fal, download = self.pictures(key)
+                    draw(svc, library, fal, spines_dir, say=self.say, download=download)
+                except Exception as exc:  # whatever it was, the game is no worse for it
+                    self.say(f"  The {what} could not be drawn just now ({type(exc).__name__}). "
+                             "The next update tries again.")  # fmt: skip
         finally:
             svc.close()
 

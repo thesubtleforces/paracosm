@@ -35,7 +35,7 @@ failing rarely stops the others.
 | Make a move that needs a roll | The difficulty, the die and what it changed. **The phone taps your hand as the die lands** |
 | Play on to the ending (about ten minutes) | An ending, an epilogue, the numbers of your story, and a card to pass on |
 | Open Passport | The story you finished, the ending you reached, and what your hero kept |
-| Open Table during a story | Your hero, the map, your inventory and the quest log |
+| Open Table during a story | Your hero, your inventory and the quest log. And the story's map: one picture, dark, with a pool of light and a name at each place the story has been, and a ring round where it is now. If the whole map is dark, or none of it is, say so: how the dark is drawn has only been seen in a browser |
 
 ## 3. When things go wrong
 

@@ -71,6 +71,11 @@ class Config:
     # its plans are written, and shown to whoever plays. "plans": drawn as each person is
     # met, for players whose plan keeps characters recognisable. "off": none.
     people_faces: str = "everyone"
+    # A story's map: its places as one picture, lit in the app as each is reached. Drawn
+    # on this machine for the starter stories when their plans are written, and for a
+    # story a player describes where their plan gives pictures. False: no map is drawn or
+    # shown, and the app lists the places a story has been.
+    maps_drawn: bool = True
     budgets: Mapping[str, float] = field(default_factory=lambda: dict(DEFAULT_BUDGETS))
     raw: Mapping[str, Any] = field(default_factory=dict)
 
@@ -152,6 +157,8 @@ def build_config(raw: Mapping[str, Any], *, home: Path | None = None) -> Config:
             'recognisable) or "off"'
         )
 
+    maps_drawn = _as_bool((raw.get("maps") or {}).get("drawn", True), "maps.drawn")
+
     cfg_home = home or Path(os.environ.get("PARACOSM_HOME") or raw.get("home", "data"))
 
     return Config(
@@ -160,6 +167,7 @@ def build_config(raw: Mapping[str, Any], *, home: Path | None = None) -> Config:
         access_mode=access_mode,
         pilot_walks=pilot_walks,
         people_faces=people_faces,
+        maps_drawn=maps_drawn,
         owner_telegram_id=owner_id,
         maintenance=_as_bool(switches.get("maintenance", False), "switches.maintenance"),
         offers_enabled=_as_bool(switches.get("offers_enabled", False), "switches.offers_enabled"),

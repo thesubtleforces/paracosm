@@ -11,7 +11,7 @@ the name's place: a name means nothing to a picture model, or worse, means someb
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from functools import partial
 
 from paracosm.media.styles import SKIN, painted
@@ -143,6 +143,29 @@ def portrait_prompt(style: str, look: str, *, hero: bool = True) -> str:
             FRAMED,
             SKIN if painted(style) else "",
             NEVER,
+        ) if part
+    )[:MAX_PROMPT]  # fmt: skip
+
+
+MAP = (
+    "An illustrated map of a small place seen from high above, like the endpaper map of a storybook"
+)
+# A map is lettered by whoever shows it, and only with what a player has found.
+UNLETTERED = (
+    "Narrow footpaths wind between them. Nothing is written on it: no words, no letters, "
+    "no labels, no numbers, no compass, no border text."
+)
+
+
+def map_prompt(style: str, laid: Sequence[tuple[str, str]]) -> str:
+    """A story's places as one picture from above, in its own style. ``laid`` is each
+    place as where it lies, in words ("In the top left corner"), and how it looks."""
+    return " ".join(
+        part for part in (
+            _sentence(style),
+            _sentence(MAP),
+            *(_sentence(f"{where}, {look}") for where, look in laid),
+            UNLETTERED,
         ) if part
     )[:MAX_PROMPT]  # fmt: skip
 

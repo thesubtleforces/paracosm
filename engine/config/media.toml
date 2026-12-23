@@ -33,6 +33,12 @@ usd = 0.008
 width = 768
 height = 768
 
+[images.map]             # a story's map: its places from above, drawn once
+endpoint = "blackforestlabs/flux-3/klein/text-to-image"
+usd = 0.008
+width = 768
+height = 768
+
 [images.key_art]         # openings, endings and chronicles: pictures worth keeping
 endpoint = "blackforestlabs/flux-3/text-to-image"
 usd = 0.048

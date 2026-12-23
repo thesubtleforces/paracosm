@@ -19,7 +19,7 @@ from paracosm.core.jobs import Job
 from paracosm.game.demo import DEMO_ID, demo_spine, demo_world
 from paracosm.game.models import dump_state, load_state
 from paracosm.llm.costs import BudgetExceeded
-from paracosm.media import faces
+from paracosm.media import faces, maps
 from paracosm.media.config import load_media
 from paracosm.media.fal import Fal, MediaRefused, MediaUnavailable
 from paracosm.media.prompts import clip_prompt, picture_prompt, portrait_prompt, short_look
@@ -229,6 +229,13 @@ class Table:
         drawn.mkdir(parents=True, exist_ok=True)
         for person in demo_spine().people:
             (drawn / faces.face_name(demo_world().style, person.look)).write_bytes(STARTER_BYTES)
+        # And the story's map, which an update draws beside them. (tests/test_maps.py has
+        # the story whose map is drawn for it alone.)
+        charted = maps.folder(svc.config.home / "worlds", DEMO_ID)
+        charted.mkdir(parents=True, exist_ok=True)
+        (charted / maps.map_name(demo_world().style, demo_spine().places)).write_bytes(
+            STARTER_BYTES
+        )
         fal = Fal("k", http=self.vendor, clock=svc.clock) if key else None
         self.studio = Studio(self.bench.engine, fal, worlds_dir=worlds).install()
         send = self.bench.frontend.deliverer.media

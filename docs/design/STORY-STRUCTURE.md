@@ -68,7 +68,8 @@ Each rule here came from playing all six starter stories through on real models 
 - **A scene says which of the story's places it is in.** A plan lists four to six places
   with where each lies (`Spine.places`), and the narrator heads a scene in one of them
   with its name. The story keeps which it has been to and which it is in
-  (`game/places.py`). That is what its map is drawn from, and lit by.
+  (`game/places.py`). That is what its map is drawn from, and lit by
+  (`docs/design/MEDIA.md`, "A story's map").
 - **The ending is told what the finale was.** Whether it put a choice, and whether the
   hero took it, turned it down, or did something else there. An ending is never told the
   hero refused a choice that was not offered.
@@ -742,11 +743,24 @@ What that play showed, and what it did not:
   writes speech in curled quotation marks, and speech of two sentences was broken between
   them by the code that sets a scene in paragraphs. Fixed (`text._whole_sentences`): what
   is said aloud stays whole.
-- **The scripted player took both choices in all six stories.** A choice turned down
-  early has been played by the tests and by the simulation, and not yet read on a real
-  narrator. That is the first thing to do when work resumes.
-- The story's map is not drawn yet. The plan now holds what it will be drawn from, and
-  the story keeps what it will be lit by.
+- **The scripted player took both choices in all six stories.** So three of the six were
+  played again on 23 Dec with the early choice turned down (53 cents, as a pilot player
+  gets them), and read through:
+  - Each scene that put the choice had both sides of it in the room, each wanting
+    something, and two buttons. The way to refuse was the narrator's own and was
+    something to do, never a bare "no".
+  - The scene after showed the refusal take hold at once, in the plan's own terms: who
+    would no longer help, who came along instead, what the hero now carried alone. The
+    scenes after that kept to it.
+  - Each finale put the other choice, alone, with its own way to refuse. Two stories
+    took it and one took neither. All three reached the ending their plan gives for
+    that, told as the story had gone, and none was offered the early choice again.
+  - They ran 15, 16 and 15 turns.
+  - Seen on the way: once the narrator put the refusal in the hero's mouth as a spoken
+    line, and once it wrote a wrong word. The first is what the next rule is for (a
+    hero's words are the player's to give).
+- The story's map is drawn from the places, and lit by them (23 Dec):
+  `docs/design/MEDIA.md`.
 
 ### Sagas (12 Dec)
 
@@ -761,12 +775,9 @@ One Epic arc change and one set of factions were asked of the real models on 12 
 
 ## Not built
 
-- **The story's map as a picture.** A plan lists the story's places and where each lies,
-  and a story keeps which it has been to and which it is in (21 Dec). The picture drawn
-  from them, and the app's card that lights it as places are reached, are next. Until
-  then the Table tab lists the places a story has been, as it did.
-- **A choice turned down early, read on a real narrator.** Played by the tests and by the
-  simulation; the six real stories of 21 Dec each took theirs.
+- **A map for a story whose picture failed.** A story asks for its own map once. If the
+  picture service is away at that moment the story has its marks and its count, and
+  the list of places where the picture would be; it does not ask again.
 - **A sequel at a table.** "Continue this story" and the long forms are for a player's
   own chat. A table's story ends, and the table tells another.
 - **Choosing a long form for a starter world.** The six starter worlds have plans of

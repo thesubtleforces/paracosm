@@ -371,6 +371,34 @@ try {
   check(strengths.length === 5 && strengths[0] === 'Wits +2 sharp eyes, quick thinking' && strengths[4] === 'Presence +0 winning people over',
     `with each of her strengths on a line, the best first, and what it is in plain words (${strengths[0]})`);
   check(await page.getByText('Map').first().isVisible(), 'and the map');
+  // The story's map: the picture this machine drew of its places, dark, and lit where the
+  // story has been. A place it has come to is named; one it has not is a mark and no more.
+  const map = page.getByTestId('story-map');
+  await map.waitFor();
+  const mapPicture = map.locator('img').first();
+  check(/\/v1\/map\/drowned-light\/[0-9a-f]{32}\.jpg$/.test(await mapPicture.getAttribute('src')),
+    'the map is the picture drawn beside the story’s plan, by an address nobody could guess');
+  check(await mapPicture.evaluate((img) => img.complete && img.naturalWidth > 0), 'and the picture arrives');
+  const mapCount = (await page.getByTestId('map-count').innerText()).trim();
+  const [, foundSoFar, ofAll] = mapCount.match(/^(\d) of (\d) places found$/) ?? [];
+  check(Number(ofAll) === 6 && Number(foundSoFar) >= 1 && Number(foundSoFar) < 6,
+    `under it, how many of the story’s places have been found (${mapCount})`);
+  const [lights, marksFound, marksNot, ringed, namesShown] = await Promise.all(
+    ['map-light', 'map-found', 'map-unfound', 'map-here', 'map-name'].map((id) => map.locator(`[data-testid="${id}"]`).count()),
+  );
+  check(lights === Number(foundSoFar) && marksFound === Number(foundSoFar), 'a light and a mark for each place found');
+  check(marksNot === 6 - Number(foundSoFar), 'a faint ring for each that is not');
+  check(namesShown === Number(foundSoFar) && ringed <= 1, 'and a name by each place found, and by no other');
+  const mapSays = await map.innerText();
+  check(mapSays.includes('The lighthouse stair') && !mapSays.includes('The cove'),
+    'where the story began is named on it, and somewhere it never went is not');
+  const nights = await map.locator('svg mask').count();
+  check(nights === 1 && (await map.locator('svg radialGradient').count()) === 1, 'the night over it is drawn, with one light the same for every place');
+  const mapBox = await map.boundingBox();
+  check(mapBox && Math.abs(mapBox.width - mapBox.height) < 1 && mapBox.width <= 358 && mapBox.width >= 300,
+    'the map is square and as wide as its card');
+  check((await page.getByText(/^1\. /).count()) === 0, 'and the list of places it takes the place of is not shown beside it');
+  check((await page.getByTestId('map-here-words').innerText()).startsWith('You are here: '), 'with where the story is now, in words');
   check(await wears(STORM), 'the story’s table wears the story’s colours too');
   // Whoever the story introduced is gathered here, in the order they were met, and nobody else.
   const gathered = page.getByTestId('person');

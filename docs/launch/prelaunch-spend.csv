@@ -2535,3 +2535,10 @@ utc,line,kind,role,model,tokens_in,tokens_out,tokens_cached,tokens_reasoning,cos
 2026-12-21T03:51:02Z,prompt_tuning,llm,bakeoff:fixed,moonshotai/kimi-k3.1-pro,509,536,3840,0,0.005017,0,
 2026-12-21T04:14:21Z,prompt_tuning,manual,,,0,0,0,0,0.964700,0,"The six starter plans written again by the top writer under the new instructions (a choice put early, the story's places): 21 Dec"
 2026-12-21T04:14:22Z,prompt_tuning,manual,,,0,0,0,0,0.819200,0,"Each of the six new plans played once as a pilot player gets it, to read the early choice and the place names: 21 Dec"
+2026-12-23T18:20:30Z,starter_content,image,map,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,map: glass-ledger
+2026-12-23T18:20:35Z,starter_content,image,map,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,map: karrow-ford
+2026-12-23T18:20:48Z,starter_content,image,map,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,map: saffron-gate
+2026-12-23T18:20:52Z,starter_content,image,map,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,map: silent-bell
+2026-12-23T18:20:57Z,starter_content,image,map,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,map: six-lights-below
+2026-12-23T18:21:01Z,starter_content,image,map,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,map: wither-hollow
+2026-12-23T18:39:31Z,prompt_tuning,manual,,,0,0,0,0,0.527700,0,"three real play-throughs with the early choice turned down (glass-ledger, silent-bell, wither-hollow), 23 Dec"

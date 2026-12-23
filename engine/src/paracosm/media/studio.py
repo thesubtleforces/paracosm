@@ -34,13 +34,14 @@ from paracosm.game.models import CampaignState, load_state
 from paracosm.game.narrator import planned
 from paracosm.game.spine import Spine
 from paracosm.llm.costs import BudgetExceeded
-from paracosm.media import faces
+from paracosm.media import faces, maps
 from paracosm.media.config import MediaConfig, Piece, load_media
 from paracosm.media.fal import Fal, MediaError, MediaRefused
 from paracosm.media.prompts import (
     beat_prompt,
     clip_prompt,
     closing_words,
+    map_prompt,
     picture_prompt,
     portrait_prompt,
 )
@@ -53,11 +54,12 @@ from paracosm.store.tables import TableStore
 if TYPE_CHECKING:
     from paracosm.core.engine import Engine
 
-PICTURE_JOB, CLIP_JOB, VOICE_JOB, FACE_JOB = PICTURE, "clip", "voice", "face"
+PICTURE_JOB, CLIP_JOB, VOICE_JOB, FACE_JOB, MAP_JOB = PICTURE, "clip", "voice", "face", "map"
 STEERING = "steering"  # a clip's row while the longer kind is being made at the video vendor
 # Pictures go out ahead of clips and voices: they are quick, and they are what is missed.
-# A face is looked for on another page, later: it waits behind a scene's own picture.
-PRIORITY = {PICTURE_JOB: 3, FACE_JOB: 5, VOICE_JOB: 6, CLIP_JOB: 7}
+# A face is looked for on another page, later: it waits behind a scene's own picture. So
+# does a story's map.
+PRIORITY = {PICTURE_JOB: 3, FACE_JOB: 5, MAP_JOB: 5, VOICE_JOB: 6, CLIP_JOB: 7}
 OPENING_FILE = "opening.jpg"
 PORTRAIT_FRESH_SECONDS = 20 * 3600.0  # a portrait is drawn again before the vendor drops it
 NORMAL_GAP, FEWER_BEATS = 3, ("opening", "chapter", "ending")
@@ -120,9 +122,10 @@ class Studio:
     def install(self) -> Studio:
         self.engine.media = self.after_scene
         self.engine.faces = self.after_meeting
+        self.engine.maps = self.after_places
         self.engine.extra_jobs.update(
             {PICTURE_JOB: self.picture_job, CLIP_JOB: self.clip_job, VOICE_JOB: self.voice_job,
-             FACE_JOB: self.face_job}
+             FACE_JOB: self.face_job, MAP_JOB: self.map_job}
         )  # fmt: skip
         return self
 
@@ -238,6 +241,42 @@ class Studio:
                 })
             )  # fmt: skip
         return items
+
+    def after_places(
+        self,
+        action: Action,
+        state: CampaignState,
+        campaign_id: str,
+        spine: Spine | None,
+    ) -> list[dict[str, Any]]:
+        """The job to leave behind a scene whose story has places and no map: the map,
+        where it is this story's to draw. That is for a player whose plan gives pictures,
+        when no map of these places was drawn on this machine already (a starter story's
+        is, when its plan is written). It is asked for once in a story, which the story's
+        own notes remember, and it counts as one of the plan's pictures."""
+        if spine is None or state.notes.get(maps.ASKED) or not maps.mappable(spine.places):
+            return []
+        if self.fal is None or self.svc.switches.get("media_paused"):
+            return []
+        if not self.svc.config.maps_drawn or state.settings.pictures == "off":
+            return []
+        table = self.svc.identities.get_table(action.table_id)
+        if table is None or table.platform not in self.shows:
+            return []
+        file = maps.map_name(state.style, spine.places)
+        if maps.find(self.svc.config.home / "worlds", state.world_id, file) is not None:
+            return []  # drawn here when the plan was written
+        payer = self._payer(action)
+        standing = self.svc.entitlements.standing(self.svc.identities.get_player(payer))
+        if standing.left("pictures") <= 0:
+            return []  # a Visitor has none to spend, and a plan's may be spent for the month
+        state.notes[maps.ASKED] = 1
+        return [
+            self._job(MAP_JOB, {
+                "campaign": campaign_id, "player": payer, "kind": "map", "style": state.style,
+                "places": [[place.at, place.look] for place in spine.places],
+            })
+        ]  # fmt: skip
 
     def _job(self, job: str, payload: dict[str, Any]) -> dict[str, Any]:
         return {"kind": "job", "job": job, "payload": payload, "priority": PRIORITY[job]}
@@ -621,6 +660,48 @@ class Studio:
             self._write(job, "face", "failed", detail="it could not be kept")
             return
         self._write(job, "face", "sent")
+
+    def map_job(self, job: Job) -> None:
+        """The map of a story a player described: drawn once from its plan's places,
+        counted once, and kept beside the story. Nothing is sent anywhere: it is there
+        for the page that shows the story's map, the next time that page is opened."""
+        row = self._row(job.id)
+        if row is not None and row["status"] in ("sent", "skipped", "failed"):
+            return
+        payload = job.payload
+        campaign, style = str(payload.get("campaign") or ""), str(payload.get("style") or "")
+        told = payload.get("places")
+        laid = [
+            (maps.WHERE[str(at)], str(look))
+            for at, look in (told if isinstance(told, list) else [])
+            if str(at) in maps.WHERE and str(look).strip()
+        ]
+        piece = self.config.piece("map")
+        if not campaign or len(laid) < maps.MIN_MAP_PLACES or piece is None:
+            self._write(job, "map", "skipped", detail="nothing to draw")
+            return
+        url = str(row["url"]) if row and row.get("url") else ""
+        if not url:
+            prompt = map_prompt(style, laid)
+            if classify(prompt, "world_prompt") is not None:
+                self._write(job, "map", "failed", detail="the places were not ones to draw")
+                self.svc.events.log("media.refused", table_id=job.table_id, kind="map",
+                                    why="prompt")  # fmt: skip
+                return
+            try:
+                made = self._make(job, "map", self._image_payload(piece, prompt))
+            except (MediaError, BudgetExceeded) as exc:
+                self._gave_up(job, "map", exc)
+                return
+            url = made.url
+            self._write(job, "map", "made", url=url, cost=made.cost)
+            self.engine.record_use(str(payload.get("player") or ""), "pictures", 1,
+                                   f"media:{job.id}")  # fmt: skip
+        kept = self._copy(job, url, note=f"{maps.KEPT_KEY}{campaign}")
+        if kept is None:
+            self._write(job, "map", "failed", detail="it could not be kept")
+            return
+        self._write(job, "map", "sent")
 
     def _picture(self, job: Job, state: CampaignState, kind: str) -> Made | None:
         scene = str(job.payload.get("scene") or "")

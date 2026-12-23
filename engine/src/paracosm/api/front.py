@@ -31,13 +31,14 @@ from paracosm.core.engine import Engine, shelf_line
 from paracosm.game.models import CampaignState, dump_state, load_state, strongest_first
 from paracosm.game.narrator import in_order_met, planned
 from paracosm.game.pacing import chapter_count, clock_text, status_line
+from paracosm.game.places import found_places, place_now
 from paracosm.game.saga import place
-from paracosm.game.spine import Spine
+from paracosm.game.spine import CELLS, Spine
 from paracosm.game.text import first_namings
 from paracosm.game.verbs import best_at, strength
 from paracosm.game.worlds import World
 from paracosm.ids import TABLE, is_id
-from paracosm.media import faces
+from paracosm.media import faces, maps
 from paracosm.media.palette import checked, is_light
 from paracosm.media.walk import WalkRefused
 from paracosm.notify.push import BadAddress
@@ -613,6 +614,56 @@ class AppFrontend:
             return None
         return faces.find(self.svc.config.home / "worlds", world_id, name)
 
+    def map_picture(self, world_id: str, name: str) -> Path | None:
+        """A story's map, kept beside its plan on this machine. Like a face, its address
+        is a name nobody can work out who has not been sent it, and it is sent only to
+        someone playing that story."""
+        if not self.svc.config.maps_drawn:
+            return None
+        return maps.find(self.svc.config.home / "worlds", world_id, name)
+
+    def story_map(self, table: TableRef | None) -> dict[str, Any] | None:
+        """The map of the story at a table, as a screen draws it: where each of its
+        plan's places lies, which of them the story has come to, where it is now, and
+        the picture of them all where one was drawn. A place the story has not come to
+        is a mark with no name: that there is somewhere there is all that is said of
+        it. None for a story whose plan lists no places (one begun before plans did)."""
+        svc = self.svc
+        if table is None or not TableStore.exists(svc.config.home, table.id):
+            return None
+        with TableStore(svc.config.home, table.id, svc.clock) as store:  # it only reads
+            campaign = store.campaign()
+            if campaign is None or not campaign.state or not campaign.spine:
+                return None
+            kept = store.meta_get(f"{maps.KEPT_KEY}{campaign.id}")
+        state, spine = load_state(campaign.state), Spine.from_json(campaign.spine)
+        if not spine.places or any(each.at not in CELLS for each in spine.places):
+            return None
+        found, here = found_places(state, spine), place_now(state, spine)
+        home, art = svc.config.home, ""
+        if svc.config.maps_drawn:
+            file = maps.map_name(state.style, spine.places)
+            if maps.find(home / "worlds", state.world_id, file) is not None:
+                art = f"/v1/map/{state.world_id}/{file}"
+            elif kept and mediastore.find(home, table.id, campaign.id, str(kept)):
+                # Drawn for this story alone, and kept beside it.
+                art = f"{KEPT_AT}{campaign.id}/{kept}"
+        places = []
+        for index, each in enumerate(spine.places):
+            x, y = CELLS[each.at]
+            told: dict[str, Any] = {"x": round(x, 4), "y": round(y, 4), "found": index in found}
+            if index in found:
+                told.update(name=each.name, here=index == here)
+            places.append(told)
+        return {
+            "art": art,
+            "places": places,
+            "found": len(found),
+            "of": len(spine.places),
+            "words": self._t("map.found", found=len(found), of=len(spine.places)),
+            "here": self._t("map.here", place=at) if (at := state.scene.location) else "",
+        }
+
     def people(self, table: TableRef | None, viewer: Player) -> list[dict[str, Any]]:
         """Who the story at a table has met, in the order they were met: what each is
         called, who they are in the story's own words, where they were met, and their
@@ -995,6 +1046,9 @@ class AppFrontend:
                 ),
                 "here": state.scene.location,
                 "places": list(state.places),
+                # The story's map, where its plan lists its places: None, and the places
+                # above are the list the app shows in its place.
+                "map": self.story_map(table),
                 "recap": [line for line in state.recap.split("\n") if line.strip()],
                 "ended": state.ended,
                 "party": state.party,
@@ -1163,8 +1217,11 @@ def shape(reply: Reply) -> dict[str, Any]:
             reply.text[start:end]
             for start, end in first_namings(
                 reply.text,
-                [str(met.get("name") or "") for met in _listed(extra.get("met"))
-                 if isinstance(met, Mapping)],
+                [
+                    str(met.get("name") or "")
+                    for met in _listed(extra.get("met"))
+                    if isinstance(met, Mapping)
+                ],
             )
         ],  # fmt: skip
         "round": str(extra.get("round_line") or ""),

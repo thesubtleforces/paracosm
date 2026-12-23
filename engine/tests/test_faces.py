@@ -31,7 +31,7 @@ from paracosm.game.spine import SpinePerson
 from paracosm.game.worlds import WorldLibrary, new_campaign_state
 from paracosm.llm.base import FakeLLM
 from paracosm.llm.fakes import fake_narrator, fake_planner, fake_referee
-from paracosm.media import faces
+from paracosm.media import faces, maps
 from paracosm.media.config import load_media
 from paracosm.media.fal import Fal
 from paracosm.media.studio import Studio
@@ -54,6 +54,7 @@ CLOSE = (
     "of plain background above the hair and at both sides"
 )
 FACE = b"\xff\xd8\xff\xe0 a face"
+MAP = b"\xff\xd8\xff\xe0 a map"
 
 
 def cast_library() -> WorldLibrary:
@@ -420,7 +421,7 @@ class Cast:
 
     def __init__(
         self, svc: Services, tmp_path: Path, *, key: bool = True,
-        library: WorldLibrary | None = None,
+        library: WorldLibrary | None = None, drawn_map: bool = True,
     ) -> None:  # fmt: skip
         self.svc = svc
         self.meets: list[tuple[str, str]] = [(ORLA, ORLA_WHO)]
@@ -428,9 +429,17 @@ class Cast:
         model = FakeLLM(
             {"referee": fake_referee, "narrator": self._narrator, "planner": fake_planner}
         )
-        self.bench = make_bench(
-            svc, plans=True, worlds=library or cast_library(), models={"fake": model}
-        )
+        library = library or cast_library()
+        self.bench = make_bench(svc, plans=True, worlds=library, models={"fake": model})
+        spine = library.spine(DEMO_ID)
+        assert spine is not None
+        self.map_file = maps.map_name(demo_world().style, spine.places)
+        if drawn_map:
+            # This machine drew the story's map when it wrote its plan, as an update does.
+            # A map drawn for one story alone is tests/test_maps.py's to play out.
+            kept = maps.folder(svc.config.home / "worlds", DEMO_ID) / self.map_file
+            kept.parent.mkdir(parents=True, exist_ok=True)
+            kept.write_bytes(MAP)
         self.vendor = Vendor()
         worlds = tmp_path / "worlds"
         (worlds / DEMO_ID).mkdir(parents=True, exist_ok=True)

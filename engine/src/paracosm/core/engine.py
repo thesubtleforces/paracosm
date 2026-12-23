@@ -231,6 +231,9 @@ class Engine:
         # turn's outbox: the studio's too. Called with the action, the state, the campaign
         # id, the story's own plan and the names just met.
         self.faces: Callable[..., list[dict[str, Any]]] = lambda *args, **kwargs: []
+        # What to make for a story that has places and no map of them yet: the studio's
+        # as well. Called with the action, the state, the campaign id and the story's plan.
+        self.maps: Callable[..., list[dict[str, Any]]] = lambda *args, **kwargs: []
         # Background work added by whatever is installed on this engine.
         self.extra_jobs: dict[str, Callable[[Job], None]] = {}
         # The studio itself, once installed: a front end tells it how to show a piece.
@@ -1630,6 +1633,7 @@ class Engine:
         outbox.extend(
             self.faces(action, state, campaign.id, spine, [name for name, _ in draft.people])
         )
+        outbox.extend(self.maps(action, state, campaign.id, spine))
         hint = "" if ended else self._hint(state, spine, res, bool(line), first_story)
         warned = self.heads_up(player, tier)
         if warned is not None:

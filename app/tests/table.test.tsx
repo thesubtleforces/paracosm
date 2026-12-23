@@ -2,7 +2,10 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { StyleSheet } from 'react-native';
 
 import TableScreen, { clockWords } from '@/app/table';
-import type { TableView } from '@/lib/api';
+import { DARK, LIGHT, MAX_SIDE, NAME_GAP, NAME_WIDTH, SHOULDER, mapLabel } from '@/components/story-map';
+import { Colors } from '@/constants/theme';
+import type { StoryMap, TableView } from '@/lib/api';
+import { LookProvider } from '@/lib/look';
 import { SessionProvider, useSession } from '@/lib/session';
 
 import { game } from './support';
@@ -280,4 +283,198 @@ test('where nobody has a face the people are a plain list, and where nobody is m
 
   await opened(undefined); // a game too old to say who has been met
   expect(screen.queryByText('People you have met')).toBeNull();
+});
+
+// -- the map ----------------------------------------------------------------------------------------
+
+const MAP = '/v1/map/drowned-light/00112233445566778899aabbccddeeff.jpg';
+const KEPT_MAP = '/v1/kept/cp_0123456789abcdef/aabbccddeeff00112233445566778899.jpg';
+
+/** A story four places wide: three found, one of them where it is now, and one not found. */
+function chart(art: string): StoryMap {
+  return {
+    art,
+    places: [
+      { x: 0.5, y: 0.5, found: true, name: 'The lighthouse stair', here: false },
+      { x: 0.5, y: 0.1667, found: true, name: 'The lamp room', here: true },
+      { x: 0.1667, y: 0.5, found: false },
+      { x: 0.8333, y: 0.8333, found: true, name: 'The cove', here: false },
+    ],
+    found: 3,
+    of: 4,
+    words: '3 of 4 places found',
+    here: 'You are here: The lamp room, by the lens',
+  };
+}
+
+async function charted(map: StoryMap | null | undefined, look?: NonNullable<TableView['story']>['look']) {
+  mockTelegram.startParam = '';
+  const story = view.story && { ...view.story, party: false, ...(map === undefined ? {} : { map }), ...(look ? { look } : {}) };
+  const { api } = game({
+    'POST /v1/session/telegram': [SIGNED_IN],
+    'GET /v1/table': [{ status: 200, body: { ...view, story, heroes: view.heroes?.slice(0, 1) } }],
+  });
+  // Under the same roof as in the app, so that the table wears its story's colours.
+  await render(
+    <LookProvider>
+      <SessionProvider api={api}>
+        <Opened />
+      </SessionProvider>
+    </LookProvider>,
+  );
+  await waitFor(() => screen.getByText('The Drowned Light'));
+}
+
+const hidden = { includeHiddenElements: true };
+/** Where a mark is, in the map's own hundredths, to the nearest hundredth of one. */
+const at = (mark: { props: Record<string, unknown> }) =>
+  [mark.props.cx, mark.props.cy].map((share) => Math.round(Number(share) * 100) / 100);
+/** A colour as the drawing library holds it, to tell one from another. */
+const colour = (mark: { props: Record<string, unknown> }, what: string) => JSON.stringify(mark.props[what]);
+
+test('where the game drew a map, the table shows it dark, and lit where the story has been', async () => {
+  await charted(chart(MAP));
+  // The picture, from the game's own address made whole: every place is on it.
+  expect(screen.getByTestId('story-map-picture', hidden).props.source).toEqual({ uri: `http://game${MAP}` });
+  // A light for each place found, where the game says it lies; none for one that is not.
+  const lights = screen.getAllByTestId('map-light', hidden);
+  expect(lights.map(at)).toEqual([[50, 50], [50, 16.67], [83.33, 83.33]]);
+  expect(lights.map((light) => Number(light.props.r))).toEqual([LIGHT * 100, LIGHT * 100, LIGHT * 100]);
+  // The night lies over the whole picture and is cut away by the lights, each of them the
+  // one soft light: whole at its heart and gone at its edge, so two that meet are one pool.
+  const night = screen.getByTestId('map-night', hidden);
+  const cut = screen.getByTestId('map-lights', hidden);
+  expect(night.props.fillOpacity).toBe(DARK);
+  expect(night.props.mask).toBe(cut.props.name);
+  expect(night.props.mask).toBeTruthy();
+  for (const light of lights) {
+    expect(light.parent!.props.testID).toBe('map-lights');
+    expect(light.props.fill.brushRef).toBeTruthy();
+  }
+  expect(new Set(lights.map((light) => light.props.fill.brushRef)).size).toBe(1);
+  // A mark for each place: whole where found, a faint ring where not, and a ring round
+  // the one the story is in now.
+  expect(screen.getAllByTestId('map-found', hidden).map(at)).toEqual([[50, 50], [50, 16.67], [83.33, 83.33]]);
+  expect(screen.getAllByTestId('map-unfound', hidden).map(at)).toEqual([[16.67, 50]]);
+  expect(screen.getAllByTestId('map-here', hidden).map(at)).toEqual([[50, 16.67]]);
+  // A name by each place found, and by no other: the game sent no other.
+  expect(screen.getAllByTestId('map-name', hidden).map((name) => name.props.children)).toEqual([
+    'The lighthouse stair',
+    'The lamp room',
+    'The cove',
+  ]);
+  // Under it: where the story is, and how much of the map is found, in the game's words.
+  expect(screen.getByTestId('map-here-words').props.children).toBe('You are here: The lamp room, by the lens');
+  expect(screen.getByTestId('map-count').props.children).toBe('3 of 4 places found');
+  // The list it takes the place of is not shown beside it.
+  expect(screen.queryByText(/2\. The lamp room/)).toBeNull();
+  // Read out as one picture, with what a sighted player is shown and no more.
+  const said = 'Map. 3 of 4 places found. Found: The lighthouse stair, The lamp room, The cove. You are here: The lamp room, by the lens';
+  expect(mapLabel(chart(MAP))).toBe(said);
+  expect(screen.getByLabelText(said)).toBeTruthy();
+});
+
+test('the map is as wide as its card, in the one shape, and a name never runs into the next column', async () => {
+  await charted(chart(MAP));
+  const side = () => StyleSheet.flatten(screen.getByTestId('story-map').props.style);
+  const named = () => screen.getAllByTestId('map-named', hidden).map((name) => StyleSheet.flatten(name.props.style));
+  await fireEvent(screen.getByTestId('map-drawn'), 'layout', { nativeEvent: { layout: { width: 322, height: 400 } } });
+  expect([side().width, side().height]).toEqual([322, 322]);
+  // A low arch: its shoulders round, its foot nearly square.
+  const frame = StyleSheet.flatten(screen.getByTestId('story-map-frame', hidden).props.style);
+  expect(frame.borderTopLeftRadius).toBe(Math.round(322 * SHOULDER));
+  expect(frame.borderTopRightRadius).toBe(Math.round(322 * SHOULDER));
+  expect(frame.overflow).toBe('hidden');
+  // Each name is centred on its mark and no wider than a column of the map. It stands
+  // under its mark, clear of the ring round it; in the bottom row it stands above.
+  const wide = Math.floor(322 * NAME_WIDTH);
+  const gap = Math.round(322 * NAME_GAP);
+  const [stair, lamp, cove] = named();
+  expect(wide).toBeLessThanOrEqual(322 / 3);
+  expect([stair.width, lamp.width, cove.width]).toEqual([wide, wide, wide]);
+  expect(stair.left).toBeCloseTo(0.5 * 322 - wide / 2);
+  expect(stair.top).toBeCloseTo(0.5 * 322 + gap);
+  expect(lamp.top).toBeCloseTo(0.1667 * 322 + gap);
+  expect(cove.left).toBeCloseTo(0.8333 * 322 - wide / 2);
+  expect(cove.left + cove.width).toBeLessThanOrEqual(322);
+  expect(cove.top).toBeUndefined();
+  expect(cove.bottom).toBeCloseTo(322 - 0.8333 * 322 + gap);
+  expect(gap).toBeGreaterThan(Math.ceil(3.7 * 3.22)); // the ring round a place is 3.7 of the map's hundred
+  // On a wide screen it stops growing.
+  await fireEvent(screen.getByTestId('map-drawn'), 'layout', { nativeEvent: { layout: { width: 900, height: 900 } } });
+  expect(side().width).toBe(MAX_SIDE);
+});
+
+test('a map is night whatever the story wears: a sunlit story marks its map in lamplight', async () => {
+  const marks = () => screen.getAllByTestId('map-found', hidden).map((mark) => colour(mark, 'fill'));
+  const ring = () => colour(screen.getAllByTestId('map-here', hidden)[0], 'stroke');
+  const names = () => screen.getAllByTestId('map-name', hidden).map((name) => StyleSheet.flatten(name.props.style).color);
+  // By itself the app is lamplight, and so are its marks.
+  await charted(chart(MAP));
+  const lamplight = marks()[0];
+  expect(names()).toEqual(['#FFFFFF', Colors.accent, '#FFFFFF']); // where the story is, is named in the marks' colour
+  await screen.unmount();
+  // A dark story marks its map in its own accent: the marks, the ring, the name of where it is.
+  const dark = { ground: '#101A2B', surface: '#16223A', line: '#26344F', text: '#E7EEF6', muted: '#9AA9C0', accent: '#FFC56B', on_accent: '#101A2B', light: false };
+  await charted(chart(MAP), dark);
+  await waitFor(() => expect(marks()[0]).not.toBe(lamplight));
+  expect(new Set(marks()).size).toBe(1);
+  expect(ring()).toBe(marks()[0]);
+  expect(names()).toEqual(['#FFFFFF', '#FFC56B', '#FFFFFF']);
+  await screen.unmount();
+  // A sunlit story's accent is made to be read on a pale page, and would be lost on the
+  // night: its map is marked in lamplight.
+  const sunlit = { ground: '#FBF3E2', surface: '#FFF9EC', line: '#E6D6B5', text: '#2B2317', muted: '#6B5D45', accent: '#0E6B6B', on_accent: '#FFFFFF', light: true };
+  await charted(chart(MAP), sunlit);
+  // (Once the table is wearing the story: its heading is in the story's own ink.)
+  await waitFor(() => expect(StyleSheet.flatten(screen.getByText('Map').props.style).color).toBe('#2B2317'));
+  expect(marks()).toEqual([lamplight, lamplight, lamplight]);
+  expect(ring()).toBe(lamplight);
+  expect(names()).toEqual(['#FFFFFF', Colors.accent, '#FFFFFF']);
+});
+
+test('a place found with no name to give is lit and marked, and has no empty label', async () => {
+  const told = chart(MAP);
+  told.places.push({ x: 0.1667, y: 0.1667, found: true });
+  await charted(told);
+  expect(screen.getAllByTestId('map-light', hidden)).toHaveLength(4);
+  expect(screen.getAllByTestId('map-found', hidden)).toHaveLength(4);
+  expect(screen.getAllByTestId('map-name', hidden)).toHaveLength(3);
+  expect(screen.getAllByTestId('map-named', hidden)).toHaveLength(3);
+});
+
+test('a map drawn for this player’s own story is asked for as them', async () => {
+  await charted(chart(KEPT_MAP));
+  expect(screen.getByTestId('story-map-picture', hidden).props.source).toEqual({
+    uri: `http://game${KEPT_MAP}`,
+    headers: { Authorization: 'Bearer tok-tg' },
+  });
+});
+
+test('where no map was drawn the places are listed as they always were, with how many are found', async () => {
+  await charted(chart(''));
+  expect(screen.queryByTestId('story-map')).toBeNull();
+  expect(screen.getByText(/1\. The causeway/)).toBeTruthy();
+  expect(screen.getByText(/2\. The lamp room/)).toBeTruthy();
+  expect(screen.getByTestId('map-count').props.children).toBe('3 of 4 places found');
+  expect(screen.queryByTestId('map-here-words')).toBeNull(); // the list marks where the story is
+  await screen.unmount();
+
+  // A story whose plan lists no places, and a game too old to send a map: the list alone.
+  for (const none of [null, undefined]) {
+    await charted(none);
+    expect(screen.queryByTestId('story-map')).toBeNull();
+    expect(screen.getByText(/2\. The lamp room/)).toBeTruthy();
+    expect(screen.queryByTestId('map-count')).toBeNull();
+    await screen.unmount();
+  }
+});
+
+test('a map whose picture cannot be fetched gives its place back to the list', async () => {
+  await charted(chart(MAP));
+  expect(screen.queryByText(/2\. The lamp room/)).toBeNull();
+  await fireEvent(screen.getByTestId('story-map-picture', hidden), 'error');
+  expect(screen.queryByTestId('story-map')).toBeNull();
+  expect(screen.getByText(/2\. The lamp room/)).toBeTruthy();
+  expect(screen.getByTestId('map-count').props.children).toBe('3 of 4 places found');
 });

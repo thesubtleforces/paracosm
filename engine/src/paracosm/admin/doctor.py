@@ -301,6 +301,7 @@ class Doctor:
                 PASS, "pictures", "a key is set: pictures, clips and voice for plans with them"
             )
             self._people_faces()
+            self._maps()
         else:
             self.add(
                 PASS, "pictures",
@@ -329,6 +330,25 @@ class Doctor:
             )  # fmt: skip
         else:
             self.add(PASS, "faces", "everyone in the stories' plans who has a look has a face")
+
+    def _maps(self) -> None:
+        """Whether the stories have the maps the maker asked for."""
+        from paracosm.tools.starterart import maps_wanted
+
+        if not self.svc.config.maps_drawn:
+            self.add(PASS, "maps", "of the stories' places: off (maps.drawn)")
+            return
+        if self.library is None:
+            return
+        missing = maps_wanted(self.library, self.svc.config.home / "worlds")
+        if missing:
+            self.add(
+                WARN, "maps",
+                f"{missing} of the stories {'has' if missing == 1 else 'have'} no map yet. "
+                "`paracosm worlds art --maps` draws them (about a cent each)",
+            )  # fmt: skip
+        else:
+            self.add(PASS, "maps", "every story whose plan lists its places has its map")
 
     def scenes(self) -> None:
         """Scenes to step into: whether one could be started, and whether the video

@@ -23,6 +23,7 @@ was called for real once and its exchange kept as a test fixture
 | The same hero in a new scene | Klein Edit, from the hero's portrait | $0.009 | 2 to 4 seconds |
 | A hero's portrait (never shown) | FLUX 3 Klein, 768×768 | $0.008, once a day per story | 2 seconds |
 | The face of someone a hero meets | FLUX 3 Klein, 768×768 | $0.008, once | 2 seconds (16 Dec) |
+| A story's map | FLUX 3 Klein, 768×768 | $0.008, once | 2 seconds (23 Dec) |
 | Key art | FLUX 3 | $0.048 | 5 to 10 seconds. It chooses its own size |
 | An ending clip, 5 seconds with sound | H3 Max Turbo, from the ending's picture | $0.20 | 7 seconds |
 | A scene read aloud | xAI TTS, an MP3 | $0.015 per 1,000 characters, about a cent a scene | 2 seconds |
@@ -30,7 +31,7 @@ was called for real once and its exchange kept as a test fixture
 The vendor is told to delete each file after a day. Most pictures go from the vendor's
 address straight to the player and are let go with it. The game keeps a few for itself:
 the pictures a story opens and ends on and a chronicle's, for the app; a hero's portrait;
-and the faces of the people a hero meets (below).
+the faces of the people a hero meets; and a story's map (both below).
 
 ## Who gets what
 
@@ -40,6 +41,8 @@ and the faces of the people a hero meets (below).
 | A title picture for a world they describe | Yes | Yes | Yes | Yes |
 | The faces of the people met in a starter story, where the machine has drawn them | Yes | Yes | Yes | Yes |
 | The faces of the people met in a story they describe | | | Out of the 120 | Out of the 140 |
+| A starter story's map, where the machine has drawn it | Yes | Yes | Yes | Yes |
+| The map of a story they describe | | Out of the 120 | Out of the 120 | Out of the 140 |
 | Turn art | | 120 a month | 120, hero kept recognisable | 140, hero kept recognisable |
 | Key art at openings and endings | | | | 10 |
 | An ending clip | | | 3 | 10 |
@@ -224,6 +227,73 @@ screenshots):
   before the hero found him) was not.
 
 `docs/design/STORY-STRUCTURE.md` has both, with the third thing those stories showed.
+
+## A story's map
+
+The app's Table tab had a list where its map should be: the places a story had been, in
+the order it reached them. The owner's acceptance test marked that as a major fault (item
+17), and on 21 Dec the owner chose what takes its place: **a drawn map, lit as you go.**
+
+**What it is.** One picture of the story's places, seen from above, in the story's own
+style, with nothing written on it. The app lays a night over it. Each place the story
+has come to is a pool of light with its name by it, and a ring round the one the story is
+in now. A place not reached yet is a faint mark with no name. Under the map: where the
+story is, and "3 of 6 places found".
+
+**Where it comes from.** As with the faces, from the story's hidden plan, and so from
+the machine that wrote it.
+
+- A plan's writer lists the story's places (`spine.SpinePlace`): what a scene there is
+  headed with, how the place looks from high above in one phrase, and which of nine cells
+  of the map it lies in, from top left to bottom right.
+  `docs/design/STORY-STRUCTURE.md` has how a story knows which of them it has come to.
+- The picture is asked for once (`media/maps.py`, `media/prompts.py`): the story's
+  style; "an illustrated map of a small place seen from high above, like the endpaper map
+  of a storybook"; each place as where it lies and how it looks ("In the very middle, a
+  white lighthouse tower on a black rock"); and that nothing is written on it. No place's
+  name goes to the vendor.
+- After it has written the plans and drawn the faces, an update draws the maps that are
+  missing (`tools/starterart.py`): six for the six starter stories, 5 cents. It needs the
+  picture key; `paracosm media on` draws them when the key arrives, and
+  `paracosm worlds art --maps` draws whatever is missing (with `--force`, all of them
+  again).
+- A map is kept in the data folder beside the plan (`worlds/<story>/map/`), as the vendor
+  made it, named from the words it was drawn from: the style, and each place's cell and
+  look. A plan written again that kept its places finds its map. One whose places changed
+  has a new map drawn, and a story still being played on the older plan keeps the map it
+  began with.
+- Its address (`/v1/map/<story>/<name>.jpg`) is sent only to someone playing that story,
+  and nobody who has not been sent it can work it out, so it is fetched without a sign-in.
+- **A screen is told a place's name only once the story has come to it.** The API gives
+  every place's position, and a name for those found and for no others. The picture
+  itself holds every landmark, in the dark: that there is something in the far corner is
+  the invitation, and what it is called is found out by going there.
+- A story whose map is its own (one a player described, or a starter story on a machine
+  that drew none) has it drawn after the first scene that follows its plan, for a player
+  whose plan gives pictures. It counts as one of them, is asked for once in a story, and
+  is kept beside that story for that player alone (`/v1/kept/`). A Visitor's own story
+  has the marks and the count, with the list of places where the picture would be.
+
+**The setting** is one command, and takes effect when the game restarts.
+`paracosm set maps.drawn false` draws no maps and shows none, and the app lists the
+places a story has been, as it did. `paracosm set maps.drawn true` is the game as shipped.
+
+What drawing the first six showed (23 Dec, 5 cents, after two trials on 21 Dec):
+
+- **All six followed their plans.** Thirty-four places across the six maps, in all five
+  house styles, and each was drawn in the cell its plan gave it. None was lettered. A
+  story set indoors came back as a cutaway of its rooms.
+- **A place put in a corner is drawn a little way in from it**, because a hand-made
+  style leaves a margin of its own. The light over a found place reaches about a quarter
+  of the map's width, which holds that, and stops short of the middle of the next place.
+- **A map is night whatever the story wears.** A sunlit story's own accent is made to be
+  read on a pale page and was lost on its map, so its marks are drawn in lamplight.
+- **A place's name was cut short.** One of three words, with a long one in the middle,
+  ended in an ellipsis. A name now has a third of the map's width and three lines; it
+  stands under its mark, and in the bottom row above it.
+- **Nothing looks at these maps but the players**, as with the faces. Now and then one
+  will come back with a place in the wrong cell, or with a shop sign that reads as
+  lettering. `paracosm worlds art --maps --force` draws them all again.
 
 ## The house styles
 

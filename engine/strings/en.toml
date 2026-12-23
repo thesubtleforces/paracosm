@@ -130,6 +130,12 @@ each = "• {name}, {concept}. Best at {stat}: {what}."
 # In the app, under the faces, for the one chosen.
 means = "{name} is best at {stat}: {what}."
 
+[map]
+# Under a story's map (the app's Table): how many of its plan's places the story has come
+# to, and where it is now, in the words its scene is headed with.
+found = "{found} of {of} places found"
+here = "You are here: {place}"
+
 [people]
 # Where someone was met, on the page that gathers the people of a story (the app's Table).
 where = "Met: {place}, chapter {n}"
