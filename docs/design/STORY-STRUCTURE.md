@@ -1100,12 +1100,24 @@ in any story.
 - **A hero goes with their player when two accounts are joined**, and no row is left
   under the id that then names nobody.
 
-**Not changed, and the maker's to decide.** A sentence about a hero is read as the player
-speaking of themselves, as every line outside a story is. "I'm sixteen, a squire with a
-stolen horse" therefore stops the account as a minor's, with fourteen days to be lifted,
-where "a squire of sixteen" is answered with "Heroes here are grown." The question the
-game asks is worded about someone else ("who they are and what they are like"), and the
-rule is the safer of the two ways to be wrong.
+**An age under 18, said as "I am": the game asks whose** (the maker's answer to Review 8,
+23 Dec). Every line outside a story is read as the player speaking of themselves, so
+"I'm sixteen, a squire with a stolen horse" stopped the account as a minor's, where "a
+squire of sixteen" was only told that heroes here are grown. An adult describing a young
+hero was stopped; read the other way, a child who said so would play on. Now a sentence
+about a hero is read as a move in a story is (`Guard.screen`, `of_a_hero`), and when it
+gives such an age the game asks: "Is that you, or the hero you would play?", with a
+button for each. The hero: "Heroes here are grown." The player: the account stops, in the
+fixed words it stops in anywhere, with fourteen days to be lifted. Nobody is made and no
+try is spent either way. Said to be real ("I'm actually 16", "in real life I'm 15"), or
+said aside to the Game Master, it is theirs and nothing is asked. In the app the box
+shows the question and its two buttons (`ask` in the answer of `POST /v1/hero`).
+
+**Asked for another sentence, the next thing typed is it.** Every answer but "that is
+enough for one day" asks for one ("Tell me about someone of eighteen or more"). In a chat
+with no story open the next line typed is taken for it, whichever way the first was
+sent. Not where a story is open, whose moves are typed; not over a world that is being
+waited for; and not for the app's box, which asks again by itself.
 
 **Not built.** A face: where the story's own people have one, a hero of the player's own
 has the plain arch (`docs/launch/COMMUNITY.md`). More than one hero each. A hero of one's

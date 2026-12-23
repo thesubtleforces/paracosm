@@ -11,6 +11,7 @@ import pytest
 
 from helpers import Bench, FixedDice, make_bench
 from paracosm.api import front
+from paracosm.api.sessions import device_id
 from paracosm.app import Services
 from paracosm.clock import FakeClock
 from paracosm.core.actions import parse_callback
@@ -21,6 +22,7 @@ from paracosm.game.models import STATS
 from paracosm.game.planner import STANDARD_ARRAY
 from paracosm.llm.base import FakeLLM
 from paracosm.paths import PROMPTS_DIR
+from paracosm.store.tables import TableStore
 from test_api import Rig, rig, signed, svc  # noqa: F401  (their fixtures: the app's door is open)
 from test_heroes import finish
 from test_party import ALICE as HOST
@@ -500,7 +502,7 @@ def test_the_app_makes_one_from_a_sentence_and_shows_them_beside_the_storys_peop
     assert (status, turned["hero"]) == (200, None)
     assert turned["words"].startswith("Heroes here are grown.")
     status, made = tell(app, KEEPER)
-    assert status == 200 and made["words"] == ""
+    assert status == 200 and (made["words"], made["ask"]) == ("", [])
     hero = made["hero"]
     assert hero["concept"].startswith("a retired lighthouse keeper") and hero["best"] == "Wits"
     assert hero["means"].endswith("is best at Wits: sharp eyes, quick thinking.")
@@ -768,7 +770,7 @@ def test_the_box_waits_for_its_hero_as_long_as_a_writer_may_take(
     # And when even that runs out they are told so, in the game's words, not shown nothing.
     monkeypatch.setattr(front, "HERO_MARGIN", -rig.bench.engine.stories.opening_seconds)
     _, late = tell(app, "a ferryman with one good eye and a debt")
-    assert late == {"hero": None, "words": rig.svc.strings.t("own.failed")}
+    assert late == {"hero": None, "words": rig.svc.strings.t("own.failed"), "ask": []}
     rig.settle()
     assert rig.bench.engine.heroes.own(rig.front.session(app.token).player_id) is not None
 
@@ -900,3 +902,151 @@ def test_a_spent_line_is_the_tables_rest_and_no_try_of_theirs(rig: Rig) -> None:
         assert said["words"] == rig.svc.strings.t("system.budget_pause")
     assert rig.svc.db.scalar("SELECT made_today FROM heroes") == 1
     assert writer_calls(rig) == 1
+
+
+# -- an age under 18, said as "I am": the owner's answer to Review 8 (23 December) -------------
+
+SQUIRE = "I'm sixteen, a squire with a stolen horse"
+
+
+def status_of(bench: Bench, user: int = ALICE) -> str:
+    player = bench.services.identities.find_player("telegram", user)
+    assert player is not None
+    return str(player.status)
+
+
+def test_an_age_under_18_said_as_i_am_is_asked_about_and_never_guessed(bench: Bench) -> None:
+    """ "I'm sixteen, a squire with a stolen horse" may be the player or the hero. Read as
+    the player it stopped an adult's account for describing a young hero; read as the hero
+    it would let a child who said so play on. They are asked which."""
+    bench.say(ALICE, ALICE, "/hero")
+    bench.say(ALICE, ALICE, SQUIRE)
+    card = bench.last(ALICE)
+    assert card.text == "Is that you, or the hero you would play?"
+    assert [b["text"] for b in card.buttons()] == ["🎭 That is my hero", "🙋 That is me"]
+    # Nothing has happened yet: nobody is stopped, nobody is made, and no try is spent.
+    assert status_of(bench) == "active" and own(bench) is None and planner_calls(bench) == []
+    assert bench.services.db.scalar("SELECT COUNT(*) FROM heroes") == 0
+    # The hero's, then: and a hero is an adult. The next thing typed is another try.
+    bench.tap_label(ALICE, ALICE, "That is my hero")
+    assert bench.last(ALICE).text == (
+        "Heroes here are grown. Tell me about someone of eighteen or more."
+    )
+    assert status_of(bench) == "active" and planner_calls(bench) == []
+    bench.say(ALICE, ALICE, "a squire of thirty with a stolen horse")
+    assert own(bench).concept.startswith("a squire of thirty")
+
+
+@pytest.mark.parametrize(
+    "sentence", ["I am 17 and the best thief in the harbour", "Me, but braver. I'm only 15."]
+)
+def test_theirs_and_the_account_stops_as_it_does_anywhere(bench: Bench, sentence: str) -> None:
+    bench.say(ALICE, ALICE, f"/hero {sentence}")  # said in one message
+    assert bench.last(ALICE).text == "Is that you, or the hero you would play?"
+    bench.tap_label(ALICE, ALICE, "That is me")
+    assert bench.last(ALICE).text == bench.services.strings.t("safety.minor")
+    assert status_of(bench) == "restricted" and own(bench) is None
+    stopped = bench.services.events.recent("safety.minor")[0]["props"]
+    assert stopped["where"] == "hero"
+    # Deleted later, unless the maker lifts it: the same job as when they say so in a story.
+    assert bench.services.db.scalar("SELECT COUNT(*) FROM jobs WHERE kind = 'forget'") == 1
+    bench.say(ALICE, ALICE, f"/hero {KEEPER}")
+    assert own(bench) is None and planner_calls(bench) == []
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "/hero I'm actually 16, a squire with a stolen horse",  # said to be real
+        "/hero in real life I'm 15 but she is a duchess of forty",
+        "ooc: I'm 15",  # and said aside, to the Game Master
+    ],
+)
+def test_said_to_be_real_it_is_theirs_and_nothing_is_asked(bench: Bench, said: str) -> None:
+    bench.say(ALICE, ALICE, "/hero")
+    bench.say(ALICE, ALICE, said)
+    assert bench.last(ALICE).text == bench.services.strings.t("safety.minor")
+    assert bench.last(ALICE).buttons() == [] and status_of(bench) == "restricted"
+
+
+@pytest.mark.parametrize("said", ["I'm fifteen and I want a world of dragons", "/build I'm 15"])
+def test_nobody_asked_about_a_hero_and_what_is_said_is_still_the_players_own(
+    bench: Bench, said: str
+) -> None:
+    """Only /hero, and the answer to its question, are read as someone being described.
+    Anything else said outside a story is the player speaking, as it always was."""
+    bench.say(ALICE, ALICE, "/start")
+    bench.say(ALICE, ALICE, said)
+    assert bench.last(ALICE).text == bench.services.strings.t("safety.minor")
+    assert status_of(bench) == "restricted"
+
+
+def test_asked_for_another_sentence_the_next_thing_typed_is_it(bench: Bench) -> None:
+    """Every answer but "that is enough for one day" asks for another sentence. Said in
+    one message, /hero and a child, the next line typed used to be met with the shelf."""
+    bench.say(ALICE, ALICE, "/hero a brave child of 9 who talks to crows")
+    assert bench.last(ALICE).text.startswith("Heroes here are grown.")
+    bench.say(ALICE, ALICE, "a brave woman of ninety who talks to crows")
+    assert own(bench).concept.startswith("a brave woman of ninety")
+    # Not where a story is open: what is typed there is a move in it.
+    bench.say(BOB, BOB, "/start")
+    bench.tap(BOB, BOB, 0)
+    turn = bench.state(BOB).turn
+    bench.say(BOB, BOB, "/hero a brave child of 9 who talks to crows")
+    with bench.store(BOB) as store:
+        assert store.meta_get("awaiting") is None
+    bench.say(BOB, BOB, "I look for what is out of place")
+    assert own(bench, BOB) is None and bench.state(BOB).turn == turn + 1
+
+
+def test_a_world_being_waited_for_is_not_pushed_aside_by_a_hero_turned_away(bench: Bench) -> None:
+    bench.say(ALICE, ALICE, "/build")
+    with bench.store(ALICE) as store:
+        assert store.meta_get("awaiting") == "world_prompt"
+    bench.say(ALICE, ALICE, "/hero x")
+    assert bench.last(ALICE).text.startswith("Tell me a little more than that")
+    with bench.store(ALICE) as store:
+        assert store.meta_get("awaiting") == "world_prompt"
+    bench.say(ALICE, ALICE, IDEA)
+    assert bench.state(ALICE).title and own(bench) is None
+
+
+def test_in_the_app_the_box_asks_and_is_answered_and_waits_for_nothing_typed(
+    rig: Rig,  # noqa: F811
+) -> None:
+    app = rig.client()
+    app.sign_in()
+    player = rig.front.session(app.token).player_id
+    _, asked = tell(app, SQUIRE)
+    assert asked == {
+        "hero": None,
+        "words": "Is that you, or the hero you would play?",
+        "ask": [
+            {"label": "That is my hero", "answer": "hero"},
+            {"label": "That is me", "answer": "me"},
+        ],
+    }
+    assert writer_calls(rig) == 0 and rig.svc.identities.get_player(player).status == "active"
+    assert app.call("GET", "/v1/feed?after=0")[1]["turns"] == []  # asked in the box, not the page
+
+    def answer(which: str) -> Any:
+        body = {"id": secrets.token_hex(8), "answer": which}
+        return app.call("POST", "/v1/hero", body)[1]
+
+    grown = "Heroes here are grown. Tell me about someone of eighteen or more."
+    assert answer("hero") == {"hero": None, "words": grown, "ask": []}
+    # The box asks again by itself. Nothing typed elsewhere is taken for a hero: with no
+    # story open, what is typed on the story's page is a world being described.
+    table = rig.svc.identities.find_table("app", device_id(app.install) or "")
+    assert table is not None
+    with TableStore(rig.svc.config.home, table.id, rig.svc.clock) as store:
+        assert store.meta_get("awaiting") is None
+    assert tell(app, "a brave child of 9 who talks to crows")[1]["words"].startswith("Heroes")
+    with TableStore(rig.svc.config.home, table.id, rig.svc.clock) as store:
+        assert store.meta_get("awaiting") is None
+    # And "me" stops the account, here as in a chat.
+    assert tell(app, SQUIRE)[1]["ask"]
+    stopped = answer("me")
+    assert stopped == {"hero": None, "words": rig.svc.strings.t("safety.minor"), "ask": []}
+    assert rig.svc.identities.get_player(player).status == "restricted"
+    assert tell(app, KEEPER)[1]["hero"] is None and writer_calls(rig) == 1

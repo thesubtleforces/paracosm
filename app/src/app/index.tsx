@@ -93,11 +93,15 @@ export default function HomeScreen() {
         // this story's people come back with theirs among them.
         onDescribe={async (sentence, agree) => {
           const made = await api.describeHero(sentence, agree);
-          if (!made.hero) return made.words || 'Not that one. Tell me about someone else.';
+          if (!made.hero) {
+            return { words: made.words || 'Not that one. Tell me about someone else.', ask: made.ask };
+          }
           const fresh = await load();
           setChoosing(fresh.worlds.find((world) => world.id === choosing.id) ?? choosing);
-          return '';
+          return { words: '' };
         }}
+        // What the game asked back about the sentence, answered by one of its buttons.
+        onAnswer={async (answer) => (await api.answerHero(answer)).words}
       />
     );
   }

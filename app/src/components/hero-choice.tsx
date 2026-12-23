@@ -13,7 +13,7 @@ import { Arch } from '@/components/arch';
 import { Icon } from '@/components/icon';
 import { Busy, Button, Muted, Screen } from '@/components/ui';
 import { Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
-import type { Home, Playable, World } from '@/lib/api';
+import type { HeroAsk, Home, Playable, World } from '@/lib/api';
 import { makeStyles, useColours } from '@/lib/look';
 
 /** How tall a face's arch stands for its width, as on the board. */
@@ -42,14 +42,20 @@ type Props = {
   /** Make a hero of the player's own from a sentence. Answers with nothing when they
    *  were made (the story's people then come again with theirs among them), or with the
    *  Game Master's word on why not. Left out, nobody is offered one. */
-  onDescribe?: (sentence: string, agree: boolean) => Promise<string>;
+  onDescribe?: (sentence: string, agree: boolean) => Promise<HeroTold>;
+  /** Answer what the game asked back about a sentence. Answers with its word on that. */
+  onAnswer?: (answer: string) => Promise<string>;
 };
+
+/** What came of a sentence: nothing said when they were made; or the Game Master's word
+ *  on why not, and what it asks back, if anything. */
+export type HeroTold = { words: string; ask?: HeroAsk[] };
 
 /** A sentence shorter than this says too little to make anyone of. */
 const LEAST = 8;
 
 export function HeroChoice({
-  world, words, adults, absolute, busy, problem, onBegin, onBack, onDescribe,
+  world, words, adults, absolute, busy, problem, onBegin, onBack, onDescribe, onAnswer,
 }: Props) {
   const styles = useStyles();
   const colours = useColours();
@@ -60,6 +66,8 @@ export function HeroChoice({
   const [sentence, setSentence] = useState('');
   const [making, setMaking] = useState(false);
   const [said, setSaid] = useState('');
+  // What the game asked back about the sentence, for as long as it is unanswered.
+  const [ask, setAsk] = useState<HeroAsk[]>([]);
   // Once made, they are the one chosen as soon as the story's people come again.
   const [made, setMade] = useState(false);
   const heroes = world.heroes ?? [];
@@ -76,12 +84,28 @@ export function HeroChoice({
     if (!onDescribe) return;
     setMaking(true);
     setSaid('');
+    setAsk([]);
     try {
       // Whether the button they pressed was the one that says they may play: the game
       // words it so for whoever has yet to say it, and is told that it was pressed.
-      const why = await onDescribe(sentence.trim(), words.hero?.agree === true);
-      if (why) setSaid(why);
-      else setMade(true);
+      const told = await onDescribe(sentence.trim(), words.hero?.agree === true);
+      if (told.words) {
+        setSaid(told.words);
+        setAsk(told.ask ?? []);
+      } else setMade(true);
+    } catch (error) {
+      setSaid(error instanceof Error ? error.message : 'Something went wrong.');
+    } finally {
+      setMaking(false);
+    }
+  };
+  const answer = async (which: string) => {
+    if (!onAnswer) return;
+    setMaking(true);
+    try {
+      // The question is answered once: its buttons go, and the game's word stands.
+      setSaid(await onAnswer(which));
+      setAsk([]);
     } catch (error) {
       setSaid(error instanceof Error ? error.message : 'Something went wrong.');
     } finally {
@@ -203,6 +227,18 @@ export function HeroChoice({
                   {said}
                 </Text>
               ) : null}
+              {/* What the game asks back, in its own words: a button for each answer. */}
+              {onAnswer
+                ? ask.map((each) => (
+                    <Button
+                      key={each.answer}
+                      testID={`describe-answer-${each.answer}`}
+                      label={each.label}
+                      disabled={making}
+                      onPress={() => void answer(each.answer)}
+                    />
+                  ))
+                : null}
               <Button
                 testID="describe-make"
                 label={words.hero.make ?? 'Make them'}

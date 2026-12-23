@@ -151,6 +151,10 @@ made = "🎭 {name}, {concept}.\n{look}.\nBest at {stat}: {what}. Carries: {item
 too_short = "Tell me a little more than that: a sentence about who they are."
 refused = "Not that one. Tell me about someone else."
 grown = "Heroes here are grown. Tell me about someone of eighteen or more."
+# An age under 18, given as "I am": theirs, or the hero's? Asked, never guessed.
+which = "Is that you, or the hero you would play?"
+which_hero = "That is my hero"
+which_me = "That is me"
 failed = "I couldn't get them onto the page just now. Say it again in a moment."
 limit = "That is enough new heroes for one day. Whoever you have is still yours. Tell me about another tomorrow."
 forgotten = "{name} is forgotten. The stories' own people are still here, and you can tell me about someone new whenever you like: /hero"

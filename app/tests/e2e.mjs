@@ -220,6 +220,18 @@ try {
   check((await page.getByTestId('describe-own').innerText()).trim() === 'Describe someone of your own',
     'under the faces is a line that offers someone of their own');
   await page.getByTestId('describe-own').click();
+  // An age under 18, said as "I am": theirs, or the hero's? The game asks, in its own words.
+  await page.getByTestId('describe-input').fill("I'm sixteen, a squire with a stolen horse");
+  await page.getByTestId('describe-make').click();
+  await page.getByTestId('describe-answer-hero').waitFor();
+  check((await page.getByTestId('describe-said').innerText()).trim() === 'Is that you, or the hero you would play?'
+    && (await page.getByTestId('describe-answer-me').innerText()).trim() === 'That is me',
+    'an age under 18 said as "I am" is asked about, with a button for each answer');
+  await shot(page, '2c-you-or-your-hero');
+  await page.getByTestId('describe-answer-hero').click();
+  await page.getByText('Heroes here are grown. Tell me about someone of eighteen or more.').waitFor();
+  check((await page.getByTestId('describe-answer-hero').count()) === 0 && (await page.getByTestId('hero-2').count()) === 0,
+    'the hero\u2019s, then: a hero is an adult, nobody is made, and the question is put away');
   await page.getByTestId('describe-input').fill('a retired lighthouse keeper with a bad knee');
   await shot(page, '2c-writing-someone');
   await page.getByTestId('describe-make').click();

@@ -528,6 +528,61 @@ test('for someone who has yet to say they may play, the button says it and the g
   expect(asked).toEqual([expect.objectContaining({ sentence: 'a retired lighthouse keeper', agree: true })]);
 });
 
+test('what the game asks back about a sentence is asked in its words, and answered by its buttons', async () => {
+  const which = { hero: null, words: 'Is that you, or the hero you would play?', ask: [
+    { label: 'That is my hero', answer: 'hero' }, { label: 'That is me', answer: 'me' },
+  ] };
+  const grown = { hero: null, words: 'Heroes here are grown. Tell me about someone of eighteen or more.', ask: [] };
+  const { calls } = await openMaking(making([MIRA, TOBIAS]), [], {
+    'POST /v1/hero': [{ status: 200, body: which }, { status: 200, body: grown }],
+  });
+  await fireEvent.press(screen.getByTestId('describe-own'));
+  expect(screen.queryByTestId('describe-answer-hero')).toBeNull(); // nothing is asked unasked
+  await fireEvent.changeText(screen.getByTestId('describe-input'), "I'm sixteen, a squire with a stolen horse");
+  await fireEvent.press(screen.getByTestId('describe-make'));
+  await waitFor(() => screen.getByTestId('describe-answer-hero'));
+  expect(screen.getByTestId('describe-said')).toHaveTextContent('Is that you, or the hero you would play?');
+  expect(screen.getByTestId('describe-answer-hero')).toHaveTextContent('That is my hero');
+  expect(screen.getByTestId('describe-answer-me')).toHaveTextContent('That is me');
+  await fireEvent.press(screen.getByTestId('describe-answer-hero'));
+  // Answered once: the game's word stands, the buttons are gone, the sentence is theirs to mend.
+  await waitFor(() =>
+    expect(screen.getByTestId('describe-said')).toHaveTextContent('Heroes here are grown. Tell me about someone of eighteen or more.'),
+  );
+  expect(screen.queryByTestId('describe-answer-hero')).toBeNull();
+  expect(screen.queryByTestId('describe-answer-me')).toBeNull();
+  expect(screen.getByTestId('describe-input').props.value).toBe("I'm sixteen, a squire with a stolen horse");
+  const sent = calls.filter((call) => call.url.endsWith('/v1/hero')).map((call) => call.body);
+  expect(sent).toEqual([
+    expect.objectContaining({ sentence: "I'm sixteen, a squire with a stolen horse" }),
+    { id: expect.stringMatching(/^[A-Za-z0-9_-]{8,64}$/), answer: 'hero' },
+  ]);
+  expect((sent[0] as { id: string }).id).not.toBe((sent[1] as { id: string }).id);
+});
+
+test('a new sentence puts an unanswered question away', async () => {
+  const which = { hero: null, words: 'Is that you, or the hero you would play?', ask: [
+    { label: 'That is my hero', answer: 'hero' }, { label: 'That is me', answer: 'me' },
+  ] };
+  await openMaking(making([MIRA, TOBIAS]), [], {
+    'POST /v1/hero': [
+      { status: 200, body: which },
+      { status: 500, body: { error: 'failed', message: 'something went wrong here' } },
+    ],
+  });
+  await fireEvent.press(screen.getByTestId('describe-own'));
+  await fireEvent.changeText(screen.getByTestId('describe-input'), "I'm sixteen, a squire");
+  await fireEvent.press(screen.getByTestId('describe-make'));
+  await waitFor(() => screen.getByTestId('describe-answer-me'));
+  // They write someone else, and this time the game cannot be reached: the old question
+  // is not left standing under what went wrong.
+  await fireEvent.changeText(screen.getByTestId('describe-input'), 'a retired lighthouse keeper');
+  await fireEvent.press(screen.getByTestId('describe-make'));
+  await waitFor(() => expect(screen.getByTestId('describe-said')).not.toHaveTextContent('Is that you'));
+  expect(screen.queryByTestId('describe-answer-me')).toBeNull();
+  expect(screen.queryByTestId('describe-answer-hero')).toBeNull();
+});
+
 test('a game that cannot make one offers nothing, and one that has made one offers another', async () => {
   // An older game: it sends who can be played, and no words for anyone else.
   await openMaking(asking([MIRA, TOBIAS]));

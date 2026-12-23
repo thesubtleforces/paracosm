@@ -28,7 +28,7 @@ from paracosm.community import legal
 from paracosm.core.actions import Action, Reply, make_callback, start_key
 from paracosm.core.commons import MEDIA
 from paracosm.core.engine import Engine, shelf_line
-from paracosm.core.heroes import OWN
+from paracosm.core.heroes import AGE_HERO, AGE_ME, OWN
 from paracosm.game.models import (
     CampaignState,
     Character,
@@ -65,6 +65,8 @@ NOT_THE_STORY = ("hero",)
 SHARED_TABLE = "apptable:"  # an install that plays at its account's first table
 WAIT_SECONDS = 25.0  # how long a request waits for its turn before saying "still coming"
 HERO_MARGIN = 10.0  # how long past a writer's own time the box waits for a hero
+# What the box may be asked back, and the button of the game's that each answer is.
+ANSWERS = {"hero": AGE_HERO, "me": AGE_ME}
 CLIENT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 KINDS = {"start": "start", "tap": "tap", "text": "typed", "command": "command"}
 TOOL_KEYS = ("t:say", "t:x")
@@ -792,24 +794,40 @@ class AppFrontend:
         the pace, the lines nothing crosses, the day's limit, one at a time in the
         table's own order, and made once however often one request is sent. Answers
         with the hero, or with nobody and the Game Master's word on why not.
+
+        The game may ask one thing back (``ask``: is an age they gave their own, or the
+        hero's?). The answer comes here too, as ``answer``, in place of a sentence.
         """
         client_id = str(body.get("id") or "")
-        move = {"id": client_id, "kind": "command", "name": "hero",
-                "text": str(body.get("sentence") or "")}  # fmt: skip
-        # The button says "I am 18 or over" for whoever has yet to say so, and the app
-        # says when that was the button pressed.
-        agreed = {"agree": True} if body.get("agree") is True else None
+        answer = str(body.get("answer") or "")
+        if answer in ANSWERS:
+            move = {"id": client_id, "kind": "tap",
+                    "data": make_callback(RULES_VERSION, 0, ANSWERS[answer])}  # fmt: skip
+        else:
+            move = {"id": client_id, "kind": "command", "name": "hero",
+                    "text": str(body.get("sentence") or "")}  # fmt: skip
+        # A form of the app's own: it asks again by itself, and nothing typed elsewhere is
+        # waited for. Its button says "I am 18 or over" for whoever has yet to say so,
+        # and the app says when that was the button pressed.
+        more = {"form": True, **({"agree": True} if body.get("agree") is True else {})}
         # The box has no second asking, so it waits out the time a writer is given.
         wait = self.engine.stories.opening_seconds + HERO_MARGIN
-        made = self.act(session, move, wait=wait, more=agreed)
+        made = self.act(session, move, wait=wait, more=more)
         player = self._player(session)
         hero = self.engine.heroes.own(player.id) if self._made(session, player, client_id) else None
         if hero is not None:
-            return {"hero": self.own_hero(hero), "words": ""}
+            return {"hero": self.own_hero(hero), "words": "", "ask": []}
         # Nobody: the Game Master's word on why not. A move still being made when the wait
         # ran out has said nothing yet, and is told of as one that did not work.
         said = made.get("reply") or {}
-        return {"hero": None, "words": str(said.get("text") or "") or self._t("own.failed")}
+        asks = [
+            {"label": choice["label"], "answer": name}
+            for choice in said.get("choices") or []
+            for name, key in ANSWERS.items()
+            if choice.get("key") == key
+        ]
+        words = str(said.get("text") or "") or self._t("own.failed")
+        return {"hero": None, "words": words, "ask": asks}
 
     def _made(self, session: Session, player: Player, client_id: str) -> bool:
         """Whether the move with this id made a hero: its own reply says so."""

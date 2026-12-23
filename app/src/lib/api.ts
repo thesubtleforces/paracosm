@@ -394,6 +394,13 @@ function placed(at: string, why: string): { at?: string; why?: string } {
   return { ...(at ? { at } : {}), ...(at && why ? { why } : {}) };
 }
 
+/** One thing the game may ask back about a sentence, and what to send to answer so. */
+export type HeroAsk = { label: string; answer: string };
+
+/** What the game says to a sentence about a hero: the hero, or nobody and why, and
+ *  perhaps a question of its own with its answers (an older game sends none). */
+export type HeroAnswer = { hero: Playable | null; words: string; ask?: HeroAsk[] };
+
 export function newId(): string {
   const bytes = new Uint8Array(12);
   globalThis.crypto.getRandomValues(bytes);
@@ -513,16 +520,20 @@ export class Api {
    * Make a hero of the player's own from a sentence they wrote. Answers with the hero, or
    * with nobody and the Game Master's word on why not.
    */
-  async describeHero(
-    sentence: string,
-    agree: boolean = false,
-    id: string = newId(),
-  ): Promise<{ hero: Playable | null; words: string }> {
+  async describeHero(sentence: string, agree: boolean = false, id: string = newId()): Promise<HeroAnswer> {
     // A move like any other: it has an id of its own, so that one request sent twice
     // makes one hero. ``agree`` says the button pressed was the one that says "I am 18
     // or over", which the game shows to whoever has yet to say so.
     const asked = { id, sentence, agree };
-    return (await this.call<{ hero: Playable | null; words: string }>('POST', '/v1/hero', asked)).body;
+    return (await this.call<HeroAnswer>('POST', '/v1/hero', asked)).body;
+  }
+
+  /**
+   * Answer what the game asked back about a sentence (``HeroAnswer.ask``): one of the
+   * answers it offered, as it named them.
+   */
+  async answerHero(answer: string, id: string = newId()): Promise<HeroAnswer> {
+    return (await this.call<HeroAnswer>('POST', '/v1/hero', { id, answer })).body;
   }
 
   /** What to hand Apple, so that its answer is good for this install alone. */

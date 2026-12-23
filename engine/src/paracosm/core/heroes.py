@@ -13,7 +13,7 @@ import time
 from dataclasses import asdict, replace
 from typing import TYPE_CHECKING, Any
 
-from paracosm.core.actions import Action, Reply
+from paracosm.core.actions import Action, Choice, Reply
 from paracosm.core.deadline import Deadline
 from paracosm.core.outcome import TurnOutcome
 from paracosm.game.heroes import (
@@ -29,7 +29,7 @@ from paracosm.game.text import clean_prose, count_words
 from paracosm.game.verbs import best_at
 from paracosm.llm.base import LLMError
 from paracosm.llm.costs import BudgetExceeded
-from paracosm.safety.classifier import classify
+from paracosm.safety.classifier import Finding, classify
 from paracosm.store.tables import TableStore
 
 if TYPE_CHECKING:
@@ -42,6 +42,8 @@ MADE_A_DAY = 5  # how many times a day one player may ask a writer for a hero
 PENDING_AS = "pending_as"  # who a world being described is for, and which description
 PENDING_HERO = "pending_hero"  # the sentence of someone who has yet to say they may play
 BEGIN = "begin:hero"  # the tap that says so, under the card that asks for it
+WHICH = "own.which"  # asked of "I'm sixteen, a squire": is that you, or the hero?
+AGE_HERO, AGE_ME = "age:hero", "age:me"  # the two answers to it
 PAGE = "hero"  # what is said about a hero of their own is marked as this
 FORGET = ("forget", "none", "nobody", "off")
 
@@ -135,8 +137,12 @@ class Heroes:
             return None, "own.too_short"
         # The checks a described world gets: the lines nothing crosses, and the works whose
         # owners have asked not to be built on.
-        blocked = classify(sentence, "world_prompt") or self.engine.check_world_prompt(sentence)
-        if blocked is not None:
+        found = classify(sentence, "world_prompt")
+        if found is not None and found.category == "minor_player":
+            # "I'm sixteen, a squire": an age under 18, said as "I am". Theirs, or the
+            # hero's? They are asked which. Nobody is made of it either way.
+            return None, WHICH
+        if found is not None or self.engine.check_world_prompt(sentence) is not None:
             self.svc.events.log("turn.refused", player_id=action.player_id, where="hero")
             return None, "own.refused"
         if not self._take(action.player_id):
@@ -264,6 +270,43 @@ class Heroes:
         assert made is not None
         return made
 
+    def describing(self, store: TableStore, action: Action) -> bool:
+        """Whether an action's words describe someone to play: /hero and a sentence, or
+        the answer to "Who would you play?"."""
+        if action.kind == "command":
+            return str(action.data.get("name", "")).lower() == "hero"
+        return action.kind == "typed" and store.meta_get("awaiting") == AWAITING
+
+    def _wait(self, store: TableStore, action: Action) -> None:
+        """They have been asked for another sentence: in a chat, the next thing typed is
+        it. Not where a story is open, whose moves are typed; not over something else
+        that is being waited for; and not for a form, which asks again by itself."""
+        waited = store.meta_get("awaiting")
+        if action.data.get("form") or self.engine.story_open(store):
+            return
+        if waited in (None, AWAITING):
+            store.meta_set("awaiting", AWAITING)
+
+    def _which(self) -> TurnOutcome:
+        """You, or the hero? Asked when a sentence gives an age under 18 as "I am"."""
+        choices = (
+            Choice(key=AGE_HERO, label=self._t("own.which_hero"), emoji="🎭"),
+            Choice(key=AGE_ME, label=self._t("own.which_me"), emoji="🙋"),
+        )
+        said = Reply(kind="card", text=self._t("own.which"), choices=choices, extra={"page": PAGE})
+        return TurnOutcome(said)
+
+    def menu(self, store: TableStore, action: Action, key: str) -> TurnOutcome | None:
+        if key == AGE_HERO:
+            # The hero's age, then, and a hero is an adult. Said as any hero under 18 is.
+            self._wait(store, action)
+            return self._says(self._t("own.grown"))
+        if key == AGE_ME:
+            # Theirs: the account stops, in the fixed words it stops in anywhere.
+            said = Finding("minor_player", "said by the button under the question")
+            return TurnOutcome(self.engine.guard.answer(action, said, where="hero"))
+        return None
+
     def moved_on(self, store: TableStore, action: Action) -> None:
         """Asked who they would play, they did something else: the question is dropped.
         Only the very next thing typed is taken for an answer, never a line written
@@ -280,9 +323,12 @@ class Heroes:
             return asked
         hero, key = self.describe(action, text)
         if hero is None:
-            if key == "own.limit" and store.meta_get("awaiting") == AWAITING:
-                store.meta_set("awaiting", None)  # done for the day: nothing more is waited for
-            return self._says(self._t(key))
+            if key == "own.limit":
+                if store.meta_get("awaiting") == AWAITING:
+                    store.meta_set("awaiting", None)  # done for the day: nothing more is waited for
+            else:
+                self._wait(store, action)  # every other answer asks for another sentence
+            return self._which() if key == WHICH else self._says(self._t(key))
         if store.meta_get("awaiting") == AWAITING:
             store.meta_set("awaiting", None)
         return self._says(self.card(hero, "own.made"), made=True)

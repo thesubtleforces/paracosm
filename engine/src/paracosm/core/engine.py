@@ -640,6 +640,7 @@ class Engine:
             action,
             in_story=self._open_story(store) is not None,
             as_self=self.counter.waiting_for_a_note(store),
+            of_a_hero=self.heroes.describing(store, action),
         )
         if finding is not None:
             return TurnOutcome(self.guard.answer(action, finding))
@@ -1449,6 +1450,7 @@ class Engine:
             or self.shop.menu(turn, action, key)
             or self.commons.menu(action, key)
             or self.shelf.menu(store, turn, action, key)
+            or self.heroes.menu(store, action, key)
             or (self.walks.menu(action, key) if self.walks is not None else None)
         )
         if asked is not None:

@@ -29,11 +29,16 @@ class Guard:
     def __init__(self, services: Services) -> None:
         self.svc = services
 
-    def screen(self, action: Action, *, in_story: bool, as_self: bool = False) -> Finding | None:
+    def screen(
+        self, action: Action, *, in_story: bool, as_self: bool = False, of_a_hero: bool = False
+    ) -> Finding | None:
         """Read whatever words an action carries, before a model can.
 
         ``as_self`` says the player has been asked to speak for themselves (a note to the
-        maker), so their words are not their character's.
+        maker), so their words are not their character's. ``of_a_hero`` says they are
+        describing someone to play: "I'm sixteen" may then be the hero's age, as it may be
+        in a move of a story, and the game asks which (``core/heroes.py``). Said to be
+        real, it is theirs wherever it is said.
         """
         text = action.text.strip()
         if not text or action.data.get("unsupported"):
@@ -41,12 +46,16 @@ class Guard:
         if action.kind == "typed":
             if as_self or is_ooc(text) is not None:
                 context = "ooc"
+            elif of_a_hero:
+                context = "action"
             else:
                 # With no story open, a typed line is the player describing a world.
                 context = "action" if in_story else "world_prompt"
         elif action.kind == "command":
             name = str(action.data.get("name", "")).lower()
             context = "world_prompt" if name in BUILD_COMMANDS else "ooc"
+            if of_a_hero:
+                context = "action"
         else:
             return None
         return classify(text, context)
