@@ -10,6 +10,34 @@ the main changes are listed.
 
 ## 23 December 2026
 
+- `5f777d2` For the maker: a second reviewer read the day's code cold and found thirteen
+  faults. Twelve are fixed, each with a test (docs/research/2026-12-23-cold-read.md). The
+  most serious: in the app, making a hero went round the checks every move meets, so a
+  stopped account or a closed door could still reach a writer. One is yours to decide: a
+  hero described as I'm sixteen stops the account as a minor's, as any such line outside a
+  story does.
+- `5f777d2` /hero shows you who you have, and no longer takes the next thing you type for
+  someone new in their place. To play someone else, send /hero and a sentence about them in
+  one message.
+- `5f777d2` Someone who sends /hero before anything else is asked for the one tap that says
+  they are 18 or over, and then gets what they asked for. In the app the button under the
+  box reads Make them (I am 18 or over) until they have said so.
+- `5f777d2` If the game stops while a world you described is being written, the world is
+  there when it comes back. And carrying a story on after the terms have changed carries
+  that story on, with the same hero: it used to begin a new world.
+- `5f777d2` In a long story, someone new who shares a title with someone old (another
+  warden, another captain) stays someone new, and the people a saga remembers are the ones
+  the story was about, not the first six of the alphabet.
+- `5f777d2` Join the app to your Telegram account and your hero comes with you. It used to
+  be left behind.
+- `5f777d2` For the maker: the nightly check no longer raises an alarm at a scene that keeps
+  the rule about the hero's own words. Three kinds of sentence were being miscounted:
+  somebody else's line after you ask, marks round a name, and a promise still being waited
+  for.
+- `5f777d2` For the maker: three seasons of a world without end were played on real models
+  and read (49 cents). Its people, the others at work in it and the player's own aim all
+  held; what it showed is under A long story on real models in
+  docs/design/STORY-STRUCTURE.md.
 - `745f295` You can play someone of your own. In a chat, send /hero and a sentence about who
   they are (for example /hero a retired lighthouse keeper with a bad knee). In the app, tap
   Describe someone of your own under the faces where a story asks who you will be. The game
