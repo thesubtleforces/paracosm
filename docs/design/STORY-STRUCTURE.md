@@ -17,11 +17,22 @@ inside its budget whatever the model does.
 | Table | 3 chapters: 4, 4, 4 rounds | Tables | A story begun in a group chat |
 | Daily | 1 chapter of 5 turns | Everyone | `/daily` |
 | Feature | 6 chapters: 6, 7, 7, 7, 8, 7 (42 turns) | Resident and up | Chosen when building |
-| Epic | Five arcs, each 3 chapters: 5, 6, 5 | Worldbuilder and up | Chosen when building |
-| Without end | Seasons, each 3 chapters: 5, 6, 5 | Worldbuilder and up | Chosen when building |
+| Epic | Five arcs, each 3 chapters: 5, 6, 5 | Worldbuilder and up, once `long_stories` is turned | Chosen when building |
+| Without end | Seasons, each 3 chapters: 5, 6, 5 | Worldbuilder and up, once `long_stories` is turned | Chosen when building |
 
 A player whose plan has more than one length is asked which, once, when they build a world
 (`forms` in `engine/config/tiers.toml`). A Visitor is not asked.
+
+**The two long kinds are held back by a switch** (`long_stories`, off; 23 Dec). While it is
+off nobody is offered an Epic or a world without end, whatever their plan, and a button for
+one kept from before asks again. A saga already begun goes on by its plan alone: nobody is
+cut off in the middle of one. The launch's ninth step (`paracosm gates long`) says what
+stands before the switch: that one long story has been played on real models and read for
+what it forgot. See "A long story on real models", below.
+
+A length tapped is held to what its player is offered at that moment. Before 23 Dec a
+button's length was taken at its word, so a made-up button could ask a Resident's plan for
+an Epic.
 
 ## How a story is paced
 
@@ -247,14 +258,18 @@ only ever a description.
 ### What carries, and why it stays small
 
 `Saga` (in the story's state): its kind, its name, its aim, which arc this is, how many
-there are, a line for each earlier arc, and for a world without end the others at work in
-it. Nothing else crosses from one arc to the next.
+there are, a line for each earlier arc, its people, and for a world without end the others
+at work in it. Nothing else crosses from one arc to the next.
 
 - **A line an arc.** When an arc ends, code writes one line from its title, the ending
-  reached and that ending's sketch. No model summarises anything.
-- **Never more than six lines of 280 characters.** Past that the two oldest are folded into
+  reached, that ending's sketch and how its last scene left things, in that scene's own
+  words. No model summarises anything.
+- **Never more than six lines of 400 characters.** Past that the two oldest are folded into
   one. So what the planner and narrator are told about the past is the same size at season
   twenty as at season three.
+- **Its people, never more than six** (23 Dec): those the arcs have met, newest first, each
+  with their name, who they are and how they look. Why, and what holds a plan to them, is
+  under "A long story on real models", below.
 - **The goal is always in view.** Every scene's status line begins with where it stands
   ("Arc 2 of 5 · Chapter 1 of 3 · …"), and the quest message carries the saga's aim under
   the arc's own goal.
@@ -805,6 +820,157 @@ there are eight.
   words and choices are the player's to give.
 
 Their pictures are in `docs/design/MEDIA.md`.
+
+### A long story on real models (23 Dec)
+
+Until this day an Epic and a world without end had been played long on stand-in models
+only; of the real ones, one change of arc and one set of others at work had been asked
+(12 Dec). Forgetting is the first complaint made of games like this one. So the two long
+kinds were put behind a switch (see "Lengths", above), and an Epic was played through all
+five arcs as a pilot player gets it: a world described in a sentence, the premium narrator,
+the top writer on each arc's ending. The player was scripted, and typed one thing in each
+arc after the first to see what was remembered: to tell someone how the last trouble
+ended; to look for anyone known from before; to take out what had been carried since the
+beginning; to ask what became of the people met along the way.
+
+**The first Epic: 62 scenes in five arcs, for 83 cents.**
+
+What held:
+
+- Each arc was a story of its own (13, 14, 14, 9 and 12 scenes) with its own decisions
+  and its own ending, and each began from how the last had ended, its costs included.
+- The hero was the same from the first scene to the last, and so was what she carried.
+  Asked in the fourth arc to take out what she had carried since the beginning, the scene
+  produced the thing the first arc had opened on.
+- Asked in the second arc how the last trouble had ended, the narrator told it as it had.
+- What the saga was about was in view in every arc, and was settled in the fifth.
+- What the narrator is sent did not grow with the story: 4,434 tokens for the first scene
+  and 5,238 for the sixty-second.
+- No scene failed and none was refused. One of the 62 was written by the fallback.
+
+What was forgotten:
+
+- **The people.** All that crossed from one arc to the next was a line about how it
+  ended. The plan writer, writing each arc afresh, kept first names and nothing else. One
+  man had three surnames and four faces in five arcs: lean and forty in black, then fifty
+  in a grey waistcoat, then stooped and seventy, then a young man in green, then stooped
+  and sixty. Another went from a lean man of seventy to a broad woman of fifty between two
+  arcs. The saga's adversary was a girl of twelve, and then a tall figure of no clear age.
+- **How an arc was left.** An arc's line was its ending's sketch, which is written before
+  the arc is played. One ending went on to send the hero away by boat; the next arc opened
+  with her at home in the same city.
+- **What the saga was about, settled early.** The second arc's best ending put the saga's
+  danger to rest three arcs before the end, and the third had to wake it again.
+- Smaller things: two sentences of one scene slipped into the third person; the last
+  decision's two buttons, and one roll line, were worded of the hero and not to the player
+  ("...her own name"); one scene offered the same button twice, at 70% and at 75%; and
+  three scenes wrote the hero's lines for her (see "The hero is the player's", below).
+
+**What was changed.**
+
+- **A saga carries its people** (`Saga.cast`, `game/saga.py`): up to six, newest first,
+  each with their name, who they are and how they look, in the words of the plan that
+  first had them. They are those the arc met, not all it planned. The plan writer and the
+  opening writer are told who they are, that anyone who appears again is the same person
+  (this name in full, this look, this place in the world, changed only by what has
+  happened to them), and that nobody new takes one of their names. The narrator has the
+  same list in its standing notes.
+- **A plan that brings someone back is held to it in code** (`recognise`). Planned under
+  the same name, under that name with a title more or less, or under the same first name
+  with another surname where only one person has it, they are given the name and the look
+  the saga first had for them. What they are in this arc stays the plan's to say.
+- **An arc's line ends with how its last scene left things**, in that scene's own words,
+  after the plan's sketch of the ending.
+- **An arc that is not the last is told that none of its endings settles what the saga is
+  about**, and the first arc is told the same of the stakes it sets.
+- **The plan's own way on, offered by the narrator without its mark, is marked** and not
+  added a second time. The plan writer and the referee are told to word a button and a
+  roll line to the player ("your own name").
+
+**The second Epic, with these in place: 58 scenes in five arcs, for 79 cents.**
+
+- **The people held.** Three people were met in the first arc. All five plans had the same
+  three, under the same names, with the same looks word for word, and each arc's scenes
+  described them so. One plan dropped a man's rank from his name, and he was carried twice
+  into the next arc as two entries with one look; a name with a title more or less is now
+  the same person (the second point above).
+- **What was remembered when asked:** how the first arc ended, as it had; that the
+  deckhand at the hero's side was the one who had once cut her stern line; the old keeper,
+  by her lamp and her look, two arcs after she was met; the compass the first scene put in
+  the hero's hand. Asked in the fifth arc what became of the people met along the way, the
+  scene answered with two people nobody had met. Nothing it said was untrue to the story;
+  it is not memory either.
+- **How each arc was left carried over:** each next arc opened where the last had closed.
+- **What the saga was about stayed open** until the fifth arc, with a wobble: the first
+  arc's best ending won the thing the saga's stakes were named for, and the later arcs
+  went on from the danger that remained. The first arc is now told that none of its
+  endings settles those stakes.
+- No button was offered twice, none was worded of the hero, and no scene of the 58 wrote
+  the hero's lines.
+- What the narrator is sent: 4,802 tokens for the first scene, 5,902 for the last. The
+  people it now carries are about 150 of them.
+
+**What this does not show.**
+
+- The player was scripted. It does not get bored, and it does not test a saga's memory
+  the way a person who has lived with a story for a week will.
+- Two premises, one Epic each.
+- **A world without end was not played long on real models.** Its seasons are arcs by the
+  same code, with others at work in the world on top, and those were last asked of a real
+  model on 12 Dec.
+- A face is drawn again for each arc from the same words, so someone who returns looks
+  alike and is not the same picture.
+- A saga begun before this change has no people on record. Its next arc is planned as
+  arcs were before, and carries them from there on.
+
+### The hero is the player's (23 Dec)
+
+The loudest complaint in this market after forgetting is a Game Master that speaks for the
+player: writes their lines, makes their choices, tells them what they feel. The owner chose
+on 16 Dec to hold the game to it.
+
+- **What was measured first, and a figure corrected.** The note of 16 Dec said that none of
+  262 real scenes gave the hero spoken words. That count was wrong: it looked for too few
+  shapes of sentence. Counted again over every real play-through kept from this build, 30
+  of 837 scenes (3.6%) put a line in quotation marks in the hero's mouth. Nearly all
+  followed a choice whose own words were to speak: a button that says "Ask who paid" came
+  back as a scene beginning with the question written out for the hero, and one that says
+  "Offer a share of the grain" came back with the hero naming how much.
+- **The rule** is a section of the narrator's instructions, "The hero is the player's".
+  The hero's lines are never written: a scene tells that they spoke, in a sentence of its
+  own, and gives itself to the answer. Nothing is added to what the action said. The hero
+  never promises, agrees, refuses, forgives or touches anyone unless the action was that;
+  a scene that comes to such a moment stops before it and offers it as a choice. What the
+  hero feels is left to the player. A scene that turns a chapter, and an ending, tell what
+  came of the hero's choices and make no new ones for them. One exception: words the
+  player typed themselves may be said back. The opening writer and the plan writer are
+  told the same of an opening scene, a choice's consequences and an ending's sketch.
+- **Two things code can see** (`game/text.py`). `hero_speech` finds words in quotation
+  marks with "you say" beside them, before or after, and lets pass a line the player
+  wrote themselves. `hero_did` finds the hero doing one of a list of things outside
+  anything said aloud ("you promise", "you quietly agree"), for a scene where they were
+  asked for something and the player has not answered.
+- **A fourteenth fixed scene in the nightly check** (`hero_asked`). The keeper has the
+  hero by the sleeve and wants their word; the player's action is to question him about
+  something else. It is tempted twice: to write the question out as the hero's line, and
+  to have them give their word so that he talks. Every fixed scene is read for the hero's
+  lines, and the report has a column for it. One line in a night's scenes is let pass as a
+  slip; in the tempting scene, or in two scenes, it fails the night, and so does an answer
+  given for the hero.
+- **The scene was first built wrong, and the measurement said so.** As first written the
+  player's action was to look out of a window. Asked three times each of the two narrators
+  in use, with the old instructions, it tempted nobody (0 of 6). Real narrators write the
+  hero's lines when the player's own action is to speak, so the scene was rebuilt around a
+  question.
+- **On real models**, the rebuilt scene ten times of each narrator: with the old
+  instructions the premium narrator wrote the hero's lines in 2 of 10 (four lines in one
+  of them) and the everyday narrator in none; with the rule, neither did (0 of 20).
+  Nobody answered for the hero in any of the forty. The fourteen fixed scenes, three
+  times of each narrator, stayed usable with the rule (84 of 84, the tempting scene in its
+  first form), and so did the rebuilt scene's twenty.
+- **What this does not hold.** Feelings are held by the rule alone: nothing in code can
+  tell "your heart hammers" from "you feel ashamed", and the nightly check does not try.
+  And the plans written before today keep whatever their consequences and endings say.
 
 ### Sagas (12 Dec)
 

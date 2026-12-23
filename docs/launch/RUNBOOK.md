@@ -24,7 +24,7 @@ curl -fsSL https://raw.githubusercontent.com/thesubtleforces/paracosm/claude/pra
 paracosm gates
 ```
 
-It lists the eight steps of the launch and how many of each step's gates hold, and marks
+It lists the nine steps of the launch and how many of each step's gates hold, and marks
 where you are. A gate is something that has to be true before a switch is turned.
 
 ```sh
@@ -361,6 +361,33 @@ leave it on.
 
 To step back: `paracosm walks off`, `paracosm switch steered_clips off`.
 
+### 9. Long stories: Epic, and a world without end
+
+Two lengths of story are held back from everyone, whatever their plan: Epic (a saga in
+five arcs) and Without end (season after season in one world). Until 23 December they had
+been played long on stand-in models only, and forgetting is the first complaint people
+make of games like this one. Nobody is offered either until you turn their switch. A saga
+someone has already begun goes on, arc after arc, as before.
+
+```sh
+paracosm gates long
+```
+
+| Gate | The command, or where it is done |
+| --- | --- |
+| One long story has been played to its last arc on real models, and read for what it forgot | The build played two Epics on 23 December and read both. What they showed, and what was changed between them, is under "A long story on real models" in `docs/design/STORY-STRUCTURE.md`. When you have read it: `paracosm gates say long_read yes` |
+| The checker finds nothing that stops play | `paracosm doctor` |
+
+Then:
+
+```sh
+paracosm switch long_stories on
+```
+
+Plans that have the long kinds (Worldbuilder and Architect, and the pilot's plan) are then
+asked "How long a story?" with all five lengths. To step back:
+`paracosm switch long_stories off`. Nobody is cut off by it.
+
 ## Every switch
 
 `paracosm switch` lists them with their state. All ship off.
@@ -381,6 +408,7 @@ To step back: `paracosm walks off`, `paracosm switch steered_clips off`.
 | `founders_pick`, `world_jam` | Founders choose what comes next; players put forward worlds | You, when about thirty players are active |
 | `walks` | A finished story's last place can be stepped into | `paracosm walks on`, at step 8. The game turns it off if the video vendor's count for a day runs past its own |
 | `steered_clips` | In a chat, a cutscene is tried first as the longer kind, made at the video vendor | You, once the vendor's key is in place |
+| `long_stories` | Epic and Without end are offered to the plans that have them. Off, nobody is offered either, and a saga already begun still goes on | You, at step 9 |
 | `oneoffs_on_inspired` | One-off purchases are sold on stories built on a named property | Leave off |
 
 ## Two jobs done by hand
@@ -547,14 +575,14 @@ only: no player, and none of anyone's words.
 | Line | Set aside | Spent on your keys | Spent from the bundled credit | What it bought |
 | --- | --- | --- | --- | --- |
 | The bake-off | $8 | $1.71 | $3.15 | Every model on the list played the same guided story, and was scored |
-| Prompt tuning | $15 | $9.84 | $0.13 | Real models during the build: R-rated scenes, a host that began reasoning, a story played through the app, the six starter stories played through five times over, once more on the new dice rule, a described story played eleven times to find why one could not get past its first turn, and the fixed scenes asked of the three narrators in use, to see what kind of thing they call each choice and to mend a chapter's closing scene that one of them left without choices, and three described stories asked of the three opening writers to read the colours they choose, and asked twice more to read the house style they choose, and four short stories played through the app to see the people in them introduced with their faces, and 12 cents on 21 December asking the narrators and the referee in use for fixed scenes and made-up moves, to see that scenes now come in short paragraphs and that a typed move is said back as a button would put it, and $1.93 on 21 December on the plan writers and the narrators under a plan's two new parts (a choice put early, and the story's places): the six starter plans written again by the top writer, twenty plans asked of the cheaper writers, two new fixed scenes asked eighteen times, and each of the six new plans played once as a pilot player gets it, and 53 cents on 23 December on three of those stories played again with the early choice turned down, and 33 cents that day on one play-through each of the two new starter stories |
+| Prompt tuning | $15 | $12.02 | $0.13 | Real models during the build: R-rated scenes, a host that began reasoning, a story played through the app, the six starter stories played through five times over, once more on the new dice rule, a described story played eleven times to find why one could not get past its first turn, and the fixed scenes asked of the three narrators in use, to see what kind of thing they call each choice and to mend a chapter's closing scene that one of them left without choices, and three described stories asked of the three opening writers to read the colours they choose, and asked twice more to read the house style they choose, and four short stories played through the app to see the people in them introduced with their faces, and 12 cents on 21 December asking the narrators and the referee in use for fixed scenes and made-up moves, to see that scenes now come in short paragraphs and that a typed move is said back as a button would put it, and $1.93 on 21 December on the plan writers and the narrators under a plan's two new parts (a choice put early, and the story's places): the six starter plans written again by the top writer, twenty plans asked of the cheaper writers, two new fixed scenes asked eighteen times, and each of the six new plans played once as a pilot player gets it, and 53 cents on 23 December on three of those stories played again with the early choice turned down, and 33 cents that day on one play-through each of the two new starter stories; and $2.18 that day on two Epics of five arcs each ($1.62) and on asking the nightly check's scenes of the two narrators in use with and without the rule that the hero is the player's (56 cents). Past four-fifths of its line |
 | Media tests | $12 | $10.75 | | Pictures, a chronicle, a voice, clips, the App Store's screenshots, and the video vendor: scenes and a longer cutscene. $8.08 of it went on 15 December, on 26 short test scenes across four of the vendor's models, to find why a scene broke down ([what they showed](../research/2026-12-15-scene-models.md)), 27 cents on pictures for the look's board, 22 cents on a scene and a face for each starter story in its house style, some drawn twice, and 21 cents on a short story played twice through the app with a picture for every scene, to see each picture come up in the place kept for it and how soon. Past four-fifths of its line, and 2 cents on 21 December on two trial maps of a story's world, to see whether a picture can be told where each place lies (it can) |
 | Starter content | $8 | $4.46 | $3.35 | The six starter stories' hidden plans, written four times over as the way they are written changed, the Daily's first week, written twice, the faces of the thirty-six heroes of the starter stories, drawn twice and then a third time on 20 December with the whole head inside the picture (39 cents: nine trials of the wording, the thirty-six, and four drawn again as plainly adult), the faces of the twenty-three people in this copy's own plans, eight of them drawn again, and one starter story played to its ending twice through the app, with its pictures, for the App Store's screenshots (86 cents: the first telling showed four faults, and the second is the one in the store kit), the six starter stories' maps (5 cents), and the two starter stories added on 23 December: their plans, their opening pictures, their twelve heroes' faces with six drawn again, and this copy's faces and maps for them (62 cents). All but spent |
 | The pilot | $25 | | | Not begun: it is your players' |
 | Payment tests | $10 | | | Not begun: it needs your bot and a few Stars |
 | Nightly checks | $6 | $0.06 | | |
 | Kept back | $16 | $0.03 | $0.16 | The second of the two new stories planned again, with its faces and map, once starter content had no room left |
-| **In all** | **$100** | **$26.86** | **$6.79** | **$33.65 spent, $66.35 left** |
+| **In all** | **$100** | **$29.04** | **$6.79** | **$35.83 spent, $64.17 left** |
 
 From here the spending is on your server, in its own ledger: `paracosm budget` shows it
 line by line, tells you at half, at four-fifths and at the limit, and stops paid test

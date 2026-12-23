@@ -38,9 +38,11 @@ One of the two is put EARLY, at the close of a chapter that is not the last. Its
 
 The other is the finale's. Its "chapter" is 0, and its "taken" and "refused" are empty. A story of one chapter has this one alone.
 
-"lead" is the choice as the player will see it on a button in its scene: at most 6 words, starting with a verb ("Let the thief go"). It is something the hero can do in that very scene, with whoever it concerns present. It must make sense to someone who has played that far, and give away nothing they could not know by then.
+"lead" is the choice as the player will see it on a button in its scene: at most 6 words, starting with a verb ("Let the thief go"). It is something the hero can do in that very scene, with whoever it concerns present. It must make sense to someone who has played that far, and give away nothing they could not know by then. It speaks to the player, as every button does: "Sign with your own name", never "her own name" or "his".
 
 "endings": three, or two for a story with one flag. Each has an "id", a "title" and a "sketch" of how it plays out. "when" lists the flag values it needs. A sketch tells only of decisions its "when" names: if it shows a flag taken or refused, "when" gives that flag's value. Put the most specific ending first. The LAST ending must have an empty "when" list, so that every story can end: it is what follows when the hero refuses every flag.
+
+A "taken", a "refused" and a "sketch" tell what the world and its people do about what the hero chose. None of them gives the hero words to say or a feeling to have: those are the player's.
 
 The finale's choice decides the ending whichever way the early one went: for each value of the early flag, taking the finale's flag leads to a different ending from refusing it. Three endings that do this: the first needs both flags taken, the second needs the finale's flag alone, and the last needs nothing.
 

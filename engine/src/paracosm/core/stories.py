@@ -44,6 +44,7 @@ from paracosm.game.saga import (
     arc_word,
     factions_from,
     factions_request,
+    recognise,
 )
 from paracosm.game.spine import Spine
 from paracosm.game.worlds import World, new_campaign_state
@@ -292,6 +293,10 @@ class StoryMaker:
             spine = spine_from_plan(result.data, brief.world, brief.form)
         except PlanInvalid as bad:
             raise RetryLater(1.0, str(bad)) from bad
+        if brief.saga is not None and brief.saga.cast:
+            # An arc of a saga is planned with the people of the arcs before it. Whoever
+            # the plan brings back is held to the name and the look they had.
+            recognise(spine.people, brief.saga.cast)
         self.apply_plan(job.table_id, campaign_id, spine)
 
     def factions_job(self, job: Job) -> None:

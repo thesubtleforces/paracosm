@@ -238,6 +238,18 @@ class Faction:
 
 
 @dataclass
+class Known:
+    """Someone a saga has met, as the arcs after carry them: so that a name keeps its
+    face and its place in the world from one arc to the next. ``who`` and ``look`` are
+    the plan's own words for them from the arc that first met them."""
+
+    name: str
+    who: str = ""
+    look: str = ""
+    arc: int = 0  # the arc they were last part of
+
+
+@dataclass
 class Saga:
     """A story made of stories: an Epic's arcs, or the seasons of a world without end.
 
@@ -253,6 +265,9 @@ class Saga:
     arcs: int = 0  # how many there are in all; 0 for a saga with no end
     summaries: list[str] = field(default_factory=list)  # the arcs before this one, oldest first
     factions: list[Faction] = field(default_factory=list)
+    # The people of the arcs before this one, newest first. A saga begun before they were
+    # kept has none, and its next arc is planned as arcs were then.
+    cast: list[Known] = field(default_factory=list)
 
 
 @dataclass

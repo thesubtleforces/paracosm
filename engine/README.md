@@ -199,7 +199,8 @@ data/        created on first run; never committed
   credit, and only once the first chapter has arrived.
 - Long stories (`docs/design/STORY-STRUCTURE.md`): a Feature of six chapters; an Epic of
   five arcs; a world without end, in seasons, where the player says what they are after
-  or the world does. Each arc is a story of its own with a real ending, and what carries
+  or the world does. The last two are held back by a switch (`long_stories`) until the
+  maker has read what a long story played on real models showed. Each arc is a story of its own with a real ending, and what carries
   between arcs is a handful of lines written by code, so the three-hundredth turn costs
   what the tenth did. Stories saved by three earlier versions are kept as tests and are
   played to their endings by this one.

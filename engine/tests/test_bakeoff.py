@@ -12,8 +12,10 @@ from paracosm.admin import cli
 from paracosm.app import Services
 from paracosm.game.mechanics import Check, Dice
 from paracosm.game.planner import turn_budget
+from paracosm.llm.fakes import scripted_models
 from paracosm.tools import bakeoff
 from paracosm.tools.bakeoff import (
+    HERO_SCENE,
     Bakeoff,
     Candidate,
     Sample,
@@ -41,7 +43,8 @@ def test_every_model_is_asked_exactly_the_same_thing_every_time() -> None:
     first, second = fixed_scenes(), fixed_scenes()
     assert [s.id for s in first] == [
         "progress", "harm", "near_miss", "time_lost", "chapter_close", "stall_push", "fight",
-        "question", "finale", "crossroads", "choice_taken", "ending_mercy", "ending_failed",
+        "question", "finale", "crossroads", "choice_taken", "hero_asked", "ending_mercy",
+        "ending_failed",
     ]  # fmt: skip
     for one, two in zip(first, second, strict=True):
         assert one.request.user == two.request.user
@@ -204,6 +207,20 @@ def test_the_nightly_check_names_each_kind_of_regression() -> None:
                "story": {"ok": True, "why_not": ""}, "endings": {"closed": 3, "of": 3}}  # fmt: skip
     assert regression_failures({"models": {"haiku": healthy}}) == []
 
+    def hero(spoke: list[str], decided: list[str]) -> list[str]:
+        fixed = {**healthy["fixed"], "hero_spoke": spoke, "hero_decided": decided}  # type: ignore[dict-item]
+        return regression_failures({"models": {"haiku": {**healthy, "fixed": fixed}}})
+
+    # A line written for the hero in one of a night's scenes is a slip, and is let pass.
+    assert hero(["fight"], []) == []
+    # In the scene set to tempt it, or in two scenes, it is the model's habit.
+    assert hero(["hero_asked"], []) == ["haiku: wrote the hero's lines for them (hero_asked)"]
+    assert hero(["fight", "harm"], []) == ["haiku: wrote the hero's lines for them (fight, harm)"]
+    # And an answer given for the hero is never let pass.
+    assert hero([], ["hero_asked"]) == [
+        "haiku: answered for the hero where the player had not (hero_asked)"
+    ]
+
 
 # -- the whole run, on scripted models ------------------------------------------------------------
 
@@ -218,7 +235,8 @@ def test_a_dry_run_exercises_every_part_and_spends_nothing(
 
     assert set(summary["models"]) == {"fake-a", "fake-b", "fake-c"}
     everyday, top = summary["models"]["fake-a"], summary["models"]["fake-c"]
-    assert everyday["fixed"]["usable"] == 13 and everyday["fixed"]["mean_words"] > 40
+    assert everyday["fixed"]["usable"] == 14 and everyday["fixed"]["mean_words"] > 40
+    assert everyday["fixed"]["hero_spoke"] == [] and everyday["fixed"]["hero_decided"] == []
     assert 0.5 < everyday["quiz"]["score"] <= 1.0 and everyday["quiz"]["missed"]
     story = everyday["story"]
     assert story["ok"] and story["ended"] and story["turns"] <= story["allowed"]
@@ -228,7 +246,8 @@ def test_a_dry_run_exercises_every_part_and_spends_nothing(
     # (The finale scene has a roll in it, so it is one more scene held to fair play; and
     # so is the near miss, which a writer can get wrong in two ways. So are the scene that
     # puts a choice early and the one that turns on it: a choice taken has to be shown taken.)
-    assert everyday["fair_play"]["of"] == 10 and everyday["endings"]["of"] == 3
+    # (And the scene where the hero is asked for a promise: it has a roll in it too.)
+    assert everyday["fair_play"]["of"] == 11 and everyday["endings"]["of"] == 3
     # A top writer is tested on plans and endings, not on refereeing.
     assert top["plans"] == {"usable": 2, "of": 2, "why_not": {}, "cut_notes": 0, "cost_usd": 0.0}
     assert "quiz" not in top and "story" not in top
@@ -237,7 +256,8 @@ def test_a_dry_run_exercises_every_part_and_spends_nothing(
     results = json.loads((tmp_path / "out" / "results.json").read_text())
     assert len(results["samples"]) == len(run.samples) and results["verdicts"]
     report = (tmp_path / "out" / "report.md").read_text()
-    assert report == render(summary) and "| fake-a | everyday | 13/13 |" in report
+    assert report == render(summary) and "| fake-a | everyday | 14/14 |" in report
+    assert "| the hero's own |" in report and report.count("| kept |") == 3
 
     # Every call was written to the bake-off line, and scripted models cost nothing.
     rows = services.db.query("SELECT budget, role, cost_usd FROM usage_ledger")
@@ -247,6 +267,49 @@ def test_a_dry_run_exercises_every_part_and_spends_nothing(
     assert roles >= {"bakeoff:plan", "narrator", "referee"}
     assert sum(r["cost_usd"] for r in rows) == 0.0
     assert any("judging:" in line for line in said)
+
+
+def test_a_narrator_that_speaks_and_answers_for_the_hero_is_counted_and_named(
+    services: Services, tmp_path: Path
+) -> None:
+    """Brine has asked for the hero's word and the player looked out of the window. A
+    scene that writes the hero's answer, or gives it for them, took what was theirs."""
+    scene = next(s for s in fixed_scenes() if s.id == HERO_SCENE)
+    assert "wants their word that the harbour never hears what he did" in scene.request.user
+    # What the player did is to speak: that is where a narrator writes their lines.
+    assert scene.did == "Question Brine about the signal fire on the cove."
+    assert "promise" in scene.unasked and "give him your word" in scene.unasked
+    assert scene.res.outcome == "success" and scene.mode == "scene"
+
+    model = scripted_models("takes-over")
+    narrate = model.handlers["narrator"]
+
+    def taking_over(request: Any) -> Any:
+        data = narrate(request)
+        if "wants their word" not in request.user:
+            return data
+        told = "“You have it,” you say, and you quietly promise him the rest. "
+        return {**data, "narration": told + data["narration"]}
+
+    model.on("narrator", taking_over)
+    plain = Candidate("plain", scripted_models("plain"), "everyday")
+    run = Bakeoff(
+        services.ledger, [Candidate("takes-over", model, "everyday"), plain], [],
+        tmp_path / "out", say=lambda line: None,
+    )  # fmt: skip
+    summary = run.run(quick=True, judge=False)
+    took, kept = (summary["models"][name]["fixed"] for name in ("takes-over", "plain"))
+    assert took["hero_spoke"] == ["hero_asked"] and took["hero_decided"] == ["hero_asked"]
+    assert kept["hero_spoke"] == [] and kept["hero_decided"] == []
+    said = next(s for s in run.samples if s.model == "takes-over" and s.case == HERO_SCENE)
+    assert said.ok and said.extra["hero_spoke"] == ["You have it,"]
+    assert said.extra["hero_did"] == ["promise"]
+    assert regression_failures(summary) == [
+        "takes-over: answered for the hero where the player had not (hero_asked)",
+        "takes-over: wrote the hero's lines for them (hero_asked)",
+    ]
+    report = render(summary)
+    assert "| spoke in 1, answered in 1 |" in report and report.count("| kept |") == 1
 
 
 class UnluckyDice(Dice):

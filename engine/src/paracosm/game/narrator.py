@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from paracosm.game.kinds import DECIDE, OFFERED, OTHER, REFUSE, emoji_of, guess, kind_of, settle
@@ -1297,11 +1297,21 @@ def validate_scene(
                 key="", label=label, emoji=emoji_of(guess(label)), kind=guess(label),
                 stat="wits", difficulty="routine", risk="none", objective=target,
             )  # fmt: skip
-            if len(choices) >= MAX_CHOICES:
+            same = next(
+                (n for n, c in enumerate(choices) if c.label.lower() == label.lower()), None
+            )
+            if same is not None:
+                # The narrator offered the plan's own way on and did not mark it. It is
+                # marked, and not offered twice: played for real, a scene had the same
+                # button at 70% and at 75%.
+                choices[same] = replace(choices[same], objective=target)
+                repairs.append("goal_choice_marked")
+            elif len(choices) >= MAX_CHOICES:
                 choices[-1] = lead
+                repairs.append("goal_choice_added")
             else:
                 choices.append(lead)
-            repairs.append("goal_choice_added")
+                repairs.append("goal_choice_added")
         if spine is not None and mode in STAGED:
             choices = finale_choices(choices, put_now(state, decisions), spine, repairs)
         # Once more for what the plan's own words added: a lead or a decision may name

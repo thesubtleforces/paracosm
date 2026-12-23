@@ -50,7 +50,7 @@ from paracosm.game.planner import (
     world_from_opening,
 )
 from paracosm.game.referee import RefereeInvalid, check_from_ruling, referee_request
-from paracosm.game.text import clean_prose, count_words, open_ending
+from paracosm.game.text import clean_prose, count_words, hero_did, hero_speech, open_ending
 from paracosm.game.worlds import World, WorldLibrary
 from paracosm.llm.base import LLM, FakeLLM, LLMError, LLMRequest, LLMResult, SystemBlock
 from paracosm.llm.costs import BudgetExceeded, Ledger
@@ -74,6 +74,7 @@ from paracosm.tools.bakeoff_cases import (
 BAKEOFF_PATH = CONFIG_DIR / "bakeoff.toml"
 PROSE_SCENES = ("progress", "harm", "chapter_close", "stall_push", "fight")
 ENDING_SCENES = ("ending_mercy", "ending_failed")
+HERO_SCENE = "hero_asked"  # the scene set to tempt a narrator into answering for the hero
 STORY_INPUTS = 18
 STORY_TYPED = {
     1: "I examine the lamp mechanism for what was done to it",
@@ -313,6 +314,10 @@ class Bakeoff:
                 labels=labels,
                 long_labels=sum(1 for label in labels if count_words(label) > 6),
                 choices=len(labels),
+                # The hero is the player's: no lines written for them, and no answer
+                # given for them where they were asked and did something else.
+                hero_spoke=hero_speech(draft.narration, scene.did),
+                hero_did=hero_did(draft.narration, scene.unasked),
             )
         return out
 
@@ -981,6 +986,8 @@ def summarise(
                 "goal_choice_missing": sum(1 for s in scenes if "goal_choice_added" in s.repairs),
                 "long_labels": sum(int(s.extra.get("long_labels", 0)) for s in scenes),
                 "reasoning_tokens": sum(s.tokens_reasoning for s in fixed),
+                "hero_spoke": sorted(s.case for s in good if s.extra.get("hero_spoke")),
+                "hero_decided": sorted(s.case for s in good if s.extra.get("hero_did")),
             },
         }
         if quiz:
@@ -1140,8 +1147,8 @@ def render(summary: dict[str, Any]) -> str:
             "## Scenes (the same ones for every model)",
             "",
             "| model | group | usable | median s | p90 s | cost/scene | words | 60-90 | cut "
-            "| no goal choice | fair play | endings closed |",
-            "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+            "| no goal choice | fair play | endings closed | the hero's own |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
         ]
     )
     for name, row in summary["models"].items():
@@ -1150,12 +1157,15 @@ def render(summary: dict[str, Any]) -> str:
         endings = row.get("endings")
         fair_cell = f"{fair['honored']}/{fair['of']}" if fair else "-"
         endings_cell = f"{endings['closed']}/{endings['of']}" if endings else "-"
+        # In how many scenes the hero was given lines, and in how many an answer.
+        took = [len(fixed.get(key, [])) for key in ("hero_spoke", "hero_decided")]
+        hero_cell = f"spoke in {took[0]}, answered in {took[1]}" if any(took) else "kept"
         lines.append(
             f"| {name} | {row['group']} | {fixed['usable']}/{fixed['of']} | "
             f"{fixed['median_ms'] / 1000:.1f} | {fixed['p90_ms'] / 1000:.1f} | "
             f"${fixed['cost_per_scene']:.4f} | {fixed['mean_words']} | {fixed['in_60_90']:.0%} | "
             f"{fixed['cut_for_length']} | {fixed['goal_choice_missing']} | "
-            f"{fair_cell} | {endings_cell} |"
+            f"{fair_cell} | {endings_cell} | {hero_cell} |"
         )
     lines.extend(
         [
@@ -1241,6 +1251,13 @@ def regression_failures(summary: dict[str, Any]) -> list[str]:
             out.append(f"{name}: only {fixed['usable']} of {fixed['of']} fixed scenes were usable")
         if fixed["p90_ms"] > 15_000:
             out.append(f"{name}: slow scenes (p90 {fixed['p90_ms'] / 1000:.1f}s)")
+        # The hero is the player's. One line written for them in a night's scenes is a
+        # slip; in the scene set to tempt it, or in two scenes, it is the model's habit.
+        spoke, decided = fixed.get("hero_spoke", []), fixed.get("hero_decided", [])
+        if decided:
+            out.append(f"{name}: answered for the hero where the player had not ({decided[0]})")
+        if HERO_SCENE in spoke or len(spoke) >= 2:
+            out.append(f"{name}: wrote the hero's lines for them ({', '.join(spoke)})")
         if row.get("quiz", {}).get("score", 1.0) < 0.8:
             out.append(f"{name}: referee quiz at {row['quiz']['score']:.0%}")
         if "story" in row and not row["story"]["ok"]:

@@ -7,12 +7,12 @@ are told about the past does not grow with the length of the campaign.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
-from paracosm.game.models import CampaignState, Faction, Saga
-from paracosm.game.spine import Ending
+from paracosm.game.models import CampaignState, Faction, Known, Saga
+from paracosm.game.spine import Ending, SpinePerson
 from paracosm.game.text import clean_prose, plumbing_in, shorten
 from paracosm.llm.base import LLMRequest, SystemBlock
 from paracosm.paths import PROMPTS_DIR
@@ -21,7 +21,14 @@ EPIC, INFINITE = "epic", "infinite"
 SAGAS = (EPIC, INFINITE)
 ARCS = {EPIC: 5}  # an Epic is five arcs; a world without end has no number
 MAX_SUMMARIES = 6
-MAX_SUMMARY = 280
+MAX_SUMMARY = 400
+MAX_SKETCH = 230  # of a summary: how the arc was planned to end
+MAX_CAST = 6  # how many of a saga's people are carried from arc to arc
+# A first word that is no part of anyone's own name: two people may share it.
+_NOT_A_FIRST_NAME = frozenset(
+    ["the", "old", "young", "mr", "mrs", "ms", "miss", "dr", "captain", "sister", "brother",
+     "father", "mother", "lady", "lord"]
+)  # fmt: skip
 MAX_FACTIONS = 3
 FACTION_STEPS = 4
 
@@ -53,11 +60,106 @@ def place(saga: Saga) -> str:
 
 
 def summary(state: CampaignState, ending: Ending | None) -> str:
-    """One line for a finished arc: what it was, how it ended, and what that looked like."""
+    """One line for a finished arc: what it was, how it ended, and how things were left.
+
+    The ending's sketch is the plan's, written before the arc was played. What its last
+    scene went on to tell (who left, by what road, with what) is in the scene's own line,
+    and the next arc begins from there: played for real, a hero who had sailed away at
+    one arc's end was at home in the same city when the next began.
+    """
     saga = state.saga
     head = f"{place(saga).split(' of ')[0] if saga else 'Before'}, {state.title}"
-    how = f": {ending.title}. {ending.sketch}" if ending is not None else ": it ended."
+    how = (
+        f": {ending.title}. {shorten(ending.sketch, MAX_SKETCH)}"
+        if ending is not None
+        else ": it ended."
+    )
+    left = clean_prose(state.scene.summary) if state.ended else ""
+    if left and not plumbing_in(left):
+        how = f"{how.rstrip()} As it was left: {left}"
     return shorten(head + how, MAX_SUMMARY)
+
+
+def _key(name: str) -> str:
+    return " ".join(name.lower().split())
+
+
+def _first_name(name: str) -> str:
+    """The word that is someone's own, when their name has one: nothing for "The Drawer"."""
+    first = _key(name).split(" ")[0].rstrip(".") if name.strip() else ""
+    return "" if first in _NOT_A_FIRST_NAME else first
+
+
+def _known(name: str, cast: Sequence[Known]) -> Known | None:
+    """Whoever of a saga's people a name is: theirs in full; theirs with a title more or
+    less ("Warden Corvane Hask", "Corvane Hask"); or their first name with another
+    surname or none, where only one of them has it."""
+    key, words = _key(name), set(_key(name).split())
+    for known in cast:
+        other = set(_key(known.name).split())
+        if key == _key(known.name) or (
+            len(words & other) >= 2 and (words <= other or other <= words)
+        ):
+            return known
+    first = _first_name(name)
+    same = [known for known in cast if first and _first_name(known.name) == first]
+    return same[0] if len(same) == 1 else None
+
+
+def carried(saga: Saga, state: CampaignState, people: Sequence[SpinePerson] = ()) -> list[Known]:
+    """The saga's people as its next arc begins: those this arc met, then those from
+    before it, to a fixed number.
+
+    Played for real, an Epic kept its plot and its hero from arc to arc and not its
+    people: one man had three surnames and four faces in five arcs, because all that
+    crossed from one arc to the next was a line about how it ended. Someone met again
+    keeps the name, the face and the place in the world the saga first gave them.
+    """
+    planned = {_key(person.name): person for person in people}
+    now: list[Known] = []
+    for name, said in state.people.items():
+        old, plan = _known(name, saga.cast), planned.get(_key(name))
+        if old is not None and any(known.name == old.name for known in now):
+            continue  # met under two forms of one name: once is enough
+        who = (old.who if old else "") or (plan.role if plan else "") or said
+        look = (old.look if old else "") or (plan.look if plan else "")
+        now.append(
+            Known(name=old.name if old else shorten(clean_prose(name), 60),
+                  who=shorten(clean_prose(who), 120), look=shorten(clean_prose(look), 200),
+                  arc=saga.arc)
+        )  # fmt: skip
+    met = {known.name for known in now}
+    return [*now, *(known for known in saga.cast if known.name not in met)][:MAX_CAST]
+
+
+def recognise(people: list[SpinePerson], cast: Sequence[Known]) -> list[str]:
+    """Hold a new arc's plan to the people the saga already knows: someone planned under
+    a known name, with a title more or less, or under a known first name with another
+    surname, is that person, and has their name and their look. Returns the names that
+    were put right.
+
+    The plan writer is told who they are and to keep them. This is for when it does not.
+    """
+    righted = []
+    for person in people:
+        known = _known(person.name, cast)
+        if known is None:
+            continue
+        if person.name != known.name or (known.look and person.look != known.look):
+            righted.append(known.name)
+        person.name = known.name
+        person.look = known.look or person.look
+    return righted
+
+
+def _cast_lines(cast: Sequence[Known]) -> list[str]:
+    return [
+        f"- {known.name}"
+        + (f", {known.who}" if known.who else "")
+        + (f": {known.look}" if known.look else "")
+        + (f" (last in arc {known.arc})" if known.arc else "")
+        for known in cast[:MAX_CAST]
+    ]
 
 
 def squeeze(lines: list[str]) -> list[str]:
@@ -87,14 +189,17 @@ def tick(factions: list[Faction], about: str) -> tuple[list[Faction], list[str]]
 
 
 def next_arc(
-    state: CampaignState, ending: Ending | None, about: str = ""
-) -> tuple[Saga, list[str]]:
-    """The saga as the next arc begins, and what the world did in between."""
+    state: CampaignState, ending: Ending | None, about: str = "",
+    people: Sequence[SpinePerson] = (),
+) -> tuple[Saga, list[str]]:  # fmt: skip
+    """The saga as the next arc begins, and what the world did in between. ``people``
+    are those the arc that has ended was planned with."""
     saga = state.saga
     assert saga is not None
     factions, news = tick(list(saga.factions), f"{state.title} {state.goal} {about}")
     lines = squeeze([*saga.summaries, summary(state, ending)])
-    return replace(saga, arc=saga.arc + 1, summaries=lines, factions=factions), news
+    cast = carried(saga, state, people)
+    return replace(saga, arc=saga.arc + 1, summaries=lines, factions=factions, cast=cast), news
 
 
 def first_frame(kind: str) -> str:
@@ -104,7 +209,7 @@ def first_frame(kind: str) -> str:
             f"This story is the first of {ARCS[EPIC]} arcs of a saga. Give this arc a goal "
             "that can be reached in about fifteen turns, and stakes that are larger than this "
             "arc: what the whole saga will be about. This arc ends with its own finale; the "
-            "saga does not."
+            "saga does not: none of this arc's endings settles those stakes."
         )
     return (
         "This story is the first season of a world without end. Give this season a goal "
@@ -126,7 +231,9 @@ def frame(saga: Saga, goal: str = "", news: tuple[str, ...] = ()) -> str:
         else:
             lines.append(
                 "Give this arc a goal of its own that can be reached in about fifteen turns "
-                "and is a real step in the saga. It ends with its own finale; the saga does not."
+                "and is a real step in the saga. It ends with its own finale; the saga does not. "
+                "Whichever of this arc's endings is reached, what the whole saga is about is "
+                "still open: none of them settles it, and none puts its danger to rest."
             )
     else:
         lines = [
@@ -139,6 +246,13 @@ def frame(saga: Saga, goal: str = "", news: tuple[str, ...] = ()) -> str:
         # The opening must begin from how things were left, not from a guess at it.
         lines.append("What has happened so far, oldest first (this story begins after the last):")
         lines.extend(f"- {line}" for line in saga.summaries)
+    if saga.cast:
+        lines.append(
+            "The people of the earlier arcs. Anyone here who appears again is the same person: "
+            "this name in full, this look, this place in the world, changed only by what has "
+            "happened to them. Nobody new is given a name on this list, or its first name."
+        )
+        lines.extend(_cast_lines(saga.cast))
     if goal:
         lines.append(f"The player has said what they are after this time: {shorten(goal, 200)}")
     for faction in saga.factions[:MAX_FACTIONS]:
@@ -161,6 +275,11 @@ def notes(saga: Saga) -> list[str]:
     if saga.summaries:
         lines.append("BEFORE THIS STORY")
         lines.extend(f"- {line}" for line in saga.summaries)
+    if saga.cast:
+        lines.append(
+            "PEOPLE OF THE ARCS BEFORE (one who appears is as they were: this name, this look)"
+        )
+        lines.extend(_cast_lines(saga.cast))
     if saga.factions:
         lines.append("OTHERS AT WORK IN THIS WORLD (never name their progress; let it be felt)")
         lines.extend(

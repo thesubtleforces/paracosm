@@ -60,6 +60,8 @@ from paracosm.game.text import (
     close_quote,
     count_words,
     first_namings,
+    hero_did,
+    hero_speech,
     leak_in,
     looks_like_refusal,
     paragraphed,
@@ -398,6 +400,26 @@ def test_a_beat_the_narrator_was_told_to_play_is_not_a_leak() -> None:
     spoiled = scene(narration=f"{scene()['narration']} {SPINE.truth}")
     with pytest.raises(SceneInvalid):  # being asked for one beat does not unlock the rest
         validate_scene(spoiled, state=state, spine=SPINE, character=hero, res=res, revealed=asked)
+
+
+def test_the_plans_own_way_on_is_marked_where_it_is_offered_and_never_offered_twice() -> None:
+    """Played for real, a scene had the same button twice, at 70% and at 75%: the narrator
+    had offered the plan's own way on without marking it, and the game added it again."""
+    state, hero = fresh()
+    res = rolled(state, hero, 15)
+    lead = SPINE.objective("lamp_faults").lead
+    data = scene()
+    for choice in data["choices"]:
+        choice["objective"] = "none"
+    data["choices"][1]["label"] = lead.upper()  # the same words, however they are cased
+    draft = checked(data, state, hero, res)
+    labels = [c.label.lower() for c in draft.choices]
+    assert labels.count(lead.lower()) == 1 and len(labels) == len(data["choices"])
+    assert [c.objective for c in draft.choices].count("lamp_faults") == 1
+    assert draft.choices[1].objective == "lamp_faults"
+    # It keeps the test the narrator committed it to: only the mark is the game's.
+    assert draft.choices[1].stat == data["choices"][1]["stat"]
+    assert "goal_choice_marked" in draft.repairs and "goal_choice_added" not in draft.repairs
 
 
 def test_a_goal_advancing_choice_is_added_when_the_narrator_offers_none() -> None:
@@ -1114,6 +1136,41 @@ def test_the_storys_record_names_nobody_the_player_has_not_met() -> None:
     # With no plan there is nobody to be a stranger.
     bare = validate_scene(seen, state=state, spine=None, character=hero, res=res)
     assert "Corin Vale" in bare.journal
+
+
+def test_the_game_master_is_told_that_the_hero_is_the_players() -> None:
+    """Counted over every real play-through kept, one scene in thirty wrote a line for the
+    hero, nearly always after a choice whose own words were to speak."""
+    told = (PROMPTS_DIR / "narrator.md").read_text(encoding="utf-8")
+    start = told.index("# The hero is the player's\n")
+    rule = told[start : told.index("\n# ", start + 1)]
+    for part in (
+        "The player decides what their hero does, says, wants and feels.",
+        "Never write the hero's lines.",
+        'in a sentence of your own with no quotation marks ("You ask who paid."',
+        "Quotation marks are for everyone else.",
+        "words the player typed themselves may be said back as they wrote them",
+        "Add nothing to what the action said.",
+        "They never promise, agree, refuse, forgive, confess, threaten, take a side, or touch "
+        "anyone in tenderness or in anger, unless the action was exactly that.",
+        'A scene that comes to such a moment stops before it and offers it in "choices".',
+        "Do not tell the player what the hero feels, wants or makes of it all.",
+        "They make no new choices for the hero off the page.",
+    ):
+        assert part in rule, part
+    # The two who write before the narrator does are told the same of what they write.
+    opening = (PROMPTS_DIR / "opening.md").read_text(encoding="utf-8")
+    assert "It gives the hero nothing to say in quotation marks and nothing to feel" in opening
+    plan = (PROMPTS_DIR / "planner.md").read_text(encoding="utf-8")
+    assert (
+        'A "taken", a "refused" and a "sketch" tell what the world and its people do about '
+        "what the hero chose. None of them gives the hero words to say or a feeling to have"
+    ) in plan
+    # And a button, and the line beside a roll, speak to the player: seen for real as
+    # "Sign with her own name" and "Ask what became of the people she knew".
+    assert 'It speaks to the player, as every button does: "Sign with your own name"' in plan
+    referee = (PROMPTS_DIR / "referee.md").read_text(encoding="utf-8")
+    assert 'It speaks to the player: what is the character\'s is "your"' in referee
 
 
 def test_the_narrator_is_told_when_someone_counts_as_introduced() -> None:
@@ -2753,3 +2810,59 @@ def test_a_scripted_story_plays_to_its_ending_in_a_terminal(
     assert "If it goes wrong: choice 1 gets you hurt · choice 2 costs you time" in out
     assert "== The Light Returns ==" in out and "Tell another story" in out
     assert out.count("==") == 2  # one ending, shown once
+
+
+# -- the hero's own voice ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("told", "lines"),
+    [
+        # A tag after the line, a tag before it, and a line that goes on after its tag.
+        ("“No,” you say. “I work alone.” Brine spits.", ["No,", "I work alone."]),
+        ("“Then I walk,” you tell the keeper.", ["Then I walk,"]),
+        ("You tell the keeper, “Then I walk.”", ["Then I walk."]),
+        ('"Why did the lamp go dark?" you ask.', ["Why did the lamp go dark?"]),
+        ("“Mira!” you call down the stair, and nothing answers.", ["Mira!"]),
+        ("You hear yourself say, 'I'll stay.'", ["I'll stay."]),
+        ("‘Don’t,’ you whisper.", ["Don’t,"]),
+        ("You say at last to the old keeper: “Light it.”", ["Light it."]),
+        # Told, and not written for them: this is how a scene says the hero spoke.
+        ("You ask after the bell, and the keeper shrugs. “Gone,” he says.", []),
+        ("You say yes. The keeper lays the chain in your hand.", []),
+        ("You say nothing. “Then we wait,” Brine says.", []),
+        # Somebody else's line, with "you" in it or beside it.
+        ("“You say that now,” Brine laughs. “Ask me again at dawn.”", []),
+        ("“Tell me,” you hear Brine say.", []),
+        ("“Hold still.” You lie flat against the boards.", []),
+        ("“Forgive me,” she says, not quite looking at you. Say what you like.", []),
+        ("The keeper’s, you say to yourself, is a hard life.", []),
+    ],
+)
+def test_a_line_put_in_the_heros_mouth_is_found_and_one_only_told_of_is_not(
+    told: str, lines: list[str]
+) -> None:
+    assert hero_speech(told) == lines
+
+
+def test_words_the_player_wrote_themselves_may_be_said_back() -> None:
+    told = "“I work alone,” you say, and Brine’s face closes. “Then go,” he says."
+    assert hero_speech(told) == ["I work alone,"]
+    assert hero_speech(told, typed='I tell him "I work alone" and turn for the stair') == []
+    # A name the choice itself gave them to say is theirs as well.
+    assert hero_speech("“Brine,” you tell the dark stair.", typed="Call Brine's name") == []
+    # But not a line the scene made up beside what they wrote.
+    assert hero_speech("“I work alone,” you say. “Always have.”", typed="I work alone") == [
+        "Always have."
+    ]
+
+
+def test_an_answer_given_for_the_hero_is_found_outside_what_anyone_says() -> None:
+    asked = ("promise", "swear", "nod", "give him your word")
+    assert hero_did("You promise. Brine lets go of your sleeve.", asked) == ["promise"]
+    assert hero_did("You quietly give him your word, and he sags.", asked) == ["give him your word"]
+    assert hero_did("Brine waits. You nod, once.", asked) == ["nod"]
+    # Asked of them, wondered at, or done by someone else: none of it is the hero's answer.
+    assert hero_did("“Swear it. Say you promise,” Brine hisses.", asked) == []
+    assert hero_did("You could swear the lantern has moved.", asked) == []
+    assert hero_did("Brine nods at the window. A promise hangs between you.", asked) == []

@@ -315,3 +315,20 @@ window_days = 28
   check = "econ"
   say = "On measured costs, with scenes in them, a typical month still keeps half"
   how = "paracosm econ --measured"
+
+[[step]]
+id = "long"
+name = "Long stories: Epic, and a world without end"
+turn = "paracosm switch long_stories on"
+window_days = 28
+
+  [[step.gate]]
+  id = "long_read"
+  word = true
+  say = "One long story has been played to its last arc on real models, and read for what it forgot"
+  how = "read \"A long story on real models\" in docs/design/STORY-STRUCTURE.md"
+
+  [[step.gate]]
+  id = "doctor"
+  check = "doctor"
+  say = "The checker finds nothing that stops play"

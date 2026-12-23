@@ -423,6 +423,89 @@ def without_faults(text: str, secrets: Iterable[str]) -> tuple[str, list[str]]:
     return _BLANK_LINES_RE.sub("\n\n", kept).strip(), cut
 
 
+# -- the hero's own voice --------------------------------------------------------------------
+
+# How a line of speech is pinned on the hero: "you say", "you tell him", "you hear yourself ask".
+_SPEAKS = (
+    "say|tell|ask|answer|reply|whisper|shout|call|murmur|mutter|add|begin|offer|admit|agree|"
+    "insist|snap|breathe|venture|counter|respond|continue|announce|declare|warn|promise|"
+    "manage|blurt|hiss|growl|yell|cry|plead|lie|confess|explain|repeat|echo|croak|rasp|demand|"
+    "suggest|finish"
+)
+_WORDS_ON = r"(?:[ \t]+[\w’'-]+){0,8}"  # "you tell the old keeper", "you say at last"
+# After the mark that closes it: “No,” you say. A sentence of its own does not count ("Hold
+# still." You lie flat.): a tag carries on in lower case from the words it tags.
+_SAID_AFTER = re.compile(
+    rf"(?<=\S)([”\"’'])(?:[ \t]*,[ \t]*|[ \t]+)you[ \t]+(?:hear yourself[ \t]+)?(?:{_SPEAKS})\b"
+)
+# What goes on after such a tag, in marks of its own: “No,” you say. “I work alone.”
+_SAID_ON = re.compile(rf"{_WORDS_ON}[.,][ \t]+([“\"‘'])(?=\S)")
+# Before the mark that opens it: You tell the keeper, “Then I walk.”
+_SAID_BEFORE = re.compile(
+    rf"\b[Yy]ou[ \t]+(?:hear yourself[ \t]+)?(?:{_SPEAKS}){_WORDS_ON}[,:]?[ \t]+([“\"‘'])(?=\S)"
+)
+_OPENS = {"”": "“", "’": "‘", '"': '"', "'": "'"}
+_CLOSES = {opening: closing for closing, opening in _OPENS.items()}
+_NOT_LETTERS = re.compile(r"[^a-z0-9]+")
+
+
+def _quoted_before(text: str, closing_at: int) -> str:
+    """The words a closing mark closes, as nearly as they can be found."""
+    start = text.rfind(_OPENS[text[closing_at]], 0, closing_at)
+    return text[start + 1 : closing_at] if start >= 0 else text[:closing_at]
+
+
+def _quoted_after(text: str, opening_at: int) -> str:
+    """The words an opening mark opens. An apostrophe inside a word closes nothing:
+    ‘Don’t,’ has three marks and one line."""
+    closing = _CLOSES[text[opening_at]]
+    end = text.find(closing, opening_at + 1)
+    while end >= 0 and text[end - 1].isalpha() and text[end + 1 : end + 2].isalpha():
+        end = text.find(closing, end + 1)
+    return text[opening_at + 1 : end] if end >= 0 else text[opening_at + 1 :]
+
+
+def hero_speech(narration: str, typed: str = "") -> list[str]:
+    """The lines a scene puts in the hero's own mouth: words in quotation marks with "you
+    say" beside them. What the hero says is the player's to give, so a scene tells that
+    they spoke ("you ask after the bell") and never writes their lines for them.
+
+    ``typed`` is what the player wrote for this turn: words they put there themselves
+    are theirs, and a scene may say them back.
+    """
+    theirs = _NOT_LETTERS.sub(" ", typed.lower())
+    found: list[str] = []
+
+    def keep(line: str) -> None:
+        said = _NOT_LETTERS.sub(" ", line.lower()).strip()
+        if said and said not in theirs and line not in found:
+            found.append(line)
+
+    for tag in _SAID_AFTER.finditer(narration):
+        keep(_quoted_before(narration, tag.start(1)))
+        more = _SAID_ON.match(narration, tag.end())
+        if more is not None:
+            keep(_quoted_after(narration, more.start(1)))
+    for tag in _SAID_BEFORE.finditer(narration):
+        keep(_quoted_after(narration, tag.start(1)))
+    return found
+
+
+_SAID_ALOUD = re.compile(r"“[^”]*”|\"[^\"]*\"")
+
+
+def hero_did(narration: str, acts: Iterable[str]) -> list[str]:
+    """Which of ``acts`` a scene has the hero do, outside anything said aloud: "you
+    promise", "you quietly agree". For a scene in which the hero has been asked for
+    something and the player has not answered: whichever way it went, it was theirs."""
+    told = _SAID_ALOUD.sub(" ", narration)
+    return [
+        act
+        for act in acts
+        if re.search(rf"\byou\s+(?:\w+ly\s+)?{re.escape(act)}\b", told, re.IGNORECASE)
+    ]
+
+
 _OPEN_ENDING = re.compile(
     "|".join(
         (

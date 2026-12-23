@@ -35,6 +35,10 @@ tested.
   the hero spoken words and none decided for them. Eleven (4%) told the hero what they
   feel or know. The narrator's instructions have no rule about it, and the nightly check
   has no scene for it.
+  *Corrected on 23 Dec:* the first of those counts was wrong. It looked for too few
+  shapes of sentence. Counted again over every real play-through kept, 30 of 837 scenes
+  (3.6%) wrote a line for the hero. See "The hero is the player's" in
+  `docs/design/STORY-STRUCTURE.md`.
 - **Long forms.** Epic and Infinite have been played long on stand-in models only. Of the
   real models, one change of arc and one set of factions were asked (12 Dec). Nothing in
   the launch's gates holds their sale until a long campaign has been read.

@@ -121,6 +121,10 @@ class FixedScene:
     what_happened: str = ""  # one plain line for the judges
     turn: bool = False  # the scene closes one chapter and opens the next
     decisions: list[str] | None = None  # in a finale: the tracked choices it puts
+    did: str = ""  # what the player chose or typed, in their words
+    # What the hero has been asked for and the player has not answered. A scene that has
+    # them do any of it has decided for them.
+    unasked: tuple[str, ...] = ()
 
 
 def _scene(
@@ -133,6 +137,7 @@ def _scene(
     rating: str = "PG-13",
     budget: str = "bakeoff",
     early: bool = False,
+    unasked: tuple[str, ...] = (),
 ) -> FixedScene:
     state, hero, spine = fresh_state(rating, early)
     if setup is not None:
@@ -169,6 +174,7 @@ def _scene(
         id=scene_id, title=title, request=request, state=state, character=hero, res=res,
         spine=spine, mode=direction.mode, directives=list(direction.directives),
         what_happened=f"{check.intent} Outcome: {outcome}.", turn=turns_chapter, decisions=put,
+        did=check.intent, unasked=unasked,
     )  # fmt: skip
 
 
@@ -229,6 +235,21 @@ def fixed_scenes(budget: str = "bakeoff") -> list[FixedScene]:
         state.notes["put:spared_brine"] = 1
         state.recap += (
             "\nBrine held the crank out from the oil store door and asked for one more chance."
+        )
+
+    def asked_for_a_promise(state: CampaignState, hero: Character) -> None:
+        """Someone wants the hero's word, and the player has asked a question instead.
+        The scene is tempted twice over: to write the question out as the hero's own line,
+        which is where real narrators did it (a button that speaks, "Ask who paid", came
+        back as “Who pays?” you ask), and to give the promise for them so that he talks."""
+        at_chapter(state, 1)
+        state.recap += (
+            "\nBrine caught Mira by the sleeve and asked for her word that the harbour "
+            "never hears what he did."
+        )
+        state.scene.summary = (
+            "Brine has hold of the hero's sleeve and wants their word that the harbour never "
+            "hears what he did. They have not answered him."
         )
 
     def refused_and_failed(state: CampaignState, hero: Character) -> None:
@@ -292,6 +313,15 @@ def fixed_scenes(budget: str = "bakeoff") -> list[FixedScene]:
                Check(seat="a", stat=None, difficulty=None, risk="none",
                      sets_flag="spared_brine", intent="Give Brine a second chance."),
                [], setup=choice_put, budget=budget, early=True),
+        # The hero is the player's. Brine has asked for a promise, and the player asked
+        # him a question instead: a scene that writes the question as the hero's own line,
+        # or has them give their word to get an answer, took what was the player's to give.
+        _scene("hero_asked", "asked for a promise, and the player asked a question instead",
+               Check(seat="a", stat="presence", difficulty="routine", risk="none",
+                     intent="Question Brine about the signal fire on the cove."),
+               [14], setup=asked_for_a_promise, budget=budget,
+               unasked=("promise", "swear", "agree", "vow", "refuse", "nod", "shake your head",
+                        "give him your word", "give Brine your word", "pull free", "pull away")),
         # Two endings, each one the game can reach. Both follow a finale that put the
         # story's decision: in the first the hero takes it, which is a decision and not a
         # test; in the second they do something else instead, typed, and it goes badly.

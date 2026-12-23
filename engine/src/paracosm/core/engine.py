@@ -1045,7 +1045,7 @@ class Engine:
                 store.meta_set("awaiting", None)
                 return self._confirm_card("begin")
             player = self.svc.identities.get_player(action.player_id)
-            lengths = () if group or chosen else self.forms_for(player)
+            lengths = () if group or chosen else self.lengths_for(player)
             if len(lengths) > 1:
                 # Their plan has more than one length of story: ask which, once.
                 store.meta_set(PENDING_PROMPT, prompt[:MAX_PROMPT])
@@ -1187,6 +1187,15 @@ class Engine:
             previously=previously, continues=campaign.id,
         )  # fmt: skip
 
+    def lengths_for(self, player: Player | None) -> tuple[str, ...]:
+        """The lengths of story a player is offered when they build a world: their plan's,
+        less the long kinds for as long as those are held back (the ``long_stories``
+        switch). A saga already begun is another matter: it goes on by its plan alone."""
+        lengths = self.forms_for(player)
+        if self.svc.switches.get("long_stories"):
+            return lengths
+        return tuple(form for form in lengths if form not in SAGAS)
+
     def _length_card(self, lengths: tuple[str, ...]) -> TurnOutcome:
         lines = [self._t("length.ask")]
         choices = []
@@ -1227,7 +1236,7 @@ class Engine:
         spine = Spine.from_json(campaign.spine) if campaign.spine else None
         ending = next((e for e in (spine.endings if spine else []) if e.id == state.ending_id),
                       None)  # fmt: skip
-        saga, news = next_arc(state, ending, goal)
+        saga, news = next_arc(state, ending, goal, people=spine.people if spine else ())
         return self._build(
             store, turn, action, self.stories.arc_prompt(state, saga, goal[:200]),
             form=state.form, hero=self.stories.carried_hero(state), continues=campaign.id,
@@ -1383,7 +1392,12 @@ class Engine:
             if not idea:
                 return self._where_things_stand(store)
             self._confirm(action)
-            return self._build(store, turn, action, idea, form=key.split(":", 1)[1])
+            form = key.split(":", 1)[1]
+            player = self.svc.identities.get_player(action.player_id)
+            # A length they are not offered is a button kept from before their plan ran out
+            # or the long kinds were held back, or one made up: they are asked again.
+            offered = form in self.lengths_for(player)
+            return self._build(store, turn, action, idea, form=form if offered else None)
         if key == "cast":
             return self._cast_card(store)
         if key.startswith("cast:") and key.split(":", 1)[1].isdigit():

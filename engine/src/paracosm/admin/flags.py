@@ -36,6 +36,8 @@ SWITCHES: dict[str, str] = {
     "bought on its own). Trips off when the vendor's count and the game's disagree.",
     "steered_clips": "In a chat, a cutscene is first tried as the longer kind, made at the "
     "video vendor in two beats. Any trouble, and the short kind is made instead.",
+    "long_stories": "Epic and Without end are offered to the plans that have them. Off: "
+    "nobody is offered either, and a saga already begun still goes on (paracosm gates long).",
 }
 
 _TRUE = "1"

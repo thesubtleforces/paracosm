@@ -55,7 +55,7 @@ FINE = gates.Sight(doctor=lambda: [Check(PASS, "python", "3.13")], plans_missing
 def test_the_launch_file_is_whole_and_every_gate_in_it_can_be_judged(svc: Services) -> None:
     steps = gates.steps_for(svc)
     assert [s.id for s in steps] == ["pilot", "cold", "opening", "payments", "beta", "launch",
-                                     "review", "ultra"]  # fmt: skip
+                                     "review", "ultra", "long"]  # fmt: skip
     for one in steps:
         results = gates.judge(svc, one, FINE)  # no check or number is asked for that nobody wrote
         assert len(results) == len(one.gates) and one.turn
@@ -63,7 +63,7 @@ def test_the_launch_file_is_whole_and_every_gate_in_it_can_be_judged(svc: Servic
     # A gate that is the maker's to say is never one the game could have looked at.
     assert {"played_both", "pilots_goal", "cold_finished", "cold_goal", "cold_prefer",
             "refund_rule", "apple_account", "device_list", "apple_approved",
-            "sandbox_purchase", "age_signal"} <= set(
+            "sandbox_purchase", "age_signal", "long_read"} <= set(
         gates.word_gates(steps)
     )  # fmt: skip
 
@@ -270,6 +270,31 @@ def test_the_launch_wants_apples_test_purchases_to_count_because_its_reviewers_b
             assert launch["age_signal"].state == gates.UNSAID
         finally:
             one.close()
+
+
+def test_long_stories_wait_for_one_to_have_been_read_and_name_their_switch(svc: Services) -> None:
+    from paracosm.admin.flags import SWITCHES
+
+    long = step(gates.steps_for(svc), "long")
+    found = by_id(gates.judge(svc, long, FINE))
+    assert found["long_read"].state == gates.UNSAID and found["doctor"].holds
+    said = gates.render(long, list(found.values()))
+    assert said.startswith("Long stories: Epic, and a world without end")
+    assert 'to do it: read "A long story on real models" in docs/design/STORY-STRUCTURE.md' in said
+    # What it sends the maker to read is there to be read.
+    written = Path(__file__).resolve().parents[2] / "docs" / "design" / "STORY-STRUCTURE.md"
+    assert "\n### A long story on real models" in written.read_text(encoding="utf-8")
+    assert said.endswith(
+        "1 of 2 hold. Not yet.\nWhen they all hold:  paracosm switch long_stories on"
+    )
+    # The switch it names is one the game has, and it is the one that holds them back.
+    assert long.turn.split()[2] in SWITCHES and "Epic and Without end" in SWITCHES["long_stories"]
+    gates.say(svc, "long_read", True, "five arcs, nothing forgotten")
+    found = by_id(gates.judge(svc, long, FINE))
+    assert found["long_read"].holds
+    assert gates.render(long, list(found.values())).endswith(
+        "All 2 hold. When you are ready:  paracosm switch long_stories on"
+    )
 
 
 def test_the_ultra_tier_waits_for_a_key_a_scene_that_played_and_counts_that_agree(

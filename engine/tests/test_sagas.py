@@ -13,21 +13,27 @@ from helpers import Bench, make_bench
 from paracosm.app import Services, build_services
 from paracosm.clock import FakeClock
 from paracosm.config import load_config
-from paracosm.game.models import CampaignState, Faction, Saga, load_state
+from paracosm.game.models import CampaignState, Faction, Known, Saga, dump_state, load_state
 from paracosm.game.narrator import campaign_block
 from paracosm.game.planner import chapter_limits, turn_budget
 from paracosm.game.saga import (
+    MAX_CAST,
     MAX_SUMMARIES,
     MAX_SUMMARY,
     FactionsInvalid,
     begin,
+    carried,
     factions_from,
+    first_frame,
     frame,
     next_arc,
+    notes,
+    recognise,
     squeeze,
+    summary,
     tick,
 )
-from paracosm.game.spine import Ending, Spine
+from paracosm.game.spine import Ending, Spine, SpinePerson
 from paracosm.llm.base import FakeLLM
 from test_party import GROUP, press, scene, table_library
 
@@ -48,6 +54,9 @@ def svc(tmp_path: Path, home: Path, clock: FakeClock) -> Iterator[Services]:
 
 @pytest.fixture
 def bench(svc: Services) -> Bench:
+    # These are tests of the long kinds themselves, so the switch that holds them back
+    # until one has been read on real models is turned here.
+    svc.switches.set("long_stories", True)
     bench = make_bench(svc, confirmed=[ALICE, BOB], plans=True)
     for user, name in ((ALICE, "Alice"), (BOB, "Bob")):
         bench.tg.add_user(user, name)
@@ -214,6 +223,52 @@ def test_a_saga_waits_on_the_shelf_when_the_plan_that_began_it_is_gone(
     assert saga is not None and saga.arc == 2  # nothing was lost by waiting
 
 
+def test_the_long_kinds_are_offered_to_nobody_until_their_switch_is_turned(
+    svc: Services, bench: Bench
+) -> None:
+    three = ["🕯 Short", "📖 Full", "🎬 Feature"]
+    svc.switches.set("long_stories", False)
+    give(bench, BOB, "worldbuilder")
+    bench.say(BOB, BOB, f"/build {IDEA}")
+    card = bench.last(BOB)
+    assert [b["text"] for b in card.buttons()] == three
+    assert "Epic" not in card.text and "Without end" not in card.text
+    # A button for one, kept from before or made up, begins nothing: they are asked again.
+    epic = card.buttons()[0]["callback_data"].replace("len:short", "len:epic")
+    bench.tg.user_taps(BOB, BOB, card.message_id, epic)
+    bench.pump()
+    assert bench.state_or_none(BOB) is None
+    assert [b["text"] for b in bench.last(BOB).buttons()] == three
+    # Turned, a plan that has them is offered them, and the same button begins one.
+    svc.switches.set("long_stories", True)
+    bench.say(BOB, BOB, f"/build {IDEA}")
+    assert [b["text"] for b in bench.last(BOB).buttons()][3:] == ["⚔️ Epic", "♾ Without end"]
+    bench.tg.user_taps(BOB, BOB, bench.last(BOB).message_id, epic)
+    bench.pump()
+    assert bench.state(BOB).form == "epic" and bench.state(BOB).saga is not None
+    # And a plan that does not have them is asked again all the same, switch or no switch.
+    give(bench, ALICE, "resident")
+    bench.say(ALICE, ALICE, f"/build {IDEA}")
+    bench.tg.user_taps(ALICE, ALICE, bench.last(ALICE).message_id, epic)
+    bench.pump()
+    assert bench.state_or_none(ALICE) is None
+    assert [b["text"] for b in bench.last(ALICE).buttons()] == three
+
+
+def test_the_long_kinds_ship_held_back(svc: Services) -> None:
+    assert svc.switches.get("long_stories") is False
+
+
+def test_a_saga_already_begun_goes_on_while_the_long_kinds_are_held_back(bench: Bench) -> None:
+    give(bench, ALICE, "worldbuilder")
+    build(bench, "Epic")
+    play_out(bench)
+    bench.services.switches.set("long_stories", False)
+    bench.tap_label(ALICE, ALICE, "On to Arc 2")
+    saga = bench.state(ALICE).saga
+    assert saga is not None and saga.arc == 2  # nobody is cut off in the middle of a saga
+
+
 # -- a world without end -------------------------------------------------------------------------
 
 
@@ -327,7 +382,8 @@ def test_three_hundred_turns_cost_the_narrator_no_more_than_the_first_thirty(ben
     early, late = max(sizes[:30]), max(sizes[-30:])
     # What the narrator is sent late on is no bigger than a fixed allowance over the start:
     # the room the bounded list of earlier seasons takes, and nothing that grows with turns.
-    assert late <= early + MAX_SUMMARIES * (MAX_SUMMARY + 4) + 400
+    # (And the room its bounded list of people takes: a name, who they are, their look.)
+    assert late <= early + MAX_SUMMARIES * (MAX_SUMMARY + 4) + MAX_CAST * 420 + 400
     assert max(sizes[-100:]) <= max(sizes[100:200]) + 200  # flat once the list is full
 
 
@@ -371,6 +427,200 @@ def test_the_next_arc_carries_a_line_for_the_last_and_the_frame_says_where_it_si
     assert "- Arc 1, The Drowned Light: The Light Returns. The ship is saved." in told
     last = frame(Saga("epic", "T", "A", arc=5, arcs=5))
     assert "This is the last arc: it must bring the whole saga to its end." in last
+    # The first arc is told the same of the stakes it sets: played for real, a first arc's
+    # best ending won what the whole saga had been said to be about.
+    assert "none of this arc's endings settles those stakes" in first_frame("epic")
+    assert "settles" not in first_frame("infinite")  # a world without end has no last arc
+
+
+# -- a saga's people ---------------------------------------------------------------------------
+
+BRINE = SpinePerson(
+    "Aldous Brine", role="the keeper of the light", wants="To be forgiven.",
+    look="a heavy man of sixty in an oilskin coat, a burn across one hand",
+)  # fmt: skip
+NELL = SpinePerson(
+    "Nell Harrow", role="the keeper's niece", wants="To get him out of it.",
+    look="a quick girl of twenty in a knitted cap, tar on her cuffs",
+)  # fmt: skip
+
+
+def arc_ended(saga: Saga, met: dict[str, str], left: str = "") -> CampaignState:
+    state = CampaignState(title="The Drowned Light", goal="Relight the lamp", ended=True)
+    state.saga, state.people = saga, dict(met)
+    state.scene.summary = left
+    return state
+
+
+def test_a_sagas_people_cross_to_the_next_arc_with_their_names_and_their_looks() -> None:
+    saga = begin("epic", "The Drowned Light", "Forty souls aboard the Marguerite.")
+    met = {"Aldous Brine": "The keeper, heavy and slow", "Old Wen": "A net-mender on the quay"}
+    cast = carried(saga, arc_ended(saga, met), [BRINE, NELL])
+    # Whoever was met, with the plan's words for them where the plan had any. Someone the
+    # plan held and the hero never met is no part of what the saga remembers.
+    assert cast == [
+        Known("Aldous Brine", who="the keeper of the light", look=BRINE.look, arc=1),
+        Known("Old Wen", who="A net-mender on the quay", look="", arc=1),
+    ]
+    # Met again two arcs on, under another look: they keep the face they first had, and
+    # are counted as part of the later arc. Whoever is new stands before those from before.
+    later = Saga("epic", "The Drowned Light", "Forty souls.", arc=3, arcs=5, cast=cast)
+    older = SpinePerson("Aldous Brine", role="a ruined man", look="a thin man of forty in rags")
+    again = carried(
+        later, arc_ended(later, {"Aldous Brine": "x", "Nell Harrow": "y"}), [older, NELL]
+    )
+    assert [(k.name, k.arc) for k in again] == [
+        ("Aldous Brine", 3), ("Nell Harrow", 3), ("Old Wen", 1),
+    ]  # fmt: skip
+    assert again[0].look == BRINE.look and again[0].who == "the keeper of the light"
+    assert again[1].look == NELL.look
+    # However many a long saga meets, what it carries stays a fixed size.
+    many = {f"Person {n}": "someone" for n in range(MAX_CAST + 4)}
+    assert len(carried(later, arc_ended(later, many), [])) == MAX_CAST
+    # And the next arc is begun with them.
+    saga2, _ = next_arc(arc_ended(saga, met), None, people=[BRINE, NELL])
+    assert saga2.cast == cast and load_state(dump_state(arc_ended(saga2, {}))).saga == saga2
+
+
+def test_a_plan_that_brings_someone_back_is_held_to_their_name_and_their_look() -> None:
+    cast = [
+        Known("Aldous Brine", who="the keeper of the light", look=BRINE.look, arc=1),
+        Known("The Drowned Man", who="what the sea gave back", look="a grey shape in weed", arc=2),
+    ]
+    planned = [
+        # The same man under another surname and another face, as a real plan writer did.
+        SpinePerson("Aldous Marr", role="a ruined man", look="a thin man of forty in rags"),
+        # Known by a name that is no first name: only the whole of it is the same person.
+        SpinePerson("The Drowned Man", role="the sea's own", look="a tall figure in black"),
+        SpinePerson("The Ferryman", role="who rows the dead", look="a hooded figure"),
+        SpinePerson("Nell Harrow", role="the keeper's niece", look=NELL.look),
+    ]
+    assert recognise(planned, cast) == ["Aldous Brine", "The Drowned Man"]
+    assert [(p.name, p.look) for p in planned] == [
+        ("Aldous Brine", BRINE.look),
+        ("The Drowned Man", "a grey shape in weed"),
+        ("The Ferryman", "a hooded figure"),
+        ("Nell Harrow", NELL.look),
+    ]
+    # What they are in this arc is the plan's to say: a keeper may be a ruined man by now.
+    assert planned[0].role == "a ruined man"
+    # Planned as they are known, nothing is put right. And where two share a first name,
+    # a third who shares it is nobody's to claim.
+    assert recognise([SpinePerson("Aldous Brine", look=BRINE.look)], cast) == []
+    two = [*cast, Known("Aldous Venn", who="his cousin", look="a small man", arc=2)]
+    stranger = [SpinePerson("Aldous Kest", look="a boy of ten")]
+    assert recognise(stranger, two) == [] and stranger[0].name == "Aldous Kest"
+    # Someone known with no look on record takes the plan's.
+    bare = [SpinePerson("Old Wen", role="a net-mender", look="a bent woman of eighty")]
+    assert recognise(bare, [Known("Old Wen", who="a net-mender")]) == []
+    assert bare[0].look == "a bent woman of eighty"
+    # Planned without the title they were met with, or with one they were met without:
+    # the same person, under the name the saga first had for them. Played for real, a
+    # warden was planned without his rank in a fourth arc and carried twice into the fifth.
+    ranked = [Known("Warden Aldous Brine", who="the harbour warden", look=BRINE.look, arc=1)]
+    plain = [SpinePerson("Aldous Brine", look="another look")]
+    assert recognise(plain, ranked) == ["Warden Aldous Brine"]
+    assert (plain[0].name, plain[0].look) == ("Warden Aldous Brine", BRINE.look)
+    titled = [SpinePerson("Keeper Aldous Brine", look=BRINE.look)]
+    assert recognise(titled, cast) == ["Aldous Brine"] and titled[0].name == "Aldous Brine"
+    saga = Saga("epic", "T", "A", arc=4, arcs=5, cast=ranked)
+    twice = arc_ended(saga, {"Aldous Brine": "the warden", "Warden Aldous Brine": "the warden"})
+    assert [(k.name, k.arc) for k in carried(saga, twice, plain)] == [("Warden Aldous Brine", 4)]
+
+
+def test_the_plan_writer_and_the_narrator_are_told_who_the_saga_already_knows() -> None:
+    cast = [Known("Aldous Brine", who="the keeper of the light", look=BRINE.look, arc=1)]
+    saga = Saga("epic", "The Drowned Light", "Forty souls.", arc=2, arcs=5, cast=cast)
+    told = frame(saga)
+    assert "Anyone here who appears again is the same person: this name in full, this look" in told
+    assert "Nobody new is given a name on this list, or its first name." in told
+    line = f"- Aldous Brine, the keeper of the light: {BRINE.look} (last in arc 1)"
+    assert line in told and line in notes(saga)
+    assert "PEOPLE OF THE ARCS BEFORE (one who appears is as they were" in "\n".join(notes(saga))
+    # An arc that is not the last is told to leave the saga's own question open.
+    assert "none of them settles it, and none puts its danger to rest" in told
+    last = frame(Saga("epic", "T", "A", arc=5, arcs=5, cast=cast))
+    assert "settles it" not in last and line in last
+    # A saga saved before its people were kept says nothing of them.
+    bare = Saga("epic", "T", "A", arc=2, arcs=5)
+    assert "people of the earlier arcs" not in frame(bare).lower()
+    assert not any("PEOPLE" in note for note in notes(bare))
+
+
+def test_an_arcs_line_says_how_its_last_scene_left_things() -> None:
+    saga = begin("epic", "The Drowned Light", "Forty souls aboard the Marguerite.")
+    ending = Ending(id="saved", title="The Light Returns", sketch="The ship is saved.")
+    left = "Mira has sailed with the Marguerite; Brine keeps the light alone."
+    assert summary(arc_ended(saga, {}, left), ending) == (
+        "Arc 1, The Drowned Light: The Light Returns. The ship is saved. "
+        "As it was left: Mira has sailed with the Marguerite; Brine keeps the light alone."
+    )
+    # A story that has not ended has left nothing; and the game's own words are no part
+    # of what the next arc is told.
+    going = arc_ended(saga, {}, left)
+    going.ended = False
+    assert (
+        summary(going, ending) == "Arc 1, The Drowned Light: The Light Returns. The ship is saved."
+    )
+    assert "As it was left" not in summary(arc_ended(saga, {}, "The spine.json says so."), ending)
+    long = Ending(id="x", title="T", sketch="word " * 120)
+    assert len(summary(arc_ended(saga, {}, left), long)) <= MAX_SUMMARY
+    assert "As it was left: Mira has sailed" in summary(arc_ended(saga, {}, left), long)
+
+
+def test_an_epic_played_on_carries_the_people_it_met_into_the_plan_of_its_next_arc(
+    bench: Bench,
+) -> None:
+    give(bench, ALICE, "worldbuilder")
+    build(bench, "Epic")
+    play_out(bench)
+    met = dict(last_state(bench).people)
+    assert met  # the first arc met someone
+    bench.tap_label(ALICE, ALICE, "On to Arc 2")
+    saga = bench.state(ALICE).saga
+    assert saga is not None and saga.arc == 2
+    assert [known.name for known in saga.cast] == list(met) and all(k.arc == 1 for k in saga.cast)
+    assert all(known.look for known in saga.cast)  # the first arc's plan gave each a look
+    model = bench.engine.models.models["fake"]
+    assert isinstance(model, FakeLLM)
+    plans = [call for call in model.calls if call.role == "planner"]
+    assert f"- {saga.cast[0].name}, {saga.cast[0].who}: {saga.cast[0].look}" in plans[-1].user
+    assert "As it was left: " in plans[-1].user
+    assert "PEOPLE OF THE ARCS BEFORE" in campaign_block(bench.state(ALICE), None).text
+
+
+def test_an_arcs_plan_that_renames_someone_the_saga_knows_is_put_right_as_it_arrives(
+    bench: Bench,
+) -> None:
+    give(bench, ALICE, "worldbuilder")
+    build(bench, "Epic")
+    play_out(bench)
+    known = {name for name in last_state(bench).people}
+    model = bench.engine.models.models["fake"]
+    assert isinstance(model, FakeLLM)
+    plan = model.handlers["planner"]
+
+    def drifting(request: Any) -> Any:
+        """The second arc's plan, with its first person under another surname and face."""
+        data = plan(request)
+        if isinstance(data, dict) and "people" in data and "arc 2 of 5" in request.user:
+            first = data["people"][0]
+            first["name"] = f"{first['name'].split()[0]} Otherwise"
+            first["look"] = "somebody else altogether"
+        return data
+
+    model.on("planner", drifting)
+    bench.tap_label(ALICE, ALICE, "On to Arc 2")
+    bench.pump()
+    with bench.store(ALICE) as store:
+        campaign = store.campaign()
+        assert campaign is not None and campaign.spine
+        people = Spine.from_json(campaign.spine).people
+    cast = {k.name: k.look for k in bench.state(ALICE).saga.cast}  # type: ignore[union-attr]
+    assert not bench.state(ALICE).notes.get("planning")  # the whole plan has arrived
+    assert known and {p.name for p in people} <= known | {p.name for p in people[1:]}
+    assert people[0].name in cast and people[0].look == cast[people[0].name]
+    assert "Otherwise" not in " ".join(p.name for p in people)
 
 
 # -- stories saved by older versions -------------------------------------------------------------
