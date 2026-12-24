@@ -435,6 +435,68 @@ def test_a_page_cannot_hold_a_scene_by_its_own_word_past_the_wait_for_the_record
     assert (walk.page_step, walk.vendor_state) == ("picture", "ACTIVE")
 
 
+def test_a_page_says_what_its_buttons_did_in_one_form_and_no_other(stage: Stage) -> None:
+    page = stage.walks.open(stage.ready())["token"]
+    stage.walks.enter(page)
+    assert stage.walk().page_did is None
+    did = "dash,jump,crouch,attack|Attack=3,Jump=1|10010001=3"
+    stage.walks.beat(page, live=True, at="picture", did=did)
+    assert stage.walk().page_did == did
+    # Anything in another form is dropped, and what was written stands.
+    for made_up in ("<script>", "attack|Attack=3", "attack|Attack=3|x=1|more", "a|Attack=many|",
+                    "attack|Attack=1234|", ",".join(["attack"] * 13) + "||", 7, ["attack||"],
+                    "attack|Attack=1;DROP TABLE walks|"):  # fmt: skip
+        stage.walks.beat(page, live=True, at="picture", did=made_up)
+        assert stage.walk().page_did == did, made_up
+    # A world that never said what it could do, one that listed nothing, and one whose list
+    # was not words, are each said in their own way.
+    for said in ("~||", "-||", "?,?||", "~|Jump=2|unknown=1"):
+        stage.walks.beat(page, live=True, at="picture", did=said)
+        assert stage.walk().page_did == said
+    # It is said once more as the page leaves.
+    stage.clock.advance(12)
+    stage.walks.leave(page, at="started", why="TRANSPORT_ERROR", did="attack|Attack=4|")
+    assert stage.walk(READY).page_did == "attack|Attack=4|"
+    # The same scene begun again starts with nothing said of its buttons.
+    stage.walks.enter(page)
+    assert stage.walk(ENTERED).page_did is None
+
+
+def test_a_scene_that_played_says_what_its_buttons_did(stage: Stage) -> None:
+    page = stage.walks.open(stage.ready())["token"]
+    stage.walks.enter(page)
+    stage.video.play(stage.walk().session_id, 5.0)
+    stage.walks.beat(page, live=True, at="picture")
+    stage.pass_time(20, page=page)
+    stage.walks.leave(page)
+    # A page that said nothing of its buttons: the line is as it was.
+    plain = recent(stage.svc.db)[0]
+    assert plain.endswith(f"at the vendor, ${stage.walk(DONE).cost_usd:.2f}.")
+    told = {
+        "dash,jump,crouch,attack|Attack=3,Jump=1,open_close_door=2|10010001=3,unknown=1": (
+            " Its world listed dash, jump, crouch, attack; pressed: Attack 3 times, Jump once, "
+            "open_close_door twice; the model refused 3 times (10010001), once (unknown)."
+        ),
+        "attack||": " Its world listed attack; no button was pressed.",
+        "~|Attack=1|": " Its world never said what it could do; pressed: Attack once.",
+        "-||": " Its world listed no actions; no button was pressed.",
+        # Whatever is in the row that is not in the one form is not read out.
+        "attack|<b>|": "",
+    }
+    for did, words in told.items():
+        with stage.svc.db.tx() as conn:
+            conn.execute("UPDATE walks SET page_did = ?", (did,))
+        assert recent(stage.svc.db)[0] == plain + words, did
+    # And it is said by the page itself, as it leaves a scene that played.
+    again = stage.walks.open(stage.ready())["token"]
+    stage.walks.enter(again)
+    stage.video.play(stage.walk(ENTERED).session_id, 5.0)
+    stage.walks.beat(again, live=True, at="picture")
+    stage.pass_time(20, page=again)
+    stage.walks.leave(again, did="attack|Attack=2|")
+    assert recent(stage.svc.db)[0].endswith(" Its world listed attack; pressed: Attack twice.")
+
+
 def test_what_became_of_the_last_scenes_is_said_in_a_line_each(stage: Stage) -> None:
     assert recent(stage.svc.db) == []
     page = stage.walks.open(stage.ready())["token"]
@@ -1188,13 +1250,18 @@ def test_a_scene_cut_short_because_the_account_ran_dry_is_given_back_and_the_mak
 
 
 def test_a_scene_the_vendors_checker_stops_is_given_back(stage: Stage) -> None:
-    _, session = stage.playing()
+    page, session = stage.playing()
     assert stage.left(ALICE, "walks") == 1
+    stage.walks.beat(page, live=True, at="picture", did="attack|Attack=1|")
     stage.clock.advance(8)
     stage.video.close(session, "MODERATED")
     stage.walks.tick()
     stage.bench.pump()
     assert stage.walk(FAILED).ended_reason == "MODERATED" and stage.left(ALICE, "walks") == 2
+    # Its line says what its buttons had done by then, as one that played out does.
+    line = recent(stage.svc.db)[0]
+    assert "played, and the vendor's own checker stopped it." in line
+    assert line.endswith(" Its world listed attack; pressed: Attack once.")
     assert stage.said().startswith("The scene was stopped by the video service's own checker")
     assert stage.booked() == [(0.056, 8.0, 1)]  # the game still paid for those seconds
 

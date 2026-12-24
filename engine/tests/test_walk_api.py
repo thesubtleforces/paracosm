@@ -85,10 +85,18 @@ def test_a_page_says_how_far_it_got_as_it_says_it_is_there_and_as_it_leaves(
     # What is not a step from the list is not an error and is not written down.
     status, _ = page.call("POST", "/v1/walk/beat", {"at": {"$ne": 1}, "why": "<b>x</b>"})
     assert status == 200 and (stage.walk().page_step, stage.walk().page_why) == ("ready", "")
-    status, left = page.call("POST", "/v1/walk/leave", {"at": "armed", "why": "no_image"})
+    # What its buttons did goes the same way: in its one form it is kept, and otherwise not.
+    status, _ = page.call("POST", "/v1/walk/beat", {"at": "ready", "did": "attack|Attack=2|"})
+    assert status == 200 and stage.walk().page_did == "attack|Attack=2|"
+    status, _ = page.call("POST", "/v1/walk/beat", {"at": "ready", "did": {"$ne": 1}})
+    assert status == 200 and stage.walk().page_did == "attack|Attack=2|"
+    status, left = page.call(
+        "POST", "/v1/walk/leave", {"at": "armed", "why": "no_image", "did": "attack|Attack=3|"}
+    )
     assert (status, left) == (200, {"ok": True})
     walk = stage.walk()
     assert (walk.status, walk.page_step, walk.page_why) == ("ready", "armed", "no_image")
+    assert walk.page_did == "attack|Attack=3|"
 
 
 def test_the_pages_routes_are_those_four_and_nothing_else(stage: Stage, page: Client) -> None:

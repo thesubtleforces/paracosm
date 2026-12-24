@@ -24,9 +24,12 @@ import { API_URL } from '@/lib/session';
 import {
   aimFrom,
   asSentence,
+  buttonsFor,
   CAN,
   clock,
   codeOf,
+  type Did,
+  didLine,
   type Gaze,
   gazeFrom,
   gazeOfKeys,
@@ -35,7 +38,10 @@ import {
   isPicture,
   JUMP,
   keyOf,
+  listedFrom,
+  nothingDone,
   type OpenedWorld,
+  sentAs,
   SPRINT,
   type Step,
   STEPS,
@@ -109,6 +115,8 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
   // How far this try has got, and the vendor's own code for whatever last stood in the way.
   const stepNow = useRef<Step | ''>('');
   const whyNow = useRef('');
+  // What this try's buttons did: what the world listed, what was pressed, what was refused.
+  const did = useRef<Did>(nothingDone());
   // What each thumb, and the keyboard, is asking for. A thumb on a stick comes first.
   const thumbs = useRef<{ way: Way; gaze: Gaze }>({ way: 'None', gaze: 'None' });
   const keys = useRef<{ move: string[]; look: string[] }>({ move: [], look: [] });
@@ -146,7 +154,9 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
       traveller.current = null;
       if (phaseNow.current !== 'stopped') go(toPhase);
       if (travelling) await travelling.leave();
-      await api.walkLeave(opened.token, stepNow.current, whyNow.current).catch(() => undefined);
+      await api
+        .walkLeave(opened.token, stepNow.current, whyNow.current, didLine(did.current))
+        .catch(() => undefined);
     },
     [api, go, opened.token],
   );
@@ -194,6 +204,7 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
           // A new try: nothing is known of it yet.
           stepNow.current = 'join';
           whyNow.current = '';
+          did.current = nothingDone();
           setVerbs([]);
           endsAt.current = Date.now() + answer.left * 1000;
           const travelling = await travel({
@@ -210,7 +221,13 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
               onTrouble: (code) => {
                 whyNow.current = whyAfter(whyNow.current, code);
               },
-              onVerbs: (said) => setVerbs(verbsFrom(said)),
+              onVerbs: (said) => {
+                did.current.listed = listedFrom(said);
+                setVerbs(verbsFrom(said));
+              },
+              onRefused: (code) => {
+                did.current.refused[code] = (did.current.refused[code] ?? 0) + 1;
+              },
               onOver: () => {
                 if (!here) return;
                 if (phaseNow.current === 'live') void leave();
@@ -254,7 +271,13 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
     if (phase === 'waiting' || phase === 'over' || phase === 'stopped') return undefined;
     const beats = setInterval(() => {
       void api
-        .walkBeat(opened.token, phaseNow.current === 'live', stepNow.current, whyNow.current)
+        .walkBeat(
+          opened.token,
+          phaseNow.current === 'live',
+          stepNow.current,
+          whyNow.current,
+          didLine(did.current),
+        )
         .then((beat) => {
           if (beat.status === 'live') {
             if (phaseNow.current === 'live') endsAt.current = Date.now() + beat.left * 1000;
@@ -288,9 +311,10 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
       if (phaseNow.current !== 'over' && phaseNow.current !== 'stopped') {
         const at = stepNow.current ? { at: stepNow.current } : {};
         const why = stepNow.current && whyNow.current ? { why: whyNow.current } : {};
+        const told = didLine(did.current);
         web.navigator?.sendBeacon?.(
           `${API_URL}/v1/walk/leave`,
-          JSON.stringify({ token: opened.token, ...at, ...why }),
+          JSON.stringify({ token: opened.token, ...at, ...why, ...(told ? { did: told } : {}) }),
         );
       }
     };
@@ -329,12 +353,24 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
     },
     [steer],
   );
-  const hold = useCallback((action: string) => {
-    if (phaseNow.current === 'live') traveller.current?.hold(action);
+  /** One more press of an action: counted, and given back in the spelling it is sent in. */
+  const sending = useCallback((action: string) => {
+    const sent = sentAs(action);
+    did.current.pressed[sent] = (did.current.pressed[sent] ?? 0) + 1;
+    return sent;
   }, []);
-  const act = useCallback((verb: string) => {
-    if (phaseNow.current === 'live') traveller.current?.act(verb);
-  }, []);
+  const hold = useCallback(
+    (action: string) => {
+      if (phaseNow.current === 'live') traveller.current?.hold(action ? sending(action) : '');
+    },
+    [sending],
+  );
+  const act = useCallback(
+    (verb: string) => {
+      if (phaseNow.current === 'live') traveller.current?.act(sending(verb));
+    },
+    [sending],
+  );
 
   useEffect(() => {
     if (phase !== 'live') return undefined;
@@ -403,10 +439,11 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
         })
       : null;
 
-  // The world's own actions, a button each.
-  const actions = verbs.length ? (
+  // The world's own actions, a button each, and the one thing to do before them.
+  const buttons = buttonsFor(verbs, aim);
+  const actions = buttons.length ? (
     <View style={wide ? styles.between : styles.verbs} pointerEvents="box-none">
-      {verbs.map((verb) => (
+      {buttons.map((verb) => (
         <Hold
           key={verb}
           id={`walk-verb-${verb}`}

@@ -256,6 +256,25 @@ fixed list (a door, a horse, a bicycle, a motorcycle, a car and its lights and h
 cover). The page asks before it shows a button. There is no pause, and nothing can be
 typed to it once it has begun.
 
+**Corrected on 24 December.** The paragraph above gives the four actions as the kit
+spells them. A world does not list them that way. The model maker's reference for a
+running world (its "query travel status" page, read 24 December) gives, for version 1.0:
+`characterActions`, "usually two to four action IDs for the current character" from
+`dash`, `jump`, `crouch`, `attack`; and `environmentActions`, zero to three from a fixed
+pool (`ride_horse`, `ride_bicycle`, `ride_motorcycle`, `enter_exit_car`, `open_close_door`,
+`take_cover`, and `car_light` and `car_horn` only beside the car). The kit's own code maps
+`Jump`, `Attack`, `Crouch` and `Sprint`, spelled exactly so, to the keys Space, J, K and L,
+and sends any other word as it is. Four names on each side: `dash` is taken here to be
+the kit's `Sprint`, which is an inference and not something either document says. The
+kit's reference also says a command is refused with `10010001` when "a movement,
+rotation, or interaction parameter is invalid".
+
+The same reference now describes a version 1.5: a world's length may be set anywhere from
+60 to 600 seconds, a resolution may be chosen, the application supplies the action
+buttons itself, and a sentence can be sent to a running world ("free-text instructions"),
+with a status for each that says when it was applied. Version 1.0 refuses such a sentence
+(`409000`). Which version the vendor in use serves was not found out.
+
 ### How it is written for
 
 Its own guide gives two rules, "whatever is in the scene is what you get to play with"

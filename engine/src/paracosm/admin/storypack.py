@@ -345,12 +345,15 @@ def _beside(
 
 def _scene_stepped_into(svc: Services, story: Story, store: TableStore) -> dict[str, Any] | None:
     """The scene to step into, if the story had one: the world as it was written, and
-    what became of each try. Never a pass, a token, or the vendor's name for a run."""
+    what became of each try, with what its page said of itself (how far it got, the
+    vendor's short code, where it was opened, what its buttons did). Never a pass, a
+    token, or the vendor's name for a run."""
     tries = [
         dict(row)
         for row in svc.db.query(
             "SELECT means, status, cap_seconds, tries, seconds, cost_usd, ended_reason, "
-            "created_at, live_at, updated_at FROM walks WHERE campaign_id = ? ORDER BY created_at",
+            "created_at, live_at, updated_at, page_step, page_why, page_in, page_did "
+            "FROM walks WHERE campaign_id = ? ORDER BY created_at",
             (story.row.id,),
         )
     ]

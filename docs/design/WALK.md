@@ -98,6 +98,51 @@ A world keeps no recording and its picture goes straight from its maker to a pho
 this build has never seen one. What a real hero does at a real bell is seen for the first
 time on the owner's phone, and if nothing answers, that is the next thing to find out.
 
+### The button that did nothing (24 December 2026)
+
+The owner stepped into the scene at the end of a story of their own: "The action button
+didn't work." Nothing of it could be seen from here, and nothing had been written down:
+a scene's line said that it played, for how long and at what cost.
+
+**What was wrong, as far as it can be read.** The model's maker lists a world's actions in
+lower case: `dash`, `jump`, `crouch`, `attack`, and for the place `open_close_door` and
+its like. The kit that sends them knows four by another spelling, each with a key of its
+own (`Jump` is Space, `Attack` is J, `Crouch` is K, `Sprint` is L), and passes any other
+word to the model untouched. The page sent a world's action exactly as the world listed
+it. So the button for the thing to do sent `attack`, which the kit did not turn into its
+key and the model does nothing with. Jump and Sprint, which the page sends in the kit's
+spelling, were never affected. The button was built against a stand-in world that listed
+actions in a spelling of this build's own; no real world had been seen.
+
+**What changed.**
+
+- A world's word for one of the four is sent in the kit's spelling (`sentAs`, in
+  `app/src/lib/walk.ts`): `attack` goes as `Attack`, `crouch` as `Crouch`, and `dash` as
+  `Sprint`, which has its own button already. Any other word is the world's own and goes
+  as the world spells it.
+- The thing to do always has its button, first in the row, whether or not the world
+  listed the action: the page has told the player there is a thing to do.
+- A press the model refuses is no longer dropped. The page counts what the world listed
+  (in the world's spelling), each press as it was sent, and each refusal under the
+  vendor's own code, and tells the game with the rest of what it says of itself. The
+  count has one fixed form, checked where it is written down (`DID_RE`).
+- `paracosm walks` reads it out for a scene that played: "Its world listed dash, jump,
+  crouch, attack; pressed: Attack 3 times, Jump once; the model refused 3 times
+  (10010001)." A story's pack carries it too, in `walk.json`.
+- The code that speaks to the kit is run by a test for the first time
+  (`app/tests/oyster.test.ts`), against a stand-in for the kit.
+
+**Still not known.** Whether the model, sent the right key, does what the world was told
+the thing does. That is one more real try, and its line will say what was listed and
+pressed. If the key is taken and nothing answers, the fault is in how the world is
+written, and the next step is there.
+
+**Worth knowing.** The model's maker now documents a newer version (1.5) that takes a
+sentence while a world runs ("make the sky look like dusk") and lets a scene run up to
+ten minutes. A thing to do could then be told to the world at the moment its button is
+pressed, which is what a scene has lacked from the start. Whether the vendor in use
+serves that version is not known; nothing is built on it.
+
 ## The rules, and where each is held
 
 | Rule | How | Tested by |
@@ -110,6 +155,7 @@ time on the owner's phone, and if nothing answers, that is the next thing to fin
 | Nothing is started where a scene may not play | Before its pass is traded, the page looks at where it was opened. In a browser inside another app, or in one that cannot receive live video, it stops and offers the way to the phone's own browser. Nothing is asked of the game until the player goes on, so the pass is still good and no scene is running. If they play it where they are, the game is told where that was, and the scene's line to the maker says so | `app/tests/door.test.tsx`; the browser test, as a visitor inside Telegram's browser; `test_a_scene_says_where_its_page_was_opened` |
 | A scene someone is watching is not ended because its record is late | The recording runs behind the picture. A scene not yet recorded is ended forty seconds after it was started, unless its page is showing a picture: then the recording has thirty seconds from that first picture to show it too (`record_seconds`). Nothing is taken in that time, and how far the record ran behind is logged with each scene that starts | `test_a_scene_its_page_is_showing_is_given_time_for_the_vendors_recording`; a page that only says it shows one is ended when that time is up |
 | A scene that does not play says how far it got | Its page tells the game which step it has reached (joining, joined, the model has its picture and words or its world is being built and then is built, the model has begun, a picture is on the page) and the vendor's own short code for whatever is in the way. Only a step from that list and a code of that shape are written down: never an error's own sentence. When the game ends a scene it also notes how the vendor had it | `test_a_page_says_how_far_it_got_and_that_is_all_it_may_say`, and the browser test |
+| A scene that plays says what its buttons did | Its page counts what the world listed (in the world's own spelling), each press as it was sent, and each press the model refused under the vendor's own code, and says so with the rest of what it says of itself. The count has one fixed form (`DID_RE`); anything else a page sends is dropped. `paracosm walks` reads it out, and a story's pack carries it | A count in the form is kept, and one in any other is not; the line for a scene that played reads it out; the page sends it as it leaves; the browser test reads it back through the maker's own command |
 | A scene stops at its time however the page behaves | The engine ends it when its time is up (sixty seconds for a world), when its page goes quiet, or when its player leaves. A watcher with a thread of its own does this, and picks scenes up again after a restart. Behind that, the vendor ends it by itself at a length set when it was made | An engine restarted mid-scene; an engine that stays down |
 | A page that asks twice starts one scene | Asks to begin are taken one at a time, and each is read again when its turn comes: a second tap or a reload finds the scene its first ask began. No new pass is made for a scene that has begun | Two asks from one page in the same moment; a pass asked for after the scene began |
 | Marked as playing and paid for in one step, and closed by what is true of it | The watcher and a leaving page can each read a scene a moment before the other writes. Each write is made only if the scene is still the run its writer read, and a scene is read again, booked and closed in one transaction | A look that finds the recording after the page has left; a scene closed from a copy read before it played |

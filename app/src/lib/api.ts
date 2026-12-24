@@ -629,13 +629,15 @@ export class Api {
    * Say the page is still there, whether its picture is moving, and how far it has got:
    * a step from a fixed list, and the vendor's own short code for whatever is in the way.
    */
-  async walkBeat(token: string, live: boolean, at = '', why = ''): Promise<Beat> {
-    return (await this.call<Beat>('POST', '/v1/walk/beat', { token, live, ...placed(at, why) })).body;
+  async walkBeat(token: string, live: boolean, at = '', why = '', did = ''): Promise<Beat> {
+    const said = { token, live, ...placed(at, why), ...(did ? { did } : {}) };
+    return (await this.call<Beat>('POST', '/v1/walk/beat', said)).body;
   }
 
-  /** The page is leaving, or has given up. It says where it had got to. */
-  async walkLeave(token: string, at = '', why = ''): Promise<void> {
-    await this.call('POST', '/v1/walk/leave', { token, ...placed(at, why) });
+  /** The page is leaving, or has given up. It says where it had got to, and what its
+   *  buttons did. */
+  async walkLeave(token: string, at = '', why = '', did = ''): Promise<void> {
+    await this.call('POST', '/v1/walk/leave', { token, ...placed(at, why), ...(did ? { did } : {}) });
   }
 
   /**

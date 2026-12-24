@@ -391,10 +391,11 @@ def test_a_scene_stepped_into_is_packed_without_its_pass_or_its_token(
         conn.execute(
             "INSERT INTO walks (id, player_id, table_id, campaign_id, means, status, "
             "cap_seconds, tries, pass_hash, page_hash, session_id, token, seconds, cost_usd, "
-            "ended_reason, created_at, updated_at) "
+            "ended_reason, created_at, updated_at, page_step, page_in, page_did) "
             "VALUES ('wk_1', ?, ?, ?, 'maker', 'done', 60, 1, 'pass-hash-not-to-carry', "
             "'page-hash-not-to-carry', 'vendor-run-not-to-carry', 'page-token-not-to-carry', "
-            "58.5, 0.41, 'time', 1800000000, 1800000070)",
+            "58.5, 0.41, 'time', 1800000000, 1800000070, 'picture', 'telegram', "
+            "'dash,attack|Attack=3|')",
             (player.id, story.table_id, story.row.id),
         )
     pack = storypack.build(svc, story)
@@ -404,7 +405,11 @@ def test_a_scene_stepped_into_is_packed_without_its_pass_or_its_token(
     assert walk["tries"] == [
         {"means": "maker", "status": "done", "cap_seconds": 60, "tries": 1, "seconds": 58.5,
          "cost_usd": 0.41, "ended_reason": "time", "created_at": 1800000000.0,
-         "live_at": None, "updated_at": 1800000070.0}
+         "live_at": None, "updated_at": 1800000070.0,
+         # What its page said of itself: how far it got, where it was opened, and what
+         # its buttons did.
+         "page_step": "picture", "page_why": None, "page_in": "telegram",
+         "page_did": "dash,attack|Attack=3|"}
     ]  # fmt: skip
     assert b"not-to-carry" not in b"".join(unpacked(pack).values())
     # A world that cannot be read back loses nothing else: what became of each try stands.

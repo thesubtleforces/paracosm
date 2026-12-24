@@ -572,15 +572,19 @@ class AppFrontend:
                 # ``in``: the page says it was opened in a browser inside another app.
                 entered: dict[str, Any] = walks.enter(token, body.get("can"), body.get("in"))
                 return entered
-            # A page may also say how far it has got (``at``, a step from a fixed list) and
-            # the vendor's own short code for what stopped it (``why``). Both are checked
-            # where they are written down; anything else it sends there is dropped.
+            # A page may also say how far it has got (``at``, a step from a fixed list),
+            # the vendor's own short code for what stopped it (``why``) and what its
+            # buttons did (``did``, a count in one fixed form). Each is checked where it
+            # is written down; anything else it sends there is dropped.
             if step == "beat":
                 beating: dict[str, Any] = walks.beat(
-                    token, body.get("live") is True, body.get("at"), body.get("why")
-                )
+                    token, body.get("live") is True, body.get("at"), body.get("why"),
+                    body.get("did"),
+                )  # fmt: skip
                 return beating
-            left: dict[str, Any] = walks.leave(token, body.get("at"), body.get("why"))
+            left: dict[str, Any] = walks.leave(
+                token, body.get("at"), body.get("why"), body.get("did")
+            )
             return left
         except WalkRefused as refused:
             raise Refused(refused.status, refused.code, refused.words) from None

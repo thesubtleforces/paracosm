@@ -125,6 +125,19 @@ AUDIT_AFTER = 1800.0
 PAGE_STEPS = ("join", "ready", "armed", "building", "built", "started", "picture")
 # The vendor's own short code for what stopped a page ("UNAUTHORIZED", "no_image").
 WHY_RE = re.compile(r"[A-Za-z0-9_.:-]{1,40}")
+# What a page may say its buttons did, and nothing freer: what its world listed, in the
+# world's own spelling ("~" if it never said, "-" if it listed nothing, "?" for anything
+# that was not a word); what was pressed, as it was sent, and how often; and the vendor's
+# short code for each press the model would not take. A world's picture goes from its
+# maker straight to the phone, so this is all that is ever known here of a button that
+# did nothing: "dash,jump,crouch,attack|Attack=3,Jump=1|10010001=3".
+_VERB = r"[A-Za-z][A-Za-z_ ]{1,31}"
+_CODE = r"[A-Za-z0-9_.:-]{1,40}"
+DID_RE = re.compile(
+    rf"(?:~|-|(?:{_VERB}|\?)(?:,(?:{_VERB}|\?)){{0,11}})"
+    rf"\|(?:{_VERB}=\d{{1,3}}(?:,{_VERB}=\d{{1,3}}){{0,7}})?"
+    rf"\|(?:{_CODE}=\d{{1,3}}(?:,{_CODE}=\d{{1,3}}){{0,3}})?"
+)
 # Where a page may say it was opened, when not in a browser of the phone's own.
 PAGE_INS = {
     "telegram": "It was opened in the browser inside Telegram.",
@@ -175,6 +188,7 @@ class Walk:
     page_why: str | None = None
     vendor_state: str | None = None
     page_in: str | None = None
+    page_did: str | None = None
 
 
 def _hash(secret: str) -> str:
@@ -193,6 +207,7 @@ def _walk(row: Any) -> Walk:
         cost_usd=float(row["cost_usd"]), ended_reason=row["ended_reason"],
         created_at=float(row["created_at"]), page_step=row["page_step"],
         page_why=row["page_why"], vendor_state=row["vendor_state"], page_in=row["page_in"],
+        page_did=row["page_did"],
     )  # fmt: skip
 
 
@@ -203,6 +218,11 @@ def page_says(at: Any, why: Any) -> dict[str, str]:
         return {}
     code = why if isinstance(why, str) and WHY_RE.fullmatch(why) else ""
     return {"page_step": at, "page_why": code}
+
+
+def page_did(did: Any) -> dict[str, str]:
+    """What a page may say its buttons did: the count in its one form, or nothing."""
+    return {"page_did": did} if isinstance(did, str) and DID_RE.fullmatch(did) else {}
 
 
 # A scene with no story behind it, for the maker's own test: a starter world's opening
@@ -957,7 +977,8 @@ class Walks:
             taken = conn.execute(
                 "UPDATE walks SET status = ?, tries = ?, session_id = ?, session_made = ?, "
                 "token = ?, waiting_since = NULL, live_at = NULL, page_live = NULL, "
-                "page_step = NULL, page_why = NULL, vendor_state = NULL, page_in = ?, "
+                "page_step = NULL, page_why = NULL, page_did = NULL, vendor_state = NULL, "
+                "page_in = ?, "
                 "page_seen = ?, ends_at = ?, updated_at = ? "
                 "WHERE id = ? AND status = ? AND page_hash = ?",
                 (ENTERED, walk.tries + 1, session.id, now, token.jwt, where, now,
@@ -987,14 +1008,17 @@ class Walks:
             go["standin"] = True
         return go
 
-    def beat(self, token: str, live: bool = False, at: Any = "", why: Any = "") -> dict[str, Any]:
-        """The page says it is still there, whether its picture is moving, and how far
-        it has got. It is told how long the scene has left, or that it is over."""
+    def beat(
+        self, token: str, live: bool = False, at: Any = "", why: Any = "", did: Any = ""
+    ) -> dict[str, Any]:
+        """The page says it is still there, whether its picture is moving, how far it has
+        got and what its buttons have done. It is told how long the scene has left, or
+        that it is over."""
         walk = self._by_page(token)
         now = self.svc.clock.now()
         if walk.status not in RUNNING:
             return {"status": "over" if walk.status != READY else "ready", "left": 0}
-        fields: dict[str, Any] = {"page_seen": now, **page_says(at, why)}
+        fields: dict[str, Any] = {"page_seen": now, **page_says(at, why), **page_did(did)}
         ends = walk.ends_at or now
         first = live and walk.page_live is None
         if first:
@@ -1017,13 +1041,13 @@ class Walks:
             self._watch(walk)
         return {"status": "live", "left": max(0, int(ends - now))}
 
-    def leave(self, token: str, at: Any = "", why: Any = "") -> dict[str, Any]:
+    def leave(self, token: str, at: Any = "", why: Any = "", did: Any = "") -> dict[str, Any]:
         """The player has left, or the page has given up: the scene is ended now. A page
         that gives up says where it had got to, which is how a scene that never played
-        can be placed afterwards."""
+        can be placed afterwards; one that played says what its buttons did."""
         walk = self._by_page(token)
         if walk.status in RUNNING:
-            said = page_says(at, why)
+            said = {**page_says(at, why), **page_did(did)}
             if said:
                 self._set_if(walk, **said)
             self._end(walk, "its player left")
@@ -1730,6 +1754,35 @@ _BUILT_BY_PAGE = (
 )
 
 
+def _times(count: str) -> str:
+    return {"1": "once", "2": "twice"}.get(count, f"{count} times")
+
+
+def _buttons(row: Any) -> str:
+    """What a scene's buttons did, as its page counted it: what the world listed in its own
+    spelling, what was pressed, and what the model would not take. Nothing, for a scene
+    whose page said nothing of it."""
+    said = str(row["page_did"] or "")
+    if not DID_RE.fullmatch(said):
+        return ""
+    listed, pressed, refused = said.split("|")
+    world = {"~": "Its world never said what it could do", "-": "Its world listed no actions"}
+    parts = [world.get(listed) or f"Its world listed {listed.replace(',', ', ')}"]
+    presses = [one.split("=") for one in pressed.split(",") if one]
+    parts.append(
+        "pressed: " + ", ".join(f"{verb} {_times(count)}" for verb, count in presses)
+        if presses
+        else "no button was pressed"
+    )
+    refusals = [one.split("=") for one in refused.split(",") if one]
+    if refusals:
+        parts.append(
+            "the model refused "
+            + ", ".join(f"{_times(count)} ({code})" for code, count in refusals)
+        )
+    return " " + "; ".join(parts) + "."
+
+
 def _page_code(row: Any) -> tuple[bool, str]:
     """Whether a scene's page built its world itself, and the vendor's code it gave."""
     why = str(row["page_why"] or "")
@@ -1760,9 +1813,10 @@ def fate(row: Any) -> str:
     if opened_in:
         own = f"{own} {opened_in}"
     if status == DONE:
-        return f"{head}: played. {spent}.{own}"
+        return f"{head}: played. {spent}.{own}{_buttons(row)}"
     if row["live_at"] is not None:
-        return f"{head}: played, and the vendor's own checker stopped it. {spent}.{own}"
+        return (f"{head}: played, and the vendor's own checker stopped it. {spent}.{own}"
+                f"{_buttons(row)}")  # fmt: skip
     if tries == 0:
         return f"{head}: built, and not opened yet."
     if tries == 1:

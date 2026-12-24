@@ -27,7 +27,7 @@
 import { HappyOysterModel } from '@reactor-models/happy-oyster';
 
 import type { Traveller, WorldNeeds } from './oyster';
-import { BUILT_BY_PAGE } from './walk';
+import { BUILT_BY_PAGE, refusalCode } from './walk';
 
 export type { Traveller, WorldGo, WorldNeeds, WorldWatch } from './oyster';
 
@@ -108,12 +108,16 @@ export async function travel(needs: WorldNeeds): Promise<Traveller> {
 
   let acting: ReturnType<typeof setTimeout> | null = null;
   const send = (held: Parameters<typeof model.hold>[0]) => void model.hold(held).catch(() => undefined);
+  // An action the model will not take is said: a press that does nothing is otherwise
+  // never heard of. (The page hands actions over in the spelling the kit knows them by.)
+  const press = (action: string) =>
+    void model.hold({ interaction: action }).catch((refused) => watch.onRefused(refusalCode(codeIn(refused))));
   return {
     steer: (way, gaze) => send({ translation: way, rotation: gaze }),
-    hold: (action) => send({ interaction: action || 'None' }),
+    hold: (action) => (action ? press(action) : send({ interaction: 'None' })),
     act: (verb) => {
       if (acting) return; // one at a time, as the vendor's own example does
-      send({ interaction: verb });
+      press(verb);
       acting = setTimeout(() => {
         acting = null;
         send({ interaction: 'None' });
@@ -205,7 +209,8 @@ async function standIn({ video, words, watch }: WorldNeeds): Promise<Traveller> 
   const drawing = setInterval(draw, 100);
   element.srcObject = canvas.captureStream(10);
   void element.play?.().catch(() => undefined);
-  const offered = setTimeout(() => watch.onVerbs(['dash', 'open_close_door', 'jump', 'attack']), 400);
+  // What a real world lists, in the spelling it lists it in.
+  const offered = setTimeout(() => watch.onVerbs(['dash', 'jump', 'crouch', 'attack', 'open_close_door']), 400);
   return {
     steer: (way, gaze) => {
       held = { ...held, way, gaze };

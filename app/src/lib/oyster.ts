@@ -22,6 +22,8 @@ export type WorldWatch = {
    * are handed on as they came: the page reads them for itself (verbsFrom in walk.ts).
    */
   onVerbs: (verbs: unknown) => void;
+  /** The model would not take an action that was pressed: its own short code for why. */
+  onRefused: (code: string) => void;
   /** The world ended by itself, or the page lost it. */
   onOver: () => void;
 };

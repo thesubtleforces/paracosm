@@ -7,11 +7,17 @@ import {
   aimFrom,
   asSentence,
   BUILT_BY_PAGE,
+  buttonsFor,
   CAN,
+  didLine,
   gazeFrom,
   gazeOfKeys,
   isWorld,
   keyOf,
+  listedFrom,
+  nothingDone,
+  refusalCode,
+  sentAs,
   stoppedAt,
   verbLabel,
   verbsFrom,
@@ -180,20 +186,69 @@ test('jumping and sprinting are held, and a world offers only the actions it say
   const { said, state } = await playing();
   expect(screen.queryByTestId('walk-verb-open_close_door')).toBeNull();
   await act(async () => {
-    state.needs?.watch.onVerbs(['dash', 'jump', 'open_close_door', 'dash', 'rm -rf /', 7]);
+    state.needs?.watch.onVerbs(['dash', 'jump', 'crouch', 'open_close_door', 'crouch', 'rm -rf /', 7]);
   });
-  // Jumping has a button of its own; an action said twice is offered once; and a word
-  // that is not an action's is not shown at all.
+  // Jumping has a button of its own, and so has what a world calls dashing (the kit's
+  // "Sprint"); an action said twice is offered once; and a word that is not an action's
+  // is not shown at all.
   expect(screen.getByLabelText('Door')).toBeTruthy();
-  expect(screen.getByLabelText('Dash')).toBeTruthy();
+  expect(screen.getAllByLabelText('Crouch')).toHaveLength(1);
   expect(screen.queryByTestId('walk-verb-jump')).toBeNull();
+  expect(screen.queryByTestId('walk-verb-dash')).toBeNull();
   expect(screen.queryByTestId('walk-verb-rm -rf /')).toBeNull();
   await fireEvent(screen.getByTestId('walk-jump'), 'pressIn');
   await fireEvent(screen.getByTestId('walk-jump'), 'pressOut');
   await fireEvent(screen.getByTestId('walk-sprint'), 'pressIn');
   await fireEvent(screen.getByTestId('walk-sprint'), 'pressOut');
   await fireEvent(screen.getByTestId('walk-verb-open_close_door'), 'pressIn');
-  expect(said).toEqual([['hold', 'Jump'], ['hold', ''], ['hold', 'Sprint'], ['hold', ''], ['act', 'open_close_door']]);
+  // A world's own word for one of the four actions the kit has a key for goes out in the
+  // kit's spelling: sent as the world spells it, the model does nothing with it.
+  await fireEvent(screen.getByTestId('walk-verb-crouch'), 'pressIn');
+  expect(said).toEqual([
+    ['hold', 'Jump'], ['hold', ''], ['hold', 'Sprint'], ['hold', ''], ['act', 'open_close_door'], ['act', 'Crouch'],
+  ]);
+});
+
+test('what a scene\'s buttons did is told to the game, with the rest of what the page says of itself', async () => {
+  // The owner pressed the button for the one thing to do and nothing happened. A world's
+  // picture goes straight to the phone, so nothing of that could be seen by anyone else.
+  const { state, calls } = await playing();
+  const told = () => sent(calls, '/v1/walk/beat').map((beat) => beat.did).filter(Boolean).at(-1);
+  await pause(150);
+  expect(told()).toBeUndefined(); // a world that has said nothing, and nothing pressed
+  await act(async () => {
+    state.needs?.watch.onVerbs(['dash', 'jump', 'crouch', 'attack', { name: 'attack' }]);
+  });
+  await waitFor(() => expect(told()).toBe('dash,jump,crouch,attack,?||'));
+  await fireEvent(screen.getByTestId('walk-verb-attack'), 'pressIn');
+  await fireEvent(screen.getByTestId('walk-verb-attack'), 'pressIn');
+  await fireEvent(screen.getByTestId('walk-jump'), 'pressIn');
+  await fireEvent(screen.getByTestId('walk-jump'), 'pressOut');
+  await act(async () => {
+    state.needs?.watch.onRefused('10010001');
+    state.needs?.watch.onRefused('10010001');
+  });
+  const all = 'dash,jump,crouch,attack,?|Attack=2,Jump=1|10010001=2';
+  await waitFor(() => expect(told()).toBe(all));
+  await fireEvent.press(screen.getByTestId('walk-leave'));
+  await waitFor(() => expect(screen.getByText('You are back')).toBeTruthy());
+  expect(sent(calls, '/v1/walk/leave')).toEqual([{ token: 'page-token', at: 'picture', did: all }]);
+});
+
+test('the count of what buttons did has one form', () => {
+  expect(didLine(nothingDone())).toBe('');
+  expect(didLine({ ...nothingDone(), listed: [] })).toBe('-||');
+  expect(didLine({ ...nothingDone(), pressed: { Jump: 2 } })).toBe('~|Jump=2|');
+  expect(didLine({ listed: ['attack'], pressed: { Attack: 1200 }, refused: { unknown: 1 } })).toBe('attack|Attack=999|unknown=1');
+  const many = Object.fromEntries(Array.from({ length: 12 }, (_, at) => [`verb_${'abcdefghijkl'[at]}`, 1]));
+  expect(didLine({ listed: null, pressed: many, refused: many }).split('|').map((part) => part.split(',').length)).toEqual([1, 8, 4]);
+  expect(listedFrom(['attack', 'Open Door', 7, null, '<b>', 'x'])).toEqual(['attack', 'Open Door', '?', '?', '?', '?']);
+  expect(listedFrom('attack')).toEqual([]);
+  expect(listedFrom(Array(40).fill('attack'))).toHaveLength(12);
+  expect(refusalCode('10010001')).toBe('10010001');
+  expect(refusalCode('')).toBe('unknown');
+  expect(refusalCode('<b>no|way=1,2</b>')).toBe('bnoway12b');
+  expect(refusalCode('x'.repeat(60))).toHaveLength(40);
 });
 
 test('a world with one thing to do says what it is, before it opens and while it is walked in', async () => {
@@ -214,21 +269,33 @@ test('a world with one thing to do says what it is, before it opens and while it
   await screen.findByTestId('walk-left');
   expect(screen.getByTestId('walk-aim').props.children).toBe(aim.line);
   expect(screen.queryByTestId('walk-aim-soon')).toBeNull();
-  // The model's word for setting a hand to something is "attack". Its button reads what
-  // the thing is, and asks the world for what the world itself named.
-  await act(async () => {
-    shown.state.needs?.watch.onVerbs(['attack', 'open_close_door']);
-  });
+  // The model's word for setting a hand to something is "Attack". Its button reads what
+  // the thing is, and is there before the world has said what it can do: the page has
+  // told the player there is a thing to do.
   expect(screen.getByLabelText('Ring the bell')).toBeTruthy();
+  await fireEvent(screen.getByTestId('walk-verb-Attack'), 'pressIn');
+  await act(async () => {
+    shown.state.needs?.watch.onVerbs(['open_close_door', 'attack', 'crouch']);
+  });
+  // A world that lists the action gets no second button for it, and the thing to do
+  // stays first.
+  expect(screen.getAllByLabelText('Ring the bell')).toHaveLength(1);
   expect(screen.queryByLabelText('Attack')).toBeNull();
+  expect(screen.queryByTestId('walk-verb-attack')).toBeNull();
   expect(screen.getByLabelText('Door')).toBeTruthy();
-  await fireEvent(screen.getByTestId('walk-verb-attack'), 'pressIn');
-  expect(shown.said).toEqual([['act', 'attack']]);
+  await fireEvent(screen.getByTestId('walk-verb-Attack'), 'pressIn');
+  // It is asked for in the kit's spelling, never the world's ("attack"), which the model
+  // does nothing with: that is how the first such button did nothing on a real phone.
+  expect(shown.said).toEqual([['act', 'Attack'], ['act', 'Attack']]);
+  expect(buttonsFor(['open_close_door', 'attack', 'crouch'], aim)).toEqual(['Attack', 'open_close_door', 'crouch']);
+  expect(buttonsFor(['a_a', 'b_b', 'c_c', 'd_d', 'e_e'], aim)).toEqual(['Attack', 'a_a', 'b_b', 'c_c', 'd_d']);
+  expect(buttonsFor(['open_close_door', 'attack'], null)).toEqual(['open_close_door', 'attack']);
 });
 
 test('a world with nothing to do is the place it always was', async () => {
   const { state } = await playing();
   expect(screen.queryByTestId('walk-aim')).toBeNull();
+  expect(screen.queryByLabelText('Attack')).toBeNull(); // nothing to do, and nothing listed: no button
   await act(async () => {
     state.needs?.watch.onVerbs(['attack']);
   });
@@ -276,6 +343,48 @@ test('a world that cannot be built says how far it got, and may be tried again',
   // Trying again asks the game for the scene afresh.
   await fireEvent.press(screen.getByTestId('walk-again'));
   await waitFor(() => expect(sent(calls, '/v1/walk/enter').length).toBe(2));
+});
+
+test('a new try counts its own buttons, and a page that is closed says what they did as it goes', async () => {
+  const beacon = jest.fn((_url: string, _body: string) => true);
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { value: { sendBeacon: beacon }, configurable: true });
+  try {
+    // A first try whose world said what it could do, and then could not be built.
+    const { state, calls } = await building();
+    await act(async () => {
+      state.needs?.watch.onVerbs(['attack', 'crouch']);
+      state.fails?.(Object.assign(new Error('the picture was refused'), { code: '403005' }));
+    });
+    await waitFor(() => expect(screen.getByText('The scene is not open')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('walk-again'));
+    await waitFor(() => expect(world.travel).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      state.needs?.watch.onStep('built');
+      state.needs?.watch.onStep('started');
+      state.opens?.();
+    });
+    await screen.findByTestId('walk-left');
+    await pause(150);
+    // The second try's world has said nothing yet: what the first one listed is not its.
+    const live = sent(calls, '/v1/walk/beat').filter((beat) => beat.live === true);
+    expect(live.length).toBeGreaterThan(0);
+    expect(live.every((beat) => beat.did === undefined)).toBe(true);
+    await act(async () => {
+      state.needs?.watch.onVerbs(['attack']);
+    });
+    await fireEvent(screen.getByTestId('walk-verb-attack'), 'pressIn');
+    // The page is closed under the player's thumb: its parting word carries the count.
+    expect(beacon).not.toHaveBeenCalled();
+    await screen.unmount();
+    expect(beacon).toHaveBeenCalledTimes(1);
+    const [url, body] = beacon.mock.calls[0];
+    expect(url).toBe('http://game/v1/walk/leave');
+    expect(JSON.parse(body)).toEqual({ token: 'page-token', at: 'picture', did: 'attack|Attack=1|' });
+  } finally {
+    if (had) Object.defineProperty(globalThis, 'navigator', had);
+    else delete (globalThis as { navigator?: unknown }).navigator;
+  }
 });
 
 test('a page that had to build the world itself says so, and a later trouble does not hide it', async () => {
@@ -389,6 +498,13 @@ test('a world\'s own words for its actions become plain labels', () => {
   expect(verbLabel('dash')).toBe('Dash');
   expect(verbLabel('swing_lantern')).toBe('Swing lantern'); // one the page was never told of
   expect(verbsFrom(['attack', 'crouch', 'Jump', 'sprint', 'attack'])).toEqual(['attack', 'crouch']);
+  // What a real world lists: dashing is the kit's "Sprint", which has its own button.
+  expect(verbsFrom(['dash', 'jump', 'crouch', 'attack'])).toEqual(['crouch', 'attack']);
+  expect(['dash', 'jump', 'crouch', 'attack', 'SPRINT', 'Attack'].map(sentAs)).toEqual(
+    ['Sprint', 'Jump', 'Crouch', 'Attack', 'Sprint', 'Attack'],
+  );
+  // Anything else is a world's own, and goes as the world spells it.
+  expect(['open_close_door', 'ride_horse', 'Swing Lantern'].map(sentAs)).toEqual(['open_close_door', 'ride_horse', 'Swing Lantern']);
   expect(verbsFrom(['a', 'b1', '', '<b>', 'x'.repeat(40)])).toEqual([]);
   expect(verbsFrom('dash')).toEqual([]);
   expect(verbsFrom(['one_a', 'two_b', 'three_c', 'four_d', 'five_e', 'six_f'])).toHaveLength(5);

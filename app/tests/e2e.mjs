@@ -861,19 +861,27 @@ try {
   check(await scene.getByTestId('walk-jump').getAttribute('aria-pressed') === 'true', 'and shows that it is held');
   await touch('touchEnd', [jumpAt]);
   await heard('hold,', 'and let go when the thumb lifts');
-  // A world says which actions it has. The stand-in names four, one of them jumping and
-  // one the model's own word for setting a hand to something.
+  // A world says which actions it has, in its own spelling. The stand-in lists what a real
+  // one does: dashing, jumping, crouching, the model's word for setting a hand to
+  // something, and a door.
   await scene.getByTestId('walk-verb-open_close_door').waitFor();
-  check(await scene.getByTestId('walk-verb-dash').isVisible() && await scene.getByTestId('walk-verb-jump').count() === 0,
-    'the world names its own actions, and each gets a button: but not a second one for jumping');
+  check(await scene.getByTestId('walk-verb-crouch').isVisible()
+    && await scene.getByTestId('walk-verb-jump').count() === 0 && await scene.getByTestId('walk-verb-dash').count() === 0,
+    'the world names its own actions, and each gets a button: but not a second one for jumping or for sprinting');
   check((await scene.getByTestId('walk-verb-open_close_door').innerText()) === 'Door', 'in plain words');
-  const deed = await scene.getByTestId('walk-verb-attack').innerText();
-  check(deed !== 'Attack' && /^[A-Z][a-z]+ the [a-z]+$/.test(deed),
-    `and the button for the one thing to do reads what that is, where the model's own word is "attack" (${deed})`);
-  const doorAt = { ...(await middle('walk-verb-open_close_door')), id: 4 };
+  const deed = await scene.getByTestId('walk-verb-Attack').innerText();
+  check(deed !== 'Attack' && /^[A-Z][a-z]+ the [a-z]+$/.test(deed) && await scene.getByTestId('walk-verb-attack').count() === 0,
+    `and the one thing to do has one button, which reads what the thing is (${deed})`);
+  // The first such button did nothing on a real phone: it asked in the world's spelling
+  // ("attack"), which the model's kit passes on as a word and the model does nothing with.
+  const deedAt = { ...(await middle('walk-verb-Attack')), id: 4 };
+  await touch('touchStart', [deedAt]);
+  await touch('touchEnd', [deedAt]);
+  await heard('act,Attack', 'a tap on it asks the world in the spelling its kit has a key for');
+  const doorAt = { ...(await middle('walk-verb-open_close_door')), id: 5 };
   await touch('touchStart', [doorAt]);
   await touch('touchEnd', [doorAt]);
-  await heard('act,open_close_door', "a tap on one asks the world for it, in the world's own word");
+  await heard('act,open_close_door', "and a tap on an action of the world's own asks for it in the world's word");
 
   // Where there is a keyboard, it steers too.
   await scene.keyboard.down('w');
@@ -901,7 +909,7 @@ try {
   await scene.setViewportSize({ width: 844, height: 390 });
   await scene.waitForTimeout(300);
   const boxes = {};
-  for (const id of ['walk-stick', 'look-stick', 'walk-jump', 'walk-sprint', 'walk-left', 'walk-leave', 'walk-verb-dash', 'walk-verb-attack', 'walk-aim']) {
+  for (const id of ['walk-stick', 'look-stick', 'walk-jump', 'walk-sprint', 'walk-left', 'walk-leave', 'walk-verb-crouch', 'walk-verb-Attack', 'walk-aim']) {
     boxes[id] = await scene.getByTestId(id).boundingBox();
   }
   const within = (box) => box && box.x >= 0 && box.y >= 0 && box.x + box.width <= 844 && box.y + box.height <= 390;
@@ -911,8 +919,8 @@ try {
   const clashes = ids.flatMap((a, i) => ids.slice(i + 1).filter((b) => !apart(boxes[a], boxes[b])).map((b) => `${a}/${b}`));
   check(clashes.length === 0, `and none lies over another (${clashes.join(', ') || 'none'})`);
   check(boxes['walk-stick'].x < 422 && boxes['look-stick'].x > 422, 'one stick is under each thumb');
-  const dash = boxes['walk-verb-dash'];
-  check(dash.y > 195 && dash.x > boxes['walk-stick'].x + boxes['walk-stick'].width && dash.x + dash.width < boxes['look-stick'].x,
+  const crouch = boxes['walk-verb-crouch'];
+  check(crouch.y > 195 && crouch.x > boxes['walk-stick'].x + boxes['walk-stick'].width && crouch.x + crouch.width < boxes['look-stick'].x,
     "and the world's own actions sit between the sticks, along the bottom, out of the middle of the picture");
   check(await scene.getByTestId('walk-turn').count() === 0, 'and nothing asks for the phone to be turned');
   await shot(scene, '11-world-on-its-side');
@@ -927,6 +935,11 @@ try {
   await heard('leave', 'leaving ends it at once');
   await until(() => play.times('leave') === 1);
   check(true, 'and the game is told');
+  // A world's picture goes straight from its maker to the phone: what its buttons did is
+  // all the game's maker can ever read of a button that did nothing.
+  const buttons = await scenesStand(/Its world listed dash, jump, crouch, attack, open_close_door; pressed: /);
+  check(/pressed: Jump once, Attack once, open_close_door once[,.]/.test(buttons),
+    `and its maker can read what its buttons did: what the world listed, and each press as it was sent (${(buttons.match(/Its world[^.]*\./) || [''])[0]})`);
   check(await scene.evaluate(() => window.localStorage.length === 0), 'and the page keeps nothing on the device');
   await shot(scene, '12-world-over');
   check(play.fetched.some((url) => /\/walk-[0-9a-f]+\.js$/.test(url)), "the scene's own page is what fetches the scene's code");

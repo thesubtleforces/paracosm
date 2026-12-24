@@ -366,6 +366,27 @@ export function gazeOfKeys(held: string[]): Gaze {
 /** The two things every world can be asked for, whatever else it offers. */
 export const JUMP = 'Jump';
 export const SPRINT = 'Sprint';
+/** What the one thing to do is done with: the model's word for setting a hand to something. */
+export const ATTACK = 'Attack';
+
+/**
+ * A world lists its actions by its own names ("attack", "dash", "crouch"). The kit that
+ * sends them knows its four built-in ones by another spelling, each with a key of its own
+ * ("Attack" is J, "Sprint" is L), and passes any other word on untouched. So the four are
+ * sent in the kit's spelling. Sent as the world spells it, a press reaches the model as a
+ * word it does nothing with: that is how the first button for a thing to do did nothing.
+ */
+const SENT: Record<string, string> = {
+  jump: JUMP,
+  dash: SPRINT,
+  sprint: SPRINT,
+  crouch: 'Crouch',
+  attack: ATTACK,
+};
+
+export function sentAs(verb: string): string {
+  return SENT[verb.toLowerCase()] ?? verb;
+}
 
 const VERBS: Record<string, string> = {
   dash: 'Dash',
@@ -391,7 +412,7 @@ export const MOST_VERBS = 5;
  * ("Ring the bell").
  */
 export function verbLabel(verb: string, aim: Aim | null = null): string {
-  if (aim && verb.toLowerCase() === 'attack') return aim.label;
+  if (aim && sentAs(verb) === ATTACK) return aim.label;
   const known = VERBS[verb.toLowerCase()];
   if (known) return known;
   const words = verb.replace(/_/g, ' ').trim().toLowerCase();
@@ -408,8 +429,68 @@ export function verbsFrom(said: unknown): string[] {
   for (const one of Array.isArray(said) ? said : []) {
     if (typeof one !== 'string' || !VERB.test(one)) continue;
     const low = one.toLowerCase();
-    if (low === 'jump' || low === 'sprint') continue;
+    if (sentAs(one) === JUMP || sentAs(one) === SPRINT) continue;
     if (!found.some((had) => had.toLowerCase() === low)) found.push(one);
   }
   return found.slice(0, MOST_VERBS);
+}
+
+/**
+ * A scene's buttons: its world's own actions and, first among them, the one thing to do
+ * where the world has one. That button is there whether or not the world listed the
+ * action it is done with: the page has told the player there is a thing to do, and the
+ * model takes the action in any world.
+ */
+export function buttonsFor(verbs: string[], aim: Aim | null): string[] {
+  if (!aim) return verbs;
+  return [ATTACK, ...verbs.filter((verb) => sentAs(verb) !== ATTACK)].slice(0, MOST_VERBS);
+}
+
+/**
+ * What a scene's buttons did, for the game to write down: what the world listed, in its
+ * own spelling; what was pressed, as it was sent, and how often; and what the model would
+ * not take. A world's picture goes straight from its maker to the phone, so this is all
+ * the game's maker ever learns of a button that did nothing.
+ */
+export type Did = {
+  listed: string[] | null;
+  pressed: Record<string, number>;
+  refused: Record<string, number>;
+};
+
+export const MOST_LISTED = 12;
+
+export function nothingDone(): Did {
+  return { listed: null, pressed: {}, refused: {} };
+}
+
+/** What a world listed, as it listed it. Anything that is not a word of its own is "?". */
+export function listedFrom(said: unknown): string[] {
+  return (Array.isArray(said) ? said : [])
+    .slice(0, MOST_LISTED)
+    .map((one) => (typeof one === 'string' && VERB.test(one) ? one : '?'));
+}
+
+const tally = (counted: Record<string, number>, most: number) =>
+  Object.entries(counted)
+    .slice(0, most)
+    .map(([what, times]) => `${what}=${Math.min(times, 999)}`)
+    .join(',');
+
+/** The short code a refusal is counted under: the vendor's own, or "unknown". */
+export function refusalCode(code: string): string {
+  return code.replace(/[^A-Za-z0-9_.:-]/g, '').slice(0, 40) || 'unknown';
+}
+
+/**
+ * The count as it is sent: "dash,jump,attack|Attack=3,Jump=1|10010001=3". A world that
+ * never said what it could do is "~", and one that listed nothing is "-". Nothing at all
+ * to say is said with nothing.
+ */
+export function didLine(did: Did): string {
+  const pressed = tally(did.pressed, 8);
+  const refused = tally(did.refused, 4);
+  if (did.listed === null && !pressed && !refused) return '';
+  const listed = did.listed === null ? '~' : did.listed.join(',') || '-';
+  return `${listed}|${pressed}|${refused}`;
 }
