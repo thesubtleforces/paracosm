@@ -1601,7 +1601,55 @@ because the same fault has moved to the one place the change did not reach:
 - **"(last chance)" was once said of a step the hero had already done**, and one paper
   was pocketed by one man and then found under a wiper.
 
-The first two are the next change.
+The second reader, on the stricter count of breaks, found the same: 0.92 and 0.81 a
+scene against the first story's 1.24, with major and clear breaks together at 0.33 and
+0.14 a scene against 0.50, nobody misplaced at any chapter turn, and five people placed
+with no account in or just before the two last scenes.
+
+**The last scene, the ending and a thing carried off, changed for it.**
+
+| What was seen | Why | Now |
+| --- | --- | --- |
+| Five people set down in two last scenes where the player's moves had not left them | A staged scene was told "Everyone it names is there", and was handed the plan's words for it as written | Who is in it is who the story left there: anyone else is shown arriving, is heard from where they are, or has no part in it (`WHO_IS_THERE`). The plan's words for a last scene, and for a decision put early, are handed over to be staged from where the scene's people stand (`STAGED_FROM_HERE`). A question asked there does not stage it afresh |
+| An ending kept its sketch against a bargain the player had just struck | The sketch was handed over as written | It gives way to what was played, and takes nothing back from the hero to make it fit (`AS_PLAYED`) |
+| A paper one man had pocketed was found a scene later where he had been, and turned the chapter | The narrator's note let go of it, and the next scene's choice offered it as "discarded": a label brought into reach what the page had carried off | A thing carried off stays in the note, with who has it. A choice reaches only for what the narration above it shows |
+
+**The same two stories, played again** (65 cents), and read by the same two readers:
+
+| Measure | The maker's story | First round | Second round |
+| --- | --- | --- | --- |
+| Breaks a scene, on the stricter count | 1.24 | 0.92 and 0.81 | 0.64 and 0.48 |
+| Major and clear breaks a scene | 0.50 | 0.33 and 0.14 | 0.14 and 0.10 |
+| Breaks of the worst kind | 2 | 2 and 0 | 0 and 0 |
+| People placed with no account at a chapter's turn or in the last scene | The villain, three times | 5, all in the last scenes | None |
+
+What is left, by that reader's own list: a clock whose lines in the telling do not agree
+with each other (an hour named twice, a deadline that arrives before its hour), one
+thread of nine scenes that came to nothing, one line given to the wrong speaker at a
+climax, and one ending. The cold reader's report on this round was not in when this was
+written.
+
+**The ending, and a typed answer read twice.** At the last decision of the second story
+the player handed the thing over whole. The referee marked the move as breaking it, and
+the story closed on the ending for a thing broken. The narrator, told that what the hero
+did stands, kept the hand-over and had someone else do the breaking: every rule was
+followed, and the player's last decision was reversed. Put to the same referee twelve
+more times, on the instructions as they were that morning and as they are now, the line
+was read rightly eleven times and as no answer once, and never backwards. A slip, of
+one inexpensive model, at the one moment that decides how a story ends.
+
+| Now (`Engine._read_twice`) | |
+| --- | --- |
+| Which moves | A typed move whose ruling takes or turns down a choice the story tracks. A tap is never read: it is what it says |
+| Who reads it again | The next model in the referee's chain, from another vendor, asked the same question |
+| It reads the same side, or cannot be asked | The first reading stands |
+| It reads the other side | Nothing is decided for the player. The move is played for what it does, the decision is still theirs to make, and the maker's log has `turn.decision_unclear` |
+| It sees no answer in the move (it did, one time in five, on that line) | The first is asked once more, and its reading stands only if it gives it again |
+| What it costs | About a second, and a fiftieth of a cent, on the two to four turns of a story that answer a decision in typed words |
+
+A mark beside the way of refusing, in the list of choices the referee is shown, was
+tried and made it worse (right three times in six and no answer the other three, where
+it had been right six in six), and is not used.
 
 **Not changed, and why.**
 

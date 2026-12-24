@@ -58,6 +58,10 @@ JOURNALED: dict[str, tuple[int, str]] = {
     ),
     "turn.invalid_output": (logging.WARNING, "a model's answer was sent back"),
     "turn.fallback": (logging.INFO, "a model did not answer, and the next was asked"),
+    "turn.decision_unclear": (
+        logging.INFO,
+        "two referees read a typed answer to a decision differently, and nothing was decided",
+    ),
     "turn.refused": (logging.INFO, "a model declined, and the move was not played"),
     "budget.exhausted": (logging.WARNING, "a spending limit was reached, and play paused"),
     "alarm.raised": (logging.WARNING, "an alarm was raised"),

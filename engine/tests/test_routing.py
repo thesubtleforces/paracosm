@@ -225,6 +225,28 @@ def test_a_scene_eaten_by_hidden_reasoning_is_asked_for_again_from_the_same_mode
     assert sorted(float(row["cost_usd"]) for row in paid) == [0.004, 0.008]
 
 
+def test_a_question_put_to_one_model_twice_in_a_turn_is_booked_twice(services: Services) -> None:
+    """A call is booked once however often its turn is played over, by a key made of the
+    turn, the role and the model's place in the chain. A second reading asked for on
+    purpose (``take``) is another call, and is booked as one."""
+    model = Flaky("everyday", cut_off=0)
+    router = ModelRouter({"everyday": model}, {"narrator": {"default": ["everyday"]}},
+                         services.ledger, services.events)  # fmt: skip
+    request = LLMRequest(role="narrator", system=(), user="go", schema={"type": "object"},
+                         schema_name="scene", meta={"turn_id": "t_1"})  # fmt: skip
+
+    def booked() -> int:
+        return len(services.db.query("SELECT id FROM usage_ledger WHERE model = 'everyday'"))
+
+    router.call("narrator", request)
+    router.call("narrator", request)  # the same turn, played over
+    assert booked() == 1
+    router.call("narrator", request, take=2)
+    assert booked() == 2
+    router.call("narrator", request, take=2)  # and that played over
+    assert booked() == 2
+
+
 def test_a_model_cut_off_twice_gives_way_to_the_next_one(services: Services) -> None:
     first, second = Flaky("premium", cut_off=5), Flaky("dearer", cut_off=0)
     result, _ = _ask(services, {"premium": first, "dearer": second})

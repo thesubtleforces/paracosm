@@ -26,6 +26,7 @@ from paracosm.game.narrator import (
     SCENE_TOKENS,
     TURN_WORDS_MAX,
     WHEREABOUTS_HEAD,
+    WHO_IS_THERE,
     WORDS_MAX,
     SceneInvalid,
     by_role,
@@ -40,6 +41,8 @@ from paracosm.game.narrator import (
     validate_scene,
 )
 from paracosm.game.pacing import (
+    AS_PLAYED,
+    AS_STAGED,
     BY_WHAT_IS_THERE,
     CALLED,
     CALLS,
@@ -47,6 +50,7 @@ from paracosm.game.pacing import (
     MAX_ASIDES,
     MAX_FINALE_BEATS,
     OPENS_FROM_HERE,
+    STAGED_FROM_HERE,
     TIME_SHOWN,
     Direction,
     advance,
@@ -665,6 +669,14 @@ def test_an_ending_is_told_how_the_tracked_choices_stand() -> None:
     assert "moment" in staged.schema["required"] and "moment" not in live.schema["properties"]
     assert "End on it, with nothing decided." in staged.user
     assert "someone not met before is brought in now" in staged.user
+    # Who is in it is who the story left there. It used to say "Everyone it names is
+    # there", and last scenes set people down where the player's moves had not left them.
+    assert f"the hero is standing in. {WHO_IS_THERE} Each who is there says or shows" in staged.user
+    assert "Everyone it names is there" not in staged.user
+    for said in ("whoever the story left here is here", "is shown arriving, by a way open to them",
+                 "or is heard from where they are", "or has no part in it",
+                 "Nobody is in two places."):  # fmt: skip
+        assert said in WHO_IS_THERE, said
 
 
 def test_choices_are_bounded_whatever_the_model_claims() -> None:
@@ -1039,6 +1051,44 @@ def test_a_chapter_closes_when_its_objectives_are_done() -> None:
     assert state.chapter == 1 and status_line(state).startswith("Chapter 2 of 3 · Next: recover")
 
 
+def test_a_decisions_moment_the_last_scene_and_the_ending_are_told_from_where_the_story_is() -> (
+    None
+):
+    """With the ways out fitted to the scene, the fault moved to what was still handed over
+    as written. Two stories played for real and read cold (24 December 2026): a last scene
+    set five people down where the player's own moves had not left them, and an ending
+    kept for the hero what the player had just bargained away on a roll that worked."""
+    for said in ("written before anything was played", "Stage it where this scene's people and",
+                 "is shown arriving, by a way open to them, or it is played without them",
+                 "nobody the hero has got out of harm's way is back in it",
+                 "what has been played wins: the moment is bent to fit, and it still puts its "
+                 "decision."):  # fmt: skip
+        assert said in STAGED_FROM_HERE, said
+    # A plan with no last scene of its own has nothing written beforehand to bend.
+    bare = two_decisions()
+    bare.finale = ""
+    _, _, staged = at_the_finale(bare)
+    assert staged.directives == ["The finale: the moment everything has been leading to."]
+    # The ending's sketch gives way to what was played, and takes nothing back to fit.
+    state, hero, _ = at_the_finale(SPINE)
+    ended = advance(state, SPINE, decide(state, hero, "spared_brine"))
+    assert ended.ending is not None
+    assert ended.directives[-1] == (
+        f'The ending is "{ended.ending.title}": {ended.ending.sketch} {AS_PLAYED}'
+    )
+    for said in ("it closes the story that was played",
+                 "bargained for stands, on the terms they set",
+                 "the sketch gives way, and nothing is taken back from them to make it fit",
+                 "Nobody is anywhere the story has not shown them going."):  # fmt: skip
+        assert said in AS_PLAYED, said
+    told = (PROMPTS_DIR / "narrator.md").read_text(encoding="utf-8")
+    assert "(a chapter's way out, the moment of a decision, the finale, an ending's sketch)" in told
+    assert "whom the story left somewhere else, is shown arriving or is not in it" in told
+    assert (
+        "Where the plan and what has been played cannot both be true, what has been played" in told
+    )
+
+
 def test_a_chapters_way_out_is_reached_from_where_the_scene_stands() -> None:
     """The owner's own story, read by six readers (24 December 2026). Three times, each
     where a chapter turned, the plan's way out was laid over the scene as it had been
@@ -1136,6 +1186,31 @@ def test_the_narrator_keeps_its_own_note_of_where_people_and_things_are() -> Non
     assert "the turn comes through it, never in place of it" in told
     assert "what the page says they carry and what their pack lists must agree" in told
     assert "used up, handed over, lost or left behind" in told
+    # A note that let go of a paper a man had pocketed was followed, one scene on, by a
+    # choice to search that paper where it lay, and by a scene that found it there: the
+    # label had brought into reach what the page had carried off (a real story, read cold).
+    assert "A thing someone has carried off is not finished with: it stays in the note" in told
+    assert (
+        "A label never does that work itself: what a choice reaches for is in the narration" in told
+    )
+
+
+def test_the_narrator_is_told_what_no_rating_allows_and_that_people_keep_their_own_will() -> None:
+    """A reader went through a story of the maker's own against the game's written rules
+    (24 December 2026). Two things no rule spoke to: sexual violence between adults, which
+    the game had kept off the page by itself, and a pass that a very good roll turned
+    into a person doing what they never would."""
+    told = (PROMPTS_DIR / "narrator.md").read_text(encoding="utf-8")
+    assert (
+        "At every rating: sexual violence is never played out and never described, whoever "
+        "does it and whoever it is done to."
+    ) in told
+    assert "A story may make plain, in a clause, that it happened or was meant" in told
+    assert "People keep their own will." in told
+    assert (
+        "It never makes someone act against who they are or against what has just happened" in told
+    )
+    assert "anyone may still say no. A very good roll is paid in something they would give." in told
 
 
 def test_a_pictures_sentence_is_kept_whole_to_the_end_of_one_of_its_parts() -> None:
@@ -1819,7 +1894,7 @@ def test_the_finale_is_a_scene_of_its_own_and_the_next_move_is_its_answer() -> N
     last_step = state.chapters[2].objectives[0].id
     staged = advance(state, SPINE, rolled(state, hero, 15, objective=last_step))
     assert staged.mode == "finale" and not staged.chapter_closed and not state.chapters[2].closed
-    assert staged.directives == [f"The finale: {SPINE.finale}"]
+    assert staged.directives == [f"The finale: {SPINE.finale} {STAGED_FROM_HERE}"]
     assert state.notes["finale"] == 1 and staged.ending is None
 
     # The player's answer: the tracked choice, taken. It needs no die, and it decides.
@@ -1882,7 +1957,7 @@ def test_two_separate_decisions_are_each_put_to_the_player() -> None:
     spine = two_decisions()
     state, hero, staged = at_the_finale(spine)
     assert staged.decisions == ["spared_brine", "kept_the_names"]
-    assert staged.directives == [f"The finale: {spine.finale}"]
+    assert staged.directives == [f"The finale: {spine.finale} {STAGED_FROM_HERE}"]
 
     second = advance(state, spine, decide(state, hero, "spared_brine"))
     assert second.mode == "finale" and second.decisions == ["kept_the_names"]
@@ -1961,6 +2036,9 @@ def test_a_question_at_the_finale_is_answered_and_the_decision_still_stands() ->
     assert (state.turn, state.chapters[-1].turns_used, state.notes["finale"]) == (turn, used, 1)
     (told,) = again.directives
     assert told.startswith("The finale stands. Answer inside the moment") and SPINE.finale in told
+    # The plan's words for it come back with the question: the scene is not staged afresh.
+    assert told.endswith(f"{SPINE.finale} {AS_STAGED}")
+    assert "the place and the people stay as the last scene showed them" in AS_STAGED
     ended = advance(state, SPINE, decide(state, hero, "spared_brine"))
     assert ended.mode == "ending" and ended.ending is not None and ended.ending.id == "mercy"
     assert not finale_open(state)
@@ -2799,7 +2877,8 @@ def test_one_choice_is_put_where_an_earlier_chapter_closes_and_is_answered_there
     assert state.chapter == 1 and chapter.complete and not chapter.closed
     assert chapter.turn_limit == chapter.turns_used + 1  # held open for the one answer
     assert put.directives == [
-        "This chapter closes on a decision, and this scene puts it: " + spine.chapters[1].exit
+        "This chapter closes on a decision, and this scene puts it: "
+        f"{spine.chapters[1].exit} {STAGED_FROM_HERE}"
     ]
     assert state.notes["put:spared_brine"] == 1 and not state.settled("spared_brine")
 

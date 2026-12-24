@@ -42,6 +42,7 @@ EVENTS: frozenset[str] = frozenset(
         "model.reasoned",
         "turn.truncated",
         "turn.invalid_output",
+        "turn.decision_unclear",
         "turn.over_budget",
         "turn.failed",
         # money

@@ -724,6 +724,17 @@ def overtaken_brief(who: str) -> str:
     )
 
 
+# Who is in a moment the plan wrote. A staged scene was told "Everyone it names is there",
+# and two last scenes set five people down where the player's own moves had not left them
+# (two stories played for real and read cold, 24 December 2026).
+WHO_IS_THERE = (
+    "Of those it names, whoever the story left here is here. Anyone it left somewhere else "
+    "is shown arriving, by a way open to them, or is heard from where they are (a voice "
+    "on a line, a note, a shout from below), or has no part in it. Nobody is in two "
+    "places."
+)
+
+
 def finale_brief(
     who: str,
     strangers: Sequence[SpinePerson] = (),
@@ -782,7 +793,7 @@ def finale_brief(
             ]
         ),
         f'"moment", {FINALE_PART_WORDS[1]}: the moment the DIRECTION describes, as a scene '
-        f"{who} is standing in. Everyone it names is there, and each says or shows what they "
+        f"{who} is standing in. {WHO_IS_THERE} Each who is there says or shows what they "
         "want, in a line of their own: someone not met before is brought in now, by what "
         "can be seen of them and then by name. Make plain what hangs on the decision. End "
         "on it, with nothing decided.",

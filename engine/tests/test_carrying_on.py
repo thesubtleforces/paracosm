@@ -360,7 +360,7 @@ def test_a_decision_put_again_is_come_back_to_and_not_staged_a_second_time() -> 
     assert again[3].startswith("The choices are that decision and nothing else")
     assert len(again) == 4
     staged = " ".join(finale_brief("the hero", early=True))
-    assert "Everyone it names is there" in staged and "Do not stage it" not in staged
+    assert "whoever the story left here is here" in staged and "Do not stage it" not in staged
 
     spine = an_early_choice()
     state, hero, _ = at_the_crossroads(spine)
@@ -375,15 +375,15 @@ def test_a_decision_put_again_is_come_back_to_and_not_staged_a_second_time() -> 
 
     told = request(again=back.again)
     assert "Do not stage it a second time." in told and '"moment", 20 to 40 words' in told
-    assert "Everyone it names is there" not in told
-    assert "Everyone it names is there" in request()  # as it was, where it is put first
+    assert "whoever the story left here is here" not in told
+    assert "whoever the story left here is here" in request()  # as it was, where it is put first
     # A table is asked the same of its moment.
     table = party_request(
         state, spine, [(hero, res)], back.directives, mode="crossroads",
         decisions=back.decisions, again=True, budget="pilot", timeout_s=10, meta={},
     ).user  # fmt: skip
     assert '"moment", 20 to 40 words: the same decision, come back to.' in table
-    assert "Everyone it names is there" not in table
+    assert "whoever the story left here is here" not in table
     # A table is told so as well, and is not told in the same breath that the scene runs long.
     assert "The table has already read this decision being put" in table
     assert "Do not stage it a second time." in table and "so it runs long" not in table

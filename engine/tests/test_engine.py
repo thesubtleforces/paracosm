@@ -7,18 +7,21 @@ from typing import Any
 
 import pytest
 
-from helpers import Bench, FixedDice, make_bench
+from helpers import Bench, FixedDice, make_bench, make_engine
 from paracosm.app import Services
 from paracosm.clock import FakeClock
 from paracosm.core.actions import Choice, Reply, parse_callback
-from paracosm.game.demo import demo_world
-from paracosm.game.models import RISKS, STATS, SUCCESSES, load_state
+from paracosm.core.deadline import Deadline
+from paracosm.game.demo import demo_spine, demo_world
+from paracosm.game.models import RISKS, STATS, SUCCESSES, PendingChoice, load_state
 from paracosm.game.places import found_places, place_now
 from paracosm.game.verbs import is_ooc
+from paracosm.game.worlds import new_campaign_state
 from paracosm.llm.base import FakeLLM, LLMError, LLMRequest, LLMResult
 from paracosm.llm.costs import Usage
 from paracosm.llm.fakes import fake_narrator, fake_referee, scripted_models
 from paracosm.paths import PROMPTS_DIR
+from paracosm.store.tables import TurnRow
 from paracosm.telegram.render import render_reply
 
 ALICE, BOB, MALLORY = 111, 222, 666
@@ -277,6 +280,126 @@ def test_a_typed_turn_asks_the_referee_first(bench: Bench) -> None:
         (roll,) = store.roll_log(campaign.id)
     assert roll["committed_by"] == "referee" and roll["difficulty"] == "easy" and roll["dc"] == 8
     assert roll["committed_at_turn"] == roll["turn"]
+
+
+def test_a_typed_answer_to_a_decision_is_read_by_a_second_referee_before_it_counts(
+    services: Services,
+) -> None:
+    """A real story, played to its last decision (24 December 2026). The player handed a
+    thing over whole, the one referee marked that as breaking it, and the story closed on
+    the wrong ending. Put to the same referee eighteen more times the line was never read
+    backwards: a slip, at the one moment that decides how a story ends. So the next model
+    in the referee's chain reads it too. Put to that model five times, it read the line
+    rightly four times and saw no answer in it once: so a second reading that sees no
+    answer sends the question back to the first, and only the other side undoes a side."""
+    world, spine = demo_world(), demo_spine()
+
+    def reads(takes: str = "none", refuses: str = "none") -> Any:
+        def ruling(request: LLMRequest) -> dict[str, Any]:
+            plain = {"roll": "none", "stat": "none", "difficulty": "none", "objective": "none"}
+            return {**fake_referee(request), **plain, "sets_flag": takes, "turns_down": refuses}
+
+        return ruling
+
+    def in_turn(*answers: Any) -> Any:
+        """A referee that gives these answers one after another, the last one from then on."""
+        left = list(answers)
+
+        def ruling(request: LLMRequest) -> Any:
+            return (left.pop(0) if len(left) > 1 else left[0])(request)
+
+        return ruling
+
+    turns: list[str] = []
+
+    def ruled(*referees: Any) -> tuple[Any, list[int]]:
+        turns.append(f"tn_{len(turns) + 1:016x}")
+        models = {
+            f"m{n}": FakeLLM({"referee": one}, name=f"m{n}") for n, one in enumerate(referees)
+        }
+        engine = make_engine(services, models=models, chain=list(models))
+        state = new_campaign_state(world, spine, player_id="pl_test")
+        state.pending = [
+            PendingChoice(key="1", label="Give Brine a second chance", sets_flag="spared_brine"),
+            PendingChoice(key="2", label="Hand him to the watch"),
+        ]
+        turn = TurnRow(
+            id=turns[-1], seq=4, campaign_id="cp_1", action_id="a4", player_id="",
+            phase="accepted", action={}, work={}, reply=None, outbox=[], outbox_done=False,
+            delivery={}, created_at=0.0, committed_at=None, delivered_at=None,
+        )  # fmt: skip
+        check = engine._referee(
+            state, spine, state.seats[0], "I let him go on his word", turn,
+            Deadline(services.clock, 20.0), {"player_id": "", "turn_id": turns[-1]},
+        )  # fmt: skip
+        return check, [len(model.calls) for model in models.values()]
+
+    def unclear() -> int:
+        return services.events.count("turn.decision_unclear")
+
+    def booked() -> int:
+        """How many calls the last turn's ruling is in the books for."""
+        rows = services.db.query("SELECT id FROM usage_ledger WHERE turn_id = ?", (turns[-1],))
+        return len(rows)
+
+    def elsewhere(request: LLMRequest) -> dict[str, Any]:
+        return {**reads()(request), "kind": "out_of_scope"}
+
+    def down(request: LLMRequest) -> dict[str, Any]:
+        raise LLMError("bad_request", "this referee cannot be asked")
+
+    def declines(request: LLMRequest) -> LLMResult:
+        return LLMResult(text="", data=None, model="m1", usage=Usage(10, 0), cost_usd=0.0,
+                         latency_ms=1, stop_reason="refusal")  # fmt: skip
+
+    def nonsense(request: LLMRequest) -> dict[str, Any]:
+        return {"kind": "nonsense"}
+
+    takes, refuses, nothing = reads(takes="spared_brine"), reads(refuses="spared_brine"), reads()
+    # Two who read the same side: it counts, whichever side it is. Each is asked once.
+    check, asked = ruled(takes, takes)
+    assert (check.sets_flag, check.refuses, asked) == ("spared_brine", None, [1, 1])
+    check, asked = ruled(refuses, refuses)
+    assert (check.sets_flag, check.refuses, asked) == (None, "spared_brine", [1, 1])
+    assert unclear() == 0
+    # The second reads the other side: nothing is decided for the player. The move is
+    # still a move, the first is not asked again, and the maker's log says it happened.
+    check, asked = ruled(takes, refuses)
+    assert (check.sets_flag, check.refuses, asked) == (None, None, [1, 1])
+    assert check.kind == "action" and check.intent and unclear() == 1
+    check, asked = ruled(refuses, takes)
+    assert (check.sets_flag, check.refuses, asked) == (None, None, [1, 1]) and unclear() == 2
+    # The second sees no answer in it. The first is asked once more: the same again, and
+    # it stands; anything else, and nothing is decided.
+    check, asked = ruled(refuses, nothing)
+    assert (check.sets_flag, check.refuses, asked) == (None, "spared_brine", [2, 1])
+    assert booked() == 3  # each reading is a call, and is booked as one
+    # (A second referee that takes the words for something outside the game saw no answer.)
+    check, asked = ruled(refuses, elsewhere)
+    assert (check.sets_flag, check.refuses, asked) == (None, "spared_brine", [2, 1])
+    check, asked = ruled(takes, nothing)
+    assert (check.sets_flag, check.refuses, asked) == ("spared_brine", None, [2, 1])
+    assert unclear() == 2
+    check, asked = ruled(in_turn(takes, nothing), nothing)
+    assert (check.sets_flag, check.refuses, asked) == (None, None, [2, 1]) and unclear() == 3
+    check, asked = ruled(in_turn(takes, refuses), nothing)
+    assert (check.sets_flag, check.refuses, asked) == (None, None, [2, 1]) and unclear() == 4
+    # Asked once more and unable to answer, its first reading stands.
+    check, asked = ruled(in_turn(takes, down), in_turn(nothing, down))
+    assert (check.sets_flag, asked) == ("spared_brine", [2, 1]) and unclear() == 4
+    # A move that decides nothing is read once: nobody else is asked.
+    check, asked = ruled(nothing, takes)
+    assert (check.sets_flag, check.refuses, asked) == (None, None, [1, 0])
+    # With nobody else to ask, or no usable second reading, the first stands.
+    check, asked = ruled(takes)
+    assert (check.sets_flag, asked) == ("spared_brine", [1])
+    for unusable in (down, nonsense, declines):
+        check, asked = ruled(takes, unusable)
+        assert (check.sets_flag, asked) == ("spared_brine", [1, 1]), unusable.__name__
+    # When the first referee's answer was no answer and the second ruled in its place,
+    # that ruling is the only reading there is: the second is not asked to agree with itself.
+    check, asked = ruled(nonsense, takes)
+    assert (check.sets_flag, asked) == ("spared_brine", [1, 1]) and unclear() == 4
 
 
 def test_a_typed_number_is_the_same_as_a_tap(bench: Bench) -> None:

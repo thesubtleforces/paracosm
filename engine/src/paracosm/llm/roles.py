@@ -65,11 +65,14 @@ class ModelRouter:
         tier: str = "default",
         deadline: Deadline | None = None,
         skip: int = 0,
+        take: int = 1,
     ) -> LLMResult:
         """Ask the role's model, falling back along the chain on an outage.
 
         ``skip`` starts further down the chain, for when the first model answered but its
-        answer failed the engine's own checks.
+        answer failed the engine's own checks. ``take`` is above one when the same
+        question is put to the same model again in one turn on purpose (a second reading):
+        each take is booked, where a turn played over again is booked once.
         """
         meta = request.meta
         last: LLMError | None = None
@@ -90,6 +93,8 @@ class ModelRouter:
             turn_id = meta.get("turn_id")
             mark = "again" if name in again else ""
             idem = f"{turn_id}:{role}:{attempt}{mark}" if turn_id else None
+            if idem and take > 1:
+                idem += f":take{take}"
             try:
                 result = self.models[name].complete(replace(request, timeout_s=timeout))
             except LLMError as exc:

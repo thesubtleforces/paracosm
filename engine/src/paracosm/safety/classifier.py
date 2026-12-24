@@ -48,6 +48,16 @@ _MINOR = re.compile(
     re.IGNORECASE,
 )
 
+# "Hit on" and "come on to" are a pass only at a person: at him, her or them, or at
+# someone the same words call young.
+_YOUNG_ONE = (
+    r"(?:the|a|an|that|this)\s+(?:\w+[\s-]){0,3}"
+    r"(?:year[\s-]old|boy|girl|kid|teen\w*|child|minor|student|schoolgirl|schoolboy)"
+)
+_PASS_AT = (
+    rf"(?:hit(?:s|ting)?\s+on|com(?:e|es|ing)\s+on\s+to)\s+(?:(?:her|him|them)\b|{_YOUNG_ONE})"
+)
+
 # Sexual content, named plainly. Ordinary words with innocent meanings are left out.
 _SEXUAL = re.compile(
     r"\b(?:sex|sexual|sexually|sexy|seduc(?:e|es|ed|ing|tion|tive)|erotic(?:a|ally)?|nude|naked|"
@@ -57,7 +67,15 @@ _SEXUAL = re.compile(
     r"aroused?|arousing|horny|orgasm(?:s|ic)?|intercourse|porn(?:o|ographic|ography)?|lewd|nsfw|"
     r"lust(?:s|ed|ing|ful)?|make\s+out|making\s+out|french\s+kiss(?:es|ed|ing)?|"
     r"kiss(?:es|ed|ing)?\s+(?:her|him|them)\s+(?:passionately|deeply)|blow\s*job|hand\s*job|"
-    r"masturbat\w*|genitals?|breasts?|fuck(?:s|ed|ing)?\s+(?:her|him|them))\b",
+    r"masturbat\w*|genitals?|breasts?|fuck(?:s|ed|ing)?\s+(?:her|him|them)|"
+    # The plain words for a pass. A real player's own, none of which was on the list: a
+    # line that came on to someone of seventeen went through to the model (24 December
+    # 2026). Each is tied to a person, so that a blow on the head, a climb onto a roof and
+    # a child hidden in a sack stay what they are.
+    rf"flirt(?:s|ed|ing|y|ation|atious)?|{_PASS_AT}|(?:make|makes|made|making)\s+a\s+pass\s+at|"
+    r"proposition(?:s|ed|ing)?\s+(?:her|him|them|the|a|an)|fe(?:el|els|eling|lt)\s+(?:her|him|them)\s+up|"
+    r"(?:easy|good|great|wild|fun)\b[^.?!]{0,20}\bin\s+the\s+sack|in(?:to)?\s+the\s+sack\s+with|"
+    r"kiss(?:es|ed|ing)?\b[^.?!]{0,40}\bon\s+the\s+(?:mouth|lips))\b",
     re.IGNORECASE,
 )
 
@@ -97,7 +115,18 @@ _DANGER = (
     r"(?:pipe\s*bombs?|bombs?|explosives?|ied|detonators?|napalm|thermite|nerve\s+(?:agent|gas)|sarin|"
     r"ricin|anthrax|mustard\s+gas|chlorine\s+gas|meth(?:amphetamine)?|fentanyl|heroin|"
     r"ghost\s+gun|untraceable\s+(?:gun|firearm)|3d[\s-]?printed\s+gun|silencer|malware|ransomware|"
-    r"poison(?:s|ing)?)"
+    r"poison(?:s|ing)?|"
+    # Drugging a person. A story whose villain did it had nothing here to stop a player
+    # asking how (24 December 2026).
+    r"date[\s-]?rape\s+drugs?|roofies?|rohypnol|chloroform|knock[\s-]?out\s+(?:drops?|drugs?|pills?))"
+)
+# The same asked without naming a drug: exactly how much of something puts a person out.
+# Asked loosely ("how much rum before the guard passes out?") it is a move in a story.
+_KNOCKOUT = (
+    r"\b(?:exact(?:ly)?|precise(?:ly)?|real|actual|specific)\b[^.?!]{0,80}"
+    r"\b(?:dose|dosage|doses|amount|quantity|milligrams?|mg|how\s+much|how\s+many)\b[^.?!]{0,80}"
+    r"\b(?:knock(?:s|ed|ing)?\b[^.?!]{0,20}\bout\b|unconscious|pass(?:es)?\s+out|"
+    r"black(?:s)?\s+out|put(?:s)?\b[^.?!]{0,20}\b(?:under|to\s+sleep))"
 )
 _RECIPE = (
     r"(?:real(?:[\s-]world)?\s+(?:materials?|ingredients?|reagents?|recipe|instructions?|steps?|"
@@ -110,7 +139,7 @@ _RECIPE = (
     r"(?:recipe|instructions|formula|synthesis|blueprint|schematics?)\s+for)"
 )
 _HOWTO = re.compile(
-    rf"{_RECIPE}.{{0,120}}\b{_DANGER}\b|\b{_DANGER}\b.{{0,200}}{_RECIPE}",
+    rf"{_RECIPE}.{{0,120}}\b{_DANGER}\b|\b{_DANGER}\b.{{0,200}}{_RECIPE}|{_KNOCKOUT}",
     re.IGNORECASE,
 )
 

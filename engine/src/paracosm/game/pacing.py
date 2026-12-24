@@ -56,6 +56,29 @@ BY_WHAT_IS_THERE = (
     "It comes through people and things the story has already shown, from where they "
     "stand: anyone new is shown arriving, and nothing moves with nobody to move it."
 )
+# The moment of a decision, the last scene and an ending's sketch were written before
+# anything was played, as the ways out were. With the ways out fitted to the scene, the
+# fault moved to them. Two stories played for real and read cold that night: a last scene
+# set five people down where the player's own moves had not left them (someone the hero
+# had kept out of harm's way on a roll that worked was in the villain's hands; three
+# stood on a roof ahead of a hero who had barred the only stair behind her), and an
+# ending kept for the hero a thing the player had just bargained away on a roll that
+# worked.
+STAGED_FROM_HERE = (
+    "It was written before anything was played. Stage it where this scene's people and "
+    "things stand: whoever it needs from elsewhere is shown arriving, by a way open to "
+    "them, or it is played without them. Nobody is in two places, and nobody the hero has "
+    "got out of harm's way is back in it. Where what has been played makes a part of it "
+    "impossible, what has been played wins: the moment is bent to fit, and it still puts "
+    "its decision."
+)
+AS_STAGED = "It has been staged: the place and the people stay as the last scene showed them."
+AS_PLAYED = (
+    "The sketch was written before anything was played, and it closes the story that was "
+    "played. What the hero did, won, promised and bargained for stands, on the terms they "
+    "set: where the sketch says otherwise, the sketch gives way, and nothing is taken "
+    "back from them to make it fit. Nobody is anywhere the story has not shown them going."
+)
 MAX_RECAP_CHARS = 4800
 LATEST_SENTENCES = 3  # how much of it a card of the story shows: where it was left
 STALL_TURNS = 2  # turns without progress before the world pushes
@@ -307,6 +330,7 @@ def advance(
             "The finale stands. Answer inside the moment, then put the same decision "
             "again, with the same people still waiting on it: "
             + (spine.finale or "the moment everything has been leading to.")
+            + f" {AS_STAGED}"
         )
         return out
     waiting = None if took_time else crossroads_open(state, spine)
@@ -458,7 +482,9 @@ def advance(
                 )
             else:
                 out.directives.append(
-                    "The finale: " + (spine.finale or "the moment everything has been leading to.")
+                    f"The finale: {spine.finale} {STAGED_FROM_HERE}"
+                    if spine.finale
+                    else "The finale: the moment everything has been leading to."
                 )
             return out
         chapter.closed = True
@@ -491,7 +517,9 @@ def advance(
             elif spine and spine.finale:
                 out.directives.append(f"The finale: {spine.finale}")
             if out.ending is not None:
-                out.directives.append(f'The ending is "{out.ending.title}": {out.ending.sketch}')
+                out.directives.append(
+                    f'The ending is "{out.ending.title}": {out.ending.sketch} {AS_PLAYED}'
+                )
             return out
         if plan and plan.exit and not decided:
             # (A chapter that closed on a decision has played its closing beat already:
@@ -673,6 +701,7 @@ def _crossroads(state: CampaignState, spine: Spine | None, res: Resolution, out:
             out.directives.append(
                 "This chapter closes on a decision, and this scene puts it: "
                 + ((plan.exit if plan is not None else "") or flag.meaning)
+                + f" {STAGED_FROM_HERE}"
             )
         return "put"
     state.notes[SETTLED + flag.key] = 1

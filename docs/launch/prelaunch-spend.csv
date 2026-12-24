@@ -2981,3 +2981,7 @@ utc,line,kind,role,model,tokens_in,tokens_out,tokens_cached,tokens_reasoning,cos
 2026-12-24T20:14:10Z,media_tests,manual,,,0,0,0,0,0.037900,0,24 Dec: the same clip with the camera locked
 2026-12-24T20:20:31Z,media_tests,manual,,,0,0,0,0,0.038600,0,24 Dec: the same clip with the camera sentence the game now uses
 2026-12-24T20:23:33Z,media_tests,manual,,,0,0,0,0,0.037900,0,"24 Dec: the same clip by the game's code as it now stands, steps begun sooner"
+2026-12-24T21:02:11Z,prompt_tuning,manual,,,0,0,0,0,0.318600,0,"24 Dec: the described story played again by a pressing player, after the last scene was changed"
+2026-12-24T21:02:11Z,prompt_tuning,manual,,,0,0,0,0,0.330600,0,"24 Dec: The Glass Ledger played again by a pressing player, after the last scene was changed"
+2026-12-24T21:23:16Z,prompt_tuning,manual,,,0,0,0,0,0.004000,0,"24 Dec: a last move that was read backwards, put to two referees again 23 times"
+2026-12-24T21:23:45Z,prompt_tuning,manual,,,0,0,0,0,-0.001500,0,24 Dec: the entry above was a little over what the 23 calls cost

@@ -142,7 +142,7 @@ from paracosm.game.verbs import (
 )
 from paracosm.game.worlds import OWN_EMOJI, World, WorldLibrary
 from paracosm.ids import TURN, new_id
-from paracosm.llm.base import LLMError
+from paracosm.llm.base import LLMError, LLMRequest
 from paracosm.llm.costs import BudgetExceeded
 from paracosm.llm.roles import ModelRouter
 from paracosm.safety.classifier import classify
@@ -2005,11 +2005,57 @@ class Engine:
             if result.refused:
                 raise NarrationRefused()
             try:
-                return check_from_ruling(result.data, state, character, turn.seq)
+                ruled = check_from_ruling(result.data, state, character, turn.seq)
             except RefereeInvalid as bad:
                 last = bad
                 self.svc.events.log("turn.invalid_output", role="referee", why=str(bad)[:200])
+                continue
+            if skip == 0 and isinstance(ruled, Check) and (ruled.sets_flag or ruled.refuses):
+                return self._read_twice(ruled, request, tier, deadline, state, character, turn)
+            return ruled
         raise NarrationFailed(f"referee: {last}")
+
+    def _read_twice(
+        self,
+        ruled: Check,
+        request: LLMRequest,
+        tier: str,
+        deadline: Deadline,
+        state: CampaignState,
+        character: Character,
+        turn: TurnRow,
+    ) -> Check:
+        """A typed move that takes or turns down a choice the story tracks decides its
+        ending, and one referee can read it backwards. A player handed a thing over whole,
+        the referee marked it as breaking it, and the story closed on the wrong ending (a
+        real story, 24 December 2026; put to the same referee eighteen more times, the
+        line was never read backwards again). So the next model in the referee's chain reads it
+        too. Where it reads the same side, or there is nobody else to ask, the reading
+        stands. Where it reads the other side, nothing is decided for the player: the move
+        is played for what it does, and the decision is still theirs to make. Where it
+        sees no answer at all (it did, one time in five, on that same line), the first
+        referee is asked once more, and its first reading stands only if it gives it
+        again."""
+        read = (ruled.sets_flag, ruled.refuses)
+
+        def reading(skip: int, take: int) -> tuple[str | None, str | None] | None:
+            """How another reading sides, or None where there is no usable one."""
+            try:
+                again = self.models.call(
+                    "referee", request, tier=tier, deadline=deadline, skip=skip, take=take
+                )
+                other = check_from_ruling(again.data, state, character, turn.seq)
+            except (LLMError, RefereeInvalid):
+                return None
+            return (other.sets_flag, other.refuses) if isinstance(other, Check) else (None, None)
+
+        second = reading(1, 1)
+        if second is None or second == read:
+            return ruled
+        if second == (None, None) and reading(0, 2) in (None, read):
+            return ruled
+        self.svc.events.log("turn.decision_unclear", player_id=turn.player_id, role="referee")
+        return replace(ruled, sets_flag=None, refuses=None)
 
     def _narrate(
         self,

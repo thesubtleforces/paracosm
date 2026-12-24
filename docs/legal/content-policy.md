@@ -28,6 +28,8 @@ rating.
 
 - Anything sexual involving anyone under 18.
 - Explicit sexual content. Romance is welcome; the scene fades to black.
+- Sexual violence. It is never played out or described, whoever it is done to. A story may
+  make plain that it happened, and moves on.
 - Cruelty for its own sake. Violence is part of a story here: it is shown, and the story
   moves to what it changes. The game does not linger on suffering or draw out pain, at any
   rating, however it is asked.
