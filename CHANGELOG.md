@@ -10,6 +10,14 @@ the main changes are listed.
 
 ## 24 December 2026
 
+- `bb0dfff` The line under a scene follows what the scene shows. When your own move finds,
+  reaches or takes one of the counted things, and it had not been marked as a step
+  beforehand, the count goes up with the scene: it used to stay where it was ("0 of 3" under
+  three finds). Stories are back to their promised length, and "(last chance)" is rare
+  again.
+- `bb0dfff` For the maker: a story's pack says, turn by turn, which steps were counted
+  beforehand and which because the scene showed them.
+- `bb0dfff` For the maker: the seed budget stands at 52.88 dollars spent of 100.
 - `1a19978` The line under a scene ("1 of 3 clues") moves when your move is the doing of one
   of the counted things, and not for getting near it. Listening at a door could count as a
   key in hand, and the next scene then did the thing itself in a sentence. Read cold,
