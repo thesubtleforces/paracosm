@@ -98,9 +98,18 @@ class Database:
         # Each change is made once, whoever opens the file. Two that open a new file in
         # the same moment both set out to make its first change: the second finds it
         # written down, and leaves it alone.
-        conn.execute(
-            "CREATE UNIQUE INDEX IF NOT EXISTS schema_version_once ON schema_version (version)"
-        )
+        once = "CREATE UNIQUE INDEX IF NOT EXISTS schema_version_once ON schema_version (version)"
+        try:
+            conn.execute(once)
+        except sqlite3.IntegrityError:
+            # A file from before this rule, in which two openers once wrote the same
+            # number down. One of each is kept, and the file opens as it always did.
+            with self.tx() as tx:
+                tx.execute(
+                    "DELETE FROM schema_version WHERE rowid NOT IN "
+                    "(SELECT MIN(rowid) FROM schema_version GROUP BY version)"
+                )
+                tx.execute(once)
         current = self.schema_version()
         for version, script in sorted(migrations):
             if version > current:

@@ -352,3 +352,27 @@ def test_a_change_made_elsewhere_is_left_alone_and_one_that_fails_says_so(tmp_pa
     with pytest.raises(sqlite3.IntegrityError):
         older.execute("INSERT INTO schema_version (version) VALUES (3)")
     older.close()
+
+
+def test_a_file_in_which_a_change_was_once_written_down_twice_still_opens(tmp_path: Path) -> None:
+    """Before each change had a number that could be written once, two openers at the same
+    moment could both write it. Such a file must open after the update as it did before:
+    one of each number is kept, its rows are as they were, and the changes go on from there."""
+    old = sqlite3.connect(tmp_path / "twice.db")
+    old.executescript(
+        "CREATE TABLE schema_version (version INTEGER NOT NULL);"
+        "INSERT INTO schema_version VALUES (1); INSERT INTO schema_version VALUES (2);"
+        "INSERT INTO schema_version VALUES (2); INSERT INTO schema_version VALUES (1);"
+        "CREATE TABLE notes (key TEXT PRIMARY KEY, value TEXT, at REAL);"
+        "INSERT INTO notes (key, value) VALUES ('theirs', 'kept');"
+    )
+    old.close()
+    db = Database(tmp_path / "twice.db", CHANGES)
+    assert _made(db) == ([1, 2, 3], 2)
+    assert db.scalar("SELECT value FROM notes WHERE key = 'theirs'") == "kept"
+    # And the rule holds from this opening on, not from the next.
+    assert db.scalar("SELECT 1 FROM sqlite_master WHERE name = 'schema_version_once'") == 1
+    db.close()
+    again = Database(tmp_path / "twice.db", CHANGES)  # and opens again, as any file does
+    assert _made(again) == ([1, 2, 3], 2)
+    again.close()
