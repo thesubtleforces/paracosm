@@ -30,7 +30,8 @@ from urllib.parse import urlparse
 from paracosm.app import Services
 from paracosm.core.actions import Action
 from paracosm.core.jobs import MAX_ATTEMPTS, PICTURE, Job, RetryLater
-from paracosm.game.models import CampaignState, Character, load_state
+from paracosm.core.stories import TASTE_PICTURES
+from paracosm.game.models import CampaignState, load_state
 from paracosm.game.narrator import planned
 from paracosm.game.spine import Spine
 from paracosm.llm.costs import BudgetExceeded
@@ -61,7 +62,8 @@ STEERING = "steering"  # a clip's row while the longer kind is being made at the
 # does a story's map.
 OWN_FACE_JOB = "own_face"  # the face of a hero a player made of a sentence
 OWN_FACE = "own_face"  # and what such a picture is called in the record of what was made
-PRIORITY = {PICTURE_JOB: 3, FACE_JOB: 5, OWN_FACE_JOB: 5, MAP_JOB: 5, VOICE_JOB: 6, CLIP_JOB: 7}
+# A hero's own face goes before the pictures of the story it may be the model for.
+PRIORITY = {OWN_FACE_JOB: 2, PICTURE_JOB: 3, FACE_JOB: 5, MAP_JOB: 5, VOICE_JOB: 6, CLIP_JOB: 7}
 OPENING_FILE = "opening.jpg"
 PORTRAIT_FRESH_SECONDS = 20 * 3600.0  # a portrait is drawn again before the vendor drops it
 NORMAL_GAP, FEWER_BEATS = 3, ("opening", "chapter", "ending")
@@ -245,22 +247,27 @@ class Studio:
             )  # fmt: skip
         return items
 
-    def after_hero(self, action: Action, hero: Character, made_at: float) -> list[dict[str, Any]]:
-        """The job to leave behind a hero someone has just made of a sentence: their face,
+    def after_hero(self, action: Action, made_at: float) -> list[dict[str, Any]]:
+        """The job to leave behind for the face of a hero someone made of a sentence:
         drawn once and used in every story after. That is for a player whose plan keeps
-        characters recognisable, and it counts as one of the plan's pictures. Anyone else's
-        hero stands in the plain arch."""
+        characters recognisable, it counts as one of the plan's pictures, and it is not for
+        anyone who has said they want no pictures. Anyone else's hero stands in the plain
+        arch. The job is told whose hero and made when, and no more: who they are is read
+        when it is drawn, and is not written anywhere else."""
         if self.fal is None or self.svc.switches.get("media_paused"):
             return []
-        player = self.svc.identities.get_player(action.player_id)
-        standing = self.svc.entitlements.standing(player)
+        table = self.svc.identities.get_table(action.table_id)
+        if table is None or table.platform not in self.shows:
+            return []  # nowhere here could show it
+        if self.svc.flags.get(action.player_id, TASTE_PICTURES) == "off":
+            return []
+        standing = self.svc.entitlements.standing(self.svc.identities.get_player(action.player_id))
         plan = standing.plan
         if plan is None or not plan.consistent_characters or standing.left("pictures") < 1:
             return []
         return [
             self._job(OWN_FACE_JOB, {
-                "player": action.player_id, "kind": OWN_FACE, "look": hero.look,
-                "name": hero.name, "made_at": made_at,
+                "player": action.player_id, "kind": OWN_FACE, "made_at": made_at,
             })
         ]  # fmt: skip
 
@@ -566,8 +573,11 @@ class Studio:
         # story they are in is drawn from that one, so that they are one person in all.
         own = self.engine.heroes.portrait_of(hero)
         if own is not None:
-            kind = mediastore.TYPES[own.suffix[1:]]
-            return f"data:{kind};base64,{base64.b64encode(own.read_bytes()).decode('ascii')}"
+            return _held(*own)
+        if self.engine.heroes.is_own(hero) and self.engine.heroes.coming(hero.player_id):
+            # Their face is on its way. This one picture is drawn from their look alone:
+            # a portrait made for the story meanwhile would be a second face for them.
+            return ""
         fresh = self.svc.clock.now() - PORTRAIT_FRESH_SECONDS
         row = self.svc.db.query_one(
             "SELECT url FROM media WHERE campaign_id = ? AND kind = 'portrait' AND url IS NOT NULL "
@@ -606,10 +616,7 @@ class Studio:
         with TableStore(home, table_id, self.svc.clock) as store:  # a look: it only reads
             name = store.meta_get(PORTRAIT_KEY + campaign)
         found = mediastore.read(home, table_id, campaign, name) if name else None
-        if found is None:
-            return ""
-        data, kind = found
-        return f"data:{kind};base64,{base64.b64encode(data).decode('ascii')}"
+        return _held(*found) if found is not None else ""
 
     # -- the jobs ------------------------------------------------------------------------------
 
@@ -681,64 +688,70 @@ class Studio:
                 return
             url = made.url
             self._write(job, "face", "made", url=url, cost=made.cost)
-            self.engine.record_use(str(payload.get("player") or ""), "pictures", 1,
-                                   f"media:{job.id}")  # fmt: skip
         kept = self._copy(job, url, note=f"{faces.KEPT_KEY}{campaign}:{file}")
         if kept is None:
             self._write(job, "face", "failed", detail="it could not be kept")
             return
+        # One of their pictures, now that there is a face to show for it.
+        self.engine.record_use(str(payload.get("player") or ""), "pictures", 1, f"media:{job.id}")
         self._write(job, "face", "sent")
 
     def own_face_job(self, job: Job) -> None:
-        """The face of a hero a player has just made: drawn once, counted once, and kept
-        for as long as they keep the hero. In a chat it is sent, as a picture is; a screen
-        that shows faces is given its address with the hero."""
+        """The face of a hero a player made: drawn once, counted once it is theirs, and
+        kept for as long as they keep the hero. In a chat it is sent, as a picture is; a
+        screen that shows faces is given its address with the hero."""
         row = self._row(job.id)
         if row is not None and row["status"] in ("sent", "failed"):
             return  # run again after a stop: nothing is sent or asked for a second time
-        payload, heroes = job.payload, self.engine.heroes
-        player, look = str(payload.get("player") or ""), str(payload.get("look") or "")
-        made_at = float(payload.get("made_at") or 0.0)
+        heroes, (player, made_at) = self.engine.heroes, _whose(job)
+        hero = heroes.own(player) if heroes.still_theirs(player, made_at) else None
         piece = self.config.piece("portrait")
-        if not look or piece is None or not heroes.still_theirs(player, made_at):
-            # Nothing to draw, or nobody to draw it for: they described someone else, or let
-            # this one go, before it was begun. None of their pictures is spent on a face
-            # nobody will see.
-            self._write(job, OWN_FACE, "skipped", detail="nothing to draw, or nobody to draw for")
+        if hero is not None and heroes.face(player):
+            # Stopped after their face was written down, and run again: it is done.
+            self.engine.record_use(player, "pictures", 1, f"media:{job.id}")
+            self._write(job, OWN_FACE, "sent", url="")
+            return
+        if hero is None or piece is None or self._left(player, "pictures") < 1:
+            # Nobody to draw it for (they described someone else, or let this one go,
+            # before it was begun), or none of their pictures left to draw it with.
             heroes.unfaced(player, made_at)
+            self._write(job, OWN_FACE, "skipped", detail="nobody to draw for, or no pictures left")
             return
         url = str(row["url"]) if row and row.get("url") else ""
         if not url:
             # No story's style is theirs: they are drawn in the plainest of the five.
-            prompt = portrait_prompt(styles.styled(styles.DEFAULT, ""), look)
+            prompt = portrait_prompt(styles.styled(styles.DEFAULT, ""), hero.look)
             if classify(prompt, "world_prompt") is not None:
+                heroes.unfaced(player, made_at)
                 self._write(job, OWN_FACE, "failed", detail="the look was not one to draw")
                 self.svc.events.log("media.refused", table_id=job.table_id, kind=OWN_FACE,
                                     why="prompt")  # fmt: skip
-                heroes.unfaced(player, made_at)
                 return
             try:
                 made = self._make(job, "portrait", self._image_payload(piece, prompt))
             except (MediaError, BudgetExceeded) as exc:
-                self._gave_up(job, OWN_FACE, exc)
                 heroes.unfaced(player, made_at)
+                self._gave_up(job, OWN_FACE, exc)
                 return
             url = made.url
             self._write(job, OWN_FACE, "made", url=url, cost=made.cost)
-            self.engine.record_use(player, "pictures", 1, f"media:{job.id}")
         name = self._keep_face(url, f"{player}:{made_at!r}:")
         if name is None:
-            self._write(job, OWN_FACE, "failed", detail="it could not be kept")
             heroes.unfaced(player, made_at)
+            self._write(job, OWN_FACE, "failed", detail="it could not be kept", url="")
             return
         if not heroes.faced(player, made_at, name):
             # They described someone else, or let this one go, while it was drawn: it is
-            # nobody's.
+            # nobody's, and not one of their pictures spent.
             mediastore.drop_face(self.svc.config.home, name)
-            self._write(job, OWN_FACE, "skipped", detail="made, but they have someone else now")
+            self._write(job, OWN_FACE, "skipped", detail="made, but they have someone else now",
+                        url="")  # fmt: skip
             return
-        self._write(job, OWN_FACE, "sent")
-        self._show_own(job, name, str(payload.get("name") or ""))
+        # Theirs to count, now that they have a face to show for it. And where the vendor
+        # had it is of no more use: it is not kept with the record.
+        self.engine.record_use(player, "pictures", 1, f"media:{job.id}")
+        self._write(job, OWN_FACE, "sent", url="")
+        self._show_own(job, name, hero.name)
 
     def _keep_face(self, url: str, whose: str) -> str | None:
         """Copy a made face from the vendor into the game's own keeping."""
@@ -759,11 +772,16 @@ class Studio:
         path = mediastore.find_face(self.svc.config.home, name)
         if table is None or show is None or path is None or table.platform in self.keeps:
             return
-        external = table.external_id
+        external, heroes, (player, made_at) = table.external_id, self.engine.heroes, _whose(job)
+
+        def send() -> None:
+            # Behind whatever the table is doing: if that was describing someone else, the
+            # face of the hero before them is not sent after the new one's card.
+            if heroes.still_theirs(player, made_at):
+                show(external, "photo", path, caption)
+
         try:
-            self.svc.queues.submit(table.id, lambda: show(external, "photo", path, caption)).result(
-                timeout=90
-            )
+            self.svc.queues.submit(table.id, send).result(timeout=90)
         except Exception:  # not shown in the chat, it is still theirs and still drawn from
             return
 
@@ -801,12 +819,12 @@ class Studio:
                 return
             url = made.url
             self._write(job, "map", "made", url=url, cost=made.cost)
-            self.engine.record_use(str(payload.get("player") or ""), "pictures", 1,
-                                   f"media:{job.id}")  # fmt: skip
         kept = self._copy(job, url, note=f"{maps.KEPT_KEY}{campaign}")
         if kept is None:
             self._write(job, "map", "failed", detail="it could not be kept")
             return
+        # One of their pictures, now that there is a map to show for it.
+        self.engine.record_use(str(payload.get("player") or ""), "pictures", 1, f"media:{job.id}")
         self._write(job, "map", "sent")
 
     def _picture(self, job: Job, state: CampaignState, kind: str) -> Made | None:
@@ -1005,6 +1023,16 @@ class Studio:
             self._write(job, "voice", "made", url=url, cost=made.cost)
             self.engine.record_use(payer, "voice", 1, f"media:{job.id}")
         self._deliver(job, "voice", "voice", url)
+
+
+def _whose(job: Job) -> tuple[str, float]:
+    """Whose hero a job for a face is about, and made when: all that it is told."""
+    return str(job.payload.get("player") or ""), float(job.payload.get("made_at") or 0)
+
+
+def _held(data: bytes, kind: str) -> str:
+    """A picture as an address that holds the picture itself, to hand over whole."""
+    return f"data:{kind};base64,{base64.b64encode(data).decode('ascii')}"
 
 
 def _named(job: Job, suffix: str) -> Job:

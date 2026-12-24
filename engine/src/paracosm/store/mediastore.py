@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import re
 import shutil
+from collections.abc import Iterable
 from pathlib import Path
 
 from paracosm.ids import CAMPAIGN, is_id
@@ -62,6 +63,17 @@ def _found(folder: Path, name: str) -> Path | None:
     return path if path.is_file() and not path.is_symlink() else None
 
 
+def _read(path: Path | None) -> tuple[bytes, str] | None:
+    """A kept picture and what kind of file it is. None for one that is not there, or
+    that went between being found and being read: its story deleted, its hero let go."""
+    if path is None:
+        return None
+    try:
+        return path.read_bytes(), TYPES[path.suffix[1:]]
+    except OSError:
+        return None
+
+
 def _story_folder(home: Path, table_id: str, campaign_id: str) -> Path | None:
     if not is_id(campaign_id, CAMPAIGN):
         return None
@@ -93,10 +105,7 @@ def find(home: Path, table_id: str, campaign_id: str, name: str) -> Path | None:
 
 def read(home: Path, table_id: str, campaign_id: str, name: str) -> tuple[bytes, str] | None:
     """A kept picture and what kind of file it is."""
-    path = find(home, table_id, campaign_id, name)
-    if path is None:
-        return None
-    return path.read_bytes(), TYPES[name.rsplit(".", 1)[1]]
+    return _read(find(home, table_id, campaign_id, name))
 
 
 def drop_story(home: Path, table_id: str, campaign_id: str) -> int:
@@ -136,14 +145,27 @@ def find_face(home: Path, name: str) -> Path | None:
 
 
 def read_face(home: Path, name: str) -> tuple[bytes, str] | None:
-    path = find_face(home, name)
-    if path is None:
-        return None
-    return path.read_bytes(), TYPES[name.rsplit(".", 1)[1]]
+    return _read(find_face(home, name))
 
 
 def drop_face(home: Path, name: str) -> None:
     """A hero forgotten, or another described in their place: the face goes with them."""
     path = find_face(home, name)
     if path is not None:
-        path.unlink()
+        path.unlink(missing_ok=True)  # two who drop it at once have both dropped it
+
+
+def sweep_faces(home: Path, named: Iterable[str], before: float) -> int:
+    """Take away what is in the faces' folder and is nobody's: anything no hero's record
+    names, last written before ``before``. Returns how many went. A face is written
+    down the moment after it is kept, so one that is newer than that is left alone."""
+    folder = home / FACES_DIR
+    if not folder.is_dir():
+        return 0
+    keep, gone = set(named), 0
+    for path in folder.iterdir():
+        if path.name in keep or path.is_dir() or path.lstat().st_mtime >= before:
+            continue
+        path.unlink(missing_ok=True)
+        gone += 1
+    return gone

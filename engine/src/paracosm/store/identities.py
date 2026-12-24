@@ -243,13 +243,15 @@ class Identities:
             )
 
     @staticmethod
-    def _join_heroes(conn: sqlite3.Connection, from_id: str, into_id: str) -> None:
+    def _join_heroes(conn: sqlite3.Connection, from_id: str, into_id: str) -> list[str]:
         """A hero of their own goes with them. The account joined to keeps the one it has;
         failing that it takes the other's. The day's tries of both are counted together,
-        and no row is left under the id that now names nobody."""
+        and no row is left under the id that now names nobody. Returns the name of the
+        face that is nobody's now, the face of the hero that was not kept: read here,
+        as part of the same change, so that none is left lying."""
         # A face still being drawn for the id that is going will have nobody to go to: it
         # is not waited for under the other.
-        conn.execute("UPDATE heroes SET face = '' WHERE face = 'coming' AND player_id = ?",
+        conn.execute("UPDATE heroes SET face = '' WHERE face LIKE 'coming%' AND player_id = ?",
                      (from_id,))  # fmt: skip
         rows = {
             row["player_id"]: row
@@ -260,14 +262,14 @@ class Identities:
         }  # fmt: skip
         theirs, kept = rows.get(from_id), rows.get(into_id)
         if theirs is None:
-            return
+            return []
         if kept is None:
             conn.execute("UPDATE heroes SET player_id = ? WHERE player_id = ?",
                          (into_id, from_id))  # fmt: skip
-            return
+            return []
         day = max(kept["day"], theirs["day"])
         tries = sum(int(row["made_today"]) for row in (kept, theirs) if row["day"] == day)
-        chosen = kept if kept["hero"] != "null" else theirs
+        chosen, other = (kept, theirs) if kept["hero"] != "null" else (theirs, kept)
         conn.execute(
             "UPDATE heroes SET hero = ?, sentence = ?, made_at = ?, face = ?, day = ?, "
             "made_today = ? WHERE player_id = ?",
@@ -275,18 +277,20 @@ class Identities:
              into_id),
         )  # fmt: skip
         conn.execute("DELETE FROM heroes WHERE player_id = ?", (from_id,))
+        return [str(other["face"])]
 
-    def merge(self, from_id: str, into_id: str) -> None:
+    def merge(self, from_id: str, into_id: str) -> list[str]:
         """Fold one account into another: its sign-ins, its tables, what it bought, what
         it has earned and what it kept all become the other's. The emptied account is
         closed. The cost ledger and the event log keep the old id, which now names nobody.
 
-        Stories are in table folders: the caller rewrites who sits in them.
+        Stories are in table folders: the caller rewrites who sits in them. Returns the
+        names of kept faces that are nobody's now, for the caller to take away.
         """
         require_id(from_id, PLAYER)
         require_id(into_id, PLAYER)
         if from_id == into_id:
-            return
+            return []
         now = self.clock.now()
         moved = ("grants", "orders", "payments", "subscriptions", "credits", "allowance_use",
                  "desk_items", "stamps", "shares", "sessions", "push_addresses",
@@ -307,7 +311,7 @@ class Identities:
                 conn.execute(f"DELETE FROM {table} WHERE player_id = ?", (from_id,))
             conn.execute("UPDATE OR IGNORE founders SET player_id = ? WHERE player_id = ?",
                          (into_id, from_id))  # fmt: skip
-            self._join_heroes(conn, from_id, into_id)
+            left = self._join_heroes(conn, from_id, into_id)
             conn.execute("DELETE FROM founders WHERE player_id = ?", (from_id,))
             conn.execute("DELETE FROM waitlist WHERE player_id = ?", (from_id,))
             old = conn.execute("SELECT * FROM players WHERE id = ?", (from_id,)).fetchone()
@@ -324,6 +328,7 @@ class Identities:
                 "status = 'blocked', deleted_at = ? WHERE id = ?",
                 (now, from_id),
             )
+        return left
 
     def private_tables_of(self, player_id: str) -> list[str]:
         """The tables that are this player's alone: their private chat, their app."""

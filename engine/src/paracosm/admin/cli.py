@@ -26,6 +26,7 @@ from paracosm.admin import doctor as doctoring
 from paracosm.admin.alarms import NIGHTLY_KEY, Alarms
 from paracosm.admin.flags import SWITCHES
 from paracosm.admin.health import beat, check_health
+from paracosm.admin.retention import Swept
 from paracosm.admin.retention import sweep as retention_sweep
 from paracosm.admin.watchdog import (
     HEARTBEAT_KEY,
@@ -767,7 +768,7 @@ def build_chores(svc: Services, frontend: TelegramFrontend, poller: Poller) -> S
     def sweep() -> None:
         poller.inbox.prune()
         svc.desk.purge_old()
-        retention_sweep(svc.db, svc.clock, backup_dir(svc))
+        retention_pass(svc)
 
     chores = Scheduler(svc.clock, svc.events)
     chores.every(10, "watchdog", lambda: ping_if_alive(svc.db, svc.clock))
@@ -958,11 +959,18 @@ def cmd_health(args: argparse.Namespace, svc: Services) -> int:
     return 0 if report["ok"] else 1
 
 
+def retention_pass(svc: Services) -> Swept:
+    """One pass over everything that is deleted with time: records, old backups, and
+    in the data folder a kept face that no player's record names any more."""
+    return retention_sweep(svc.db, svc.clock, backup_dir(svc), svc.config.home)
+
+
 def cmd_retention(args: argparse.Namespace, svc: Services) -> int:
-    swept = retention_sweep(svc.db, svc.clock, backup_dir(svc))
+    swept = retention_pass(svc)
     print(
         f"deleted {swept.operational} operational records, {swept.funnel} old events, "
         f"{swept.jobs} finished jobs and {swept.backups} old backups"
+        + (f", and {swept.faces} kept face(s) that no hero's record named" if swept.faces else "")
     )
     return 0
 

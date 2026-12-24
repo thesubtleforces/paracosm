@@ -76,6 +76,11 @@ in a browser, in the browser's own storage for the site.
 The app holds no story text, no advertising id and no analytics. Deleting your account
 from the app removes all of them.
 
+Pictures the app has shown you (the ones kept with a story, and the face of a hero of
+your own) may stay in your phone's or browser's own cache, where only you can see them,
+until that cache is cleared. Deleting a story, a hero or your account removes them from
+our server at once; it cannot reach into that cache.
+
 ## Your choices
 
 Each of these is a command in Telegram. In the app the same things are under Settings.

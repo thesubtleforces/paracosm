@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import sqlite3
 import subprocess
 import sys
@@ -31,6 +32,7 @@ from paracosm.llm.base import FakeLLM, LLMRequest
 from paracosm.llm.fakes import fake_narrator, fake_opening, fake_plan, fake_referee
 from paracosm.llm.registry import load_router_config
 from paracosm.safety.policy import normalise
+from paracosm.store import mediastore
 from paracosm.store.tables import TableStore, table_folder
 
 ALICE, BOB, OWNER = 111, 222, 999
@@ -674,6 +676,21 @@ def test_the_takedown_list_from_the_command_line(
     assert main(["--home", home, "takedown", "add"]) == 2
     assert main(["--home", home, "retention"]) == 0
     assert "deleted 0 operational records" in capsys.readouterr().out
+
+
+def test_the_retention_pass_takes_away_a_kept_face_that_is_nobodys(
+    services: Services, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The pass the running game makes, and the maker's own command, are one and the same:
+    it looks in the data folder too, for a hero's face that no record names any more."""
+    home = services.config.home
+    left = mediastore.keep_face(home, b"\xff\xd8\xff\xe0 a picture", "image/jpeg", "nobody:")
+    assert left is not None
+    long_ago = time.time() - 2 * 3600
+    os.utime(home / mediastore.FACES_DIR / left, (long_ago, long_ago))
+    assert main(["--home", str(home), "retention"]) == 0
+    assert "and 1 kept face(s) that no hero's record named" in capsys.readouterr().out
+    assert mediastore.find_face(home, left) is None
 
 
 # -- the watchdog on another machine -------------------------------------------------------------

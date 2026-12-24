@@ -28,7 +28,7 @@ from paracosm.community import legal
 from paracosm.core.actions import Action, Reply, make_callback, start_key
 from paracosm.core.commons import MEDIA
 from paracosm.core.engine import Engine, shelf_line
-from paracosm.core.heroes import AGE_HERO, AGE_ME, COMING, OWN
+from paracosm.core.heroes import AGE_HERO, AGE_ME, OWN
 from paracosm.game.models import (
     CampaignState,
     Character,
@@ -764,10 +764,10 @@ class AppFrontend:
         plan = self.svc.entitlements.standing(payer).plan if payer is not None else None
         return bool(plan is not None and plan.consistent_characters)
 
-    def _own_face(self, player_id: str) -> str:
+    def _own_face(self, name: str) -> str:
         """Where the face of a player's own hero is fetched from, by them. "" for a hero
-        whose face was never drawn, or is still being drawn."""
-        kept = self.engine.heroes.face_file(player_id)
+        whose face was never drawn, is still being drawn, or is no longer there."""
+        kept = mediastore.find_face(self.svc.config.home, name)
         return f"{KEPT_AT}{OWN_FACE}/{kept.name}" if kept is not None else ""
 
     def heroes(
@@ -794,9 +794,11 @@ class AppFrontend:
             begin = make_callback(RULES_VERSION, 0, start_key(world.id, OWN))
             # Their face, where their plan draws faces: kept for them alone, and said to
             # be coming while it is drawn, so that a screen may look again in a moment.
+            # Both from one look at the record: a face that arrives between two looks
+            # would be neither there nor coming.
+            name, coming = self.engine.heroes.face_state(mine)
             told.append({
-                **self.own_hero(own), "face": self._own_face(mine),
-                "coming": self.engine.heroes.face(mine) == COMING,
+                **self.own_hero(own), "face": self._own_face(name), "coming": coming,
                 "own": True, "data": begin,
             })  # fmt: skip
         return told
@@ -1205,8 +1207,8 @@ class AppFrontend:
         """Where the face of a story's hero is: one of its ready heroes whose face was
         drawn, or a hero of the player's own who has one. A hero that a described world
         made has none here."""
-        if self.engine.heroes.portrait_of(seat) is not None:
-            return self._own_face(seat.player_id or "")
+        if self.engine.heroes.is_own(seat):
+            return self._own_face(self.engine.heroes.face(seat.player_id))
         world = self.engine.worlds.get(world_id)
         for told in self.heroes(world) if world is not None else []:
             if told["name"] == seat.name:
@@ -1237,9 +1239,7 @@ class AppFrontend:
         if mine.status != "active" or into.status != "active":
             raise Refused(403, "account_paused", "a paused account cannot be joined to another")
         tables = svc.identities.private_tables_of(mine.id)
-        faces = {self.engine.heroes.face(mine.id), self.engine.heroes.face(into.id)}
-        svc.identities.merge(mine.id, into.id)
-        self.engine.heroes.joined(into.id, faces)
+        self.engine.heroes.joined(svc.identities.merge(mine.id, into.id))
         for table_id in tables:
             self._queue_reseat(table_id, mine.id, into.id)
         allowed = any(

@@ -746,10 +746,13 @@ def test_a_map_made_but_not_yet_kept_is_kept_without_being_drawn_again(bare: Cas
         raise HttpError(503, "busy")
 
     bare.studio.fetch = away
+    before = bare.pictures_left()
     bare.move(opened)
     # Drawn and paid for, and the copy could not be made: it is not shown, and says so.
+    # The player has nothing to show for it, and it is not one of their pictures spent.
     assert ("map", "failed") in bare.rows() and told_of(bare)["art"] == "" and kept_from
     asked, left = len(bare.vendor.sent), bare.pictures_left()
+    assert left == before
     row = bare.svc.db.query_one("SELECT * FROM jobs WHERE kind = ?", (MAP_JOB,))
     assert row is not None
     bare.svc.db.execute("UPDATE media SET status = 'made' WHERE id = ?", (row["id"],))
@@ -758,8 +761,9 @@ def test_a_map_made_but_not_yet_kept_is_kept_without_being_drawn_again(bare: Cas
         Job(id=row["id"], kind=MAP_JOB, table_id=row["table_id"],
             payload=json.loads(row["payload"]), priority=5, attempts=2)
     )  # fmt: skip
-    # Tried again, it is fetched from where it was made: nothing is drawn or counted twice.
-    assert (len(bare.vendor.sent), bare.pictures_left()) == (asked, left)
+    # Tried again, it is fetched from where it was made: nothing is drawn twice, and it
+    # is counted now that there is a map to show for it.
+    assert (len(bare.vendor.sent), bare.pictures_left()) == (asked, left - 1)
     assert told_of(bare)["art"].startswith(f"/v1/kept/{bare.story()}/")
 
 

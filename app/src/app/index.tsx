@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { useAsk } from '@/components/card-screen';
@@ -12,11 +12,10 @@ import type { Choice, Home, World } from '@/lib/api';
 import { useWear } from '@/lib/look';
 import { useSession } from '@/lib/session';
 
-/** How long a face being drawn is waited for before the shelf is looked at again, and
- *  how many times: a face takes a few seconds, and a vendor that is away is not asked for
- *  ever. */
-const FACE_WAIT_MS = 2500;
-const FACE_LOOKS = 6;
+/** How long a face being drawn is waited for before the shelf is looked at again, each
+ *  time: a face takes a few seconds when the game is quiet and a minute when it is busy
+ *  writing stories, and one that is not coming is not asked after for ever. */
+const FACE_LOOKS_MS = [2500, 2500, 5000, 10000, 20000, 40000];
 
 export default function HomeScreen() {
   const { api, inTelegram, takeCode } = useSession();
@@ -32,11 +31,21 @@ export default function HomeScreen() {
   // choice of length, an allowance used up) is its answer, and is shown here.
   const { reply, busy, problem, ask: begin, clear } = useAsk();
 
+  // Readings of the shelf are numbered. One that comes back after a later one was asked
+  // for is old news: it is not put on screen over the newer, and answers nothing.
+  const readings = useRef(0);
   const load = useCallback(async () => {
+    const mine = (readings.current += 1);
     const found = await api.home();
+    if (mine !== readings.current) return null;
     setHome(found);
     return found;
   }, [api]);
+  // What a reading says of the story whose hero is being chosen, shown where they are
+  // still choosing. If they have gone back to the shelf, nothing is opened.
+  const choose = useCallback((fresh: Home | null) => {
+    if (fresh) setChoosing((now) => fresh.worlds.find((world) => world.id === now?.id) ?? now);
+  }, []);
 
   // A hero of their own whose face is still being drawn: the shelf is looked at again in
   // a moment, a few times, so that the face arrives where they are looking.
@@ -47,20 +56,18 @@ export default function HomeScreen() {
       if (looked) setLooked(0); // the next face to be drawn has all its looks
       return undefined;
     }
-    if (looked >= FACE_LOOKS) return undefined;
+    if (looked >= FACE_LOOKS_MS.length) return undefined;
     const timer = setTimeout(async () => {
       try {
-        const fresh = await load();
-        // Shown where they are still choosing. If they have gone back, nothing is opened.
-        setChoosing((now) => fresh.worlds.find((world) => world.id === now?.id) ?? now);
+        choose(await load());
       } catch {
         // No connection just now: looked at again in a moment.
       } finally {
         setLooked((soFar) => soFar + 1);
       }
-    }, FACE_WAIT_MS);
+    }, FACE_LOOKS_MS[looked]);
     return () => clearTimeout(timer);
-  }, [coming, looked, load]);
+  }, [coming, looked, load, choose]);
 
   useEffect(() => {
     let live = true;
@@ -126,8 +133,7 @@ export default function HomeScreen() {
           if (!made.hero) {
             return { words: made.words || 'Not that one. Tell me about someone else.', ask: made.ask };
           }
-          const fresh = await load();
-          setChoosing(fresh.worlds.find((world) => world.id === choosing.id) ?? choosing);
+          choose(await load());
           setLooked(0); // someone new: their face has all its looks
           return { words: '' };
         }}

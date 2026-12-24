@@ -973,6 +973,8 @@ class Engine:
                 },
                 *self._use(action, "story"),
                 *art,
+                # Begun as a hero of their own who has no face yet: asked for now.
+                *self.heroes.face_for(action, state),
             ],  # fmt: skip
         )
 
@@ -1189,6 +1191,7 @@ class Engine:
             outbox.extend(art)
             if owed_a_picture(art):
                 reply = _with(reply, extra={**reply.extra, "pictured": True})
+            outbox.extend(self.heroes.face_for(action, state))
         return TurnOutcome(
             reply,
             campaign_id=campaign_id,
@@ -1380,7 +1383,11 @@ class Engine:
         ]  # fmt: skip
         self.stories.carry_keepsake(store, campaign.id, action.player_id, state)
         reply = self._opening_reply(state, world, action)
-        return TurnOutcome(reply, campaign_id=campaign.id, state=dump_state(state))
+        return TurnOutcome(
+            reply, campaign_id=campaign.id, state=dump_state(state),
+            # Changed to a hero of their own who has no face yet: asked for now.
+            outbox=self.heroes.face_for(action, state),
+        )  # fmt: skip
 
     # -- commands and menus ---------------------------------------------------------------------
 

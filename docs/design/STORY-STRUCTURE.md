@@ -1125,27 +1125,47 @@ waited for; and not for the app's box, which asks again by itself.
 **Their face** (the maker's answer to Review 8: "with plans that draw faces"; built 24 Dec).
 
 - **Drawn once, when they are made**, for a player whose plan keeps characters
-  recognisable (pilot players among them), as one of the plan's pictures: a portrait
-  from their look alone, never their name, in the plainest of the house styles, since no
-  story's style is theirs. It costs what any portrait does, under a cent. A free
-  player's hero stands in the plain arch.
+  recognisable (pilot players among them): a portrait from their look alone, never their
+  name, in the plainest of the house styles, since no story's style is theirs. It costs
+  what any portrait does, under a cent. A free player's hero stands in the plain arch.
+  So does the hero of someone who has said they want no pictures, and one made where
+  nothing could show a picture (the maker's own terminal).
+- **Or when a story is next begun as them**, for a hero who has no face: made on a day
+  pictures were paused or the picture service was away, or before their plan drew faces,
+  or in a game put back from a backup. That is a story from the shelf, a world they
+  describe, or a story whose hero they change to their own at its first scene. Asked for
+  once; a hero who has their face is not asked about again.
+- **One of the plan's pictures, counted when it is theirs.** A face that could not be
+  drawn or kept, or that was thrown away because its hero was gone by then, is not
+  counted. (The same holds, since 24 Dec, for the face of someone met and for a story's
+  map: counted when kept, not when drawn.) If the last of their pictures is spent before
+  the face is begun, none is drawn.
 - **Kept for them and for nobody else.** It is a player's and not a story's
   (`heroes/` in the data folder, the name of the file beside the hero). The app is given
   its address with the hero, asks for it signed in, and is refused it under any other
   account. In a chat it is sent once, as a picture, with their name. It goes when they
   describe someone else, let the hero go, or delete their account, and it follows them
   when two accounts are joined (the face of the hero that is not kept goes). Like every
-  kept picture it is not in the nightly backup: in a game put back from one, the hero
-  stands in the plain arch and a story draws them as it draws any hero.
+  kept picture it is not in the nightly backup.
 - **Every story they are in is drawn from that one face.** A story's hero is drawn a
   portrait for that story; a hero of the player's own has theirs already, and each scene
   that has them in it is drawn from it. So they are one person from story to story.
-- **While it is being drawn** (a few seconds) the app is told it is coming and looks at
-  the shelf again every two and a half seconds, six times and no more; a face that
-  cannot be drawn is not waited for.
+- **While it is being drawn** the game says it is coming, for two minutes at most, and
+  the app looks at the shelf again six times over eighty seconds, soon at first and then
+  further apart (a face takes seconds on a quiet game and up to a minute on one that is
+  writing stories). Its job goes before a story's own pictures. A scene drawn while it
+  is still on its way is drawn from their look alone, that once: a portrait made for the
+  story meanwhile would be a second face for them. A face that cannot be drawn is not
+  waited for.
 - **A face is for the hero made at one moment.** One replaced or let go before their
-  face is begun is never drawn, and none of the player's pictures is spent on it. One
-  replaced while it is drawn is drawn, counted, and thrown away: it is nobody's.
+  face is begun is never drawn. One replaced or let go while it is drawn is thrown away:
+  it is nobody's, and is not sent or counted. Letting a hero go and reading what face
+  they have are one step, so that a face arriving in that instant is not left lying.
+- **Nothing of them is written down twice.** The job that draws a face is told whose
+  hero and made when, and reads who they are when it draws; where the picture service
+  had the picture is wiped from the game's record once the face is kept. The nightly
+  pass takes away any face that has lain an hour with no record naming it, which only a
+  stop of the game at the wrong instant can leave.
 - **On real pictures** (12 cents): seven heroes made from sentences by the real writer
   and drawn by the real picture model. All seven were the person their look describes:
   a keeper of seventy with her spyglass on its cord, a strongwoman with auburn braids
@@ -1153,6 +1173,13 @@ waited for; and not for the app's box, which asks again by itself.
   from his kept face, was the same man in that story's own colours. One look named no
   clothes and its portrait had bare shoulders: the hero-maker is now told always to say
   what they wear, and did for eight sentences that named none.
+
+**Known limits.** A story begun as a hero who is then replaced or let go keeps their
+name and look, and draws them from a portrait of its own from then on: the face went with
+the hero. Each hero described on such a plan is one of its pictures (five a day at most,
+as heroes are), and nothing says so when it is spent. A player's own phone or browser may
+keep a copy of a face it has shown, as it does of any kept picture, until its own cache
+is cleared.
 
 **Not built.** A face for a free player's hero. More than one hero each. A hero of one's
 own at a table.

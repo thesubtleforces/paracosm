@@ -670,6 +670,33 @@ def test_the_maker_can_keep_faces_for_plans_that_keep_characters_or_have_none(
         svc.close()
 
 
+def test_a_face_that_could_not_be_kept_is_not_one_of_their_pictures(
+    tmp_path: Path, home: Path, clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Drawn at the vendor, and lost on the way to the game's own keeping: the player has
+    nothing to show for it, and it is not counted against their plan."""
+    svc = services(tmp_path, home, clock, monkeypatch, '[faces]\npeople = "plans"\n')
+    cast = Cast(svc, tmp_path)
+    try:
+        cast.plan("worldbuilder")
+        opened = cast.begin()
+        cast.app.turn("text", text="ooc: fewer pictures")
+        cast.settle()
+        before = cast.pictures_left()
+
+        def gone(url: str, **how: Any) -> Any:
+            raise HttpError(404, "gone")
+
+        cast.studio.fetch = gone
+        cast.move(opened)
+        assert ("face", "failed") in cast.rows() and ("face", "sent") not in cast.rows()
+        assert cast.pictures_left() == before and cast.table()["people"][0]["face"] == ""
+    finally:
+        cast.api.stop()
+        svc.db.execute("DELETE FROM media")
+        svc.close()
+
+
 def test_where_faces_are_kept_for_plans_one_is_drawn_as_its_person_is_met_and_off_draws_none(
     tmp_path: Path, home: Path, clock: FakeClock, monkeypatch: pytest.MonkeyPatch
 ) -> None:

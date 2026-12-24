@@ -176,7 +176,8 @@ that strength is in plain words: the app shows it by the button for the one chos
 and a `data` that begins the story as them (`…:start:silent-bell:99`). Where their plan
 draws faces they have a `face`, at `/v1/kept/hero/<name>`: one of the game's kept
 pictures, fetched signed in and refused to anyone else. `"coming": true` says it is still
-being drawn, and the shelf is worth reading again in a moment. It was drawn on the game's
+being drawn, and the shelf is worth reading again in a moment (the game says so for two
+minutes at most; the app looks six times over eighty seconds). It was drawn on the game's
 machine, margins and all, as the people of a story are: a screen shows it a little larger
 than its arch (`faces.ZOOM`), where a story's own heroes ship trimmed. They
 are made by `POST /v1/hero` from one sentence, and the shelf is read again to see them.

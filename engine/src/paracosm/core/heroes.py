@@ -11,7 +11,6 @@ import hashlib
 import json
 import time
 from dataclasses import asdict, replace
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from paracosm.core.actions import Action, Choice, Reply
@@ -25,7 +24,7 @@ from paracosm.game.heroes import (
     hero_from,
     hero_request,
 )
-from paracosm.game.models import Character
+from paracosm.game.models import CampaignState, Character
 from paracosm.game.text import clean_prose, count_words
 from paracosm.game.verbs import best_at
 from paracosm.llm.base import LLMError
@@ -47,8 +46,23 @@ BEGIN = "begin:hero"  # the tap that says so, under the card that asks for it
 WHICH = "own.which"  # asked of "I'm sixteen, a squire": is that you, or the hero?
 AGE_HERO, AGE_ME = "age:hero", "age:me"  # the two answers to it
 PAGE = "hero"  # what is said about a hero of their own is marked as this
-COMING = "coming"  # their face, while it is being drawn
+COMING = "coming"  # their face, while it is being drawn: written with when it was asked for
+FACE_WAIT_SECONDS = 120.0  # how long a face that was asked for is waited for
 FORGET = ("forget", "none", "nobody", "off")
+
+
+def _asked(face: str) -> float:
+    """When a face that is on its way was asked for. 0 for anything else."""
+    marker, _, when = face.partition(":")
+    try:
+        return float(when) if marker == COMING else 0.0
+    except ValueError:
+        return 0.0
+
+
+def _name(face: str) -> str:
+    """The name of a kept picture, or "" for none: a face on its way is not one yet."""
+    return "" if face.partition(":")[0] == COMING else face
 
 
 class Heroes:
@@ -77,28 +91,57 @@ class Heroes:
 
     # -- their face ----------------------------------------------------------------------------
 
+    def face_state(self, player_id: str | None) -> tuple[str, bool]:
+        """Their hero's face, from one look at the record: the name of the picture kept
+        for it ("" for none), and whether one is being drawn. A face asked for is waited
+        for only so long: after that it is one they do not have."""
+        row = str(self.svc.db.scalar("SELECT face FROM heroes WHERE player_id = ?", (player_id,))
+                  or "")  # fmt: skip
+        return _name(row), _asked(row) > self.svc.clock.now() - FACE_WAIT_SECONDS
+
     def face(self, player_id: str | None) -> str:
-        """What is known of their hero's face: nothing, ``COMING`` while it is being
-        drawn, or the name of the picture kept for it."""
-        found = self.svc.db.scalar("SELECT face FROM heroes WHERE player_id = ?", (player_id,))
-        return str(found or "")
+        return self.face_state(player_id)[0]
 
-    def face_file(self, player_id: str | None) -> Path | None:
-        """The picture kept for their hero's face, if one was drawn and is still there."""
-        return mediastore.find_face(self.svc.config.home, self.face(player_id))
+    def coming(self, player_id: str | None) -> bool:
+        return self.face_state(player_id)[1]
 
-    def portrait_of(self, seat: Character) -> Path | None:
+    def portrait_of(self, seat: Character) -> tuple[bytes, str] | None:
         """The kept face of a hero seated in a story, where they are their player's own:
         every story they are in is drawn from that one face."""
-        own = self.own(seat.player_id)
-        if own is None or (own.name, own.look) != (seat.name, seat.look):
+        if not self.is_own(seat):
             return None
-        return self.face_file(seat.player_id)
+        return mediastore.read_face(self.svc.config.home, self.face(seat.player_id))
 
-    def joined(self, player_id: str, before: set[str]) -> None:
+    def is_own(self, seat: Character) -> bool:
+        """Whether a hero seated in a story is the one their player made of a sentence."""
+        own = self.own(seat.player_id)
+        return own is not None and (own.name, own.look) == (seat.name, seat.look)
+
+    def face_wanted(self, action: Action, hero: Character | None) -> list[dict[str, Any]]:
+        """The job to leave behind for the face of the hero they have, where their plan
+        draws faces and they have none: asked for as they are made, and again when a story
+        is begun as them without one (made on a day pictures were away, or before their
+        plan drew faces, or in a game put back from a backup)."""
+        player, home = action.player_id, self.svc.config.home
+        name, coming = self.face_state(player)
+        if hero is None or coming or mediastore.find_face(home, name) is not None:
+            return []
+        made_at = self._made_at(player)
+        jobs = self.engine.own_faces(action, made_at)
+        if jobs:
+            self._mark(player, made_at, f"{COMING}:{self.svc.clock.now()!r}")
+        return jobs
+
+    def face_for(self, action: Action, state: CampaignState) -> list[dict[str, Any]]:
+        """As a story begins: the job for its hero's face, where they are their player's
+        own and have none."""
+        seat = next((s for s in state.seats if s.player_id == action.player_id), None)
+        return self.face_wanted(action, seat if seat is not None and self.is_own(seat) else None)
+
+    def joined(self, left: list[str]) -> None:
         """Two accounts are one now, and one hero was kept. The face of the other, if it
-        had one, is nobody's: it goes. ``before`` is what the two had."""
-        for name in before - {self.face(player_id)}:
+        had one, is nobody's: it goes."""
+        for name in left:
             mediastore.drop_face(self.svc.config.home, name)
 
     def _made_at(self, player_id: str) -> float:
@@ -106,17 +149,13 @@ class Heroes:
         made = self.svc.db.scalar("SELECT made_at FROM heroes WHERE player_id = ?", (player_id,))
         return float(made or 0.0)
 
-    def _unface(self, player_id: str) -> None:
-        """The picture kept for whoever they have now goes: they are being replaced, or
-        forgotten."""
-        mediastore.drop_face(self.svc.config.home, self.face(player_id))
-
-    def _face_is(self, player_id: str, made_at: float, face: str) -> bool:
+    def _mark(self, player_id: str, made_at: float, face: str, only: str = "") -> bool:
         """Write down the face of the hero made at ``made_at``, and of no other: a face
         drawn for someone they have since replaced, or let go, is nobody's."""
         with self.svc.db.tx() as conn:
             done = conn.execute(
-                "UPDATE heroes SET face = ? WHERE player_id = ? AND made_at = ? AND hero != 'null'",
+                "UPDATE heroes SET face = ? WHERE player_id = ? AND made_at = ? "
+                f"AND hero != 'null' {only}",
                 (face, player_id, made_at),
             )
             return bool(done.rowcount == 1)
@@ -127,11 +166,19 @@ class Heroes:
 
     def faced(self, player_id: str, made_at: float, name: str) -> bool:
         """Their face is drawn and kept. False if they have someone else by now."""
-        return self._face_is(player_id, made_at, name)
+        return self._mark(player_id, made_at, name)
 
     def unfaced(self, player_id: str, made_at: float) -> None:
-        """Their face could not be drawn: nothing is waited for."""
-        self._face_is(player_id, made_at, "")
+        """Their face could not be drawn: nothing is waited for. A face they were given
+        already is left as it is."""
+        self._mark(player_id, made_at, "", only=f"AND face LIKE '{COMING}%'")
+
+    def _letting_go(self, conn: Any, player_id: str) -> str:
+        """The face they have, read as part of the change that lets its hero go: a face
+        that arrives at that moment is written down before the change or finds nobody
+        after it, and is never left lying between the two."""
+        row = conn.execute("SELECT face FROM heroes WHERE player_id = ?", (player_id,)).fetchone()
+        return str(row["face"]) if row is not None else ""
 
     def _today(self) -> str:
         return time.strftime("%Y-%m-%d", time.gmtime(self.svc.clock.now()))
@@ -141,13 +188,15 @@ class Heroes:
         kept = {
             key: whole[key] for key in ("name", "concept", "look", "stats", "inventory", "hp_max")
         }
-        self._unface(player_id)  # another in their place: the old face is nobody's now
         with self.svc.db.tx() as conn:
+            old = self._letting_go(conn, player_id)
             conn.execute(
                 "UPDATE heroes SET hero = ?, sentence = ?, made_at = ?, face = '' "
                 "WHERE player_id = ?",
                 (json.dumps(kept), sentence, self.svc.clock.now(), player_id),
             )
+        # Another in their place: the old face is nobody's now.
+        mediastore.drop_face(self.svc.config.home, old)
 
     def _take(self, player_id: str) -> bool:
         """Take one of today's tries, if there is one left. Counted before a writer is
@@ -180,18 +229,20 @@ class Heroes:
     def drop(self, player_id: str) -> None:
         """A player's own hero goes because they asked: the hero and the sentence they were
         made from. How many were made today is kept, so that a limit is still a limit."""
-        self._unface(player_id)
         with self.svc.db.tx() as conn:
+            old = self._letting_go(conn, player_id)
             conn.execute(
                 "UPDATE heroes SET hero = 'null', sentence = '', face = '' WHERE player_id = ?",
                 (player_id,),
             )
+        mediastore.drop_face(self.svc.config.home, old)
 
     def forget(self, player_id: str) -> None:
         """A deleted account leaves nothing here."""
-        self._unface(player_id)
         with self.svc.db.tx() as conn:
+            old = self._letting_go(conn, player_id)
             conn.execute("DELETE FROM heroes WHERE player_id = ?", (player_id,))
+        mediastore.drop_face(self.svc.config.home, old)
 
     # -- making one ----------------------------------------------------------------------------
 
@@ -399,9 +450,5 @@ class Heroes:
             store.meta_set("awaiting", None)
         told = self._says(self.card(hero, "own.made"), made=True)
         # Where their plan draws faces, theirs is drawn now, once, behind this answer.
-        made_at = self._made_at(action.player_id)
-        jobs = self.engine.own_faces(action, hero, made_at)
-        if jobs:
-            told.outbox.extend(jobs)
-            self._face_is(action.player_id, made_at, COMING)
+        told.outbox.extend(self.face_wanted(action, hero))
         return told

@@ -4,6 +4,9 @@
 - Funnel events ("a story started"), under a random id: 13 months.
 - Finished background jobs: 30 days.
 - Backups kept on this machine: 30 days.
+- The face of a hero that no player's record names any more: at the next pass. (It goes
+  with its hero when they are let go. This takes away one that a stop of the game, at the
+  wrong instant, left behind.)
 
 Stories, accounts and the cost ledger are not touched here. A story goes when its player
 deletes it; the ledger stays, under ids that point at nobody once an account is gone.
@@ -16,6 +19,7 @@ from pathlib import Path
 
 from paracosm.admin.backup import prune_backups
 from paracosm.clock import Clock
+from paracosm.store import mediastore
 from paracosm.store.db import MainDB
 
 DAY = 86_400.0
@@ -24,6 +28,7 @@ FUNNEL_DAYS = 396  # thirteen months
 JOB_DAYS = 30
 MEDIA_DAYS = 30
 PUSH_UNSEEN_DAYS = 180
+FACE_LEFT_SECONDS = 3600.0
 # Event names that are operational records, by their first word.
 OPERATIONAL = ("turn.", "ops.", "alarm.", "budget.", "media.", "push.")
 
@@ -35,16 +40,19 @@ class Swept:
     jobs: int = 0
     backups: int = 0
     media: int = 0
+    faces: int = 0
 
     def total(self) -> int:
-        return self.operational + self.funnel + self.jobs + self.backups + self.media
+        return self.operational + self.funnel + self.jobs + self.backups + self.media + self.faces
 
 
 def _is_operational_sql() -> str:
     return " OR ".join(f"name LIKE '{prefix}%'" for prefix in OPERATIONAL)
 
 
-def sweep(db: MainDB, clock: Clock, backup_dir: Path | None = None) -> Swept:
+def sweep(
+    db: MainDB, clock: Clock, backup_dir: Path | None = None, home: Path | None = None
+) -> Swept:
     """One retention pass. Safe to run as often as you like."""
     now = clock.now()
     out = Swept()
@@ -81,4 +89,9 @@ def sweep(db: MainDB, clock: Clock, backup_dir: Path | None = None) -> Swept:
         )
     if backup_dir is not None:
         out.backups = len(prune_backups(backup_dir, clock))
+    if home is not None:
+        # A face is written down the moment after it is kept: one that has lain for an
+        # hour with no record naming it is nobody's.
+        named = [str(row["face"]) for row in db.query("SELECT face FROM heroes")]
+        out.faces = mediastore.sweep_faces(home, named, now - FACE_LEFT_SECONDS)
     return out
