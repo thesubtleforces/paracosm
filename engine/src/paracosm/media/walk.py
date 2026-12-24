@@ -53,6 +53,7 @@ from paracosm.llm.costs import BudgetExceeded
 from paracosm.media.config import WalkConfig, load_media
 from paracosm.media.fal import KEY_ENV as FAL_KEY_ENV
 from paracosm.media.fal import MediaError
+from paracosm.media.funds import RAN_DRY, ran_dry, refused_for_funds
 from paracosm.media.keepsake import ONEOFFS_ON_INSPIRED
 from paracosm.media.reactor import KEY_ENV as REACTOR_KEY_ENV
 from paracosm.media.reactor import (
@@ -939,6 +940,8 @@ class Walks:
             return {"status": "wait", "ahead": 0, "again_in": int(busy.retry_after or 6)}
         except VendorError as failed:
             self._log("walk.failed", walk, why=str(failed)[:80], step="start")
+            if refused_for_funds(failed):
+                ran_dry(self.svc, "start")  # nothing more can be started: the maker is told
             raise WalkRefused(
                 "vendor_away", "the scene could not be started just now. Nothing was taken", 503
             ) from None
@@ -1133,7 +1136,8 @@ class Walks:
             self.e.record_use(walk.player_id, ALLOWANCE, 1, name)
 
     def _give_back(self, walk: Walk) -> None:
-        """Undo the paying: the scene was stopped by the vendor's own checker."""
+        """Undo the paying: the scene was stopped by the vendor's own checker, or cut
+        short because the vendor's account ran out of credit."""
         name = f"walk:{walk.id}"
         with self.svc.db.tx() as conn:
             conn.execute("DELETE FROM allowance_use WHERE idem = ?", (name,))
@@ -1186,6 +1190,9 @@ class Walks:
             say = ""
             if played and reason == MODERATED:
                 fields["status"], say = FAILED, "walk.stopped"
+            elif played and reason == RAN_DRY:
+                # The vendor's account ran out under it: not the player's doing, or their loss.
+                fields["status"], say = FAILED, "walk.cut_short"
             elif played:
                 fields["status"], say = DONE, "walk.done"
             elif walk.tries < config.tries:
@@ -1194,8 +1201,10 @@ class Walks:
                 fields["status"], say = FAILED, "walk.out_of_tries"
             names = ", ".join(f"{name} = ?" for name in fields)
             conn.execute(f"UPDATE walks SET {names} WHERE id = ?", (*fields.values(), walk.id))
-            if played and reason == MODERATED:
+            if played and reason in (MODERATED, RAN_DRY):
                 self._give_back(walk)
+        if reason == RAN_DRY:
+            ran_dry(self.svc, "scene")  # the account ran out under it: nothing more can start
         if played:
             self._log("walk.ended", walk, seconds=seconds, reason=reason, cost=cost)
         else:

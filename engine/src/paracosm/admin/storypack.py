@@ -116,6 +116,13 @@ def own_stories(svc: Services) -> list[Story]:
     return sorted(found, key=lambda story: story.when, reverse=True)
 
 
+def newest_played(stories: list[Story]) -> int:
+    """Which story `paracosm story pack` packs when it is not told: the newest that has
+    been played at all. The owner finished a story, tapped "Continue this story", and
+    packed: the newest was then a minute old, and held an opening and nothing else."""
+    return next((n for n, story in enumerate(stories) if story.turns > 0), 0)
+
+
 def _turns(n: int) -> str:
     return f"{n} turn{'' if n == 1 else 's'}"
 

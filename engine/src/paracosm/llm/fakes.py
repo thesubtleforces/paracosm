@@ -470,7 +470,27 @@ def fake_planner(request: LLMRequest) -> dict[str, Any]:
         return fake_factions(request)
     if kind == "hero":
         return fake_hero(request)
+    if kind == "clip":
+        return fake_shot_list(request)
     return fake_opening(request) if kind == "opening" else fake_plan(request)
+
+
+def fake_shot_list(request: LLMRequest) -> dict[str, Any]:
+    """What happens in a longer clip, as a stand-in writer gives it: a start, and three
+    things in turn. It names the keeper, as a real writer may, so that the game's taking
+    of names out can be seen to work."""
+    return {
+        "subject": "Mira Voss stands at the foot of the lamp, a lantern in one hand.",
+        "place": "The lamp room of a lighthouse, brass and salt-stained glass all round.",
+        "light": "Cold storm light through the glass, and the lantern's small gold flame.",
+        "mood": "A held breath before the light comes.",
+        "again": "Mira Voss stands at the foot of the lamp.",
+        "beats": [
+            "Now she lifts the lantern to the wick. Its flame leans in the draught.",
+            "Then the wick catches. Gold light climbs the brass.",
+            "Suddenly the great lens turns. Light sweeps out over the black water.",
+        ],
+    }
 
 
 def fake_hero(request: LLMRequest) -> dict[str, Any]:

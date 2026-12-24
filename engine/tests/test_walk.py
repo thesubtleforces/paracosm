@@ -16,6 +16,7 @@ from paracosm.app import Services, build_services
 from paracosm.clock import FakeClock
 from paracosm.config import ConfigError, build_config, load_config
 from paracosm.llm.base import LLMRequest
+from paracosm.media import funds
 from paracosm.media.config import WalkConfig
 from paracosm.media.reactor import Reactor
 from paracosm.media.reactor_standin import KEY, KEY_ID
@@ -1034,14 +1035,82 @@ def test_a_busy_vendor_is_a_wait_and_a_vendor_that_is_away_takes_nothing(stage: 
     page = stage.walks.open(stage.ready())["token"]
     stage.video.busy = 1
     assert stage.walks.enter(page) == {"status": "wait", "ahead": 0, "again_in": 6}
-    stage.video.funds = False
+    stage.video.down = True
     with pytest.raises(WalkRefused) as away:
         stage.walks.enter(page)
     assert away.value.code == "vendor_away" and away.value.status == 503
     walk = stage.walk(READY)
     assert walk.tries == 0 and stage.booked() == [] and stage.left(ALICE, "walks") == 2
-    stage.video.funds = True
+    # Nor does a refusal that is not about money: it says nothing of the account.
+    stage.video.down, stage.video.token_starts = False, False
+    with pytest.raises(WalkRefused) as refused:
+        stage.walks.enter(page)
+    assert refused.value.code == "vendor_away"
+    assert stage.svc.switches.get("walks") and not funds.dry(stage.svc)  # nothing was closed
+    stage.video.token_starts = True
     assert stage.walks.enter(page)["status"] == "go"
+
+
+def alarms(stage: Stage) -> list[dict[str, Any]]:
+    rows = stage.svc.db.query("SELECT props FROM events WHERE name = 'alarm.raised' ORDER BY id")
+    return [json.loads(row["props"]) for row in rows]
+
+
+def test_an_account_with_no_credit_closes_scenes_and_the_maker_is_told_once(stage: Stage) -> None:
+    """The owner's first scene was ended by the vendor because the game's account there
+    had run dry, and after that nothing would start. The game went on offering scenes
+    that "could not be started just now", and nobody was told."""
+    page = stage.walks.open(stage.ready())["token"]
+    stage.video.funds = False
+    with pytest.raises(WalkRefused) as away:
+        stage.walks.enter(page)
+    # The player is told what they were always told, and nothing was taken.
+    assert away.value.code == "vendor_away" and away.value.status == 503
+    assert stage.walk(READY).tries == 0 and stage.booked() == []
+    assert stage.left(ALICE, "walks") == 2
+    # Nothing more can start there: scenes are closed, and it is written down.
+    assert stage.svc.switches.get("walks") is False and funds.dry(stage.svc)
+    assert alarms(stage) == [{"alarm": "vendor_funds", "where": "start"}]
+    # The maker is told once, with the one thing to do.
+    told = funds.tell(stage.svc)
+    assert told == (
+        "The video vendor refused to start a scene: the game's account there has no credit "
+        "left. Scenes to step into are closed, and a clip is made the short way, until "
+        "there is credit again. Add credit at the vendor, then `paracosm walks on` opens "
+        "scenes again."
+    )
+    assert funds.tell(stage.svc) is None
+    # Found again before the maker has done anything, it is not written down again.
+    funds.ran_dry(stage.svc, "clip")
+    assert funds.tell(stage.svc) is None and len(alarms(stage)) == 1
+    with pytest.raises(WalkRefused, match="not open"):
+        stage.walks.enter(page)
+    # The maker adds credit and opens scenes again: it is forgotten, and a scene starts.
+    stage.video.funds = True
+    assert funds.back(stage.svc) and not funds.dry(stage.svc) and not funds.back(stage.svc)
+    stage.svc.switches.set("walks", True)
+    assert stage.walks.enter(page)["status"] == "go"
+    # So the next time is told anew, and says what found it out.
+    funds.ran_dry(stage.svc, "clip")
+    assert str(funds.tell(stage.svc)).startswith("The video vendor refused to make a longer clip: ")
+    assert alarms(stage)[-1] == {"alarm": "vendor_funds", "where": "clip"}
+    assert funds.tell(stage.svc) is None and funds.dry(stage.svc)
+
+
+def test_scenes_that_were_never_open_are_not_said_to_have_been_closed(stage: Stage) -> None:
+    def closed_by_the_vendor() -> list[str]:
+        rows = stage.svc.db.query("SELECT props FROM events WHERE name = 'ops.switch' ORDER BY id")
+        found = [json.loads(row["props"]) for row in rows]
+        return [str(one["reason"]) for one in found if one.get("by") == "vendor"]
+
+    stage.svc.switches.set("walks", False, by="cli", reason="paracosm walks off")
+    funds.ran_dry(stage.svc, "clip")
+    assert closed_by_the_vendor() == []  # the maker's own closing stands as it was
+    assert funds.back(stage.svc)
+    stage.svc.switches.set("walks", True)
+    funds.ran_dry(stage.svc, "clip")
+    assert closed_by_the_vendor() == ["the video vendor's account has no credit"]
+    assert stage.svc.switches.get("walks") is False
 
 
 def test_scenes_rest_when_the_day_has_cost_enough(stage: Stage) -> None:
@@ -1091,6 +1160,31 @@ def test_one_scene_is_built_on_the_strength_of_one(stage: Stage, svc: Services) 
     stage.bench.tap_label(BOB, BOB, "Step inside")
     assert stage.said(BOB).startswith("🌄 Your scene")
     assert stage.walks._means(stage.player(BOB), None) == ""  # the one credit is spoken for
+
+
+def test_a_scene_cut_short_because_the_account_ran_dry_is_given_back_and_the_maker_told(
+    stage: Stage,
+) -> None:
+    _, session = stage.playing()
+    assert stage.left(ALICE, "walks") == 1
+    stage.clock.advance(8)
+    stage.video.close(session, "CREDIT_EXHAUSTION")
+    stage.walks.tick()
+    stage.bench.pump()
+    # It is not the player's doing, or their loss.
+    assert stage.walk(FAILED).ended_reason == "CREDIT_EXHAUSTION"
+    assert stage.left(ALICE, "walks") == 2
+    assert stage.said() == (
+        "The scene was cut short by the video service, through no doing of yours. Nothing "
+        "was taken for it."
+    )
+    assert stage.booked() == [(0.056, 8.0, 1)]  # the game still paid for those seconds
+    # Nothing more will start there, so scenes are closed and the maker is told why.
+    assert stage.svc.switches.get("walks") is False
+    assert alarms(stage) == [{"alarm": "vendor_funds", "where": "scene"}]
+    assert str(funds.tell(stage.svc)).startswith(
+        "The video vendor ended a scene while it was playing: the game's account there has no"
+    )
 
 
 def test_a_scene_the_vendors_checker_stops_is_given_back(stage: Stage) -> None:
@@ -1353,6 +1447,9 @@ def test_the_running_game_tells_its_maker_once_and_starting_again_changes_nothin
     def told() -> list[str]:
         return [t for t in stage.bench.tg.texts(999) if "the video vendor counted more" in t]
 
+    def told_of_funds() -> list[str]:
+        return [t for t in stage.bench.tg.texts(999) if "has no credit left" in t]
+
     stage.bench.tg.add_user(999, "The Maker")
     stage.bench.say(999, 999, "/start")  # the maker's own chat with the bot
     start()  # its first start with the key: there is no whole day of its own to check yet
@@ -1370,6 +1467,13 @@ def test_the_running_game_tells_its_maker_once_and_starting_again_changes_nothin
     for _ in range(3):
         start()
     assert len(told()) == 1 and stage.svc.switches.get("walks") is True
+    # The same chores tell the maker, once, when the vendor's account has run dry.
+    assert told_of_funds() == []
+    funds.ran_dry(stage.svc, "scene")
+    for _ in range(3):
+        start()
+    (words,) = told_of_funds()
+    assert words.startswith("The video vendor ended a scene while it was playing: ")
 
 
 def test_a_day_is_not_checked_while_its_last_scenes_may_still_be_closing(stage: Stage) -> None:

@@ -152,6 +152,33 @@ def test_without_an_address_for_the_page_the_key_is_kept_and_scenes_stay_shut(
         svc.close()
 
 
+def test_an_account_with_no_credit_is_said_where_the_maker_looks_and_opening_clears_it(
+    desk: Terminal,
+) -> None:
+    from paracosm.media import funds
+
+    desk.run("on", KEY)
+    desk.restart()
+    code, said = desk.run()
+    assert code == 0 and "no credit" not in said
+    funds.ran_dry(desk.svc, "scene")
+    code, said = desk.run()
+    whole = " ".join(said.split())
+    assert "Scenes: closed." in whole
+    assert ("The video vendor's account has no credit left: nothing can be started there. Add "
+            "credit at the vendor, then `paracosm walks on`.") in whole  # fmt: skip
+    # Opening scenes again is the maker saying it is put right: it is forgotten.
+    code, said = desk.run("on", KEY)
+    assert (
+        code == 0
+        and "The vendor's account had run out of credit. That is taken as put right" in said
+    )
+    assert not funds.dry(desk.svc)
+    desk.restart()
+    code, said = desk.run("on", KEY)
+    assert "had run out of credit" not in said and "no credit" not in desk.run()[1]
+
+
 def test_the_maker_is_given_one_link_to_tap(desk: Terminal) -> None:
     assert desk.run("try")[0] == 1  # not before scenes are open
     desk.run("on", KEY)

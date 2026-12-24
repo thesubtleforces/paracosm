@@ -1344,12 +1344,20 @@ Its two worst finds, and what became of them:
 
 - **A scripted player is not a person**, four premises are not every story, and one
   narrator was played. The owner's next story is the test.
-- **The owner's own story was never seen.** Everything above was found in stories played
-  here. `paracosm story pack` now sends one of the maker's own stories whole: every scene
-  as read, and behind each what the referee ruled, whether it counted as a step, and how
-  code steered the scene. Each turn's journal says so from this version on (`steered` in
-  `game/pacing.py`), so the counts in the table above can be taken from a real player's
-  story and not only from a model's.
+- **The owner's own story has now been seen, and it points somewhere else.** Everything
+  above was found in stories played here. `paracosm story pack` sends one of the maker's
+  own stories whole: every scene as read, and behind each what the referee ruled, whether
+  it counted as a step, and how code steered the scene (`steered` in `game/pacing.py`).
+  The owner sent the story they had complained of: twenty moves, played on the version
+  before any of the above, three of them typed. The same reader, shown only what the
+  player read, found 17 breaks in 20 moves (0.85 a move, one of the worst kind), which is
+  where the stories played here stood before the changes. What the journal behind it
+  adds: **the breaks stand at the chapters' turns, and not at the typed moves.** A step
+  was counted for the lead-up to a thing (looking over the way in; a door that opened),
+  and the scene after did the thing itself in a clause. One scene was asked to tell a
+  move's outcome, close a chapter somewhere else and open the next. The last decision
+  was staged in the scene that took the last step. That is the next change, and it is
+  not in this one.
 - **People carry two or three details that come back in every scene** (the reader counted
   one thirteen times in one story). The rule against describing someone twice is there and
   is not enough.

@@ -540,7 +540,7 @@ def test_a_pack_too_large_to_send_leaves_out_its_largest_pictures_and_says_which
 # -- the command ----------------------------------------------------------------------------------
 
 
-def ask(svc: Services, action: str = "pack", number: int = 1, keep: bool = False) -> int:
+def ask(svc: Services, action: str = "pack", number: int | None = None, keep: bool = False) -> int:
     return cli.cmd_story(argparse.Namespace(action=action, number=number, keep=keep), svc)
 
 
@@ -565,7 +565,8 @@ def test_one_command_packs_the_newest_story_and_the_bot_sends_it_to_the_maker(
     assert ask(svc, "list") == 0
     said = capsys.readouterr().out
     assert said.startswith("Your stories, newest first:\n  1  The Drowned Light · ")
-    assert "paracosm story pack      packs the newest and sends it to you" in said
+    assert "paracosm story pack      packs the newest one you have played, and sends it" in said
+    assert "paracosm story pack 2    packs the one numbered 2, and so on" in said
 
     assert ask(svc) == 0
     said = capsys.readouterr().out
@@ -668,12 +669,55 @@ def test_the_whole_command_over_the_wire_as_the_maker_runs_it(
     assert token not in said and token.encode() not in b"".join(files.values())
 
 
-def test_the_command_is_one_word_and_packs_the_newest_unless_told_which() -> None:
+def test_a_story_begun_a_minute_ago_is_passed_over_for_the_newest_one_played(
+    table: Table, svc: Services, clock: FakeClock, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The owner finished a story, tapped "Continue this story", and packed: what arrived
+    was the story of a minute before, an opening with no move played in it."""
+    packs = svc.config.home / storypack.PACKS_DIR
+
+    def packed() -> list[str]:
+        (left,) = packs.iterdir()
+        name = left.name
+        left.unlink()
+        return [name, *capsys.readouterr().out.splitlines()]
+
+    def begin_another() -> None:
+        clock.advance(3600)
+        table.bench.say(ALICE, ALICE, "/new")
+        table.bench.pump()
+        table.bench.tap(ALICE, ALICE, 0)
+        table.bench.pump()
+        table.bench.answer_who(ALICE, ALICE)
+        table.bench.pump()
+
+    play(table)
+    begin_another()
+    begin_another()  # and one more: two openings stand before the story that was played
+    stories = storypack.own_stories(svc)
+    assert [story.turns > 0 for story in stories] == [False, False, True]
+    assert storypack.newest_played(stories) == 2
+    assert ask(svc, keep=True) == 0
+    name, said, *rest = packed()
+    assert said == (
+        "Story 1 (“The Drowned Light”) has nothing played in it yet, so this packs story 3, "
+        "the newest you have played. `paracosm story pack 1` packs story 1."
+    )
+    assert re.match(r"Packed “The Drowned Light”: [1-9]\d* turns, ", rest[0])
+    # Asked for by its number, the story of a minute ago is packed, and nothing is said of it.
+    assert ask(svc, number=1, keep=True) == 0
+    name, said, *rest = packed()
+    assert said.startswith("Packed “The Drowned Light”: 0 turns, ")
+    # With nothing played anywhere, the newest is all there is to pack.
+    assert storypack.newest_played(stories[:2]) == 0 and storypack.newest_played([]) == 0
+
+
+def test_the_command_is_one_word_and_packs_the_newest_played_unless_told_which() -> None:
     parser = cli.build_parser()
     listed = parser.parse_args(["story"])
     assert (listed.action, listed.number, listed.keep, listed.func) == (
         "list",
-        1,
+        None,
         False,
         cli.cmd_story,
     )

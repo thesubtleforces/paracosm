@@ -836,6 +836,7 @@ failed = "The scene could not be built this time. Nothing was taken for it: ask 
 never_began = "The scene did not start. Nothing was taken for it: open it again from here, or from /saves."
 out_of_tries = "The scene would not start, three times over. Nothing was taken for it. If it goes on, tell me with /feedback."
 stopped = "The scene was stopped by the video service's own checker. Nothing was taken for it."
+cut_short = "The scene was cut short by the video service, through no doing of yours. Nothing was taken for it."
 done = "You are back. The story is as you left it."
 resting = "Scenes are resting for today. Yours is kept: open it tomorrow."
 not_today = "A scene would not start for you three times today. Nothing was taken for any of them, and yours is kept. It is most often the connection: try again tomorrow, or on another network."

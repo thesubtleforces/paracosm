@@ -235,12 +235,6 @@ def map_prompt(style: str, laid: Sequence[tuple[str, str]]) -> str:
     return _whole(told, [UNLETTERED, FULL])
 
 
-def beat_prompt(words: str, looks: Mapping[str, str] | None = None) -> str:
-    """One beat of a longer clip: what is seen, or what happens next, in a single shot."""
-    text, _ = without_names(words, dict(looks or {}))
-    return _sentence(text)[:500] + " One continuous shot. No cuts, no lettering."
-
-
 def closing_words(narration: str, limit: int = 320) -> str:
     """How a scene ends, in its own last sentence or two: the second beat of its clip."""
     sentences = [part.strip() for part in re.split(r"(?<=[.!?])\s+", " ".join(narration.split()))]

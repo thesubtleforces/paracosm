@@ -15,15 +15,26 @@ from paracosm.app import Services, build_services
 from paracosm.clock import FakeClock
 from paracosm.config import load_config
 from paracosm.core.jobs import Job
+from paracosm.game.demo import demo_spine
 from paracosm.llm.costs import BudgetExceeded
+from paracosm.media import funds
 from paracosm.media.mp4 import boxes
-from paracosm.media.prompts import beat_prompt, closing_words
+from paracosm.media.prompts import closing_words
 from paracosm.media.reactor import Reactor
 from paracosm.media.reactor_standin import KEY
 from paracosm.media.reactor_standin import Vendor as Projector
+from paracosm.media.sequence import (
+    CAMERA,
+    MAX_TOLD,
+    shot_list_from,
+    shot_list_request,
+    turns,
+)
 from paracosm.media.steered import SWITCH, Steered, SteeredFailed
 from paracosm.media.studio import CLIP_JOB
 from paracosm.media.walk import Walks
+from paracosm.media.walk_scene import SceneInvalid
+from paracosm.paths import PROMPTS_DIR
 from test_media import ALICE, Table
 
 PIECES = (Path(__file__).parent / "fixtures" / "clip-in-pieces.mp4").read_bytes()
@@ -112,10 +123,22 @@ def test_with_its_switch_off_a_cutscene_is_the_short_kind(stage: Stage) -> None:
     assert stage.video.calls == [] and stage.spent("video") == 0.20
 
 
-def test_an_endings_clip_is_made_at_the_vendor_in_two_beats_and_sent_as_one_ordinary_file(
-    stage: Stage,
+def test_an_endings_clip_is_told_a_start_and_each_thing_that_happens_and_sent_as_one_file(
+    stage: Stage, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """The owner's first three longer clips were told two things, what the picture shows
+    and the scene's last sentence, and nothing happened in them for twenty seconds. The
+    model's maker says how it is to be told: a start, then one thing at a time."""
     before = stage.left(ALICE, "cutscenes")
+    asked: list[tuple[str, Any, dict[str, Any]]] = []
+    models = stage.bench.engine.models
+    answer = models.call
+
+    def call(role: str, request: Any, **how: Any) -> Any:
+        asked.append((role, request, how))
+        return answer(role, request, **how)
+
+    monkeypatch.setattr(models, "call", call)
 
     stage.end_a_story()
 
@@ -125,22 +148,55 @@ def test_an_endings_clip_is_made_at_the_vendor_in_two_beats_and_sent_as_one_ordi
     (sent,) = stage.files
     assert [one.kind for one in boxes(sent, 0, len(sent))] == [b"ftyp", b"moov", b"mdat"]
     assert stage.outbox() == []  # and once sent, the game keeps no copy
-    # The vendor was handed the still, what it shows, what happens next and when, and
-    # left to run with nobody watching.
+    # A writer was asked what happens in it: from the sentence its picture was drawn
+    # from and the scene as its reader read it, and from nothing of the story's plan.
+    ((role, request, how),) = [one for one in asked if one[1].schema_name == "clip_sequence"]
+    assert (role, how["tier"]) == ("planner", "premium")
+    scene = " ".join(stage.bench.state(ALICE).scene.last_narration.split())
+    assert "THE PICTURE: A lone figure by lantern light in The lamp room." in request.user
+    assert f"<<<SCENE\n{scene}\nSCENE>>>" in request.user and len(scene) > 200
+    hero = stage.bench.state(ALICE).players()[0]
+    assert f'The reader\'s hero ("you" in the scene): Mira Voss, {hero.look}\n' in request.user
+    assert f"- Mira Voss: {hero.look}\n" in request.user and "Rating: PG-13\n" in request.user
+    player = stage.svc.identities.find_player("telegram", ALICE)
+    assert request.budget == stage.bench.engine.line_for(player)
+    assert request.meta["table_id"] and request.meta["turn_id"].startswith("clip:")
+    assert demo_spine().truth not in request.user and "truth" not in request.user.lower()
+    # The vendor was handed the still, how the clip starts, and each thing that happens
+    # at a step of its own, and left to run with nobody watching.
     (run,) = stage.video.sessions.values()
     assert run["model"]["name"] == CLIP_MODEL and run["steps"] == 12
     told = run["starting"]["commands"]
-    assert [one["command"] for one in told] == ["set_conditioning", "schedule_prompt", "start"]
+    assert [one["command"] for one in told] == [
+        "set_conditioning", "schedule_prompt", "schedule_prompt", "schedule_prompt", "start",
+    ]  # fmt: skip
     (still,) = run["files"]
     assert told[0]["data"]["image"] == {"upload_id": still}
     assert stage.video.files[still]["data"] == STILL
-    assert told[1]["data"]["chunk"] == 4
-    for beat in (told[0]["data"]["prompt"], told[1]["data"]["prompt"]):
-        assert beat.endswith("One continuous shot. No cuts, no lettering.")
-    assert told[0]["data"]["prompt"] != told[1]["data"]["prompt"]
+    assert [one["data"]["chunk"] for one in told[1:4]] == [3, 6, 9]
+    start, *beats = (one["data"]["prompt"] for one in told[:4])
+    # The start sets down who is there (by her look, never her name), where, in what
+    # light and in what style.
+    look = stage.bench.state(ALICE).players()[0].look
+    assert start.startswith(f"{look} stands at the foot of the lamp, a lantern in one hand. ")
+    assert "The lamp room of a lighthouse" in start and "A held breath" in start
+    assert " Pen and ink drawing in full watercolour" in start and start.endswith(CAMERA)
+    # Each thing that happens says again who is where, then one new thing, then the same
+    # light, then the same camera, word for word.
+    light = "Cold storm light through the glass, and the lantern's small gold flame."
+    again = f"{look} stands at the foot of the lamp."
+    assert [beat.startswith(again + " Now ") for beat in beats] == [True, False, False]
+    assert (
+        beats[1] == f"{again} Then the wick catches. Gold light climbs the brass. {light} {CAMERA}"
+    )
+    assert [beat.endswith(f" {light} {CAMERA}") for beat in beats] == [True, True, True]
+    assert light in start
     # A name means nothing to a picture model, and none was sent to this one.
     everything = json.dumps(stage.video.sent)
     assert "Mira" not in everything and "Voss" not in everything
+    # What it was told is kept beside the clip, for a maker who asks what went wrong.
+    note = stage.svc.db.scalar("SELECT detail FROM media WHERE kind = 'clip'")
+    assert note == "\n".join(["steered, 22 s", start, *beats])
     # It is counted once, booked at the vendor's own seconds and price, and nothing is
     # left running there. The short kind was not made as well.
     assert stage.left(ALICE, "cutscenes") == before - 1
@@ -193,6 +249,15 @@ def test_any_trouble_at_the_vendor_and_the_short_kind_is_made_instead(
         assert stage.clip_runs()[0][1] >= 120  # every second it was given, and paid for
     failed = stage.svc.db.query("SELECT props FROM events WHERE name = 'media.failed'")
     assert any(json.loads(row["props"]).get("kind") == "steered" for row in failed)
+    # An account with no credit makes nothing, so the longer kind is not tried again until
+    # the maker says there is credit: no writer is asked, and the vendor is left alone.
+    dry = "run dry" in trouble
+    assert funds.dry(stage.svc) is dry and stage.steered.fits("telegram") is not dry
+    if dry:
+        assert str(funds.tell(stage.svc)).startswith(
+            "The video vendor refused to make a longer clip"
+        )
+        assert funds.back(stage.svc) and stage.steered.fits("telegram")
 
 
 def test_a_clip_made_just_before_the_game_stopped_is_sent_when_it_is_back_and_not_made_twice(
@@ -355,11 +420,213 @@ def test_with_the_budget_spent_no_run_is_started_at_the_vendor(
     assert stage.clip_runs() == [] and stage.files == [] and stage.videos() == []
 
 
-def test_a_beat_is_one_shot_with_no_names_and_the_second_is_how_the_scene_ends() -> None:
-    looks = {"Mira Voss": "a wiry keeper in an oilskin coat"}
-    beat = beat_prompt("Mira Voss climbs the stair with her lantern", looks)
-    assert beat.startswith("a wiry keeper in an oilskin coat climbs") or "the wiry keeper" in beat
-    assert "Mira" not in beat and beat.endswith("One continuous shot. No cuts, no lettering.")
+def thin(answer: Any) -> Any:
+    """A writer's answer in which one thing happens: no arc, the vendor's guide says."""
+    return replace(answer, data={**answer.data, "beats": answer.data["beats"][:1]})
+
+
+WRITERS = {
+    # (what the first model answers, what the next one along answers), and what comes of it.
+    "the second model's answer will do": ((thin, lambda a: a), "upload:", 1, [0, 1]),
+    "neither answer will do": ((thin, thin), "https://v3b.fal.media/", 2, [0, 1]),
+    "the writer declines": ((lambda a: replace(a, stop_reason="refusal"),), "https://", 0, [0]),
+}
+
+
+@pytest.mark.parametrize("case", sorted(WRITERS))
+def test_a_writer_whose_shot_list_will_not_do_costs_nobody_their_cutscene(
+    stage: Stage, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    """Fewer than three things happening is no arc, and a clip told so is the clip that
+    stands still. The next model along is asked once; then the short kind is made."""
+    answers, kind, refusals, skips = WRITERS[case]
+    models, asked = stage.bench.engine.models, []
+    real = models.call
+
+    def call(role: str, request: Any, **how: Any) -> Any:
+        if request.schema_name != "clip_sequence":
+            return real(role, request, **how)
+        asked.append(how["skip"])
+        # (The stand-ins have one model to a role: it answers for the next along too.)
+        return answers[len(asked) - 1](real(role, request, **{**how, "skip": 0}))
+
+    monkeypatch.setattr(models, "call", call)
+
+    stage.end_a_story()
+
+    assert asked == skips
+    assert len(stage.videos()) == 1 and stage.videos()[0].startswith(f"video:{kind}")
+    said = stage.svc.db.query("SELECT name, props FROM events ORDER BY id")
+    refused = [json.loads(r["props"]) for r in said if r["name"] == "turn.invalid_output"]
+    assert refused == [{"role": "clip", "why": "fewer than three things happen"}] * refusals
+    failed = [json.loads(r["props"]).get("why") for r in said if r["name"] == "media.failed"]
+    if kind == "upload:":
+        assert failed == [] and len(stage.video.sessions) == 1  # made the longer way after all
+    else:
+        # Nothing ran at the vendor, and the reason is in the game's own notes.
+        assert stage.video.sessions == {} and stage.clip_runs() == []
+        why = (
+            "the writer declined"
+            if case == "the writer declines"
+            else "fewer than three things happen"
+        )
+        assert failed == [why]
+
+
+LOOKS = {"Mira Voss": "a wiry keeper in an oilskin coat", "Aldous Brine": "a heavyset man of sixty"}
+SHOTS = {
+    "subject": "Mira Voss stands at the foot of the lamp, a lantern in one hand.",
+    "place": "The lamp room of a lighthouse, brass and salt-stained glass all round.",
+    "light": "Cold storm light through the glass.",
+    "mood": "A held breath before the light comes.",
+    "again": "Mira Voss stands at the foot of the lamp.",
+    "beats": [
+        "Now she lifts the lantern to the wick. Its flame leans in the draught.",
+        "Then the wick catches. Gold light climbs the brass.",
+        "Suddenly the great lens turns. Light sweeps out over the black water.",
+    ],
+}
+
+
+def test_a_shot_list_is_checked_part_by_part_and_put_together_as_the_models_maker_lays_out() -> (
+    None
+):
+    shots = shot_list_from(SHOTS, LOOKS)
+    # A name becomes a look, in every part.
+    assert shots.subject.startswith("a wiry keeper in an oilskin coat stands at the foot")
+    assert (
+        shots.again == "the wiry keeper stands at the foot of the lamp."
+        or "Mira" not in shots.again
+    )
+    assert "Mira" not in " ".join([shots.subject, shots.again, *shots.beats])
+    assert len(shots.beats) == 3
+    arrival = "Then Aldous Brine steps in from the stair. Rain blows in behind him."
+    named = shot_list_from({**SHOTS, "beats": [*SHOTS["beats"][:2], arrival]}, LOOKS)
+    assert (
+        named.beats[2]
+        == "Then a heavyset man of sixty steps in from the stair. Rain blows in behind him."
+    )
+    start, *beats = shots.steps("Gouache painting, opaque colour, visible brushwork")
+    assert start == (
+        f"{shots.subject} {shots.place} {shots.light} {shots.mood} "
+        f"Gouache painting, opaque colour, visible brushwork. {CAMERA}"
+    )
+    assert beats == [f"{shots.again} {beat} {shots.light} {CAMERA}" for beat in shots.beats]
+    # A story with no style of its own says nothing of one, and a long one is cut short.
+    assert shots.steps()[0] == f"{shots.subject} {shots.place} {shots.light} {shots.mood} {CAMERA}"
+    assert shots.steps("Ink. " + "wash " * 80)[0].count("wash") < 45
+    assert shots.steps("One style. Two.")[0].count("Two..") == 0
+
+    # At most four things happen: more, and the model loses the thread.
+    more = [*SHOTS["beats"], "Then she steps back. Her shadow crosses the floor.",
+            "Now the door bangs. Dust falls from the frame."]  # fmt: skip
+    assert shot_list_from({**SHOTS, "beats": more}, LOOKS).beats == shots.beats + (more[3],)
+    # A beat that will not do is left out: one said twice, one that speaks of the
+    # camera, one that is no sentence at all. With three left there is still an arc.
+    mixed = [SHOTS["beats"][0], SHOTS["beats"][0], "The camera pans left across the room.", "No.",
+             *SHOTS["beats"][1:]]  # fmt: skip
+    assert shot_list_from({**SHOTS, "beats": mixed}, LOOKS).beats == shots.beats
+    # With fewer, there is none; nor with a part missing, or with no answer.
+    for wrong, why in (
+        ({**SHOTS, "beats": SHOTS["beats"][:2]}, "fewer than three things happen"),
+        ({**SHOTS, "beats": "Now she lifts the lantern."}, "fewer than three things happen"),
+        ({**SHOTS, "beats": None}, "fewer than three things happen"),
+        ({**SHOTS, "subject": ""}, "the subject is missing"),
+        ({**SHOTS, "place": None}, "the place is missing"),
+        ({**SHOTS, "light": "Dim."}, "the light is missing"),
+        ({**SHOTS, "mood": ""}, "the mood is missing"),
+        ({**SHOTS, "again": ""}, "the restatement is missing"),
+        (["not", "an", "answer"], "not an answer"),
+    ):
+        with pytest.raises(SceneInvalid, match=why):
+            shot_list_from(wrong, LOOKS)
+
+
+def test_each_thing_that_happens_begins_at_a_step_of_its_own_spread_over_the_run() -> None:
+    assert turns(3, 12) == [3, 6, 9] and turns(4, 12) == [2, 5, 7, 10]
+    assert turns(3, 6) == [2, 3, 4] and turns(4, 30) == [6, 12, 18, 24]
+
+
+def test_the_writer_is_asked_from_the_picture_and_the_scene_as_read() -> None:
+    told = "Rain  comes sideways.\nYou climb. " + "The lamp catches at last! " * 100
+    request = shot_list_request(
+        "Mira Voss climbs the stair\nwith her lantern", told, {**LOOKS, "A stranger": ""},
+        hero="Mira Voss, a wiry keeper in an oilskin coat", rating="R", budget="pilot",
+        timeout_s=12.0, meta={"table_id": "tb_1"},
+    )  # fmt: skip
+    assert request.system[0].text == (PROMPTS_DIR / "clip-sequence.md").read_text()
+    assert (request.role, request.schema_name, request.budget) == (
+        "planner",
+        "clip_sequence",
+        "pilot",
+    )
+    assert request.timeout_s == 12.0 and request.meta == {
+        "table_id": "tb_1",
+        "context": {"kind": "clip"},
+    }
+    lines = request.user.splitlines()
+    assert lines[0] == "Rating: R"
+    assert (
+        lines[1]
+        == 'The reader\'s hero ("you" in the scene): Mira Voss, a wiry keeper in an oilskin coat'
+    )
+    assert "THE PICTURE: Mira Voss climbs the stair with her lantern" in lines
+    who = lines[lines.index("WHO IS WHO:") + 1 : lines.index("WHO IS WHO:") + 3]
+    assert who == [
+        "- Mira Voss: a wiry keeper in an oilskin coat",
+        "- Aldous Brine: a heavyset man of sixty",
+    ]
+    assert "- A stranger" not in request.user  # nobody is listed who has no look to give
+    scene = lines[lines.index("<<<SCENE") + 1]
+    assert scene.startswith("Rain comes sideways. You climb. The lamp") and len(scene) == MAX_TOLD
+    assert lines[-1] == "SCENE>>>"
+    assert request.schema is not None and request.schema["required"] == [
+        "subject", "place", "light", "mood", "again", "beats",
+    ]  # fmt: skip
+    # With nobody named and no hero said, it still asks.
+    bare = shot_list_request("A door.", "It opens.", {}, hero="", rating="PG", budget="pilot",
+                             timeout_s=5.0, meta={})  # fmt: skip
+    assert "- nobody the story has named" in bare.user and "reader's hero" not in bare.user
+
+
+def test_the_writer_is_told_how_the_models_maker_says_to_tell_it() -> None:
+    """The rules that came from the maker's own guide, and from the owner's three clips
+    in which nothing happened: each is in the writer's instructions in so many words."""
+    told = (PROMPTS_DIR / "clip-sequence.md").read_text()
+    for rule in (
+        "A person you do not say moves stands like a statue for twenty seconds",
+        "**beats** (three, or four).",
+        "Each beat is ONE new thing that can be seen to happen",
+        "Then how the place answers:",
+        "the last beat is how it ended",
+        "This sentence is said again with everything that happens, so it must stay true",
+        "It is said again before each thing that happens",
+        "Only what THE SCENE tells. Add no twist, arrival, fight or outcome",
+        "One thing per beat.",
+        "No names. A video model knows nobody",
+        'Never "you".',
+        "If that sentence shows one person, the clip has one person",
+        "Nobody the picture does not show does anything.",
+        "No camera words: the game sets the camera.",
+        "Nothing the story's rating would not show",
+    ):
+        assert rule in told, rule
+
+
+def test_a_run_is_long_enough_for_each_thing_to_begin_at_a_step_of_its_own(tmp_path: Path) -> None:
+    from paracosm.media.config import load_media
+    from paracosm.paths import CONFIG_DIR
+
+    shipped = (CONFIG_DIR / "media.toml").read_text()
+    assert load_media().steered.steps == 12 and "turn_at" not in shipped
+    for asked, got in ((2, 6), (99, 30)):
+        short = tmp_path / f"media-{asked}.toml"
+        short.write_text(shipped.replace("steps = 12 ", f"steps = {asked} "))
+        assert load_media(short).steered.steps == got
+    assert len(set(turns(4, 6))) == 4  # four things at four different steps, at the shortest
+
+
+def test_how_a_scene_ends_in_its_own_last_sentences() -> None:
     told = "Rain comes sideways. She climbs. The lamp catches at last! Light sweeps the reef."
     assert closing_words(told) == "The lamp catches at last! Light sweeps the reef."
     assert closing_words("One long sentence only.") == "One long sentence only."

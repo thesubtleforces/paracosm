@@ -71,8 +71,8 @@ wait_seconds = 240
 [steered]                # the longer cutscene, made at the video vendor. Off until its
                          # switch is turned: paracosm switch steered_clips on
 model = "reactor/helios"
-steps = 12               # how long it runs: about twenty seconds
-turn_at = 4              # the step at which the second beat begins
+steps = 12               # how long it runs: about twenty seconds. What happens in it is
+                         # spread over them: a start, then three or four things in turn
 wait_seconds = 120       # how long the vendor is given before the short kind is made instead
 record_seconds = 40      # how long its recording is waited for after that
 fetch_seconds = 90       # and how long fetching the recording's pieces may take in all

@@ -328,7 +328,7 @@ def fit(text: str, limit: int) -> str:
     return cut.rstrip(" ,;:.") + "."
 
 
-def _part(text: Any, limit: int, what: str, looks: Mapping[str, str]) -> str:
+def written(text: Any, limit: int, what: str, looks: Mapping[str, str]) -> str:
     """One part, cleaned and checked. A name is replaced by a look, as in every picture."""
     cleaned = clean_prose(str(text or ""))
     cleaned, _ = without_names(cleaned, looks)
@@ -348,7 +348,7 @@ def _part(text: Any, limit: int, what: str, looks: Mapping[str, str]) -> str:
 def _phrase(text: Any, limit: int, what: str, looks: Mapping[str, str]) -> str:
     """One part that is put inside a sentence of the code's own: checked as any part is,
     then without its capital and its full stop."""
-    checked = _part(text, limit, what, looks).rstrip(".!? ")
+    checked = written(text, limit, what, looks).rstrip(".!? ")
     return checked[0].lower() + checked[1:]
 
 
@@ -370,9 +370,9 @@ def world_from(data: Any, state: CampaignState) -> World:
     return World(
         who=who,
         stands=_phrase(data.get("stands"), MAX_STANDS, "hero's standing", looks),
-        around=_part(data.get("around"), MAX_AROUND, "surroundings", looks),
-        moves=_part(data.get("moves"), MAX_MOVES, "movement", looks),
-        light=_part(data.get("light"), MAX_LIGHT, "light", looks),
+        around=written(data.get("around"), MAX_AROUND, "surroundings", looks),
+        moves=written(data.get("moves"), MAX_MOVES, "movement", looks),
+        light=written(data.get("light"), MAX_LIGHT, "light", looks),
         style=f"{style[0].upper()}{style[1:]}." if style else "",
         **_to_do(data, looks),
     )
@@ -382,8 +382,8 @@ def _to_do(data: Mapping[str, Any], looks: Mapping[str, str]) -> dict[str, str]:
     """The one thing to do in a world, checked as every part is. One that will not do
     does not spoil the place: the world stands without it, as worlds did before."""
     try:
-        aim = _part(data.get("aim"), MAX_AIM, "thing to do", looks)
-        to_do = _part(data.get("to_do"), MAX_TO_DO, "line for the player", looks)
+        aim = written(data.get("aim"), MAX_AIM, "thing to do", looks)
+        to_do = written(data.get("to_do"), MAX_TO_DO, "line for the player", looks)
     except SceneInvalid:
         return {}
     deed = shorten(clean_prose(str(data.get("deed") or "")), MAX_LABEL).strip(" .")
@@ -409,7 +409,7 @@ def scene_from(data: Any, state: CampaignState, kind: str = KEYS) -> Place:
     parts = {word.lower() for name in looks for word in name.split() if len(word) > 2}
     if parts & set(re.findall(r"[a-z']+", subject)):
         raise SceneInvalid("the subject is a name")
-    base = _part(data.get("base"), MAX_BASE, "base", looks)
+    base = written(data.get("base"), MAX_BASE, "base", looks)
     style = clean_prose(state.style).rstrip(". ")
     if style:
         base = f"{base} {style[0].upper()}{style[1:]}."
@@ -423,7 +423,7 @@ def scene_from(data: Any, state: CampaignState, kind: str = KEYS) -> Place:
         if not label or classify(label, "world_prompt") is not None:
             continue
         try:
-            acts.append(Act(label, _part(item.get("clause"), MAX_CLAUSE, "action", looks)))
+            acts.append(Act(label, written(item.get("clause"), MAX_CLAUSE, "action", looks)))
         except SceneInvalid:
             continue  # one poor action does not spoil the scene: the others stand
     if len(acts) < MIN_ACTIONS:
@@ -431,10 +431,10 @@ def scene_from(data: Any, state: CampaignState, kind: str = KEYS) -> Place:
     return Scene(
         subject=subject,
         base=base,
-        idle=_part(data.get("idle"), MAX_MOVE, "idle", looks),
-        travel=_part(data.get("travel"), MAX_MOVE, "travel", looks),
+        idle=written(data.get("idle"), MAX_MOVE, "idle", looks),
+        travel=written(data.get("travel"), MAX_MOVE, "travel", looks),
         acts=tuple(acts),
-        still=_part(data.get("still"), MAX_STILL, "still", looks),
+        still=written(data.get("still"), MAX_STILL, "still", looks),
     )
 
 

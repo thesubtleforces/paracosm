@@ -808,6 +808,15 @@ def build_chores(svc: Services, frontend: TelegramFrontend, poller: Poller) -> S
             if found is not None and found["drift"] and not found["seen"]:
                 tell_maker(drift_words(found))
 
+        def vendor_funds() -> None:
+            """Tell the maker, once, that the video vendor's account has run out of credit."""
+            from paracosm.media import funds
+
+            words = funds.tell(svc)
+            if words:
+                tell_maker(words)
+
+        chores.every(300, "scenes: the vendor's account has credit", vendor_funds)
         chores.every(3600, "scenes: the vendor's price and places", walks.refresh)
         chores.every(3600, "scenes: let go of what was never opened", walks.sweep)
         chores.every(3600, "scenes: the vendor's count beside the game's", count_scenes)
@@ -1916,6 +1925,7 @@ def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
     """Scenes to step into: give the game the video vendor's key, open or close them, see
     how they stand beside the vendor's own count, and open one yourself."""
     from paracosm.admin.setup import Console, SetupStopped, read_env, write_env
+    from paracosm.media import funds
     from paracosm.media.config import load_media
     from paracosm.media.walk import (
         PAGES_BEHIND,
@@ -2014,6 +2024,9 @@ def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
             return 0
         svc.switches.set(WALKS_SWITCH, True, reason="paracosm walks on", by="cli")
         print()
+        if funds.back(svc):
+            print("The vendor's account had run out of credit. That is taken as put right: if")
+            print("it is not, the next scene to be started will say so again.")
         if answer_drift(svc.db):
             print("The difference the daily check found is marked as seen: that day is not")
             print("checked a second time.")
@@ -2151,6 +2164,9 @@ def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
     else:
         state = "open" if svc.switches.get(WALKS_SWITCH) else "closed"
     print(f"Scenes: {state}.")
+    if funds.dry(svc):
+        print("The video vendor's account has no credit left: nothing can be started there. "
+              "Add credit at the vendor, then `paracosm walks on`.")  # fmt: skip
     _say_who_is_offered(svc, os.environ, offered)
     print(f"Held at the vendor now: {found['held']} of {found['places']} places. Built and "
           f"waiting to be opened: {found['ready']}.")  # fmt: skip
@@ -2493,14 +2509,21 @@ def cmd_story(args: argparse.Namespace, svc: Services) -> int:
     if args.action == "list":
         print("Your stories, newest first:")
         print("\n".join(storypack.listing(stories)))
-        print("\nparacosm story pack      packs the newest and sends it to you in the bot's chat")
-        print("paracosm story pack 2    packs the second, and so on")
+        print("\nparacosm story pack      packs the newest one you have played, and sends it to "
+              "you in the bot's chat")  # fmt: skip
+        print("paracosm story pack 2    packs the one numbered 2, and so on")
         return 0
-    if not 1 <= args.number <= len(stories):
-        print(f"There is no story number {args.number}: you have {len(stories)}. "
+    played = storypack.newest_played(stories)
+    number = args.number if args.number is not None else played + 1
+    if not 1 <= number <= len(stories):
+        print(f"There is no story number {number}: you have {len(stories)}. "
               "`paracosm story` lists them.")  # fmt: skip
         return 1
-    story = stories[args.number - 1]
+    story = stories[number - 1]
+    if args.number is None and played:
+        print(f"Story 1 (“{stories[0].title}”) has nothing played in it yet, so this packs "
+              f"story {number}, the newest you have played. `paracosm story pack 1` packs "
+              "story 1.")  # fmt: skip
     token = svc.config.bot_token
     client = BotAPI(token, svc.config.telegram_api_base) if token else None
     fetch = (lambda name: fetch_file(client, name)) if client is not None else None
@@ -2825,8 +2848,9 @@ def build_parser() -> argparse.ArgumentParser:
         "story", help="your own stories, and one packed for whoever builds the game to look at"
     )
     story.add_argument("action", nargs="?", choices=["list", "pack"], default="list")
-    story.add_argument("number", nargs="?", type=int, default=1,
-                       help="which story to pack, counted from the newest (1)")  # fmt: skip
+    story.add_argument("number", nargs="?", type=int, default=None,
+                       help="which story to pack, by its number in the list (the newest one "
+                            "you have played, when not said)")  # fmt: skip
     story.add_argument("--keep", action="store_true",
                        help="also keep the file on this machine once it is sent")  # fmt: skip
     story.set_defaults(func=cmd_story)

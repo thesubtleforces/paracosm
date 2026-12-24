@@ -22,15 +22,17 @@ address, and this one has none that lasts.
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from paracosm.core.jobs import Job
 from paracosm.llm.costs import BudgetExceeded
+from paracosm.media.funds import dry, ran_dry, refused_for_funds
 from paracosm.media.mp4 import NotAClip, defragment
 from paracosm.media.reactor import Reactor, Session, VendorError, pieces
+from paracosm.media.sequence import turns
 from paracosm.net import HttpError, HttpTimeout, HttpUnreachable, request_raw
 from paracosm.store.tables import table_folder
 
@@ -74,7 +76,10 @@ class Steered:
     def fits(self, platform: str) -> bool:
         """Whether a clip for this platform would be made this way just now."""
         return bool(
-            self.reactor is not None and platform in TAKES and self.svc.switches.get(SWITCH)
+            self.reactor is not None
+            and platform in TAKES
+            and self.svc.switches.get(SWITCH)
+            and not dry(self.svc)  # an account with no credit makes nothing
         )
 
     # -- where a made clip waits to be sent ------------------------------------------------------
@@ -129,8 +134,9 @@ class Steered:
 
     # -- making one ------------------------------------------------------------------------------
 
-    def make(self, job: Job, still: bytes, kind: str, first: str, then: str) -> Clip:
-        """One clip from a still and two beats. Raises ``SteeredFailed``."""
+    def make(self, job: Job, still: bytes, kind: str, told: Sequence[str]) -> Clip:
+        """One clip from a still and what the model is told, in order: how the clip
+        starts, then each thing that happens in it. Raises ``SteeredFailed``."""
         reactor, config, clock = self.reactor, self.config, self.svc.clock
         if reactor is None or kind not in MIME or not still:
             raise SteeredFailed("nothing to start from")
@@ -144,12 +150,13 @@ class Steered:
                 raise BudgetExceeded("media today", today, most)
         except BudgetExceeded:
             raise SteeredFailed("the budget is spent") from None
+        start, *beats = told
         commands: list[dict[str, Any]] = [
-            {"command": "set_conditioning", "data": {"prompt": first, "image": {"upload_id": ""}}},
+            {"command": "set_conditioning", "data": {"prompt": start, "image": {"upload_id": ""}}},
         ]
-        if then:
-            commands.append({"command": "schedule_prompt",
-                             "data": {"prompt": then, "chunk": config.turn_at}})  # fmt: skip
+        # Each thing that happens begins at a step of its own, spread over the run.
+        for beat, at in zip(beats, turns(len(beats), config.steps), strict=True):
+            commands.append({"command": "schedule_prompt", "data": {"prompt": beat, "chunk": at}})
         commands.append({"command": "start", "data": {}})
         try:
             file_id = reactor.create_file(f"still.{MIME[kind]}", still, kind)
@@ -158,6 +165,8 @@ class Steered:
                 config.model, files=[file_id], commands=commands, steps=config.steps
             )
         except VendorError as failed:
+            if refused_for_funds(failed):
+                ran_dry(self.svc, "clip")  # the maker is told, and it is not tried again
             raise SteeredFailed(f"not started: {str(failed)[:80]}") from None
         made = clock.now()
         with self.svc.db.tx() as conn:

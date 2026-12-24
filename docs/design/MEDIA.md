@@ -486,6 +486,47 @@ Four endings filmed this way in whole stories: an old man takes a bell rope in b
 and pulls; three soldiers turn to watch a column ride onto a bridge as the camera goes
 past them. Five seconds is still five seconds: one thing happens, not a scene.
 
+## The longer clip is told a start, and each thing that happens (24 December 2026)
+
+The clips in the owner's own story were not the five-second kind. Their machine has the
+longer kind switched on (`steered_clips`), and its pack held three of them, 21 seconds
+each: a man looks up from his hand and smiles, for the whole clip; people stand in a
+corridor; a thing is dropped in the first second and nothing follows. The fix above
+never reached them, because the longer clip is told what to do by other code.
+
+It was told two things: the still's sentence, and then, at a fixed step part-way
+through, "how the scene ends". The model's maker says how to tell it, in a guide of its
+own, and that is not it:
+
+| The maker's guide | What the game did | Now |
+| --- | --- | --- |
+| A first prompt of six parts: who is there, where, the light, the mood, the style, the camera | The still's sentence | Six parts, in that order (`ShotList.steps` in `media/sequence.py`) |
+| Four or five prompts in all. "Avoid single follow-ups (no arc)" | Two | A start and three or four things that happen |
+| Each later prompt says the subject again, then one new action, what the surroundings do, the same light, the same camera line word for word | One sentence of how the scene ends | Built so by code: the subject again in short, one thing, the light as first said, and one camera line used for every prompt (`CAMERA`) |
+| Each begins where the last has had time to play | One change at a fixed step | Each begins at a step of its own, spread evenly over the run (`turns`) |
+
+**Who writes it.** The top writer is given the picture's sentence and the scene as the
+player read it (`prompts/clip-sequence.md`), and answers with the parts: the subject, the
+place, the light, the mood, the subject again in short, and the things that happen, one
+to a line and in order. It is told to take them only from the scene, to put nobody in
+the clip that the picture does not show, to name nobody, and to say nothing of cameras.
+Code does the rest: names become looks, every part passes the check a picture's words
+pass and is cut at a sentence's end, the style and the camera line are the game's own,
+and a list with fewer than three things in it is not used. It costs about a cent a
+clip, on top of the four cents the clip costs. If the writer declines, or twice writes
+something that cannot be used, the short clip is made, as for any other trouble.
+
+**What is kept.** Every prompt sent is kept beside the clip, a line each, and a maker's
+pack holds them.
+
+**What has been seen, and what has not.** The writer was run for real on the three
+scenes of the owner's story that had clips. Its first lists put the hero into a picture
+that showed one other person, so it is now told that a picture of one person is a clip
+of one person. After that the three lists read as the scenes did, three or four things
+each. **No video has been made from them.** The vendor refused every start: the game's
+account there had run out of credit (below). Until a clip made this way has been
+watched, the switch is best left as the maker has it and judged on the next ending.
+
 ## What was asked for is kept beside what was made (24 December 2026)
 
 When the maker said the people in the pictures were not the people in the story, and that
@@ -588,7 +629,8 @@ part of the page and the clip comes under it, as before. Which platforms show on
   It is `media/steered.py`, made with ordinary web requests and nothing installed, run
   for real on 14 December 2026: 22 seconds for four cents. It is tried first where it
   fits (a chat, with `paracosm switch steered_clips on`) and the five-second clip from
-  fal is made if anything goes wrong. See [`WALK.md`](WALK.md), "Cutscenes".
+  fal is made if anything goes wrong. See [`WALK.md`](WALK.md), "Cutscenes". Told as its
+  maker's guide says (above), it has not been watched yet.
 - **A cutscene where a chapter closes** is Architect's (`chapter_cutscenes` in the price
   list), out of the same ten a month.
 - **A side-by-side test of picture models.** The plan listed alternatives to try against

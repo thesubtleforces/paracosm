@@ -89,7 +89,6 @@ class SteeredConfig:
 
     model: str = "reactor/helios"
     steps: int = 12  # how long it runs: about twenty seconds
-    turn_at: int = 4  # the step at which the second beat begins
     wait_seconds: int = 120  # how long the vendor is given before the short kind is made
     record_seconds: int = 40  # how long its recording is waited for after that
     fetch_seconds: int = 90  # and how long fetching its pieces may take in all
@@ -167,11 +166,9 @@ def _steered(raw: dict[str, Any]) -> SteeredConfig:
     def whole(name: str, least: int, most: int) -> int:
         return max(least, min(most, int(raw.get(name, getattr(base, name)))))
 
-    steps = whole("steps", 4, 30)
     return SteeredConfig(
         model=str(raw.get("model", base.model)),
-        steps=steps,
-        turn_at=min(whole("turn_at", 1, 29), steps - 1),
+        steps=whole("steps", 6, 30),
         wait_seconds=whole("wait_seconds", 30, 300),
         record_seconds=whole("record_seconds", 5, 120),
         fetch_seconds=whole("fetch_seconds", 10, 300),

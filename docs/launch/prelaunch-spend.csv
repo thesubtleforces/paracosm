@@ -2962,3 +2962,4 @@ utc,line,kind,role,model,tokens_in,tokens_out,tokens_cached,tokens_reasoning,cos
 2026-12-24T11:20:50Z,reserve,llm,narrator,anthropic/claude-fable-5.2,2312,537,7899,0,0.118966,1,
 2026-12-24T11:20:57Z,reserve,image,consistent,blackforestlabs/flux-3/klein/edit-image,0,0,0,0,0.009000,0,
 2026-12-24T11:21:03Z,reserve,video,cutscene,minimax/h3-max-turbo/image-to-video,0,0,0,0,0.200000,0,
+2026-12-24T17:22:02Z,media_tests,manual,,,0,0,0,0,0.035000,0,"The longer clip's shot-list writer, run for real on three scenes of the owner's story (4 calls, made in a scratch folder, 24 Dec)"

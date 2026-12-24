@@ -120,6 +120,7 @@ time on the owner's phone, and if nothing answers, that is the next thing to fin
 | A page that cannot show a kind of scene starts none | The page says which kinds it can show when it asks for a scene to begin. One from before a kind existed is told, in words, to open the scene again, before anything is started at the vendor | `test_a_page_that_cannot_show_a_world_is_turned_away_before_anything_is_started` |
 | The game offers nobody a kind of scene its own pages cannot show | The web build says which kinds it shows in a small file (`site/can.json`, written from the page's own list when it is built). An engine brought up to date ahead of its pages offers and starts nothing, and `paracosm walks` says why | `test_an_engine_ahead_of_its_pages_offers_and_starts_no_scene` |
 | Only the game's own scenes can close scenes | In the daily check each of the vendor's sessions is one the game booked, one the game's own key started and the game did not book, or other use of the account. Only the second closes scenes. Other use is counted and shown, and closes nothing | `test_other_use_of_the_vendors_account_is_counted_apart_and_closes_nothing`, `test_a_scene_the_games_own_key_started_and_the_game_never_booked_closes_scenes` |
+| An account with no credit closes scenes, and the maker is told | The owner's first scene was ended early by the vendor, with its own reason for it: the game's account there had run dry. After that the vendor refused every start, the game went on offering scenes that "could not be started just now", and a longer clip was tried and refused at every ending. Nobody was told. Now the first sign of it (a start refused for want of funds, a scene the vendor ends for it, a longer clip refused for it) closes scenes and is written down once (`media/funds.py`). The running game tells the maker within five minutes, with the one thing to do. A scene cut short this way is given back to its player. No longer clip is tried while the account is dry. `paracosm walks on` is the maker saying there is credit again | `test_an_account_with_no_credit_closes_scenes_and_the_maker_is_told_once`, `test_a_scene_cut_short_because_the_account_ran_dry_is_given_back_and_the_maker_told` |
 | It ships off | The `walks` switch; the single scene and Architect are not on sale | `test_with_the_switch_off_nothing_is_offered_opened_or_started` |
 
 The drill runs the same rules under load: `paracosm drill --scenes 120 --faults`, and
@@ -322,8 +323,9 @@ test runs these commands, and must not start a scene anywhere real.
   line saying what it is.
 - **The longer kind.** A cutscene is five seconds made from a still, for twenty cents.
   `paracosm switch steered_clips on` has the game try first to make it at the video
-  vendor instead: about twenty seconds, moving from the scene's still to how the scene
-  ends, for about four cents. The vendor runs it with nobody watching, and its recording
+  vendor instead: about twenty seconds, told a start and then three or four things that
+  happen, as the model's maker says to tell it ([`MEDIA.md`](MEDIA.md), "The longer clip
+  is told a start"), for about five cents. The vendor runs it with nobody watching, and its recording
   is fetched and made into one ordinary file (`media/steered.py`, `media/mp4.py`). Any
   trouble at all, and the short kind is made. Only in a chat for now: the app is shown a
   clip by its address, and this one has none that lasts.

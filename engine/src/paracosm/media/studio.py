@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Any
 
 from paracosm.app import Services
 from paracosm.core.actions import Action
+from paracosm.core.deadline import Deadline
 from paracosm.core.jobs import MAX_ATTEMPTS, PICTURE, Job, RetryLater
 from paracosm.core.stories import TASTE_PICTURES
 from paracosm.game.models import CampaignState, Character, load_state
@@ -39,7 +40,6 @@ from paracosm.media.config import MediaConfig, Piece, load_media
 from paracosm.media.fal import Fal, MediaError, MediaRefused
 from paracosm.media.prompts import (
     COVER,
-    beat_prompt,
     clip_prompt,
     closing_words,
     map_prompt,
@@ -47,6 +47,8 @@ from paracosm.media.prompts import (
     portrait_prompt,
     without_names,
 )
+from paracosm.media.sequence import MAX_TOLD, ShotList, shot_list_from, shot_list_request
+from paracosm.media.walk_scene import SceneInvalid
 from paracosm.net import HttpError, HttpTimeout, HttpUnreachable, fetch_bytes
 from paracosm.paths import WORLDS_DIR
 from paracosm.safety.classifier import classify
@@ -69,6 +71,7 @@ OPENING_FILE = "opening.jpg"
 PORTRAIT_FRESH_SECONDS = 20 * 3600.0  # a portrait is drawn again before the vendor drops it
 NORMAL_GAP, FEWER_BEATS = 3, ("opening", "chapter", "ending")
 MAX_VOICE_CHARS = 900
+SHOT_LIST_SECONDS = 40.0  # how long a longer clip's writer is given
 LAST, COUNT = "art_last", "art_count"
 KEPT_BEATS = ("opening", "ending")  # the pictures of a story that are kept with it
 # Where a scene is shown by one piece and never two. In a chat a picture and a clip are a
@@ -201,8 +204,10 @@ class Studio:
                     # chapter, which is where it arrives for anyone who plays on.
                     payload.update(then_clip=True, lingers=state.chapter)
                 if payload.get("then_clip"):
-                    # How the scene ends: the second beat of a clip long enough to have one.
+                    # How the scene ends, for a clip of a few seconds; and the scene as it
+                    # was read, for a longer one, whose shot list is written from it.
                     payload["then"] = closing_words(narration)
+                    payload["told"] = " ".join(narration.split())[:MAX_TOLD]
             items.append(self._job(PICTURE_JOB, payload))
         if (
             narration
@@ -1022,7 +1027,7 @@ class Studio:
             # game stopped in the middle of one goes straight to the short kind: what the
             # vendor ran the first time is booked by the watcher of its runs.
             tried = row is not None and row["status"] == STEERING
-            if steered is not None and not tried and self._steer(job, looks):
+            if steered is not None and not tried and self._steer(job, state, looks):
                 self._send_steered(job, payer)
                 return
             self.engine.jobs.touch(job.id)  # still at work: the short kind takes a while too
@@ -1059,7 +1064,7 @@ class Studio:
         if held:
             self._show_safely(job, "photo", held)
 
-    def _steer(self, job: Job, looks: dict[str, str]) -> bool:
+    def _steer(self, job: Job, state: CampaignState, looks: dict[str, str]) -> bool:
         """Try the longer kind of clip. True if one was made and is waiting to be sent.
         Whatever goes wrong, the short kind is still to be made: nothing here may cost
         a player their cutscene."""
@@ -1071,21 +1076,49 @@ class Studio:
             or not self.config.from_vendor(still)
         ):
             return False
-        first = beat_prompt(str(job.payload.get("scene") or ""), looks)
-        after = str(job.payload.get("then") or "")
-        then = beat_prompt(after, looks) if after.strip() else ""
-        if any(words and classify(words, "world_prompt") is not None for words in (first, then)):
-            return False
         try:
+            # What happens in it, one thing at a time, written from the scene as it was
+            # read: a clip told only what its picture shows is a picture that breathes.
+            told = self._shot_list(job, state, looks).steps(state.style)
             data, kind = self.fetch(still, max_bytes=mediastore.MAX_BYTES, timeout=20.0)
             self._write(job, "clip", STEERING)
-            made = self.steered.make(job, data, kind, first, then)
+            made = self.steered.make(job, data, kind, told)
         except Exception as failed:
             self.svc.events.log("media.failed", table_id=job.table_id, kind="steered",
                                 why=str(failed)[:80] or type(failed).__name__)  # fmt: skip
             return False
-        self._write(job, "clip", "made", cost=made.cost, detail=f"steered, {made.seconds:g} s")
+        asked = "\n".join([f"steered, {made.seconds:g} s", *told])
+        self._write(job, "clip", "made", cost=made.cost, detail=asked)
         return True
+
+    def _shot_list(self, job: Job, state: CampaignState, looks: dict[str, str]) -> ShotList:
+        """Have a writer say what happens in a longer clip, from the sentence its picture
+        was drawn from and the scene as its reader read it. Raises ``SceneInvalid``."""
+        payer = str(job.payload.get("player") or "")
+        hero = next((seat for seat in state.players() if seat.look), None)
+        deadline = Deadline(self.svc.clock, SHOT_LIST_SECONDS)
+        request = shot_list_request(
+            str(job.payload.get("scene") or ""),
+            str(job.payload.get("told") or ""),
+            looks,
+            hero=f"{hero.name}, {hero.look}" if hero is not None else "",
+            rating=state.settings.rating,
+            budget=self._line(payer),
+            timeout_s=deadline.allow(SHOT_LIST_SECONDS, reserve=1.0),
+            meta={"player_id": payer or None, "table_id": job.table_id, "turn_id": job.id},
+        )
+        last: Exception = SceneInvalid("no answer")
+        for skip in (0, 1):
+            result = self.engine.models.call("planner", request, tier="premium",
+                                             deadline=deadline, skip=skip)  # fmt: skip
+            if result.refused:
+                raise SceneInvalid("the writer declined")
+            try:
+                return shot_list_from(result.data, looks)
+            except SceneInvalid as bad:
+                last = bad
+                self.svc.events.log("turn.invalid_output", role="clip", why=str(bad)[:200])
+        raise last
 
     def _send_steered(self, job: Job, payer: str) -> None:
         """Send a clip that was made as a file, count it, and let the file go."""
