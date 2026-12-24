@@ -10,6 +10,24 @@ the main changes are listed.
 
 ## 24 December 2026
 
+- `6562b86` Typing a move counts as much as tapping one. The referee who rules on what you
+  type had never been shown the buttons under the scene: type the very thing a button
+  offered, in your own words, and it was ruled to be something else, and the step that
+  button carried was lost. A player who typed fell behind the story, and the story then
+  moved on without them.
+- `6562b86` When a chapter's time is up and its work is not done, you are given the moment
+  before the story moves on: the scene puts the doing of it first among its choices, where
+  it cannot fail, and the line under the scene says (last chance). Take it and the chapter
+  closes on what you did.
+- `6562b86` A decision waits for your answer. Answer it with something else and it is come
+  back to, up to five times, where it used to be once and then your next words were taken
+  for the answer. A tap is always an answer.
+- `6562b86` For the maker: the day's first change had made one thing worse, and it is put
+  right here. With the referee counting almost no typed move as a step, ten chapters in
+  twelve were closed by events and not by their player. With the referee shown the buttons,
+  it was one in twelve (docs/design/STORY-STRUCTURE.md has the count).
+- `f939b19` For the maker: the seed budget's statement again, after eight more test stories:
+  $49.27 of $100 is spent in all.
 - `9852ff9` A story follows from what you last read. The Game Master is now shown the scene
   you have just read and your move as you typed it, and keeps the whole story in mind, not
   its last eight scenes. Typing your own moves was where a story stopped making sense:
