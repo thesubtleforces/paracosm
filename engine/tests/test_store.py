@@ -6,6 +6,7 @@ import shutil
 import sqlite3
 import threading
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -13,6 +14,7 @@ from paracosm.clock import FakeClock
 from paracosm.ids import CAMPAIGN, TABLE, TURN, is_id, new_id
 from paracosm.store.db import MainDB
 from paracosm.store.identities import Identities, clean_display_name
+from paracosm.store.sqlite_util import Database
 from paracosm.store.tables import TableStore, table_folder, tables_root
 
 # -- ids and paths -------------------------------------------------------------------
@@ -276,3 +278,77 @@ def test_forgetting_a_player_keeps_the_ledger_and_drops_the_person(
     assert db.scalar("SELECT COUNT(*) FROM usage_ledger WHERE player_id = ?", (player.id,)) == 1
     # The same person arriving again is a stranger with a new id.
     assert ids.player_for("telegram", 111).id != player.id
+
+
+# -- a database's shape is changed once, whoever opens it ------------------------------------------
+
+CHANGES = [
+    (1, "CREATE TABLE notes (key TEXT PRIMARY KEY, value TEXT);"),
+    (2, "ALTER TABLE notes ADD COLUMN at REAL;"),
+    (3, "INSERT INTO notes (key, value) VALUES ('made', 'once');"),
+]
+
+
+def _made(db: Database) -> tuple[list[int], int]:
+    versions = [int(row[0]) for row in db.query("SELECT version FROM schema_version ORDER BY 1")]
+    return versions, int(db.scalar("SELECT COUNT(*) FROM notes"))
+
+
+def test_several_that_open_a_new_database_at_once_all_find_it_made_once(tmp_path: Path) -> None:
+    """The app's first screen asks several things at once, and each opens the player's
+    table for the first time. Each used to set out to make the same first change, and all
+    but one failed with "table already exists" or "database is locked": an error where
+    the shelf should be."""
+
+    def open_it(path: Path, gate: threading.Barrier, opened: list[Any]) -> None:
+        gate.wait()
+        try:
+            opened.append(Database(path, CHANGES))
+        except Exception as exc:  # what it used to do
+            opened.append(repr(exc))
+
+    for round_ in range(40):
+        gate, opened = threading.Barrier(6), []
+        threads = [
+            threading.Thread(target=open_it, args=(tmp_path / f"{round_}.db", gate, opened))
+            for _ in range(6)
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=30)
+        assert [db for db in opened if isinstance(db, str)] == [] and len(opened) == 6
+        assert _made(opened[0]) == ([1, 2, 3], 1)  # each change once, the one that adds a row too
+        for db in opened:
+            db.close()
+
+
+def test_a_change_made_elsewhere_is_left_alone_and_one_that_fails_says_so(tmp_path: Path) -> None:
+    db = Database(tmp_path / "one.db", CHANGES)
+    # Another opener, which read the file before these changes were written, tries each
+    # again: none is made twice, not even the one that would not fail if it were.
+    for version, script in CHANGES:
+        db._change(db.conn(), version, script)
+    assert _made(db) == ([1, 2, 3], 1)
+    # A change that cannot be made says so, is not written down, and leaves nothing open.
+    with pytest.raises(sqlite3.OperationalError):
+        db._change(db.conn(), 4, "CREATE TABLE notes (key TEXT);")
+    assert _made(db) == ([1, 2, 3], 1) and not db.conn().in_transaction
+    # Nor is a change whose own rows break a rule mistaken for one made elsewhere.
+    with pytest.raises(sqlite3.IntegrityError):
+        db._change(db.conn(), 4, "INSERT INTO notes (key, value) VALUES ('made', 'twice');")
+    assert _made(db) == ([1, 2, 3], 1) and not db.conn().in_transaction
+    db.close()
+    # A file from before this rule was written opens as it is, and gains the rule.
+    old = sqlite3.connect(tmp_path / "old.db")
+    old.executescript(
+        "CREATE TABLE schema_version (version INTEGER NOT NULL);"
+        "INSERT INTO schema_version VALUES (1); INSERT INTO schema_version VALUES (2);"
+        "CREATE TABLE notes (key TEXT PRIMARY KEY, value TEXT, at REAL);"
+    )
+    old.close()
+    older = Database(tmp_path / "old.db", CHANGES)
+    assert _made(older) == ([1, 2, 3], 1)
+    with pytest.raises(sqlite3.IntegrityError):
+        older.execute("INSERT INTO schema_version (version) VALUES (3)")
+    older.close()

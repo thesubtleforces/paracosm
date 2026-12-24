@@ -12,6 +12,8 @@ from typing import Any
 
 Params = Sequence[Any] | dict[str, Any]
 
+_OPENING = threading.Lock()  # see Database.__init__
+
 
 class Database:
     """One SQLite file, one connection per thread, explicit write transactions.
@@ -27,7 +29,11 @@ class Database:
         self._all: list[sqlite3.Connection] = []
         self._all_lock = threading.Lock()
         self._closed = False
-        self._migrate(migrations)
+        # One file is made ready at a time. Two threads that open the same new file in
+        # one moment would both set about turning its journal over and making its first
+        # change, and SQLite answers one of them "database is locked".
+        with _OPENING:
+            self._migrate(migrations)
 
     def conn(self) -> sqlite3.Connection:
         if self._closed:
@@ -89,16 +95,34 @@ class Database:
     def _migrate(self, migrations: Sequence[tuple[int, str]]) -> None:
         conn = self.conn()
         conn.execute("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)")
-        current = conn.execute("SELECT MAX(version) FROM schema_version").fetchone()[0] or 0
+        # Each change is made once, whoever opens the file. Two that open a new file in
+        # the same moment both set out to make its first change: the second finds it
+        # written down, and leaves it alone.
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS schema_version_once ON schema_version (version)"
+        )
+        current = self.schema_version()
         for version, script in sorted(migrations):
-            if version <= current:
-                continue
-            # executescript commits any open transaction first, so each migration is
-            # wrapped in its own explicit transaction inside the script.
+            if version > current:
+                self._change(conn, version, script)
+
+    def _change(self, conn: sqlite3.Connection, version: int, script: str) -> None:
+        """Make one change to the file's shape, unless another opener has made it."""
+        try:
+            # executescript commits any open transaction first, so the change is wrapped in
+            # its own explicit transaction inside the script. Its number is written first:
+            # where it is there already, nothing of the change is tried.
             conn.executescript(
-                f"BEGIN IMMEDIATE;\n{script}\n"
-                f"INSERT INTO schema_version (version) VALUES ({int(version)});\nCOMMIT;"
+                f"BEGIN IMMEDIATE;\n"
+                f"INSERT INTO schema_version (version) VALUES ({int(version)});\n"
+                f"{script}\nCOMMIT;"
             )
+        except BaseException as failed:
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
+            made_elsewhere = isinstance(failed, sqlite3.IntegrityError)
+            if not (made_elsewhere and self.schema_version() >= version):
+                raise
 
     def schema_version(self) -> int:
         return int(self.scalar("SELECT MAX(version) FROM schema_version") or 0)
