@@ -20,6 +20,7 @@ from paracosm.game.models import (
     carried_as,
     item_words,
 )
+from paracosm.game.pacing import last_moment
 from paracosm.game.spine import Spine
 from paracosm.llm.base import LLMRequest, SystemBlock
 from paracosm.paths import PROMPTS_DIR
@@ -135,6 +136,9 @@ def referee_request(
     parts.extend(f"- {key}: {spine.flag_meaning(key) if spine else ''}" for key in flags)
     if not flags:
         parts.append("- none")
+    parts.extend(offered_lines(state, [o.id for o in objectives], flags))
+    if last_moment(state):
+        parts.extend(["", LAST_MOMENT])
     parts.extend(
         [
             "",
@@ -160,6 +164,38 @@ def referee_request(
         budget=budget,
         meta={**meta, "context": context},
     )
+
+
+# What the referee is told of a chapter's last moment (``pacing.LAST_CALL``).
+LAST_MOMENT = (
+    "THE CHAPTER'S LAST MOMENT: its work is not done, and this move decides whether the "
+    "hero does it. If the action does any of that work, in whatever way the player has put "
+    'it, mark its objective. If it does something else, "none".'
+)
+
+
+def offered_lines(state: CampaignState, objectives: list[str], flags: list[str]) -> list[str]:
+    """The choices under the scene the player is answering, and what each would move on.
+
+    The referee was not shown them. A player who typed one of them in words of their own
+    ("I make him open the book himself", where a button read "Make him open the book")
+    was ruled to have done something else, and the step that button carried was lost: a
+    typed move counted for less than a tapped one (a real story, 24 December 2026)."""
+    lines: list[str] = []
+    for choice in state.pending:
+        marks = [
+            f"objective: {choice.objective}" if choice.objective in objectives else "",
+            f"sets_flag: {choice.sets_flag}" if choice.sets_flag in flags else "",
+        ]
+        said = ", ".join(mark for mark in marks if mark)
+        lines.append(f"- {choice.label}" + (f" [{said}]" if said else ""))
+    if not lines:
+        return []
+    return [
+        "",
+        "CHOICES THE SCENE OFFERED (the player may be taking one in words of their own)",
+        *lines,
+    ]
 
 
 def shown(item: str, state: CampaignState) -> bool:
@@ -197,7 +233,15 @@ def check_from_ruling(
     if item and not carried_as(item, character.inventory) and not shown(item, state):
         impossible = True  # the plan leans on something that is neither carried nor there
 
-    rolls = kind == "action" and not impossible and data["roll"] != "none"
+    objective = data["objective"] if data["objective"] in objectives else None
+    sets_flag = data["sets_flag"] if data["sets_flag"] in flags else None
+    if kind != "action" or impossible:
+        objective, sets_flag = None, None
+    # At a chapter's last moment the work itself simply works, typed as well as tapped:
+    # the button that offers it needs no roll, and the same act in the player's own words
+    # is not a worse one.
+    certain = objective is not None and last_moment(state)
+    rolls = kind == "action" and not impossible and data["roll"] != "none" and not certain
     stat: str | None = None
     difficulty: str | None = None
     risk = "none"
@@ -211,11 +255,6 @@ def check_from_ruling(
         if attack and risk == "none":
             risk = "harm"
         mode = data["roll"] if data["roll"] in ("advantage", "disadvantage") else "normal"
-
-    objective = data["objective"] if data["objective"] in objectives else None
-    sets_flag = data["sets_flag"] if data["sets_flag"] in flags else None
-    if kind != "action" or impossible:
-        objective, sets_flag = None, None
 
     return Check(
         seat=character.seat,

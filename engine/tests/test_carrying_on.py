@@ -18,7 +18,14 @@ from helpers import Bench, FixedDice, make_bench
 from paracosm.app import Services
 from paracosm.game.demo import demo_world
 from paracosm.game.mechanics import Check, resolve
-from paracosm.game.models import MAX_ITEM_NAME, carried_as, item_words, one_thing
+from paracosm.game.models import (
+    MAX_ITEM_NAME,
+    Objective,
+    PendingChoice,
+    carried_as,
+    item_words,
+    one_thing,
+)
 from paracosm.game.narrator import (
     AGAIN_WORDS_MIN,
     FINALE_HEAD,
@@ -44,14 +51,23 @@ from paracosm.game.narrator import (
     validate_scene,
 )
 from paracosm.game.pacing import (
+    CALLED,
+    CALLS,
+    EARNED,
+    LAST_CALL,
+    LAST_CHANCE,
     LATEST_SENTENCES,
     MAX_RECAP_CHARS,
     MAX_RECAP_SENTENCES,
     advance,
+    finale_room,
+    last_moment,
     latest,
+    status_line,
     update_recap,
 )
 from paracosm.game.referee import (
+    LAST_MOMENT,
     LAST_SCENE_CHARS,
     MAX_PLAYER_TEXT,
     check_from_ruling,
@@ -295,7 +311,7 @@ def test_a_decision_put_again_is_marked_so_wherever_it_is_put_again() -> None:
     assert answered.mode == "crossroads" and answered.again
     passed = advance(state, spine, rolled(state, hero, 12, source="referee"))
     assert passed.mode == "crossroads" and passed.again
-    moved_on = advance(state, spine, rolled(state, hero, 12, source="referee"))
+    moved_on = advance(state, spine, rolled(state, hero, 12))  # a tap: an answer
     assert moved_on.mode == "scene" and not moved_on.again
     # And at the finale: a question, and typed words that answered nothing.
     state, hero, staged = at_the_finale(SPINE)
@@ -612,10 +628,235 @@ def test_a_story_that_moves_on_without_its_hero_says_so() -> None:
     hero = state.seats[0]
     state.chapter = 1
     state.chapters[1].turns_used = state.chapters[1].turn_limit - 1
+    called = advance(state, spine, rolled(state, hero, 2))  # its last moment, put to them
+    assert called.mode == "scene" and not called.overtaken
     put = advance(state, spine, rolled(state, hero, 2))
     assert put.mode == "crossroads" and put.overtaken and not put.again
     again = advance(state, spine, rolled(state, hero, 2, source="referee"))
     assert again.mode == "crossroads" and again.again and not again.overtaken
+
+
+def test_a_chapters_last_moment_is_put_to_the_player_before_events_take_it() -> None:
+    """Told in full, a scene the story swept its hero into was still the story's doing: the
+    same reader, given four more stories, again found the act a story had built to done
+    for the player when time ran out. A chapter whose time is up with its work undone now
+    puts the doing of that work to the player, once, before events take it."""
+    state, hero = fresh()
+    chapter = state.chapters[0]
+    undone = ", ".join(o.label for o in chapter.objectives)
+    # Work already done is not put to them again.
+    chapter.objectives.append(Objective(id="oil", label="the oil carried up", total=1, done=1))
+    before = finale_room(state)
+    chapter.turns_used = chapter.turn_limit - 1
+    called = advance(state, SPINE, rolled(state, hero, 15))  # its last turn, and no work done
+    assert called.mode == "scene" and not called.chapter_closed and not called.overtaken
+    assert called.directives == [LAST_CALL.format(undone=undone)] and undone
+    assert "the first choice is the act itself, marked with its objective" in LAST_CALL
+    assert "it simply works (stat none)" in LAST_CALL
+    assert called.pushed  # as with a push, the lead it offers cannot fail
+    assert state.chapter == 0 and chapter.turn_limit == chapter.turns_used + 1
+    assert state.notes[CALLED + "0"] == 1 and state.notes[CALLS] == 1
+    assert state.turns_since_progress == 0 and finale_room(state) == before + 1
+    # A question asked there is a question: the moment is still theirs, and is not put twice.
+    asked = advance(state, SPINE, a_question(state, hero))
+    assert not asked.chapter_closed and not asked.pushed and state.notes[CALLS] == 1
+    assert not any(d.startswith("The chapter's time is up") for d in asked.directives)
+
+    # They take it: the chapter closes on what they did, and it is theirs.
+    took = advance(state, SPINE, rolled(state, hero, 15, objective="lamp_faults"))
+    assert took.chapter_closed and not took.overtaken and state.chapter == 1
+    assert took.directives[0] == EARNED
+    assert not any("Events overtake" in d for d in took.directives)
+    assert all(o.done == o.total for o in chapter.objectives)
+
+    # They do anything else, or try it and fail: events take it, and it is told as theirs.
+    for move in ({}, {"objective": "lamp_faults"}):
+        state, hero = fresh()
+        state.chapters[0].turns_used = state.chapters[0].turn_limit - 1
+        advance(state, SPINE, rolled(state, hero, 15))
+        die = 2 if move else 15  # a roll for the work itself that fails
+        lost = advance(state, SPINE, rolled(state, hero, die, **move))
+        assert lost.chapter_closed and lost.overtaken and state.chapter == 1
+        assert any("Events overtake the hero" in d for d in lost.directives)
+        assert EARNED not in lost.directives and state.notes[CALLS] == 1
+
+    # A chapter whose work is done in time has no such scene, and takes no turn for one.
+    state, hero = fresh()
+    rolled(state, hero, 15, objective="lamp_faults")
+    done = advance(state, SPINE, rolled(state, hero, 15, objective="lamp_faults"))
+    assert done.chapter_closed and CALLS not in state.notes and EARNED not in done.directives
+    # Swept to its last chapter by the clock, a story has had its "one last act" offered.
+    state, hero = fresh()
+    assert state.clock is not None
+    state.clock.left = 0
+    advance(state, SPINE, rolled(state, hero, 15), clock_before=0)
+    assert state.notes[CALLED + "2"] == 1 and CALLS not in state.notes
+    assert advance(state, SPINE, rolled(state, hero, 15)).mode == "finale"
+
+
+def test_a_player_is_told_when_a_chapters_work_has_one_move_left() -> None:
+    """Six last moments were put to players in four real stories, and four went on to do
+    something else: binding a wound "before I touch the lock". The narrator had been told
+    it was the last moment. The player had not."""
+    state, hero = fresh()
+    chapter = state.chapters[0]
+    assert not last_moment(state) and LAST_CHANCE not in status_line(state)
+    chapter.turns_used = chapter.turn_limit - 1
+    advance(state, SPINE, rolled(state, hero, 15))
+    assert last_moment(state) and LAST_CHANCE == " (last chance)"
+    assert status_line(state).startswith(
+        "Chapter 1 of 3 · 0 of 2 lamp faults found (last chance) · 3 hours until"
+    )
+    advance(state, SPINE, a_question(state, hero))  # a question leaves it standing
+    assert last_moment(state)
+    advance(state, SPINE, rolled(state, hero, 15))
+    assert state.chapter == 1 and not last_moment(state)
+    assert LAST_CHANCE not in status_line(state)
+    # The "one last act" a story swept on by the clock offers is one too.
+    state, hero = fresh()
+    assert state.clock is not None
+    state.clock.left = 0
+    advance(state, SPINE, rolled(state, hero, 15), clock_before=0)
+    assert last_moment(state) and LAST_CHANCE in status_line(state)
+    # Not a chapter with turns still to play, and not one whose work is done.
+    state, hero = fresh()
+    state.notes[CALLED + "0"] = 1
+    assert not last_moment(state)
+    state.chapters[0].turns_used = state.chapters[0].turn_limit - 1
+    assert last_moment(state)
+    for objective in state.chapters[0].objectives:
+        objective.done = objective.total
+    assert not last_moment(state)
+
+
+def test_the_referee_is_shown_what_the_scene_offered() -> None:
+    """A player typed "I make him open the book himself" under a button that read "Make
+    him open the book", and was ruled to have done something else: the referee had never
+    seen the buttons. The step that button carried was lost, and the chapter closed
+    without the player (a real story, 24 December 2026)."""
+    state, hero, _ = begun()
+    state.pending = [
+        PendingChoice(key="1", label="Read the keeper's logbook", objective="lamp_faults"),
+        PendingChoice(key="2", label="Let Brine go", sets_flag="spared_brine"),
+        PendingChoice(key="3", label="Wait and watch"),
+        PendingChoice(key="4", label="Chase a rumour", objective="closed", sets_flag="none"),
+    ]
+
+    def ruling_on(text: str) -> str:
+        return referee_request(state, SPINE, hero, text, budget="pilot", timeout_s=10, meta={}).user
+
+    told = ruling_on("I read what the keeper wrote last")
+    head = "CHOICES THE SCENE OFFERED (the player may be taking one in words of their own)"
+    assert told.index("OPEN FLAGS") < told.index(head) < told.index("PLAYER TEXT")
+    offered = told[told.index(head) : told.index("PLAYER TEXT")].splitlines()
+    assert offered[1:5] == [
+        "- Read the keeper's logbook [objective: lamp_faults]",
+        "- Let Brine go [sets_flag: spared_brine]",
+        "- Wait and watch",
+        "- Chase a rumour",  # what is not open is not marked: it could not be ruled so
+    ]
+    state.pending = []
+    assert head not in ruling_on("I look around")
+    rules = (PROMPTS_DIR / "referee.md").read_text(encoding="utf-8")
+    assert "Typing is not a worse way to play than tapping" in rules
+    assert "rule it as that choice, with the same objective and the same flag" in rules
+    assert "the choices the scene offered, and the player's text" in rules
+
+
+def test_at_a_chapters_last_moment_its_work_simply_works_typed_as_well_as_tapped(
+    services: Services,
+) -> None:
+    state, hero = fresh()
+    state.chapters[0].turns_used = state.chapters[0].turn_limit - 1
+
+    def ruling_on(text: str) -> str:
+        return referee_request(state, SPINE, hero, text, budget="pilot", timeout_s=10, meta={}).user
+
+    assert LAST_MOMENT not in ruling_on("I open the lamp housing")
+    rolled_for = check_from_ruling(ruling(), state, hero, 1)
+    assert rolled_for is not None and rolled_for.rolls and rolled_for.objective == "lamp_faults"
+    advance(state, SPINE, rolled(state, hero, 15))
+    assert last_moment(state)
+    told = ruling_on("I open the lamp housing")
+    assert LAST_MOMENT in told and told.index(LAST_MOMENT) < told.index("PLAYER TEXT")
+    assert "mark its objective" in LAST_MOMENT
+    # The button that offers the work needs no roll. Neither does the same act typed.
+    certain = check_from_ruling(ruling(), state, hero, 1)
+    assert certain is not None and certain.objective == "lamp_faults"
+    assert not certain.rolls and certain.stat is None and certain.risk == "none"
+    # Anything else is rolled for as ever.
+    other = check_from_ruling(ruling(objective="none"), state, hero, 1)
+    assert other is not None and other.rolls and other.objective is None
+
+    # Through the game, on dice that fail every roll.
+    bench = failing(services)
+    bench.say(ALICE, ALICE, "/start")
+    bench.tap(ALICE, ALICE, 0)
+    for _ in range(8):
+        bench.say(ALICE, ALICE, "I wander along the rocks below the light")
+        if last_moment(bench.state(ALICE)):
+            break
+    assert last_moment(bench.state(ALICE)) and LAST_CHANCE in bench.scenes(ALICE)[-1].text
+    bench.say(ALICE, ALICE, "I open the lamp housing and look for what was done to it")
+    told = narrated(bench)
+    assert EARNED in told and "it simply works" in told
+    assert "Events overtake the hero" not in told and bench.state(ALICE).chapter == 1
+
+
+def failing(services: Services) -> Bench:
+    """A game whose dice fail every roll: only what needs no roll can work."""
+    bench = make_bench(services, allow=[ALICE, GROUP], dice=FixedDice([2] * 400))
+    bench.tg.add_user(ALICE, "Alice")
+    return bench
+
+
+def test_a_player_who_takes_the_last_moment_closes_the_chapter_themself(
+    services: Services,
+) -> None:
+    """Through the game itself, on dice that fail every roll: the lead a last moment
+    offers simply works, and the chapter it closes is told as the player's."""
+    bench = failing(services)
+    bench.say(ALICE, ALICE, "/start")
+    bench.tap(ALICE, ALICE, 0)
+    told = ""
+    for _ in range(8):
+        bench.say(ALICE, ALICE, "I wander along the rocks below the light")
+        told = narrated(bench)
+        if "The chapter's time is up and its work is not done" in told:
+            break
+    assert "The chapter's time is up and its work is not done" in told
+    state = bench.state(ALICE)
+    assert state.chapter == 0 and state.notes[CALLS] == 1
+    lead = state.pending[0]
+    assert lead.objective and lead.stat is None  # it cannot fail
+    bench.tap(ALICE, ALICE, 0)
+    told = narrated(bench)
+    assert EARNED in told and "Events overtake the hero" not in told
+    assert overtaken_brief("the hero") not in told and bench.state(ALICE).chapter == 1
+
+
+def test_a_table_that_takes_the_last_moment_closes_the_chapter_itself(
+    services: Services,
+) -> None:
+    group = make_bench(services, allow=[GROUP], worlds=table_library(), dice=FixedDice([2] * 400))
+    seat_users(group)
+    seat_the_table(group, BOB)
+    told = ""
+    for _ in range(8):
+        reply(group, ALICE, "I wander the gallery with the lantern held high")
+        reply(group, BOB, "I wander down to the boat shed and back")
+        told = narrator_calls(group)[-1].user
+        if "The chapter's time is up and its work is not done" in told:
+            break
+    assert "The chapter's time is up and its work is not done" in told
+    shown_now = group.scenes(GROUP)[-1]
+    first = shown_now.buttons()[0]["callback_data"]
+    for user in (ALICE, BOB):
+        group.tg.user_taps(GROUP, user, shown_now.message_id, first)
+        group.pump()
+    told = narrator_calls(group)[-1].user
+    assert EARNED in told and "Events overtake the hero" not in told
+    assert group.state(GROUP).chapter == 1
 
 
 def test_how_a_hero_was_swept_into_a_scene_is_told_with_room_and_in_order() -> None:

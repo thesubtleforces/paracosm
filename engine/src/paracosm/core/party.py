@@ -1335,6 +1335,9 @@ class Party:
         # What the round settled of the story's tracked choices: a finale goes on to its
         # next decision only when someone at the table answered this one.
         beat.flag_set = next((res.flag_set for _, res in acted if res.flag_set), None)
+        # And whether anyone moved the chapter's work on: a chapter's last moment is the
+        # table's if one of them took it.
+        beat.progressed = next((res.progressed for _, res in acted if res.progressed), None)
         direction = advance(
             state, spine, beat,
             seasoned=host is not None and host.stories_finished > 0,

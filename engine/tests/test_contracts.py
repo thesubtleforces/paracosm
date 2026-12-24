@@ -36,6 +36,9 @@ from paracosm.game.narrator import (
     validate_scene,
 )
 from paracosm.game.pacing import (
+    CALLED,
+    CALLS,
+    MAX_ASIDES,
     MAX_FINALE_BEATS,
     advance,
     finale_open,
@@ -840,14 +843,18 @@ def test_a_chapter_closes_when_its_objectives_are_done() -> None:
 
 def test_a_chapter_closes_on_time_even_if_the_player_wanders() -> None:
     state, hero = fresh()
-    closed_at = None
+    closed_at, called_at = None, None
     for turn in range(1, 10):
         direction = advance(state, SPINE, rolled(state, hero, 15))  # never works on the goal
+        if any(d.startswith("The chapter's time is up") for d in direction.directives):
+            called_at = turn
         if direction.chapter_closed:
             closed_at = turn
             assert any("Events overtake" in d for d in direction.directives)
             break
-    assert closed_at == SPINE.chapters[0].turn_limit and state.chapter == 1
+    # Its last moment is put to the player once, which takes one turn more.
+    limit = SPINE.chapters[0].turn_limit
+    assert (called_at, closed_at) == (limit, limit + 1) and state.chapter == 1
 
 
 def test_the_world_pushes_when_play_stalls() -> None:
@@ -1451,7 +1458,10 @@ def test_every_story_ends_and_the_ending_follows_the_tracked_choices() -> None:
         # The finale is staged once, in the turn before the ending, and adds that one turn.
         assert modes.count("finale") == 1 and modes[-2:] == ["finale", "ending"]
         total = sum(c.turn_limit for c in SPINE.chapters)
-        assert state.turn <= total + 1
+        # This player never worked on the goal: each chapter's last moment was put to them,
+        # and each took a turn.
+        assert state.notes[CALLS] == len(SPINE.chapters)
+        assert state.turn <= total + 1 + state.notes[CALLS]
 
 
 def test_the_finale_is_a_scene_of_its_own_and_the_next_move_is_its_answer() -> None:
@@ -1612,9 +1622,12 @@ def test_a_question_at_the_finale_is_answered_and_the_decision_still_stands() ->
     assert not finale_open(state)
 
 
-def test_words_typed_at_the_finale_that_answer_nothing_get_the_decision_put_once_more() -> None:
+def test_words_typed_at_the_finale_that_answer_nothing_get_the_decision_put_again() -> None:
     """Played for real, "I look closely for anything that does not belong", typed at the
-    last decision, was taken for a refusal of everything and given the worst ending."""
+    last decision, was taken for a refusal of everything and given the worst ending. It
+    was then put once more, and the second such move was taken for the answer: an
+    independent reader of twelve real stories found six endings that had chosen for a
+    player who was still talking (24 December 2026). It is now put again five times."""
 
     def typed(state: CampaignState, hero: Character, die: int, flag: str | None = None) -> Any:
         return rolled(state, hero, die, source="referee", sets_flag=flag)
@@ -1625,8 +1638,14 @@ def test_words_typed_at_the_finale_that_answer_nothing_get_the_decision_put_once
     assert state.notes["finale"] == 1 and state.notes["finale_held"] == 1
     (told,) = again.directives
     assert told.startswith("The finale stands. The action above was not an answer to it")
-    assert "It cannot be put off a second time." in told
-    ended = advance(state, SPINE, typed(state, hero, 3))  # once: a story cannot be kept open
+    assert told.endswith("then put the same decision again.")
+    more = again
+    for held in range(2, MAX_ASIDES + 1):
+        more = advance(state, SPINE, typed(state, hero, 3))
+        assert more.mode == "finale" and more.again and state.notes["finale_held"] == held
+    assert MAX_ASIDES == 5 and more.directives[0].endswith("It cannot be put off again.")
+    assert finale_room(state) == 2 + MAX_ASIDES - 1  # the story is allowed the turns that took
+    ended = advance(state, SPINE, typed(state, hero, 3))  # a story cannot be kept open for ever
     assert ended.mode == "ending" and ended.ending is not None and ended.ending.id == "saved"
 
     # A tap is an answer, the way of refusing included: the story ends at once.
@@ -1637,13 +1656,16 @@ def test_words_typed_at_the_finale_that_answer_nothing_get_the_decision_put_once
     state, hero, _ = at_the_finale(SPINE)
     said = advance(state, SPINE, typed(state, hero, 15, flag="spared_brine"))
     assert said.mode == "ending" and said.ending is not None and said.ending.id == "mercy"
-    # With two decisions, the one more scene comes once, whichever decision it interrupts.
+    # With two decisions, the five are counted across both.
     spine = two_decisions()
     state, hero, _ = at_the_finale(spine)
     assert advance(state, spine, typed(state, hero, 3)).mode == "finale"
     assert advance(state, spine, decide(state, hero, "spared_brine")).decisions == [
         "kept_the_names"
     ]
+    second = advance(state, spine, typed(state, hero, 3))
+    assert second.mode == "finale" and second.again and state.notes["finale_held"] == 2
+    state.notes["finale_held"] = MAX_ASIDES
     last = advance(state, spine, typed(state, hero, 3))
     assert last.mode == "ending" and last.ending is not None and last.ending.id == "mercy"
 
@@ -2276,8 +2298,13 @@ def test_time_running_out_in_the_last_chapter_brings_on_the_finale_and_then_the_
     assert state.clock is not None
     state.chapter = 2
     state.clock.left, state.clock.every_turns = 1, 1
+    # The chapter's work is not done: it is put to the player once before the finale.
+    called = advance(state, SPINE, rolled(state, hero, 15))
+    assert state.clock.left == 0 and called.mode == "scene" and called.pushed
+    assert called.directives[0].startswith("Time is all but gone: ")
+    assert called.directives[1].startswith("The chapter's time is up and its work is not done: ")
     direction = advance(state, SPINE, rolled(state, hero, 15))
-    assert state.clock.left == 0 and direction.mode == "finale"
+    assert direction.mode == "finale" and direction.overtaken
     assert any("This is the last moment" in d for d in direction.directives)
     ended = advance(state, SPINE, rolled(state, hero, 15))
     assert ended.mode == "ending" and ended.ending is not None
@@ -2476,9 +2503,11 @@ def test_a_choice_that_was_answered_is_never_put_again_and_the_finale_puts_what_
         assert finale_room(state) == 4
 
 
-def test_typed_words_that_answer_nothing_get_an_early_choice_put_once_more() -> None:
+def test_typed_words_that_answer_nothing_get_an_early_choice_put_again() -> None:
     """As at the finale: "I look closely for anything that does not belong", typed at a
-    decision, is not a refusal of it. Once: a story cannot be kept from moving on."""
+    decision, is not a refusal of it. Five times: a story cannot be kept from moving on,
+    and a player who typed that they meant to take a choice had it turned down for them
+    by the second thing they typed (a real story, 24 December 2026)."""
     spine = an_early_choice()
     # Before the choice has been put, a question in its chapter is a question like any other.
     state = new_campaign_state(demo_world(), spine, player_id="pl_test")
@@ -2499,16 +2528,21 @@ def test_typed_words_that_answer_nothing_get_an_early_choice_put_once_more() -> 
     assert again.mode == "crossroads" and again.decisions == ["spared_brine"]
     assert again.directives == [
         "The decision stands. The action above was not an answer to it: show what it did, "
-        "in the same place with the same people, then put the same decision again. It "
-        "cannot be put off a second time."
+        "in the same place with the same people, then put the same decision again."
     ]
     assert state.notes["put:spared_brine"] == 2 and state.chapter == 1
     assert not state.settled("spared_brine")
+    more = again
+    for put in range(3, MAX_ASIDES + 2):
+        more = advance(state, spine, rolled(state, hero, 12, source="referee"))
+        assert more.mode == "crossroads" and more.again
+        assert state.notes["put:spared_brine"] == put and not state.settled("spared_brine")
+    assert more.directives[0].endswith("put the same decision again. It cannot be put off again.")
 
     moved_on = advance(state, spine, rolled(state, hero, 12, source="referee"))
     assert moved_on.mode == "scene" and moved_on.chapter_closed and state.chapter == 2
     assert state.settled("spared_brine") and state.flags["spared_brine"] is False
-    assert finale_room(state) == 4  # and the story is allowed the turns that took
+    assert finale_room(state) == 4 + MAX_ASIDES - 1  # the story is allowed the turns that took
 
     # Typed words that do take it are an answer the first time.
     state, hero, _ = at_the_crossroads(spine)
@@ -2564,13 +2598,17 @@ def test_the_world_does_not_push_into_a_choice_that_is_waiting() -> None:
     chapter = state.chapters[1]
     chapter.turns_used = chapter.turn_limit - 1
     state.turns_since_progress = 5
-    put = advance(state, spine, rolled(state, hero, 2))  # a failure, on the chapter's last turn
+    # A failure, on the chapter's last turn: its last moment is put to the player, and
+    # that is a push (its lead simply works).
+    called = advance(state, spine, rolled(state, hero, 2))
+    assert called.mode == "scene" and called.pushed and state.notes[CALLED + "1"] == 1
+    put = advance(state, spine, rolled(state, hero, 2))
     assert put.mode == "crossroads" and not put.pushed
     assert put.directives[0].startswith("Events overtake the hero: ")
     assert put.directives[1].startswith("This chapter closes on a decision")
     again = advance(state, spine, rolled(state, hero, 2, source="referee"))
     assert again.mode == "crossroads" and not again.pushed
-    turned = advance(state, spine, rolled(state, hero, 2, source="referee"))
+    turned = advance(state, spine, rolled(state, hero, 2))  # a tap: an answer
     assert turned.mode == "scene" and turned.chapter_closed and not turned.pushed
     assert state.chapter == 2 and state.turns_since_progress == 0
 

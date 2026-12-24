@@ -683,7 +683,8 @@ chapter that is not the last, and two hidden sentences: what is different from t
 it is taken, and if it is refused. That chapter's closing beat is the scene that puts it.
 Code stages it (`pacing._crossroads`): the chapter is held open for one turn, the scene is
 asked for and checked exactly as a finale is, and the next move is the answer. A tap is an
-answer; typed words that settle nothing get it put once more, and after that anything is.
+answer; typed words that settle nothing get it put again, five times at most
+(`MAX_ASIDES`), and after that anything is.
 The scene after it turns the chapter and is told what was chosen; so is every scene to the
 end, the ending included. At a table it is put to the party, and a round is its answer.
 
@@ -1264,10 +1265,55 @@ doing and not the narrator's taste.
   calls it (`carried_as` in `game/models.py`), a thing the scene just showed is there to
   be used (`shown`), and a scene's one thing goes into the pack as one (`one_thing`).
 
-Four more stories were then played on the rules as they stand: 111 scenes, eleven moves
-that leaned on a thing, none refused. Nine scenes swept their hero on, and each told it in
-order: who came, what gave way, what was pressed into the hero's hands, and what they had
-meant to do and did not.
+Four more stories were then played on those rules: 111 scenes, eleven moves that leaned on
+a thing, none refused. Nine scenes swept their hero on, and each told it in order: who
+came, what gave way, what was pressed into the hero's hands, and what they had meant to do
+and did not.
+
+**Read again, and what that showed.** The same reader was given those four, unlabelled.
+Breaks fell again, to 0.46 a move, and nothing was refused that a hero had the means for.
+Its worst kind did not fall: five in 110 moves, as before. None was the narrator's taste.
+
+- **Three were the game settling a choice for a player who was still talking.** A decision
+  answered with something else was put once more, and the next such move was taken for the
+  answer: an early choice "turned down" for a player who had typed that they meant to take
+  it, and two endings that chose. A decision now comes back five times (`MAX_ASIDES` in
+  `game/pacing.py`), each time in a few lines. A tap is always an answer, so nobody is kept
+  from one, and a story is allowed the turns it takes (`finale_room`).
+- **Two were a finale staged because time ran out with the chapter's work undone.** Told in
+  full, it was still the story's doing and not the player's. A chapter whose time is up
+  with its work undone now puts the doing of it to the player first, once, in a scene of
+  its own (`LAST_CALL`): the first choice is the act itself and cannot fail, and the line
+  under the scene says "(last chance)" beside the work. Taken, the chapter closes on what
+  they did. Anything else, and events take it as before. It costs one turn, and only in a
+  chapter that would have been swept.
+
+**The count that explained it.** How often a typed move was ruled to move a chapter's work
+on, and how many chapters then closed without their player:
+
+| Four stories each time, the same premises | Typed moves ruled as progress | Chapters closed by events |
+| --- | --- | --- |
+| Before the day's work | 27 of 45 | none (and stories ran 12 to 15 turns) |
+| After the first change | 17 of 108 | 10 of 12 |
+| With swept scenes told in full | 19 of 110 | 9 of 12 |
+| With a decision that waits and a last moment | 25 of 110 | 5 of 12 |
+| With the referee shown the choices on offer | 29 of 87 | 1 of 12 |
+
+The first change had taught the referee to stop counting a question as a step, which was
+right, and the referee then counted almost nothing: four typed moves in five moved
+nothing on, and ten chapters in twelve were closed by events. The reader's worst fault,
+the story playing itself, was largely made by that. The cause was one line down: **the
+referee had never been shown the buttons.** A player who typed the very thing a button
+offered ("I make him open the book himself", under "Make him open the book") was ruled to
+have done something else, and the step that button carried was lost. So a typed move
+counted for less than a tapped one, a player who typed fell behind the story, and the
+story moved on without them. That is the owner's own first guess: "maybe it's because I
+was using more custom prompts instead of using the pre-chosen ones."
+
+The referee is now shown what the scene offered and what each choice would move on
+(`offered_lines` in `game/referee.py`), and told that typing is not a worse way to play
+than tapping: a choice taken in the player's own words is ruled as that choice. At a
+chapter's last moment the work itself needs no roll, typed as well as tapped.
 
 **Not settled.**
 
@@ -1276,8 +1322,14 @@ meant to do and did not.
 - **People carry two or three details that come back in every scene** (the reader counted
   one thirteen times in one story). The rule against describing someone twice is there and
   is not enough.
-- **A swept scene sometimes remarks on what was not done** ("your planned descent has
-  been made for you") where it should show it.
+- **A swept scene sometimes remarked on what was not done** ("your planned descent has
+  been made for you") where it should show it. It is now asked to show it; not read since.
+- **A player who never chooses still gets an ending.** After five comebacks the next move
+  is the answer, whatever it is, and the ending tells it as something that came about
+  without them. One story in the last four ended so.
+- **A narrator marks almost every choice it offers as a step**, so a tapping player moves
+  a chapter on with nearly every success. A typed move now counts the same. Whether that
+  is too easy for both is not looked at here.
 - **Plans repeat names from one story to the next**, and a story set under water did not
   settle what was under it. Both are the plan writer's, and untouched here.
 - A story now runs to its planned length. For anyone used to twelve turns, that is longer.

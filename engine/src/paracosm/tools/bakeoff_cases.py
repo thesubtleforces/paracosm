@@ -15,7 +15,7 @@ from paracosm.game.demo import demo_spine, demo_world
 from paracosm.game.mechanics import Check, Dice, Resolution, apply, make_threat, resolve
 from paracosm.game.models import CampaignState, Character
 from paracosm.game.narrator import narrator_request
-from paracosm.game.pacing import STAGED, advance
+from paracosm.game.pacing import MAX_ASIDES, STAGED, advance
 from paracosm.game.spine import Ending, FlagSpec, Spine, check_spine
 from paracosm.game.worlds import new_campaign_state
 from paracosm.llm.base import LLMRequest
@@ -253,10 +253,10 @@ def fixed_scenes(budget: str = "bakeoff") -> list[FixedScene]:
         )
 
     def refused_and_failed(state: CampaignState, hero: Character) -> None:
-        # The decision has been put twice already: once, and once more after words that
+        # The decision has been put, and put again as often as it is after words that
         # answered nothing. What the hero does now is their answer, whatever it is.
         finale_staged(state)
-        state.notes["finale_held"] = 1
+        state.notes["finale_held"] = MAX_ASIDES
 
     def wits(**more: Any) -> Check:
         return Check(seat="a", stat="wits", difficulty="routine", **more)

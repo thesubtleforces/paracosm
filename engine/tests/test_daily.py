@@ -138,7 +138,8 @@ def test_the_days_chapter_ends_inside_its_turns_whatever_the_dice(
     svc: Services, rolls: list[int] | None
 ) -> None:
     # A chapter is five turns, and its last decision is a scene of its own beyond them. On
-    # dice that fail every roll it takes six, which the game allows and a test once did not.
+    # dice that fail every roll its work is not done in five: its last moment is put to the
+    # player, which is one turn more, and with the finale that makes seven.
     dice = FixedDice(rolls) if rolls else FixedDice(seed=11)
     bench = make_bench(svc, confirmed=[ALICE], plans=True, dice=dice)
     bench.tg.add_user(ALICE, "Alice")
@@ -149,7 +150,7 @@ def test_the_days_chapter_ends_inside_its_turns_whatever_the_dice(
     assert ended["form"] == "daily" and ended["ending"]
     assert turn_budget("daily") == 5 and ended["turns"] <= daily_turns(bench)
     if rolls and rolls[0] == 2:
-        assert ended["turns"] == 6  # past its chapter by the finale, and no further
+        assert ended["turns"] == 7  # past its chapter by those two, and no further
 
 
 def test_a_player_gets_one_go_at_the_days_chapter_and_then_sees_how_it_ended(bench: Bench) -> None:

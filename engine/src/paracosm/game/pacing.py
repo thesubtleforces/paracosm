@@ -30,7 +30,33 @@ MAX_FINALE_BEATS = 3  # a story's last decisions are put in at most this many sc
 # The scenes that are staged: a decision put to the player in a scene of its own, written
 # in two parts, with each choice it puts on offer and a way to refuse beside them.
 STAGED = ("crossroads", "finale")
-PUT = "put:"  # note: how many scenes have put a choice early (two, if typed words passed it by)
+PUT = "put:"  # note: how many scenes have put a choice early (one, and one for each aside)
+# How many times a decision is put again to a player who answers it with something else,
+# before whatever they do next is taken for their answer. It was once. A player who goes on
+# talking inside a decision is playing it, and the game settled it for them: an early
+# choice "turned down" by someone who had typed that they meant to take it, and endings
+# that chose (an independent reader's worst finds in six of twelve real stories, 24
+# December 2026). A tap is always an answer, so nobody is kept from one.
+MAX_ASIDES = 5
+# A chapter whose time ran out with its work undone had that work done for the hero by
+# events, at once. Its doing is first put to the player, once, as a scene of its own
+# (``LAST_CALL``): the same reader's other worst find was the act a story had built to
+# going by without them.
+CALLED = "called:"  # note: a chapter whose last moment has been put to the player
+CALLS = "calls"  # note: how many turns such moments have added to a story
+LAST_CALL = (
+    "The chapter's time is up and its work is not done: {undone}. This scene is the last "
+    "moment for it, and it is the hero's to take. Show the result of the action above, "
+    "then put the doing of that work squarely in front of them: the first choice is the "
+    "act itself, marked with its objective, and it simply works (stat none). Nothing "
+    "else is settled here. If they do anything else, the story moves on without it."
+)
+LAST_ASIDE = " It cannot be put off again."
+LAST_CHANCE = " (last chance)"  # in the line under a scene, after the work not done
+EARNED = (
+    "The hero did what the moment asked of them: what was left of the chapter's work "
+    "follows from it, and is theirs."
+)
 
 
 @dataclass
@@ -73,10 +99,24 @@ def status_line(state: CampaignState) -> str:
             open_now[0] if open_now else (chapter.objectives[-1] if chapter.objectives else None)
         )
         if focus is not None:
-            parts.append(objective_text(focus))
+            # A player is told when the next move is the last there is for it: a narrator
+            # was, and four players in six went on to do something else.
+            parts.append(objective_text(focus) + (LAST_CHANCE if last_moment(state) else ""))
     if state.clock is not None:
         parts.append(clock_text(state))
     return " · ".join(parts)
+
+
+def last_moment(state: CampaignState) -> bool:
+    """Whether the scene on screen is a chapter's last moment: its work is not done, the
+    doing of it has been put to the player, and their next move closes the chapter."""
+    chapter = state.current_chapter()
+    return (
+        chapter is not None
+        and not chapter.complete
+        and bool(state.notes.get(CALLED + str(state.chapter)))
+        and chapter.turn_limit - chapter.turns_used <= 1
+    )
 
 
 def objective_text(objective: Objective) -> str:
@@ -266,6 +306,8 @@ def advance(
         out.chapter_closed = True
         out.overtaken = True
         state.chapter = len(state.chapters) - 1
+        # The "one last act" this scene offers is the last chapter's last moment.
+        state.notes[CALLED + str(state.chapter)] = 1
         final = state.chapters[-1]
         final.turn_limit = final.turns_used + 1
         final_plan = spine.chapter(state.chapter) if spine else None
@@ -281,15 +323,34 @@ def advance(
 
     if chapter.complete or out_of_turns or out_of_time:
         forced = not chapter.complete
+        called = CALLED + str(state.chapter)
+        if forced and took_time and not state.notes.get(called):
+            # The chapter's time is up and its work is not done. It is put to the player
+            # once, squarely, and the chapter is held open for the one turn that takes it.
+            state.notes[called] = 1
+            state.notes[CALLS] = int(state.notes.get(CALLS, 0)) + 1
+            chapter.turn_limit = chapter.turns_used + 1
+            state.turns_since_progress = 0
+            out.pushed = True  # its lead simply works, as a push's does
+            undone = ", ".join(o.label for o in chapter.objectives if o.done < o.total)
+            if out_of_time:
+                out.directives.append(f"Time is all but gone: {clock_text(state)}.")
+            out.directives.append(LAST_CALL.format(undone=undone))
+            return out
         if forced:
-            # The story does not wait: what was left undone is resolved by events, at a cost.
             for objective in chapter.objectives:
                 objective.done = objective.total
-            out.overtaken = True
-            out.directives.append(
-                "Events overtake the hero: " + (_push(state, plan) or
-                "what they were seeking is forced into the open, at a cost to them.")
-            )  # fmt: skip
+            if res.progressed:
+                # They took the moment: the chapter closes on what they did.
+                out.directives.append(EARNED)
+            else:
+                # The story does not wait: what was left undone is resolved by events, at
+                # a cost.
+                out.overtaken = True
+                out.directives.append(
+                    "Events overtake the hero: " + (_push(state, plan) or
+                    "what they were seeking is forced into the open, at a cost to them.")
+                )  # fmt: skip
         # The choice the plan puts where this chapter closes, if it puts one (never where
         # the last one does): this scene stages it, or the action above was its answer
         # and the chapter closes on what that does.
@@ -303,8 +364,9 @@ def advance(
             # anything ends. The chapter is held open for the one turn that answers it.
             assert spine is not None
             beats = int(state.notes.get("finale", 0))
+            asides = int(state.notes.get("finale_held", 0)) + 1
             if aside:
-                state.notes["finale_held"] = 1
+                state.notes["finale_held"] = asides
             else:
                 state.notes["finale"] = beats + 1
             out.mode = "finale"
@@ -321,7 +383,7 @@ def advance(
                 out.directives.append(
                     "The finale stands. The action above was not an answer to it: show what "
                     "it did, in the same place with the same people, then put the same "
-                    "decision again. It cannot be put off a second time."
+                    "decision again." + (LAST_ASIDE if asides >= MAX_ASIDES else "")
                 )
             elif beats:
                 out.directives.append(
@@ -432,8 +494,14 @@ def finale_room(state: CampaignState) -> int:
     answered none; and the same two for a choice that was put early, where its chapter
     closed. Whatever holds a story to its length (a test, the nightly check) allows it
     this."""
-    early = sum(1 for key in state.notes if key.startswith(PUT))
-    return min(MAX_FINALE_BEATS, max(1, len(state.flags) - early)) + 1 + 2 * early
+    early = [int(count) for key, count in state.notes.items() if key.startswith(PUT)]
+    planned = min(MAX_FINALE_BEATS, max(1, len(state.flags) - len(early))) + 1 + 2 * len(early)
+    # And what this story's player has in fact taken beyond that: each further time they
+    # answered a decision with something else, and each chapter's last moment put to them.
+    asides = max(0, int(state.notes.get("finale_held", 0)) - 1) + sum(
+        max(0, count - 2) for count in early
+    )
+    return planned + asides + int(state.notes.get(CALLS, 0))
 
 
 def crossroads_open(state: CampaignState, spine: Spine | None) -> FlagSpec | None:
@@ -468,7 +536,7 @@ def _crossroads(state: CampaignState, spine: Spine | None, res: Resolution, out:
         # to put, and what it changed has been told since.
         state.notes[SETTLED + flag.key] = 1
         return ""
-    passed_by = put == 1 and not taken and res.check.source == "referee"
+    passed_by = 1 <= put <= MAX_ASIDES and not taken and res.check.source == "referee"
     if not put or passed_by:
         state.notes[PUT + flag.key] = put + 1
         out.mode = "crossroads"
@@ -480,7 +548,7 @@ def _crossroads(state: CampaignState, spine: Spine | None, res: Resolution, out:
             out.directives.append(
                 "The decision stands. The action above was not an answer to it: show what "
                 "it did, in the same place with the same people, then put the same "
-                "decision again. It cannot be put off a second time."
+                "decision again." + (LAST_ASIDE if put >= MAX_ASIDES else "")
             )
         else:
             out.directives.append(
@@ -525,7 +593,7 @@ def finale_aside(state: CampaignState, spine: Spine | None, res: Resolution) -> 
     return (
         spine is not None
         and finale_open(state)
-        and not state.notes.get("finale_held")
+        and int(state.notes.get("finale_held", 0)) < MAX_ASIDES
         and res.check.source == "referee"
         and not res.flag_set
         and bool(live_flags(state, spine))

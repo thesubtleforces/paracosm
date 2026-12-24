@@ -13,6 +13,7 @@ from paracosm.app import Services
 from paracosm.clock import FakeClock
 from paracosm.game.demo import demo_spine, demo_world
 from paracosm.game.models import CampaignState, Character
+from paracosm.game.pacing import MAX_ASIDES
 from paracosm.game.places import found_places, place_now
 from paracosm.game.worlds import WorldLibrary
 from paracosm.llm.base import FakeLLM, LLMError, LLMRequest, LLMResult
@@ -1294,8 +1295,8 @@ def to_the_finale(bench: Bench) -> CampaignState:
     return bench.state(GROUP)
 
 
-def test_words_typed_at_a_tables_finale_get_the_decision_put_once_more(bench: Bench) -> None:
-    """Alone, typed words that answer nothing at the finale get the decision put once more.
+def test_words_typed_at_a_tables_finale_get_the_decision_put_again(bench: Bench) -> None:
+    """Alone, typed words that answer nothing at the finale get the decision put again.
     At a table they ended the story at once, with the ending nobody had chosen: a round
     was always counted as tapped, whatever its players had done."""
     state = to_the_finale(bench)
@@ -1309,8 +1310,15 @@ def test_words_typed_at_a_tables_finale_get_the_decision_put_once_more(bench: Be
     told = narrator_calls(bench)[-1]
     assert told.meta["context"]["mode"] == "finale"
     assert "The action above was not an answer to it" in told.user
-    assert "It cannot be put off a second time." in told.user
-    # Once: the next round is the table's answer, whatever it is.
+    assert "It cannot be put off again." not in told.user
+    # A table that goes on talking is still playing it: five rounds in all.
+    for held in range(2, MAX_ASIDES + 1):
+        reply(bench, ALICE, "I look out of the window at the sea")
+        reply(bench, BOB, "I count the steps again")
+        state = bench.state(GROUP)
+        assert not state.ended and state.notes.get("finale_held") == held
+    assert "It cannot be put off again." in narrator_calls(bench)[-1].user
+    # After that the next round is the table's answer, whatever it is.
     reply(bench, ALICE, "I look out of the window at the sea")
     reply(bench, BOB, "I count the steps again")
     assert bench.state_or_none(GROUP) is None  # the story has ended
