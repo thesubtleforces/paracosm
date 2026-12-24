@@ -10,6 +10,24 @@ the main changes are listed.
 
 ## 24 December 2026
 
+- `1a19978` The line under a scene ("1 of 3 clues") moves when your move is the doing of one
+  of the counted things, and not for getting near it. Listening at a door could count as a
+  key in hand, and the next scene then did the thing itself in a sentence. Read cold,
+  stories played this way had 0.23 breaks a move, where they had 0.41.
+- `1a19978` Typing your own moves: the count moves less often than it did, because asking
+  and getting ready no longer count. The step stays on offer until you take it. A chapter
+  whose time runs out still turns, and the line says what was done and no more; a task that
+  events closed reads "Out of your hands".
+- `1a19978` At a decision, saying no in your own words is an answer. A typed refusal used to
+  bring the same question back, scene after scene.
+- `1a19978` People in a picture look as the moment is. A hero whose description said "an
+  easy smile" grinned in every scene, and onlookers smiled at a wreck. A picture's sentence
+  now says what is on each face, faces are drawn at rest, and a hero who is alone is no
+  longer drawn among strangers.
+- `1a19978` For the maker: paracosm update draws the faces of the people in your stories
+  again, once, with their faces at rest (about four cents a story). Five of the shelf's
+  heroes have new faces for the same reason.
+- `1a19978` For the maker: the seed budget stands at 52.03 dollars spent of 100.
 - `c79c4df` The longer cutscene (about twenty seconds, where the maker has switched it on)
   is told what happens in it: how it begins, then three or four things, one after another.
   Before, it was told how the scene looked and how it ended, and a man could smile at
