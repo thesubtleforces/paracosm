@@ -122,6 +122,10 @@ Telegram chats.
   They are not in the nightly backup: a restored chronicle reads, without its pictures.
 - **One portrait a story.** On every platform the hero's portrait is kept beside the
   story, and the hero is drawn from that one portrait for as long as the story lasts.
+  A hero of the player's own, on a plan that draws faces, has one face for every story:
+  drawn when they are made, kept in the game's own folder for them (not a table's), and
+  fetched from `/v1/kept/hero/...` the same way (`docs/design/STORY-STRUCTURE.md`, "A
+  hero of your own").
   Before, a new portrait was drawn each day, when the picture service had let go of the
   last, and a face drawn again is not the same face. Checked once for real: a kept
   portrait handed back to the service gave the same woman in a new scene.
@@ -317,9 +321,10 @@ at every arrival ("Where the reader is put", above).
   an invitation is pasted into the app's first screen, or rides in the app's own link
   (`paracosm://?s=inv-...`).
 - Playing a group table in the app. Tables are played in Telegram; the app shows them.
-- A face for a hero of the player's own, and an emblem for each player. The emblem was
-  drawn on the look's board and is kept for after launch (`docs/launch/COMMUNITY.md`,
-  "Kept for after launch").
+- An emblem for each player. It was drawn on the look's board and is kept for after
+  launch (`docs/launch/COMMUNITY.md`, "Kept for after launch"). (A hero of the player's
+  own has a face where their plan draws faces, since 24 Dec: the hero choice and the
+  Table show it, asked for with the player's sign-in.)
 - Playing the Telegram chat's own story from inside the Mini App.
 - A front page with pictures. It says what the game is and where to play it, in words.
 - Translations. Every line the game says comes from one catalogue in the engine; the

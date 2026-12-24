@@ -38,6 +38,30 @@ def _is_picture(data: bytes, extension: str) -> bool:
     return data[:4] == b"RIFF" and data[8:12] == b"WEBP"
 
 
+def _kind(data: bytes, content_type: str) -> str | None:
+    """The extension of a picture fit to keep, by what it says it is and how it begins.
+    None for anything that is not one, or is too large."""
+    extension = EXTENSIONS.get(content_type.split(";")[0].strip().lower())
+    if extension is None or not data or len(data) > MAX_BYTES or not _is_picture(data, extension):
+        return None
+    return extension
+
+
+def _put(folder: Path, name: str, data: bytes) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    partial = folder / f"{name}.part"
+    partial.write_bytes(data)
+    partial.replace(folder / name)  # there in full, or not there
+
+
+def _found(folder: Path, name: str) -> Path | None:
+    """A kept picture by its name, and nothing else a name might be made to reach."""
+    if not NAME_RE.match(name):
+        return None
+    path = folder / name
+    return path if path.is_file() and not path.is_symlink() else None
+
+
 def _story_folder(home: Path, table_id: str, campaign_id: str) -> Path | None:
     if not is_id(campaign_id, CAMPAIGN):
         return None
@@ -48,32 +72,23 @@ def keep(home: Path, table_id: str, campaign_id: str, data: bytes, content_type:
     """Keep one picture beside its story. Returns the name it is kept under, or None when
     it is not a picture, is too large, or the story has kept all it may. The name is made
     from the picture itself, so keeping the same one twice keeps one."""
-    extension = EXTENSIONS.get(content_type.split(";")[0].strip().lower())
+    extension = _kind(data, content_type)
     folder = _story_folder(home, table_id, campaign_id)
-    if extension is None or folder is None or not data or len(data) > MAX_BYTES:
-        return None
-    if not _is_picture(data, extension) or not table_folder(home, table_id).is_dir():
+    if extension is None or folder is None or not table_folder(home, table_id).is_dir():
         return None
     name = f"{hashlib.sha256(data).hexdigest()[:32]}.{extension}"
-    path = folder / name
-    if path.is_file():
+    if (folder / name).is_file():
         return name
-    folder.mkdir(parents=True, exist_ok=True)
-    if sum(1 for _ in folder.iterdir()) >= MOST_PER_STORY:
+    if folder.is_dir() and sum(1 for _ in folder.iterdir()) >= MOST_PER_STORY:
         return None
-    partial = folder / f"{name}.part"
-    partial.write_bytes(data)
-    partial.replace(path)  # there in full, or not there
+    _put(folder, name, data)
     return name
 
 
 def find(home: Path, table_id: str, campaign_id: str, name: str) -> Path | None:
     """Where a kept picture is, if this table has kept one by that name for that story."""
     folder = _story_folder(home, table_id, campaign_id)
-    if folder is None or not NAME_RE.match(name):
-        return None
-    path = folder / name
-    return path if path.is_file() and not path.is_symlink() else None
+    return _found(folder, name) if folder is not None else None
 
 
 def read(home: Path, table_id: str, campaign_id: str, name: str) -> tuple[bytes, str] | None:
@@ -92,3 +107,43 @@ def drop_story(home: Path, table_id: str, campaign_id: str) -> int:
     count = sum(1 for path in folder.iterdir() if path.is_file())
     shutil.rmtree(folder)
     return count
+
+
+# -- the faces of heroes players made ------------------------------------------------------------
+
+FACES_DIR = "heroes"  # one folder for them all
+
+
+def keep_face(home: Path, data: bytes, content_type: str, whose: str) -> str | None:
+    """Keep the face of a hero a player made. Returns the name it is kept under, or None
+    when it is not a picture or is too large. It is a player's, not a story's: it is found
+    again by the name written beside their hero, wherever their account goes.
+
+    The name is made from the picture and from ``whose`` it is (one hero, made at one
+    moment): two heroes never share a file, whatever their pictures are, so that one let
+    go takes nothing of the other's."""
+    extension = _kind(data, content_type)
+    if extension is None:
+        return None
+    name = f"{hashlib.sha256(whose.encode('utf-8') + data).hexdigest()[:32]}.{extension}"
+    _put(home / FACES_DIR, name, data)
+    return name
+
+
+def find_face(home: Path, name: str) -> Path | None:
+    """Where the kept face of a player's own hero is, if there is one by that name."""
+    return _found(home / FACES_DIR, name)
+
+
+def read_face(home: Path, name: str) -> tuple[bytes, str] | None:
+    path = find_face(home, name)
+    if path is None:
+        return None
+    return path.read_bytes(), TYPES[name.rsplit(".", 1)[1]]
+
+
+def drop_face(home: Path, name: str) -> None:
+    """A hero forgotten, or another described in their place: the face goes with them."""
+    path = find_face(home, name)
+    if path is not None:
+        path.unlink()

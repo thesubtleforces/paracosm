@@ -57,7 +57,7 @@ before you run it, because the board is public.
 
 | What | What it is | What it needs | To put it on the board |
 | --- | --- | --- | --- |
-| A face for a hero of your own | A hero a player describes has no face: where the story's own people have one, theirs is the plain arch. It would be drawn once from their look, in the house style of the story they are first played in | One picture a hero (under a cent), a place to keep it that is the player's and not a story's, and sending it to them alone | `paracosm board add "A face for the hero you describe" --to considering` |
+| A face for a free player's own hero | Built on 24 Dec for plans that keep characters recognisable (the maker's choice in Review 8): drawn once when the hero is made, kept for them alone, and drawn from in every story after. A free player's hero stands in the plain arch | Under a cent a hero, and up to five a day each at the day's limit, out of the free-play budget | `paracosm board add "A face for every hero you describe" --to considering` |
 | An emblem for each player | A sign and a colour each player picks, in place of a photograph: twelve signs, four colours. Drawn on the look's board, put off on 16 Dec until after launch | Nothing to pay for. A place to choose it in Settings, and showing it in three places: beside each seat when a group's table is opened as a page, on the passport, on the Founders' wall. It cannot be drawn in a chat | `paracosm board add "An emblem of your own at the table" --to considering` |
 
 ## Founders

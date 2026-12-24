@@ -247,10 +247,14 @@ class Identities:
         """A hero of their own goes with them. The account joined to keeps the one it has;
         failing that it takes the other's. The day's tries of both are counted together,
         and no row is left under the id that now names nobody."""
+        # A face still being drawn for the id that is going will have nobody to go to: it
+        # is not waited for under the other.
+        conn.execute("UPDATE heroes SET face = '' WHERE face = 'coming' AND player_id = ?",
+                     (from_id,))  # fmt: skip
         rows = {
             row["player_id"]: row
             for row in conn.execute(
-                "SELECT player_id, hero, sentence, made_at, day, made_today FROM heroes "
+                "SELECT player_id, hero, sentence, made_at, day, made_today, face FROM heroes "
                 "WHERE player_id IN (?, ?)", (from_id, into_id),
             )
         }  # fmt: skip
@@ -265,10 +269,11 @@ class Identities:
         tries = sum(int(row["made_today"]) for row in (kept, theirs) if row["day"] == day)
         chosen = kept if kept["hero"] != "null" else theirs
         conn.execute(
-            "UPDATE heroes SET hero = ?, sentence = ?, made_at = ?, day = ?, made_today = ? "
-            "WHERE player_id = ?",
-            (chosen["hero"], chosen["sentence"], chosen["made_at"], day, tries, into_id),
-        )
+            "UPDATE heroes SET hero = ?, sentence = ?, made_at = ?, face = ?, day = ?, "
+            "made_today = ? WHERE player_id = ?",
+            (chosen["hero"], chosen["sentence"], chosen["made_at"], chosen["face"], day, tries,
+             into_id),
+        )  # fmt: skip
         conn.execute("DELETE FROM heroes WHERE player_id = ?", (from_id,))
 
     def merge(self, from_id: str, into_id: str) -> None:

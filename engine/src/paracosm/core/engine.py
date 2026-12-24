@@ -244,6 +244,8 @@ class Engine:
         # turn's outbox: the studio's too. Called with the action, the state, the campaign
         # id, the story's own plan and the names just met.
         self.faces: Callable[..., list[dict[str, Any]]] = lambda *args, **kwargs: []
+        # And for the face of a hero a player has just made, where their plan draws faces.
+        self.own_faces: Callable[..., list[dict[str, Any]]] = lambda *args, **kwargs: []
         # What to make for a story that has places and no map of them yet: the studio's
         # as well. Called with the action, the state, the campaign id and the story's plan.
         self.maps: Callable[..., list[dict[str, Any]]] = lambda *args, **kwargs: []

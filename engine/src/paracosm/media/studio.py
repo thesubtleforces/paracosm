@@ -30,11 +30,11 @@ from urllib.parse import urlparse
 from paracosm.app import Services
 from paracosm.core.actions import Action
 from paracosm.core.jobs import MAX_ATTEMPTS, PICTURE, Job, RetryLater
-from paracosm.game.models import CampaignState, load_state
+from paracosm.game.models import CampaignState, Character, load_state
 from paracosm.game.narrator import planned
 from paracosm.game.spine import Spine
 from paracosm.llm.costs import BudgetExceeded
-from paracosm.media import faces, maps
+from paracosm.media import faces, maps, styles
 from paracosm.media.config import MediaConfig, Piece, load_media
 from paracosm.media.fal import Fal, MediaError, MediaRefused
 from paracosm.media.prompts import (
@@ -59,7 +59,9 @@ STEERING = "steering"  # a clip's row while the longer kind is being made at the
 # Pictures go out ahead of clips and voices: they are quick, and they are what is missed.
 # A face is looked for on another page, later: it waits behind a scene's own picture. So
 # does a story's map.
-PRIORITY = {PICTURE_JOB: 3, FACE_JOB: 5, MAP_JOB: 5, VOICE_JOB: 6, CLIP_JOB: 7}
+OWN_FACE_JOB = "own_face"  # the face of a hero a player made of a sentence
+OWN_FACE = "own_face"  # and what such a picture is called in the record of what was made
+PRIORITY = {PICTURE_JOB: 3, FACE_JOB: 5, OWN_FACE_JOB: 5, MAP_JOB: 5, VOICE_JOB: 6, CLIP_JOB: 7}
 OPENING_FILE = "opening.jpg"
 PORTRAIT_FRESH_SECONDS = 20 * 3600.0  # a portrait is drawn again before the vendor drops it
 NORMAL_GAP, FEWER_BEATS = 3, ("opening", "chapter", "ending")
@@ -122,10 +124,11 @@ class Studio:
     def install(self) -> Studio:
         self.engine.media = self.after_scene
         self.engine.faces = self.after_meeting
+        self.engine.own_faces = self.after_hero
         self.engine.maps = self.after_places
         self.engine.extra_jobs.update(
             {PICTURE_JOB: self.picture_job, CLIP_JOB: self.clip_job, VOICE_JOB: self.voice_job,
-             FACE_JOB: self.face_job, MAP_JOB: self.map_job}
+             FACE_JOB: self.face_job, MAP_JOB: self.map_job, OWN_FACE_JOB: self.own_face_job}
         )  # fmt: skip
         return self
 
@@ -241,6 +244,25 @@ class Studio:
                 })
             )  # fmt: skip
         return items
+
+    def after_hero(self, action: Action, hero: Character, made_at: float) -> list[dict[str, Any]]:
+        """The job to leave behind a hero someone has just made of a sentence: their face,
+        drawn once and used in every story after. That is for a player whose plan keeps
+        characters recognisable, and it counts as one of the plan's pictures. Anyone else's
+        hero stands in the plain arch."""
+        if self.fal is None or self.svc.switches.get("media_paused"):
+            return []
+        player = self.svc.identities.get_player(action.player_id)
+        standing = self.svc.entitlements.standing(player)
+        plan = standing.plan
+        if plan is None or not plan.consistent_characters or standing.left("pictures") < 1:
+            return []
+        return [
+            self._job(OWN_FACE_JOB, {
+                "player": action.player_id, "kind": OWN_FACE, "look": hero.look,
+                "name": hero.name, "made_at": made_at,
+            })
+        ]  # fmt: skip
 
     def after_places(
         self,
@@ -540,6 +562,12 @@ class Studio:
         campaign = str(job.payload.get("campaign") or "")
         if hero is None:
             return ""
+        # A hero of the player's own has a face already, drawn when they were made: every
+        # story they are in is drawn from that one, so that they are one person in all.
+        own = self.engine.heroes.portrait_of(hero)
+        if own is not None:
+            kind = mediastore.TYPES[own.suffix[1:]]
+            return f"data:{kind};base64,{base64.b64encode(own.read_bytes()).decode('ascii')}"
         fresh = self.svc.clock.now() - PORTRAIT_FRESH_SECONDS
         row = self.svc.db.query_one(
             "SELECT url FROM media WHERE campaign_id = ? AND kind = 'portrait' AND url IS NOT NULL "
@@ -660,6 +688,84 @@ class Studio:
             self._write(job, "face", "failed", detail="it could not be kept")
             return
         self._write(job, "face", "sent")
+
+    def own_face_job(self, job: Job) -> None:
+        """The face of a hero a player has just made: drawn once, counted once, and kept
+        for as long as they keep the hero. In a chat it is sent, as a picture is; a screen
+        that shows faces is given its address with the hero."""
+        row = self._row(job.id)
+        if row is not None and row["status"] in ("sent", "failed"):
+            return  # run again after a stop: nothing is sent or asked for a second time
+        payload, heroes = job.payload, self.engine.heroes
+        player, look = str(payload.get("player") or ""), str(payload.get("look") or "")
+        made_at = float(payload.get("made_at") or 0.0)
+        piece = self.config.piece("portrait")
+        if not look or piece is None or not heroes.still_theirs(player, made_at):
+            # Nothing to draw, or nobody to draw it for: they described someone else, or let
+            # this one go, before it was begun. None of their pictures is spent on a face
+            # nobody will see.
+            self._write(job, OWN_FACE, "skipped", detail="nothing to draw, or nobody to draw for")
+            heroes.unfaced(player, made_at)
+            return
+        url = str(row["url"]) if row and row.get("url") else ""
+        if not url:
+            # No story's style is theirs: they are drawn in the plainest of the five.
+            prompt = portrait_prompt(styles.styled(styles.DEFAULT, ""), look)
+            if classify(prompt, "world_prompt") is not None:
+                self._write(job, OWN_FACE, "failed", detail="the look was not one to draw")
+                self.svc.events.log("media.refused", table_id=job.table_id, kind=OWN_FACE,
+                                    why="prompt")  # fmt: skip
+                heroes.unfaced(player, made_at)
+                return
+            try:
+                made = self._make(job, "portrait", self._image_payload(piece, prompt))
+            except (MediaError, BudgetExceeded) as exc:
+                self._gave_up(job, OWN_FACE, exc)
+                heroes.unfaced(player, made_at)
+                return
+            url = made.url
+            self._write(job, OWN_FACE, "made", url=url, cost=made.cost)
+            self.engine.record_use(player, "pictures", 1, f"media:{job.id}")
+        name = self._keep_face(url, f"{player}:{made_at!r}:")
+        if name is None:
+            self._write(job, OWN_FACE, "failed", detail="it could not be kept")
+            heroes.unfaced(player, made_at)
+            return
+        if not heroes.faced(player, made_at, name):
+            # They described someone else, or let this one go, while it was drawn: it is
+            # nobody's.
+            mediastore.drop_face(self.svc.config.home, name)
+            self._write(job, OWN_FACE, "skipped", detail="made, but they have someone else now")
+            return
+        self._write(job, OWN_FACE, "sent")
+        self._show_own(job, name, str(payload.get("name") or ""))
+
+    def _keep_face(self, url: str, whose: str) -> str | None:
+        """Copy a made face from the vendor into the game's own keeping."""
+        if not self._from_vendor(url):
+            return None
+        try:
+            data, kind = self.fetch(url, max_bytes=mediastore.MAX_BYTES, timeout=20.0)
+        except (HttpError, HttpTimeout, HttpUnreachable):
+            return None
+        return mediastore.keep_face(self.svc.config.home, data, kind, whose)
+
+    def _show_own(self, job: Job, name: str, caption: str) -> None:
+        """Where a platform keeps what it is sent (a chat), send them their hero's face,
+        behind whatever the table is doing. A platform that asks for kept pictures by
+        their address shows it with the hero, and is sent nothing."""
+        table = self.svc.identities.get_table(job.table_id or "")
+        show = self.shows.get(table.platform) if table is not None else None
+        path = mediastore.find_face(self.svc.config.home, name)
+        if table is None or show is None or path is None or table.platform in self.keeps:
+            return
+        external = table.external_id
+        try:
+            self.svc.queues.submit(table.id, lambda: show(external, "photo", path, caption)).result(
+                timeout=90
+            )
+        except Exception:  # not shown in the chat, it is still theirs and still drawn from
+            return
 
     def map_job(self, job: Job) -> None:
         """The map of a story a player described: drawn once from its plan's places,

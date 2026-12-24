@@ -134,6 +134,8 @@ def test_the_writer_is_asked_for_one_person_and_told_what_a_hero_may_be() -> Non
         "Never the name of a real person, or of a character from a book, film, show or game",
         "at most 8 words that read after the name",
         "in one phrase of at most 28 words that starts in lower case and has no full stop",
+        # Their face is drawn from the look alone: a look that named no clothes drew none.
+        "Always say what they wear on their body",
         "Heroes here are adults, and the game turns away one who is not: do not make a child "
         "older to get them in.",
         "exactly three small things",

@@ -1015,7 +1015,10 @@ on 16 Dec to hold the game to it.
   127 wrote a line for the hero.
   Before the rule it was 30 of 837, and 3 of the 67 scenes of the first five-arc story.
   The rule makes it rare. It does not end it, and nothing in the game catches the one
-  that gets through: a scene is not asked for again because of it.
+  that gets through: a scene is not asked for again because of it. **That is the
+  maker's choice** (Review 8, 23 Dec: "leave it, keep watching"). Asking for the scene
+  again would double that turn, about 35 seconds on the premium narrator; cutting the
+  sentence would cut what happened in it. The nightly check goes on counting.
 - **What this does not hold.** Feelings are held by the rule alone: nothing in code can
   tell "your heart hammers" from "you feel ashamed", and the nightly check does not try.
   And the plans written before today keep whatever their consequences and endings say.
@@ -1119,8 +1122,39 @@ with no story open the next line typed is taken for it, whichever way the first 
 sent. Not where a story is open, whose moves are typed; not over a world that is being
 waited for; and not for the app's box, which asks again by itself.
 
-**Not built.** A face: where the story's own people have one, a hero of the player's own
-has the plain arch (`docs/launch/COMMUNITY.md`). More than one hero each. A hero of one's
+**Their face** (the maker's answer to Review 8: "with plans that draw faces"; built 24 Dec).
+
+- **Drawn once, when they are made**, for a player whose plan keeps characters
+  recognisable (pilot players among them), as one of the plan's pictures: a portrait
+  from their look alone, never their name, in the plainest of the house styles, since no
+  story's style is theirs. It costs what any portrait does, under a cent. A free
+  player's hero stands in the plain arch.
+- **Kept for them and for nobody else.** It is a player's and not a story's
+  (`heroes/` in the data folder, the name of the file beside the hero). The app is given
+  its address with the hero, asks for it signed in, and is refused it under any other
+  account. In a chat it is sent once, as a picture, with their name. It goes when they
+  describe someone else, let the hero go, or delete their account, and it follows them
+  when two accounts are joined (the face of the hero that is not kept goes). Like every
+  kept picture it is not in the nightly backup: in a game put back from one, the hero
+  stands in the plain arch and a story draws them as it draws any hero.
+- **Every story they are in is drawn from that one face.** A story's hero is drawn a
+  portrait for that story; a hero of the player's own has theirs already, and each scene
+  that has them in it is drawn from it. So they are one person from story to story.
+- **While it is being drawn** (a few seconds) the app is told it is coming and looks at
+  the shelf again every two and a half seconds, six times and no more; a face that
+  cannot be drawn is not waited for.
+- **A face is for the hero made at one moment.** One replaced or let go before their
+  face is begun is never drawn, and none of the player's pictures is spent on it. One
+  replaced while it is drawn is drawn, counted, and thrown away: it is nobody's.
+- **On real pictures** (12 cents): seven heroes made from sentences by the real writer
+  and drawn by the real picture model. All seven were the person their look describes:
+  a keeper of seventy with her spyglass on its cord, a strongwoman with auburn braids
+  and a patched leotard, a cook with a gold tooth. A scene with one of them in it, drawn
+  from his kept face, was the same man in that story's own colours. One look named no
+  clothes and its portrait had bare shoulders: the hero-maker is now told always to say
+  what they wear, and did for eight sentences that named none.
+
+**Not built.** A face for a free player's hero. More than one hero each. A hero of one's
 own at a table.
 
 ### Sagas (12 Dec)

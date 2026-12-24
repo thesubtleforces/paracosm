@@ -12,6 +12,12 @@ import type { Choice, Home, World } from '@/lib/api';
 import { useWear } from '@/lib/look';
 import { useSession } from '@/lib/session';
 
+/** How long a face being drawn is waited for before the shelf is looked at again, and
+ *  how many times: a face takes a few seconds, and a vendor that is away is not asked for
+ *  ever. */
+const FACE_WAIT_MS = 2500;
+const FACE_LOOKS = 6;
+
 export default function HomeScreen() {
   const { api, inTelegram, takeCode } = useSession();
   const [home, setHome] = useState<Home | null>(null);
@@ -31,6 +37,30 @@ export default function HomeScreen() {
     setHome(found);
     return found;
   }, [api]);
+
+  // A hero of their own whose face is still being drawn: the shelf is looked at again in
+  // a moment, a few times, so that the face arrives where they are looking.
+  const coming = (choosing?.heroes ?? []).some((hero) => hero.coming);
+  const [looked, setLooked] = useState(0);
+  useEffect(() => {
+    if (!coming) {
+      if (looked) setLooked(0); // the next face to be drawn has all its looks
+      return undefined;
+    }
+    if (looked >= FACE_LOOKS) return undefined;
+    const timer = setTimeout(async () => {
+      try {
+        const fresh = await load();
+        // Shown where they are still choosing. If they have gone back, nothing is opened.
+        setChoosing((now) => fresh.worlds.find((world) => world.id === now?.id) ?? now);
+      } catch {
+        // No connection just now: looked at again in a moment.
+      } finally {
+        setLooked((soFar) => soFar + 1);
+      }
+    }, FACE_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [coming, looked, load]);
 
   useEffect(() => {
     let live = true;
@@ -98,10 +128,12 @@ export default function HomeScreen() {
           }
           const fresh = await load();
           setChoosing(fresh.worlds.find((world) => world.id === choosing.id) ?? choosing);
+          setLooked(0); // someone new: their face has all its looks
           return { words: '' };
         }}
         // What the game asked back about the sentence, answered by one of its buttons.
         onAnswer={async (answer) => (await api.answerHero(answer)).words}
+        token={api.token}
       />
     );
   }

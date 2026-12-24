@@ -23,6 +23,7 @@ was called for real once and its exchange kept as a test fixture
 | The same hero in a new scene | Klein Edit, from the hero's portrait | $0.009 | 2 to 4 seconds |
 | A hero's portrait (never shown) | FLUX 3 Klein, 768×768 | $0.008, once a day per story | 2 seconds |
 | The face of someone a hero meets | FLUX 3 Klein, 768×768 | $0.008, once | 2 seconds (16 Dec) |
+| The face of a hero a player made of a sentence | FLUX 3 Klein, 768×768 | $0.008, once a hero | 2 to 3 seconds (24 Dec) |
 | A story's map | FLUX 3 Klein, 768×768 | $0.008, once | 2 seconds (23 Dec) |
 | Key art | FLUX 3 | $0.048 | 5 to 10 seconds. It chooses its own size |
 | An ending clip, 5 seconds with sound | H3 Max Turbo, from the ending's picture | $0.20 | 7 seconds |
@@ -41,6 +42,7 @@ the faces of the people a hero meets; and a story's map (both below).
 | A title picture for a world they describe | Yes | Yes | Yes | Yes |
 | The faces of the people met in a starter story, where the machine has drawn them | Yes | Yes | Yes | Yes |
 | The faces of the people met in a story they describe | | | Out of the 120 | Out of the 140 |
+| The face of a hero of their own (`/hero`), drawn when the hero is made | | | Out of the 120 | Out of the 140 |
 | A starter story's map, where the machine has drawn it | Yes | Yes | Yes | Yes |
 | The map of a story they describe | | Out of the 120 | Out of the 120 | Out of the 140 |
 | Turn art | | 120 a month | 120, hero kept recognisable | 140, hero kept recognisable |

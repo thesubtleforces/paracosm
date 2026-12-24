@@ -28,7 +28,7 @@ from paracosm.community import legal
 from paracosm.core.actions import Action, Reply, make_callback, start_key
 from paracosm.core.commons import MEDIA
 from paracosm.core.engine import Engine, shelf_line
-from paracosm.core.heroes import AGE_HERO, AGE_ME, OWN
+from paracosm.core.heroes import AGE_HERO, AGE_ME, COMING, OWN
 from paracosm.game.models import (
     CampaignState,
     Character,
@@ -76,6 +76,7 @@ ART_FILE = "opening.jpg"
 # the story's cast.
 HERO_FACE = re.compile(r"hero-([1-9])\.jpg")
 KEPT_AT = "/v1/kept/"  # where a picture kept beside a story is fetched from, by its owner
+OWN_FACE = "hero"  # in place of a story there: the face of the player's own hero
 FADE_MARGIN = 600.0  # a vendor's file is not listed in its last few minutes
 
 
@@ -598,6 +599,14 @@ class AppFrontend:
         """A picture the game keeps beside one of this player's stories. Only their own
         table is ever looked in: nobody is handed a picture from anyone else's."""
         player = self._player(session)
+        if story == OWN_FACE:
+            # The face of their own hero, which is no one story's: theirs, by the name
+            # written beside their hero, and nobody else's by any name.
+            mine = self.engine.heroes.face(player.id) == name
+            face = mediastore.read_face(self.svc.config.home, name) if mine else None
+            if face is None:
+                raise Refused(404, "not_found", "there is no such picture")
+            return face
         table = self._table(session, player, create=False)
         found = (
             mediastore.read(self.svc.config.home, table.id, story, name)
@@ -755,11 +764,19 @@ class AppFrontend:
         plan = self.svc.entitlements.standing(payer).plan if payer is not None else None
         return bool(plan is not None and plan.consistent_characters)
 
-    def heroes(self, world: World, own: Character | None = None) -> list[dict[str, Any]]:
+    def _own_face(self, player_id: str) -> str:
+        """Where the face of a player's own hero is fetched from, by them. "" for a hero
+        whose face was never drawn, or is still being drawn."""
+        kept = self.engine.heroes.face_file(player_id)
+        return f"{KEPT_AT}{OWN_FACE}/{kept.name}" if kept is not None else ""
+
+    def heroes(
+        self, world: World, own: Character | None = None, mine: str = ""
+    ) -> list[dict[str, Any]]:
         """Who can be played in a story on the shelf, in the story's own order: the first
         is who a chat's one tap begins as. Each with what they are best at, their face
         where one is drawn, and what choosing them sends. ``own`` is the viewer's own
-        hero, who stands last and is marked as theirs."""
+        hero, who stands last and is marked as theirs, and ``mine`` whose they are."""
         told: list[dict[str, Any]] = []
         for n, hero in enumerate(world.cast):
             best, what = best_at(self.svc.strings, hero.stats)  # the first, on a tie
@@ -775,7 +792,13 @@ class AppFrontend:
             })  # fmt: skip
         if own is not None:
             begin = make_callback(RULES_VERSION, 0, start_key(world.id, OWN))
-            told.append({**self.own_hero(own), "face": "", "own": True, "data": begin})
+            # Their face, where their plan draws faces: kept for them alone, and said to
+            # be coming while it is drawn, so that a screen may look again in a moment.
+            told.append({
+                **self.own_hero(own), "face": self._own_face(mine),
+                "coming": self.engine.heroes.face(mine) == COMING,
+                "own": True, "data": begin,
+            })  # fmt: skip
         return told
 
     def own_hero(self, hero: Character) -> dict[str, Any]:
@@ -863,7 +886,7 @@ class AppFrontend:
                            "art": f"/v1/art/{world.id}/{ART_FILE}" if has_art else "",
                            # Who can be played, and the colours the app wears while it
                            # asks: choosing one is the first thing done inside a story.
-                           "heroes": self.heroes(world, own),
+                           "heroes": self.heroes(world, own, player.id),
                            "look": self._dress(world.id)["look"]})  # fmt: skip
         daily = None
         if self.engine.daily.on():
@@ -1169,7 +1192,7 @@ class AppFrontend:
                      for stat in strongest_first(s.stats)
                  ],
                  "inventory": list(s.inventory), "mine": s in mine,
-                 "look": s.look, "face": self._face(state.world_id, s.name)}
+                 "look": s.look, "face": self._face(state.world_id, s)}
                 for s in state.seats if s.player_id or not state.party
             ],
             # What the hero's card says over its strengths.
@@ -1178,12 +1201,15 @@ class AppFrontend:
             "people": self.people(table, player),
         }  # fmt: skip
 
-    def _face(self, world_id: str, name: str) -> str:
-        """Where the face of a story's hero is, when they are one of its ready heroes and
-        their face was drawn. A hero a player described has none here."""
+    def _face(self, world_id: str, seat: Character) -> str:
+        """Where the face of a story's hero is: one of its ready heroes whose face was
+        drawn, or a hero of the player's own who has one. A hero that a described world
+        made has none here."""
+        if self.engine.heroes.portrait_of(seat) is not None:
+            return self._own_face(seat.player_id or "")
         world = self.engine.worlds.get(world_id)
         for told in self.heroes(world) if world is not None else []:
-            if told["name"] == name:
+            if told["name"] == seat.name:
                 return str(told["face"])
         return ""
 
@@ -1211,7 +1237,9 @@ class AppFrontend:
         if mine.status != "active" or into.status != "active":
             raise Refused(403, "account_paused", "a paused account cannot be joined to another")
         tables = svc.identities.private_tables_of(mine.id)
+        faces = {self.engine.heroes.face(mine.id), self.engine.heroes.face(into.id)}
         svc.identities.merge(mine.id, into.id)
+        self.engine.heroes.joined(into.id, faces)
         for table_id in tables:
             self._queue_reseat(table_id, mine.id, into.id)
         allowed = any(

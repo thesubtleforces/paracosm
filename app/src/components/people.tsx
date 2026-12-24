@@ -24,6 +24,16 @@ import { makeStyles } from '@/lib/look';
  */
 export const FACE_ZOOM = 1.19;
 
+/** Where the face of a hero of the player's own is kept: drawn on the game's machine as
+ *  the people of a story are, margins and all, where a story's ready heroes ship trimmed. */
+const OWN_FACE = '/v1/kept/hero/';
+
+/** How much larger than its arch a hero's face is shown: a drawn one as much as anyone
+ *  drawn there, one that shipped with its story not at all. */
+export function heroZoom(face: string): number | undefined {
+  return face.includes(OWN_FACE) ? FACE_ZOOM : undefined;
+}
+
 type Showing = {
   /** Where a picture's relative address is made whole. */
   absolute: (url: string) => string;

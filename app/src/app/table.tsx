@@ -3,7 +3,7 @@ import { Text, useWindowDimensions, View } from 'react-native';
 
 import { Arch } from '@/components/arch';
 import { Icon } from '@/components/icon';
-import { People } from '@/components/people';
+import { heroZoom, People } from '@/components/people';
 import { StoryMap } from '@/components/story-map';
 import { Body, Busy, Card, Muted, Screen, Title } from '@/components/ui';
 import { Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
@@ -101,7 +101,11 @@ export default function TableScreen() {
           <View style={styles.who}>
             {hero.face ? (
               // The hero's own face, in the one shape: drawn once, when the story was made.
-              <Arch width={64} rise={0.9} face uri={api.absolute(hero.face)} label={hero.look} testID="hero-face" />
+              // A hero of the player's own has a face that is theirs alone: asked for as them.
+              <Arch
+                width={64} rise={0.9} face uri={api.absolute(hero.face)} token={api.token}
+                zoom={heroZoom(hero.face)} label={hero.look} testID="hero-face"
+              />
             ) : null}
             <View style={styles.fill}>
               <Text style={styles.heading} accessibilityRole="header">

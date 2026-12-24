@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { StyleSheet } from 'react-native';
 
@@ -581,6 +581,190 @@ test('a new sentence puts an unanswered question away', async () => {
   await waitFor(() => expect(screen.getByTestId('describe-said')).not.toHaveTextContent('Is that you'));
   expect(screen.queryByTestId('describe-answer-me')).toBeNull();
   expect(screen.queryByTestId('describe-answer-hero')).toBeNull();
+});
+
+const THEIR_FACE = '/v1/kept/hero/0123456789abcdef0123456789abcdef.jpg';
+
+/** Let this much time go by on a clock the test holds, a little at a time: what a look
+ *  at the shelf brings back is on screen before the next one is due. */
+async function passing(ms: number) {
+  for (let gone = 0; gone < ms; gone += 250) {
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(250);
+    });
+  }
+}
+
+test('a hero of their own has their face where their plan draws one, and it is asked for as them', async () => {
+  await openMaking(making([MIRA, TOBIAS, { ...KEEPER, face: THEIR_FACE }]));
+  // Theirs alone: fetched with their sign-in, as a picture kept beside one of their stories is.
+  expect(screen.getByTestId('hero-face-2-picture').props.source).toEqual({
+    uri: `http://game${THEIR_FACE}`, headers: { Authorization: 'Bearer tok-kept' },
+  });
+  // A story's own people are anyone's to see, and are asked for plainly.
+  expect(screen.getByTestId('hero-face-1-picture').props.source).toEqual({
+    uri: 'http://game/v1/art/drowned-light/hero-2.jpg',
+  });
+  // Theirs was drawn on the game's machine, margins and all, as the people of a story
+  // are: it is shown a little larger than its arch, so that the margin falls outside. A
+  // story's own heroes shipped trimmed, and fill theirs as they are.
+  const arch = StyleSheet.flatten(screen.getByTestId('hero-face-2').props.style);
+  const theirs = StyleSheet.flatten(screen.getByTestId('hero-face-2-picture').props.style);
+  const shipped = StyleSheet.flatten(screen.getByTestId('hero-face-1-picture').props.style);
+  expect(theirs.width).toBeCloseTo(arch.width * 1.19);
+  expect(shipped.width).toBeCloseTo(arch.width);
+});
+
+test('while their face is being drawn the shelf is looked at again, and the face arrives where they are looking', async () => {
+  jest.useFakeTimers();
+  try {
+    const coming = making([MIRA, TOBIAS, { ...KEEPER, coming: true }]);
+    const drawn = making([MIRA, TOBIAS, { ...KEEPER, face: THEIR_FACE }]);
+    const { calls } = await openMaking(coming, [coming, drawn]);
+    const looks = () => calls.filter((call) => call.url.endsWith('/v1/home')).length;
+    expect(looks()).toBe(2); // opening the shelf, and nothing since
+    expect(screen.queryByTestId('hero-face-2-picture')).toBeNull();
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(2499);
+    });
+    expect(looks()).toBe(2);
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(1);
+    });
+    expect(looks()).toBe(3); // still being drawn: looked at once more
+    expect(screen.queryByTestId('hero-face-2-picture')).toBeNull();
+    await passing(3000);
+    expect(looks()).toBe(4);
+    expect(screen.getByTestId('hero-face-2-picture')).toBeTruthy();
+    // It has come: nothing more is asked for.
+    await passing(60_000);
+    expect(looks()).toBe(4);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('a face that never comes is looked for only so many times', async () => {
+  jest.useFakeTimers();
+  try {
+    const coming = making([MIRA, TOBIAS, { ...KEEPER, coming: true }]);
+    const { calls } = await openMaking(coming, Array.from({ length: 20 }, () => coming));
+    await passing(120_000);
+    expect(calls.filter((call) => call.url.endsWith('/v1/home')).length).toBe(2 + 6);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('a look that fails is no fault, and the next is made all the same', async () => {
+  jest.useFakeTimers();
+  try {
+    const coming = making([MIRA, TOBIAS, { ...KEEPER, coming: true }]);
+    const drawn = making([MIRA, TOBIAS, { ...KEEPER, face: THEIR_FACE }]);
+    const away = { status: 503, body: { error: { code: 'away', message: 'The game is away.' } } };
+    // Two looks find the game away, and the third finds the face.
+    const { calls } = await openMaking(coming, [], {
+      'GET /v1/home': [{ status: 200, body: coming }, { status: 200, body: coming }, away, away, { status: 200, body: drawn }],
+    });
+    const looks = () => calls.filter((call) => call.url.endsWith('/v1/home')).length;
+    await passing(5500);
+    expect(looks()).toBe(4);
+    expect(screen.getByRole('header', { name: 'Who will you be?' })).toBeTruthy(); // still choosing
+    expect(screen.queryByTestId('hero-face-2-picture')).toBeNull();
+    await passing(2500);
+    expect(looks()).toBe(5);
+    expect(screen.getByTestId('hero-face-2-picture')).toBeTruthy();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('gone back to the shelf, nothing more is looked for, and nothing is opened again', async () => {
+  jest.useFakeTimers();
+  try {
+    const coming = making([MIRA, TOBIAS, { ...KEEPER, coming: true }]);
+    const { calls } = await openMaking(coming, Array.from({ length: 20 }, () => coming));
+    const looks = () => calls.filter((call) => call.url.endsWith('/v1/home')).length;
+    await passing(1000);
+    await fireEvent.press(screen.getByTestId('hero-back'));
+    expect(screen.getByTestId('shelf')).toBeTruthy();
+    await passing(30_000);
+    expect(looks()).toBe(2);
+    expect(screen.getByTestId('shelf')).toBeTruthy();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('a look that comes back after they have gone back to the shelf opens nothing', async () => {
+  jest.useFakeTimers();
+  try {
+    const coming = making([MIRA, TOBIAS, { ...KEEPER, coming: true }]);
+    const made = game({ 'GET /v1/home': Array.from({ length: 6 }, () => ({ status: 200, body: coming })) });
+    // From here on the shelf takes a second to answer: long enough to go back in.
+    const read = made.api.home.bind(made.api);
+    let slow = false;
+    made.api.home = async () => {
+      const found = await read();
+      if (slow) await new Promise((resolve) => setTimeout(resolve, 1000));
+      return found;
+    };
+    await render(
+      <SessionProvider api={made.api}>
+        <Opened />
+      </SessionProvider>,
+    );
+    await waitFor(() => screen.getByTestId('world-drowned-light'));
+    await fireEvent.press(screen.getByTestId('world-drowned-light'));
+    slow = true;
+    await passing(2750); // the look has been asked for, and has not come back
+    expect(made.calls.filter((call) => call.url.endsWith('/v1/home')).length).toBe(3);
+    await fireEvent.press(screen.getByTestId('hero-back'));
+    await passing(3000); // it comes back to someone who is at the shelf
+    expect(screen.getByTestId('shelf')).toBeTruthy();
+    expect(screen.queryByRole('header', { name: 'Who will you be?' })).toBeNull();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('a face that never came is looked for again when they come back to choose, or make someone else', async () => {
+  jest.useFakeTimers();
+  try {
+    const coming = making([MIRA, TOBIAS, { ...KEEPER, coming: true }]);
+    const { calls } = await openMaking(coming, Array.from({ length: 40 }, () => coming), {
+      'POST /v1/hero': [{ status: 200, body: { hero: KEEPER, words: '' } }],
+    });
+    const looks = () => calls.filter((call) => call.url.endsWith('/v1/home')).length;
+    await passing(60_000);
+    expect(looks()).toBe(2 + 6);
+    // Someone else in their place, while the first face is still not there: theirs is looked for.
+    await fireEvent.press(screen.getByTestId('describe-own'));
+    await fireEvent.changeText(screen.getByTestId('describe-input'), 'a ferryman with one good eye and a debt');
+    await fireEvent.press(screen.getByTestId('describe-make'));
+    await passing(250);
+    expect(looks()).toBe(2 + 6 + 1); // the shelf, read again once they are made
+    await passing(60_000);
+    expect(looks()).toBe(2 + 6 + 1 + 6);
+    // Back to the shelf and in again: looked for afresh.
+    await fireEvent.press(screen.getByTestId('hero-back'));
+    await fireEvent.press(screen.getByTestId('world-drowned-light'));
+    await passing(60_000);
+    expect(looks()).toBe(2 + 6 + 1 + 6 + 6);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('nobody whose face is being drawn, and the shelf is left alone', async () => {
+  jest.useFakeTimers();
+  try {
+    const { calls } = await openMaking(making([MIRA, TOBIAS, KEEPER]), [making([MIRA, TOBIAS, KEEPER])]);
+    await passing(60_000);
+    expect(calls.filter((call) => call.url.endsWith('/v1/home')).length).toBe(2);
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test('a game that cannot make one offers nothing, and one that has made one offers another', async () => {

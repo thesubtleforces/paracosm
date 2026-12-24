@@ -36,6 +36,34 @@ function maker(...words) {
 }
 
 /**
+ * As it is on a machine with a picture key: the face of one player's own hero, drawn and
+ * kept. The stand-in vendor's pictures cannot be kept, so the play-through leaves one
+ * where the game would have. ``install`` is the name the game knows the player's app by.
+ */
+function keepTheirFace(install) {
+  const code = [
+    'import sqlite3, sys',
+    'from pathlib import Path',
+    'from paracosm.paths import WORLDS_DIR',
+    'from paracosm.store import mediastore',
+    'home, install = Path(sys.argv[1]), sys.argv[2]',
+    'face = (WORLDS_DIR / "silent-bell" / "hero-1.jpg").read_bytes()  # any drawn face will do',
+    'name = mediastore.keep_face(home, face, "image/jpeg", install)',
+    'db = sqlite3.connect(home / "main.db")',
+    'done = db.execute("UPDATE heroes SET face = ? WHERE player_id = (SELECT player_id FROM identities"',
+    '                  " WHERE platform = \'app\' AND external_id = ?)", (name, install))',
+    'db.commit()',
+    'assert done.rowcount == 1, "nobody of their own to give a face to"',
+    'print(name)',
+  ].join('\n');
+  return execFileSync('python3', ['-c', code, process.env.GAME_HOME, install], {
+    cwd: process.env.ENGINE_DIR,
+    env: { ...process.env, PYTHONPATH: 'src' },
+    encoding: 'utf8',
+  }).trim();
+}
+
+/**
  * What the maker is told of scenes, once it says ``so``. A page tells the game that it has
  * left and does not wait to hear back, so the game may be a moment behind the page.
  */
@@ -682,6 +710,7 @@ try {
   check(await underGoal(reader.getByTestId('scene-arch').last()), 'and the reader is put at the newest scene, under its picture');
   await shot(reader, '7e-scene-reopened');
   console.log(`  (the reader asked the game ${asked.count} times in ${Math.round((Date.now() - asked.since) / 1000)} seconds)`);
+  const readersSignIn = await reader.evaluate(() => window.localStorage.getItem('paracosm.token'));
   await framed.close();
 
   // -- the same build, opened by Telegram as a Mini App ----------------------------------------
@@ -995,6 +1024,85 @@ try {
   await madeUp.getByText('This page opens from the game.', { exact: false }).waitFor();
   check(true, 'a made-up pass is refused, and the page with no pass says where it opens from');
   await shut.context.close();
+
+  // -- the face of a hero of their own ------------------------------------------------------------
+  // On a plan that keeps characters recognisable, a hero made of a sentence is drawn a
+  // face behind the Game Master's answer. The app is told it is coming, and looks at the
+  // shelf again until that is settled.
+  const drawnFor = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  const owner = await drawnFor.newPage();
+  owner.on('pageerror', (error) => failures.push(`owner page error: ${error.message}`));
+  owner.on('console', (message) => message.type() === 'error' && failures.push(`owner console: ${message.text()}`));
+  const shelfSaid = []; // of their own hero, each time the shelf was read
+  owner.on('response', async (answer) => {
+    if (!answer.url().endsWith('/v1/home') || answer.status() !== 200) return;
+    const said = await answer.json().catch(() => null);
+    const own = said ? said.worlds.flatMap((world) => world.heroes || []).find((hero) => hero.own) : null;
+    shelfSaid.push(own ? { coming: Boolean(own.coming), face: own.face } : null);
+  });
+  await owner.goto(base + '/');
+  await owner.getByTestId('agree').click();
+  // The game lets one address sign in six times in a minute, and this play-through has been
+  // many phones on one machine. Told to wait a minute, this one waits, and opens the app again.
+  for (let tries = 0; tries < 16; tries += 1) {
+    if (await owner.getByTestId('shelf').waitFor({ timeout: 5000 }).then(() => true, () => false)) break;
+    await owner.goto(base + '/');
+  }
+  await owner.getByTestId('shelf').waitFor();
+  const theirSecret = await owner.evaluate(() => window.localStorage.getItem('paracosm.install'));
+  const theirs = 'dev_' + createHash('sha256').update(`paracosm-device:${theirSecret}`).digest('hex').slice(0, 32);
+  check(maker('grant', 'give', theirs, 'worldbuilder', '--platform', 'app').includes('has Worldbuilder'),
+    'the maker gives a player a plan that keeps characters recognisable');
+  await owner.getByTestId('world-drowned-light').click();
+  await owner.getByTestId('describe-own').click();
+  await owner.getByTestId('describe-input').fill('a ferryman with one good eye and a debt');
+  await owner.getByTestId('describe-make').click();
+  await owner.getByTestId('hero-2').waitFor();
+  await until(() => shelfSaid.some((own) => own && own.coming));
+  await until(() => shelfSaid.length > 0 && shelfSaid[shelfSaid.length - 1] && !shelfSaid[shelfSaid.length - 1].coming);
+  check(true, 'while their face is being drawn the app looks at the shelf again, until it is settled');
+  const settled = shelfSaid.length;
+  await owner.waitForTimeout(6000);
+  check(shelfSaid.length === settled, 'and then asks no more');
+  // The stand-in vendor's pictures are the game's own files, which the game does not take
+  // for a vendor's and will not copy. So what was settled is that there is no face: they
+  // stand in the plain arch, and are theirs to play all the same.
+  check((await owner.getByTestId('hero-face-2').count()) === 1 && (await owner.getByTestId('hero-face-2-picture').count()) === 0,
+    'a face that could not be kept leaves them in the plain arch');
+  // As it is on a machine with a picture key: their face drawn, and kept for them.
+  const faceName = keepTheirFace(theirs);
+  await owner.goto(base + '/');
+  await owner.getByTestId('shelf').waitFor();
+  await owner.getByTestId('world-drowned-light').click();
+  const shown = (page_, testId) =>
+    page_.waitForFunction(
+      (id) => {
+        const img = document.querySelector(`[data-testid="${id}"] img`) || document.querySelector(`img[data-testid="${id}"]`);
+        return Boolean(img && img.complete && img.naturalWidth > 0) && img.src.startsWith('blob:');
+      },
+      testId,
+      { timeout: 20000 },
+    );
+  await shown(owner, 'hero-face-2-picture');
+  check(true, 'their face is in their arch where a hero is chosen, fetched as them');
+  await shot(owner, '2d-their-own-face');
+  // Their own browser keeps the copy it was given and would answer from it. Anyone else
+  // has to ask the game: here, signed out, and then signed in as the reader of before.
+  const faceAt = `${base}/v1/kept/hero/${faceName}`;
+  check((await fetch(faceAt)).status === 401, 'nobody signed out is handed it');
+  check(Boolean(readersSignIn) && (await fetch(faceAt, { headers: { Authorization: `Bearer ${readersSignIn}` } })).status === 404,
+    'and nobody else by its name');
+  await owner.getByTestId('hero-2').click();
+  await owner.getByTestId('begin-as').click();
+  await owner.getByText('Rain comes sideways').waitFor();
+  await owner.getByTestId('tab-table').click();
+  await owner.getByText('Quest log').waitFor();
+  await shown(owner, 'hero-face-picture');
+  check(true, 'and on the table, in the story they are played in');
+  await owner.getByTestId('hero-face').scrollIntoViewIfNeeded();
+  await shot(owner, '2e-their-face-at-the-table');
+  await drawnFor.close();
+
 
   const real = failures.filter((line) => !line.includes('401') && !line.includes('Failed to load resource'));
   check(real.length === 0, `no errors in the browser's console (${real.join(' | ') || 'none'})`);

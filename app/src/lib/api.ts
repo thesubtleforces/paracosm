@@ -190,8 +190,11 @@ export type Playable = {
    *  the first as much as any other. */
   data: string;
   /** True of a hero of the player's own, made from a sentence they wrote. They stand
-   *  last, and have no face. */
+   *  last. Where their plan draws faces they have one, kept for them alone (its address
+   *  is one of the game's kept pictures, asked for with their sign-in). */
   own?: boolean;
+  /** True while that face is still being drawn: worth looking at the shelf again. */
+  coming?: boolean;
 };
 
 export type Summary = {

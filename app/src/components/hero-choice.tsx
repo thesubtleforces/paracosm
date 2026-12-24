@@ -11,6 +11,7 @@ import { Pressable, Text, TextInput, useWindowDimensions, View } from 'react-nat
 
 import { Arch } from '@/components/arch';
 import { Icon } from '@/components/icon';
+import { heroZoom } from '@/components/people';
 import { Busy, Button, Muted, Screen } from '@/components/ui';
 import { Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
 import type { HeroAsk, Home, Playable, World } from '@/lib/api';
@@ -45,6 +46,9 @@ type Props = {
   onDescribe?: (sentence: string, agree: boolean) => Promise<HeroTold>;
   /** Answer what the game asked back about a sentence. Answers with its word on that. */
   onAnswer?: (answer: string) => Promise<string>;
+  /** The player's sign-in: the face of a hero of their own is theirs alone, and is
+   *  asked for as them. */
+  token?: string;
 };
 
 /** What came of a sentence: nothing said when they were made; or the Game Master's word
@@ -55,7 +59,7 @@ export type HeroTold = { words: string; ask?: HeroAsk[] };
 const LEAST = 8;
 
 export function HeroChoice({
-  world, words, adults, absolute, busy, problem, onBegin, onBack, onDescribe, onAnswer,
+  world, words, adults, absolute, busy, problem, onBegin, onBack, onDescribe, onAnswer, token,
 }: Props) {
   const styles = useStyles();
   const colours = useColours();
@@ -189,6 +193,8 @@ export function HeroChoice({
                   rise={FACE_RISE}
                   face
                   uri={each.face ? absolute(each.face) : ''}
+                  token={token}
+                  zoom={heroZoom(each.face)}
                   look={world.look}
                   testID={`hero-face-${index}`}
                 />

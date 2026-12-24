@@ -2792,3 +2792,5 @@ utc,line,kind,role,model,tokens_in,tokens_out,tokens_cached,tokens_reasoning,cos
 2026-12-23T20:57:16Z,prompt_tuning,manual,,,0,0,0,0,0.789700,0,A second Epic of five arcs with a saga's people carried between arcs (58 scenes)
 2026-12-23T21:34:34Z,prompt_tuning,manual,,,0,0,0,0,0.341100,0,"A hero of your own: fifteen sentences to the real everyday writer, a starter story played to its end as one, and a short described world built around one"
 2026-12-23T22:03:00Z,prompt_tuning,manual,,,0,0,0,0,0.492300,0,A world without end on real models: three seasons as a pilot player gets it (32 scenes)
+2026-12-24T00:12:36Z,media_tests,manual,,,0,0,0,0,0.115700,0,"A face for a hero of your own: seven real faces, one story begun as one of them, and a scene drawn from a kept face"
+2026-12-24T00:12:36Z,prompt_tuning,manual,,,0,0,0,0,0.000600,0,The hero-maker told always to say what a hero wears: eight sentences

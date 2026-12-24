@@ -346,6 +346,8 @@ def test_only_a_picture_is_kept_and_only_so_many(svc: Services) -> None:
     assert mediastore.keep(home, table.id, story, WEBP + b"three", "image/webp")
     for data, kind in ((b"<html>", "text/html"), (b"<svg/>", "image/svg+xml"),
                        (b"not a jpeg", "image/jpeg"), (JPEG, "image/png"), (b"", "image/jpeg"),
+                       # A picture in truth, said to be something else, is not kept as it.
+                       (WEBP + b"four", "text/html"), (JPEG + b"four", "application/pdf"),
                        (JPEG + b"x" * mediastore.MAX_BYTES, "image/jpeg")):  # fmt: skip
         assert mediastore.keep(home, table.id, story, data, kind) is None
     # A story that is not one, and a table that has never been played at, keep nothing.
@@ -361,10 +363,20 @@ def test_only_a_picture_is_kept_and_only_so_many(svc: Services) -> None:
     for number in range(mediastore.MOST_PER_STORY):
         mediastore.keep(home, table.id, story, JPEG + str(number).encode(), "image/jpeg")
     assert len(list(folder.iterdir())) == mediastore.MOST_PER_STORY
-    # Only a name the store itself would have made is ever looked for.
-    for bad in ("../table.db", "table.db", "a.jpg", name.replace(".jpg", ".exe"), name + "/..",
-                name.upper()):  # fmt: skip
+    # A story that has kept all it may keeps no more, and still has what it kept.
+    assert mediastore.keep(home, table.id, story, JPEG + b"one more", "image/jpeg") is None
+    assert mediastore.keep(home, table.id, story, JPEG + b"one", "image/jpeg") == name
+    # Only a name the store itself would have made is ever looked for: not the table's own
+    # file two folders up, which is there to be found.
+    assert (folder / "../../table.db").is_file()
+    for bad in ("../../table.db", "../table.db", "table.db", "a.jpg", name.replace(".jpg", ".exe"),
+                name + "/..", name.upper()):  # fmt: skip
         assert mediastore.find(home, table.id, story, bad) is None, bad
+    # And a link by a kept picture's name is not followed to what it points at.
+    linked = "0" * 32 + ".jpg"
+    (folder / linked).symlink_to(folder / "../../table.db")
+    assert mediastore.find(home, table.id, story, linked) is None
+    (folder / linked).unlink()
     assert mediastore.drop_story(home, table.id, story) == mediastore.MOST_PER_STORY
     assert not folder.exists() and mediastore.read(home, table.id, story, name) is None
 

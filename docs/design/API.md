@@ -109,7 +109,7 @@ Everything is JSON. Every route but the first five needs `Authorization: Bearer 
 | `GET /v1/table?at=<table>` | The same for a group's table, for a Telegram player seated at it. Anyone else is told there is no such table, in the same words as when there is none |
 | `POST /v1/link` `{code}` | Join this app account to a Telegram account |
 | `POST /v1/hero` `{id, sentence, agree}` | Make a hero of the player's own from a sentence. It is a move at the player's table like any other (`command`, `hero`), with an `id` of its own, and takes the same road: sent twice with one id it is made once. `agree: true` says the button pressed was the one that says "I am 18 or over" (see `words.hero.agree`). Answers `{hero, words, ask}`: the hero, or `null` and the Game Master's word on why not. `ask` is what the game asks back, if anything: a list of `{label, answer}`, shown as buttons under `words` (today one question: is an age they gave their own, or the hero's?). The answer is sent here too, as `{id, answer}` in place of a sentence, and is answered in the same shape. A session that came in through Telegram is answered as for a turn: the chat is where `/hero` is said |
-| `GET /v1/kept/<story>/<name>` | A picture the game keeps beside one of the player's own stories: the one it opens on, the one it ends on, a chronicle's, and the face of someone met that was drawn for that story. Theirs alone, and marked so that nothing between the game and their app may hold a copy |
+| `GET /v1/kept/<story>/<name>` | A picture the game keeps beside one of the player's own stories: the one it opens on, the one it ends on, a chronicle's, and the face of someone met that was drawn for that story. With `hero` in place of a story, the face of the player's own hero. Theirs alone, and marked so that nothing between the game and their app may hold a copy |
 | `GET /v1/push` | Whether the game tells phones anything, whether this phone has asked to be told, and whether its player asked for reminders |
 | `POST /v1/push` `{address, reminders}` | This phone may be told: the address its maker gave it for notifications. `reminders: true` asks for reminders in the same breath |
 | `POST /v1/push/off` | This phone is to be told nothing, and its address is deleted |
@@ -172,8 +172,13 @@ while it asks who will be played:
 `best` is the name of what they do best, and `means` says it in a sentence with what
 that strength is in plain words: the app shows it by the button for the one chosen.
 
-**A hero of the player's own** stands last in every story's `heroes`, with `"own": true`,
-no `face`, and a `data` that begins the story as them (`…:start:silent-bell:99`). They
+**A hero of the player's own** stands last in every story's `heroes`, with `"own": true`
+and a `data` that begins the story as them (`…:start:silent-bell:99`). Where their plan
+draws faces they have a `face`, at `/v1/kept/hero/<name>`: one of the game's kept
+pictures, fetched signed in and refused to anyone else. `"coming": true` says it is still
+being drawn, and the shelf is worth reading again in a moment. It was drawn on the game's
+machine, margins and all, as the people of a story are: a screen shows it a little larger
+than its arch (`faces.ZOOM`), where a story's own heroes ship trimmed. They
 are made by `POST /v1/hero` from one sentence, and the shelf is read again to see them.
 The words for it are in `words.hero`: `yours`, `write`, `write_again`, `make`,
 `write_ask` and `placeholder`. For a player who has yet to say they may play under the

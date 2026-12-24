@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -318,7 +319,10 @@ def test_payments_refunds_and_the_statement_from_the_command_line(
         ("payment", "charge-one", "250"), ("payment", "charge-two", "250"),
         ("refund", "charge-one", "-250"),
     ]  # fmt: skip
-    assert rows[0]["player"].startswith("pl_") and "111" not in json.dumps(rows)
+    assert rows[0]["player"].startswith("pl_")
+    # Nobody's Telegram id is in it: not as a value, and not inside one. (An id the game
+    # made up may hold the same three digits by chance, among its other letters.)
+    assert not re.search(rf"(?<![0-9a-f]){ALICE}(?![0-9a-f])", json.dumps(rows))
     assert main([*base, "statement", str(out_file), "--month", "December"]) == 2
 
 

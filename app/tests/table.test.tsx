@@ -201,6 +201,33 @@ test('the sheet shows the hero’s own face where one was drawn, and says how th
   expect(screen.getByLabelText('a wiry woman in oilskins, salt in her hair')).toBeTruthy();
 });
 
+test('the face of a hero of the player’s own is theirs alone, and is asked for as them', async () => {
+  mockTelegram.startParam = '';
+  const theirs = '/v1/kept/hero/0123456789abcdef0123456789abcdef.jpg';
+  const drawn = {
+    ...view,
+    story: view.story && { ...view.story, party: false },
+    heroes: [{ ...view.heroes![0], face: theirs, look: 'a heavy man of sixty in an oilskin coat' }],
+  };
+  const { api } = game({
+    'POST /v1/session/telegram': [SIGNED_IN],
+    'GET /v1/table': [{ status: 200, body: drawn }],
+  });
+  await render(
+    <SessionProvider api={api}>
+      <Opened />
+    </SessionProvider>,
+  );
+  await waitFor(() => screen.getByText('Mira Voss'));
+  expect(screen.getByTestId('hero-face-picture').props.source).toEqual({
+    uri: `http://game${theirs}`, headers: { Authorization: 'Bearer tok-tg' },
+  });
+  // Drawn on the game's machine, margins and all: shown a little larger than its arch.
+  const arch = StyleSheet.flatten(screen.getByTestId('hero-face').props.style);
+  const drawnFace = StyleSheet.flatten(screen.getByTestId('hero-face-picture').props.style);
+  expect(drawnFace.width).toBeCloseTo(arch.width * 1.19);
+});
+
 const FACE = '/v1/face/drowned-light/0123456789abcdef0123456789abcdef.jpg';
 const KEPT = '/v1/kept/cp_0123456789abcdef/fedcba9876543210fedcba9876543210.jpg';
 
