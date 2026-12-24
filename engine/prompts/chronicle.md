@@ -12,7 +12,8 @@ For each chapter give:
   not invent events, people, places or outcomes, and do not change who did what or
   whether it worked. The last chapter ends where the story ended.
 - `picture`: one sentence of 12 to 30 words describing a single moment from that chapter
-  as a painter would be briefed: the place, the light, what is happening. Do not put
+  as a painter would be briefed: the place, the light, what is happening, and what is on
+  the faces of anyone in it (a painter told nothing paints a smile). Do not put
   anyone's name in it; say "the hero" or describe them. No text, signs or lettering.
 
 Rules:

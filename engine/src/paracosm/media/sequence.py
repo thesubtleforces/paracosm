@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from paracosm.llm.base import LLMRequest, SystemBlock
+from paracosm.media.prompts import at_rest
 from paracosm.media.walk_scene import SceneInvalid, fit, written
 from paracosm.paths import PROMPTS_DIR
 
@@ -88,7 +89,8 @@ def shot_list_request(
     and the scene as its reader read it. Nothing of the story's plan is passed in, and
     this function has no way to be handed it."""
     system = (PROMPTS_DIR / "clip-sequence.md").read_text(encoding="utf-8")
-    who = [f"- {name}: {look}" for name, look in looks.items() if look]
+    # (A look as it stands in a scene: what is on a face is the scene's to say.)
+    who = [f"- {name}: {at_rest(look)}" for name, look in looks.items() if look]
     user = "\n".join(
         [
             f"Rating: {rating}",

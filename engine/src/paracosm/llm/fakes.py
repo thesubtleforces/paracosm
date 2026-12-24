@@ -60,6 +60,7 @@ def fake_referee(request: LLMRequest) -> dict[str, Any]:
         "impossible": False,
         "objective": "none",
         "sets_flag": "none",
+        "turns_down": "none",
         "attack": False,
         "uses_item": "",
     }

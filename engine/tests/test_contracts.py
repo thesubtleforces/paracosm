@@ -19,6 +19,7 @@ from paracosm.game.models import CampaignState, Character, dump_state, load_stat
 from paracosm.game.narrator import (
     FINALE_WORDS_MAX,
     MAX_WHO,
+    NO_STEP,
     REFUSE_LABEL,
     SCENE_TOKENS,
     TURN_WORDS_MAX,
@@ -335,6 +336,36 @@ def test_a_second_try_with_one_way_forward_is_shown_and_with_none_is_refused() -
     with pytest.raises(SceneInvalid) as nothing:
         checked(scene(choices=[]), state, hero, res, lenient=True)
     assert (nothing.value.reason, nothing.value.detail) == ("too_few_choices", "0")
+
+
+def test_a_scene_whose_move_earned_no_step_is_told_to_show_none_of_what_is_counted() -> None:
+    """With a step counted only for the doing of it, a narrator went on showing the counted
+    things found all the same, on moves that had earned none: "the third sign", over a
+    line that read "1 of 3" (a story read cold, 24 December 2026)."""
+
+    def told(res: Resolution, **kw: Any) -> str:
+        return narrator_request(
+            state, SPINE, hero, res, [], budget="pilot", timeout_s=10, meta={}, **kw
+        ).user
+
+    state, hero = fresh()
+    plain = rolled(state, hero, 15)  # it worked, and it was no step
+    brief = told(plain)
+    assert NO_STEP in brief
+    assert brief.index("WHAT JUST HAPPENED") < brief.index(NO_STEP)
+    assert "nothing that an open objective counts is found, taken, reached or done" in NO_STEP
+    assert "Call nothing in the scene the first, second or third of what is counted" in NO_STEP
+    # A scene that turns a chapter, stages a decision or ends the story is told what it is.
+    for kw in ({"turn": True}, {"mode": "finale"}, {"mode": "crossroads"}, {"mode": "ending"}):
+        assert NO_STEP not in told(plain, **kw)
+    # A move that earned a step is told of the step.
+    earned = told(rolled(state, hero, 15, objective="lamp_faults"))
+    assert NO_STEP not in earned and "Progress: 'lamp faults found' is now 1 of" in earned
+    # And with nothing open there is nothing to keep back.
+    for chapter in state.chapters:
+        for objective in chapter.objectives:
+            objective.done = objective.total
+    assert NO_STEP not in told(rolled(state, hero, 15))
 
 
 def test_a_scene_that_closes_a_chapter_is_still_asked_for_its_choices() -> None:
@@ -754,7 +785,8 @@ def ruling(**changes: Any) -> dict[str, Any]:
     base: dict[str, Any] = {
         "kind": "action", "intent": "Tries to pick the lock.", "roll": "normal",
         "stat": "agility", "difficulty": "hard", "risk": "trouble", "impossible": False,
-        "objective": "lamp_faults", "sets_flag": "none", "attack": False, "uses_item": "",
+        "objective": "lamp_faults", "sets_flag": "none", "turns_down": "none", "attack": False,
+        "uses_item": "",
     }  # fmt: skip
     base.update(changes)
     return base
@@ -768,6 +800,36 @@ def test_a_ruling_becomes_a_committed_check() -> None:
         "agility", "hard", "trouble", "lamp_faults",
     )  # fmt: skip
     assert check.source == "referee" and check.committed_seq == 7 and check.rolls
+    assert check.refuses is None
+
+
+def test_typed_words_can_turn_a_decision_down_and_cannot_both_take_and_refuse_it() -> None:
+    """A tap on the way of refusing is an answer by what it is. "I refuse him and hold
+    course", typed where that very choice stood on a button, was ruled an action that
+    settled nothing, and the decision came back three scenes running (a story read cold,
+    24 December 2026). The referee now says what typed words turn down."""
+    state, hero = fresh()
+    (flag,) = open_flags(state)
+    no = check_from_ruling(ruling(objective="none", turns_down=flag), state, hero, 1)
+    assert no is not None and no.refuses == flag and no.sets_flag is None
+    # Nothing is both taken and turned down, and only an action turns anything down.
+    both = check_from_ruling(ruling(sets_flag=flag, turns_down=flag), state, hero, 1)
+    assert both is not None and both.sets_flag == flag and both.refuses is None
+    asked = check_from_ruling(ruling(kind="question", turns_down=flag), state, hero, 1)
+    assert asked is not None and asked.refuses is None
+    cannot = check_from_ruling(ruling(impossible=True, turns_down=flag), state, hero, 1)
+    assert cannot is not None and cannot.refuses is None
+    # A flag that is not open cannot be turned down, and the answer must say one way or the other.
+    with pytest.raises(RefereeInvalid):
+        check_from_ruling(ruling(turns_down="some_other_matter"), state, hero, 1)
+    unsaid = ruling()
+    del unsaid["turns_down"]
+    with pytest.raises(RefereeInvalid):
+        check_from_ruling(unsaid, state, hero, 1)
+    rules = (PROMPTS_DIR / "referee.md").read_text(encoding="utf-8")
+    assert '"turns_down": the key of an open flag this action plainly refuses' in rules
+    assert "When the scene has put a decision to the hero, most actions are one side of it" in rules
+    assert "the hero need not use them" in rules
 
 
 def test_a_ruling_is_bounded_by_the_state_not_by_what_it_claims() -> None:
@@ -889,7 +951,10 @@ def test_after_a_stall_the_world_hands_over_a_lead_that_works_and_its_push_happe
     pushed = advance(state, SPINE, rolled(state, hero, 2))
     (told,) = [d for d in pushed.directives if "stalled" in d]
     assert pushed.pushed and plan.push in told
-    assert "offer one choice toward an open objective that simply works (stat none)" in told
+    assert (
+        "bring the next step of an open objective within reach, and offer the act that "
+        "does it as a choice that simply works (stat none)"
+    ) in told
 
     # What the narrator offered toward the objective becomes certain, whatever it said.
     draft = checked(scene(), state, hero, rolled(state, hero, 15))
@@ -1656,6 +1721,11 @@ def test_words_typed_at_the_finale_that_answer_nothing_get_the_decision_put_agai
     state, hero, _ = at_the_finale(SPINE)
     said = advance(state, SPINE, typed(state, hero, 15, flag="spared_brine"))
     assert said.mode == "ending" and said.ending is not None and said.ending.id == "mercy"
+    # And typed words that turn it down: the refusal, in the player's own words.
+    state, hero, _ = at_the_finale(SPINE)
+    no = advance(state, SPINE, rolled(state, hero, 3, source="referee", refuses="spared_brine"))
+    assert no.mode == "ending" and no.ending is not None and no.ending.id == "saved"
+    assert "finale_held" not in state.notes
     # With two decisions, the five are counted across both.
     spine = two_decisions()
     state, hero, _ = at_the_finale(spine)
@@ -2549,6 +2619,19 @@ def test_typed_words_that_answer_nothing_get_an_early_choice_put_again() -> None
     said = advance(state, spine, rolled(state, hero, 1, source="referee", stat=None,
                                         difficulty=None, sets_flag="spared_brine"))  # fmt: skip
     assert said.mode == "scene" and state.flags["spared_brine"] is True and state.chapter == 2
+    # So are typed words that turn it down: they are the refusal, in the player's own words.
+    state, hero, _ = at_the_crossroads(spine)
+    no = advance(state, spine, rolled(state, hero, 12, source="referee", refuses="spared_brine"))
+    assert no.mode == "scene" and no.chapter_closed and state.chapter == 2
+    assert state.settled("spared_brine") and state.flags["spared_brine"] is False
+    assert no.directives[0].startswith("The hero turned down the choice the last scene put")
+    assert state.notes["put:spared_brine"] == 1  # it was put once, and answered
+    # Words that turn down some other decision are no answer to this one.
+    state, hero, _ = at_the_crossroads(spine)
+    other = advance(
+        state, spine, rolled(state, hero, 12, source="referee", refuses="kept_the_names")
+    )
+    assert other.mode == "crossroads" and other.again and not state.settled("spared_brine")
     # And a tap on anything else is one too: only typed words are given the second scene.
     state, hero, _ = at_the_crossroads(spine)
     tapped = advance(state, spine, rolled(state, hero, 12))

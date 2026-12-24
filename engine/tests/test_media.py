@@ -35,6 +35,7 @@ from paracosm.media.prompts import (
     MOVES,
     NEVER,
     SEATED,
+    at_rest,
     clip_prompt,
     closing_words,
     drawn_from,
@@ -45,6 +46,7 @@ from paracosm.media.prompts import (
     short_look,
     without_names,
 )
+from paracosm.media.sequence import shot_list_request
 from paracosm.media.studio import (
     CLIP_JOB,
     MAX_FACES_IN_FRAME,
@@ -851,6 +853,101 @@ def test_the_heros_face_is_handed_over_only_where_the_hero_is_in_the_picture(
     assert table.studio._hero_in(job, state, with_them, looks) == []
 
 
+def test_the_look_on_a_face_is_left_out_wherever_a_look_stands_in_a_scene() -> None:
+    """A starter hero's look said "an easy smile", and the look stood in for their name in
+    the sentence of every picture: the owner's hero grinned through a robbery going
+    wrong, and looked up and smiled for the whole of a clip."""
+    for look, plain in (
+        ("an elegant figure in a midnight suit, an easy smile, eyes that are always counting",
+         "an elegant figure in a midnight suit, eyes that are always counting"),
+        ("a wiry, grinning twenty-something in a patched climbing harness, chalk on their hands",
+         "a wiry twenty-something in a patched climbing harness, chalk on their hands"),
+        ("a lean man of forty with a greying beard and an easy grin, a striped apron",
+         "a lean man of forty with a greying beard, a striped apron"),
+        ("a poised woman in mourning silk, gloved hands folded, a smile that gives nothing away",
+         "a poised woman in mourning silk, gloved hands folded"),
+        ("a scowling ferryman with a crooked smile and a pole", "a ferryman with a pole"),
+        ("an old sailor, one-eyed, laughing", "an old sailor, one-eyed"),
+        ("a stocky, cheerful man in a patched coverall, a headlamp",
+         "a stocky man in a patched coverall, a headlamp"),
+        ("a cheerful, round man of thirty-five in a puffer jacket and a flat cap",
+         "a round man of thirty-five in a puffer jacket and a flat cap"),
+        # Nothing is taken from a look that says none, or that says nothing else.
+        ("a heavy man of sixty in an oilskin coat, a burn across one hand",
+         "a heavy man of sixty in an oilskin coat, a burn across one hand"),
+        ("a broad smile", "a broad smile"),
+        ("", ""),
+    ):  # fmt: skip
+        assert at_rest(look) == plain
+    mira = (
+        "a broad-shouldered woman of thirty-five with a black braid and an easy smile, an "
+        "oilskin coat"
+    )
+    looks = {"Mira Voss": mira}
+    scene = "Mira Voss braces the door against the sea."
+    asked = picture_prompt("Ink.", scene, looks, rating="R", frame=ARCH, faces=[mira])
+    assert "smile" not in asked
+    assert "woman of thirty-five with a black braid, an oilskin coat braces the door" in asked
+    # The picture still knows whose face it was handed, and is told the look is the scene's.
+    assert (
+        "The reference picture is of one person: the broad-shouldered woman of thirty-five."
+        in asked
+    )
+    assert "That person is in this picture once, and nobody else in it has their face." in asked
+    assert (
+        "The look on every face is what this moment calls for, whatever it is in a "
+        "reference picture."
+    ) in asked
+    # What a picture is told of the faces it is handed says no smile either.
+    pip = "a wiry, grinning twenty-something in a patched climbing harness"
+    assert drawn_from([pip]).startswith(
+        "The reference picture is of one person: the wiry twenty-something. "
+    )
+    # Someone in frame whom the sentence does not name, a clip, and a clip's writer.
+    unnamed = picture_prompt("Ink.", "A door in a storm.", looks, present=("Mira Voss",))
+    assert "In frame: a broad-shouldered woman" in unnamed and "smile" not in unnamed
+    assert "smile" not in clip_prompt(scene, looks, "She holds it shut.")
+    told = shot_list_request(
+        scene,
+        "You brace the door.",
+        looks,
+        hero="Mira Voss",
+        rating="PG-13",
+        budget="pilot",
+        timeout_s=10,
+        meta={},
+    ).user
+    assert (
+        "- Mira Voss: a broad-shouldered woman of thirty-five with a black braid, an oilskin"
+        in told
+    )
+    assert "smile" not in told
+    # Her face is what her scenes are drawn from, and the look on it goes into every one
+    # of them: it is drawn at rest.
+    face = portrait_prompt("Ink.", mira)
+    assert "smile" not in face and "a black braid, an oilskin coat." in face
+    assert "The face is calm and at rest, mouth closed, looking levelly out." in face
+
+
+def test_whoever_writes_a_pictures_sentence_says_the_look_on_each_face() -> None:
+    """Onlookers stood smiling in the picture of a scene that had them hostile (the
+    owner's own story, 24 December 2026): told nothing of a face, a picture model draws
+    a pleasant one."""
+    for file, rule in (
+        ("narrator.md", "Say how each person in it looks at this moment, as the scene has them"),
+        ("narrator.md", "gives a pleasant smile to any face it is told nothing about"),
+        (
+            "opening.md",
+            'A "picture" with people in it says what is on their faces and how they stand',
+        ),
+        ("chronicle.md", "(a painter told nothing paints a smile)"),
+        # And a look is what stays the same about someone: it says no smile to begin with.
+        ("planner.md", "it says nothing of the look on their face: no smile, no scowl"),
+        ("hero.md", "Nothing of the look on their face (no smile, no scowl)"),
+    ):
+        assert rule in (PROMPTS_DIR / file).read_text(encoding="utf-8"), (file, rule)
+
+
 def test_a_picture_is_told_whose_face_each_one_is() -> None:
     """One face and no word about it, and every soldier on a wall was the story's hero."""
     mira = "a broad-shouldered woman of thirty-five with a black braid, an oilskin coat"
@@ -858,19 +955,23 @@ def test_a_picture_is_told_whose_face_each_one_is() -> None:
     one = drawn_from([mira])
     assert one == (
         "The reference picture is of one person: the broad-shouldered woman of thirty-five. "
-        "That person is in this picture once. Everyone else in it has a face, hair and build "
-        "of their own."
+        "That person is in this picture once, and nobody else in it has their face. The look "
+        "on every face is what this moment calls for, whatever it is in a reference picture."
     )
+    # Told that "everyone else in it has a face of their own", the picture model took it
+    # for news of other people, and stood a hero who was alone among five strangers.
+    assert "Everyone else" not in one
     # Where the picture's sentence names nobody, nothing says the hero is in it.
     unsure = drawn_from([mira], named=False)
-    assert "If that person is in this picture, they are in it once." in unsure
-    assert "That person is in this picture once." not in unsure
+    assert "If that person is in this picture, they are in it once, and nobody else" in unsure
+    assert "That person is in this picture once" not in unsure
     two = drawn_from([mira, kell])
     assert two == (
         "The reference pictures are of 2 people: the first is the broad-shouldered woman of "
         "thirty-five; the second is the lean man of fifty. Each is in this picture once, "
-        "with the face, the hair and the clothes of their own reference picture. Everyone "
-        "else in it has a face, hair and build of their own."
+        "with the face, the hair and the clothes of their own reference picture, and nobody "
+        "else in it has any of those faces. The look on every face is what this moment calls "
+        "for, whatever it is in a reference picture."
     )
     assert drawn_from([]) == "" and drawn_from(["", " "]) == ""
     assert drawn_from([mira, kell, mira, kell, mira]).count(" is the ") == 4

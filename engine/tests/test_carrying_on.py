@@ -170,6 +170,23 @@ def test_the_referee_reads_the_scene_the_player_is_answering() -> None:
     assert "What the scene showed is there: a thing it mentioned can be reached for" in rules
     assert "The action has to be the doing of it" in rules
     assert 'When unsure, "none": the story has other ways to move on.' in rules
+    # A step belongs to the move that finishes it. Read in four stories' own records, the
+    # count had gone up for listening at a door, for a look at a map and for a thumbprint,
+    # and the scene after each did the counted thing itself in a sentence.
+    assert "It finishes one whole thing the objective counts, there and then" in rules
+    assert "the step belongs to the action that finishes it" in rules
+    assert "takes only the beginning of a choice that carries an objective" in rules
+    assert "a step waits for the action that finishes it" in rules
+    # The referee follows the marks the narrator put on its choices, so the narrator is
+    # held to the same: it had marked three choices of four, every scene.
+    told = (PROMPTS_DIR / "narrator.md").read_text(encoding="utf-8")
+    assert "A choice carries an objective's id only when taking it is that act." in told
+    assert "will the next scene show that one thing done" in told
+    assert 'is not a step, however useful: it is offered with "objective" set to "none"' in told
+    assert "Mark every choice that is a step, and none that is not." in told
+    assert "plausibly earn a step" not in told
+    assert "At least one choice is a step." in told
+    assert "let the world bring one within reach" in told
 
 
 # -- the player's own words --------------------------------------------------------------
@@ -670,7 +687,14 @@ def test_a_chapters_last_moment_is_put_to_the_player_before_events_take_it() -> 
     assert took.chapter_closed and not took.overtaken and state.chapter == 1
     assert took.directives[0] == EARNED
     assert not any("Events overtake" in d for d in took.directives)
-    assert all(o.done == o.total for o in chapter.objectives)
+    # What they did is counted, and no more than that: the rest of the chapter's work is
+    # closed with it at its own count. All of it used to be counted as done, and a line
+    # that read "2 of 2" stood over a scene in which the second had just been lost.
+    faults, oil = chapter.objectives
+    assert (faults.done, faults.total, faults.lost) == (1, 2, True) and faults.complete
+    assert (oil.done, oil.lost) == (1, False)
+    assert objective_text(faults) == "1 of 2 lamp faults found"
+    assert "claims no more for them than they did" in EARNED
 
     # They do anything else, or try it and fail: events take it, and it is told as theirs.
     for move in ({}, {"objective": "lamp_faults"}):
@@ -716,13 +740,14 @@ def test_work_that_events_closed_is_never_shown_as_done() -> None:
     assert [(o.id, o.done, o.lost) for o in last.objectives] == [
         ("lamp_lit", 0, True), ("oil", 1, True), ("door", 1, False),
     ]  # fmt: skip
-    # A single task reads "Missed", and a counted one keeps the count it had: never "Done".
-    assert objective_text(lamp) == "Missed: relight the lamp"
+    # A single task is said to be out of the player's hands, and a counted one keeps the
+    # count it had: never "Done". ("Missed" was not true of a thing events had just done.)
+    assert objective_text(lamp) == "Out of your hands: relight the lamp"
     assert objective_text(last.objectives[1]) == "1 of 2 cans of oil carried up"
     assert objective_text(last.objectives[2]) == "Done: bar the door"
     assert objective_text(Objective(id="x", label="relight the lamp")) == "Next: relight the lamp"
     # The line under the scene says what was missed, before anything that was done.
-    assert status_line(state).startswith("Chapter 3 of 3 · Missed: relight the lamp · ")
+    assert status_line(state).startswith("Chapter 3 of 3 · Out of your hands: relight the lamp · ")
     assert "(last chance)" not in status_line(state)
     # It is kept so in a saved story.
     kept = load_state(dump_state(state)).chapters[2].objectives
@@ -734,9 +759,19 @@ def test_work_that_events_closed_is_never_shown_as_done() -> None:
             del objective["lost"]
     assert not any(o.lost for c in load_state(older).chapters for o in c.objectives)
 
-    # Taken at its last moment, a chapter's work is the player's: all of it, and none lost.
+    # Taken at its last moment, a chapter closes on what the player did. That is counted,
+    # and the rest keeps its own count too: the whole of it used to be counted as done.
     state, hero = fresh()
     first = state.chapters[0]
+    first.turns_used = first.turn_limit - 1
+    advance(state, SPINE, rolled(state, hero, 15))
+    took = advance(state, SPINE, rolled(state, hero, 15, objective="lamp_faults"))
+    assert took.chapter_closed and not took.overtaken
+    assert [(o.done, o.total, o.lost) for o in first.objectives] == [(1, 2, True)]
+    # The last step of a chapter's work, taken then, is simply the work done.
+    state, hero = fresh()
+    first = state.chapters[0]
+    rolled(state, hero, 15, objective="lamp_faults")
     first.turns_used = first.turn_limit - 1
     advance(state, SPINE, rolled(state, hero, 15))
     advance(state, SPINE, rolled(state, hero, 15, objective="lamp_faults"))

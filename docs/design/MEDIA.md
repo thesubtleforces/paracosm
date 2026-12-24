@@ -467,6 +467,29 @@ People's faces are found where they already were: beside the plans on the machin
 wrote them, or kept beside the one story that met them. Where the maker has turned
 people's faces off (`paracosm set faces.people off`), only the hero's is used.
 
+## People look as the moment is (24 December 2026)
+
+The owner's own stories, once their packs could be opened: a hero who grinned through a
+robbery going wrong, in picture after picture and for the whole of a clip; and onlookers
+smiling, in the picture of a scene that had them hostile.
+"Different expressions, like laughing where it wasn't appropriate."
+
+Twenty test pictures and two test faces found four causes, and each has its cure.
+
+| What was seen | Why | Now |
+| --- | --- | --- |
+| A hero smiling in every scene | Their look said so. A look stands in for its owner's name in the sentence of every picture, and four of the shelf's heroes had "an easy smile", "grinning" or "cheerful" in theirs | A look loses the look on its face wherever it stands in a scene, a clip or what a picture is told of its faces (`at_rest` in `media/prompts.py`). New looks are written without one (`prompts/planner.md`, `prompts/hero.md`) |
+| The smile still there with the word gone | The picture is drawn from the hero's face, and the look on that face goes with it: handed a face that smiled, the picture model drew the smile at a vault door with the alarm going, eight pictures in eight | A face is drawn at rest (`AT_REST`). The five shelf heroes whose faces grinned were drawn again. The faces of the people in a machine's own plans are drawn again by its next update, once, about four cents a story. Every picture drawn from faces is told that the look on each is the moment's, "whatever it is in a reference picture" |
+| A crowd with pleasant faces at a wreck, onlookers smiling at a hero they accuse | Nothing told whoever writes a picture's sentence to say the faces, and a picture model gives a pleasant one to anyone it is told nothing about | The narrator, the opening's writer and the chronicle's are told to say what is on each face and how each person stands (`prompts/narrator.md`, `opening.md`, `chronicle.md`). The same harbour crowd, told "grim-faced and silent, an old woman with her hand over her mouth", was drawn so, two in two |
+| A hero alone at a door, drawn among five men in suits | Found on the way. A picture drawn from a face was told "everyone else in it has a face, hair and build of their own", to stop one face being given to everybody. The model took it for news of other people: strangers in eight pictures of eight, with a sentence that said the corridor was empty | It is told "nobody else in it has their face". The hero then stood alone, eight in eight |
+
+What is left: a face that smiles, handed over with a sentence that says nothing of the
+face, still smiles a little (two in two). That is why the faces were drawn again and not
+only the words changed. A face kept beside one story (someone met in a described story,
+a hero of a player's own) is not drawn again, and keeps the look it has. A face at rest
+makes a calmer picture than its sentence asks for: told "eyes wide with alarm", the hero
+drawn from one looked wary and no more. Wary at a vault door is right; a grin is not.
+
 ## A clip is the scene happening (24 December 2026)
 
 The same play-through: "anything that's motion doesn't really have any action. It's

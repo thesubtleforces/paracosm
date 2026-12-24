@@ -405,6 +405,19 @@ def describe_outcome(
     return lines
 
 
+# The other half of counting only what was done. With fewer moves counted, a narrator
+# went on showing the counted things found all the same, on moves that had earned no
+# step: a scene called something "the third sign", over a line that read "1 of 3" (a
+# story read cold, 24 December 2026). The standing rule against it was there and was
+# not enough, so the scene is told outright.
+NO_STEP = (
+    "No step was earned: nothing that an open objective counts is found, taken, reached "
+    "or done in this scene, whatever else the action gains. At most the hero comes by a "
+    "lead toward it. Call nothing in the scene the first, second or third of what is "
+    "counted: the count is the engine's, and the player can see it."
+)
+
+
 def progress_line(label: str, done: int, total: int, by: str = "") -> str:
     """What the narrator is told of a step earned toward an objective. One that is now
     complete is said to be: told only to "show the step", a narrator opened a vault, left
@@ -842,6 +855,8 @@ def narrator_request(
         parts.extend(["", *known])
     parts.extend(last_scene_lines(state))
     happened = describe_outcome(res, character, state)
+    if mode == "scene" and not turn and not res.progressed and objectives:
+        happened.append(NO_STEP)
     if said.strip():
         happened[1:1] = [
             "In the player's own words (what their hero does or says: honour every "

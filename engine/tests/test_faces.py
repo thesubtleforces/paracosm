@@ -289,7 +289,13 @@ def test_faces_drawn_before_their_framing_changed_are_drawn_again_once_and_keep_
     assert [a.status for a in draw(svc, vendor)] == ["kept", "kept"]
 
     # A note from another framing, or one that cannot be read, counts for nothing.
-    for words in (json.dumps({"framing": 1, "faces": [names[0]]}), "not json", "[]"):
+    for words in (
+        json.dumps({"framing": 1, "faces": [names[0]]}),
+        # The framing before faces were drawn at rest: those are drawn again too.
+        json.dumps({"framing": 2, "faces": [names[0]]}),
+        "not json",
+        "[]",
+    ):
         (place / faces.FRAMED_FILE).write_text(words)
         assert faces.framed(spines_dir, DEMO_ID) == set()
         assert people_wanted(library, spines_dir) == 2

@@ -9,7 +9,15 @@ from paracosm.app import Services
 from paracosm.core.actions import make_callback, parse_callback, start_key, start_of
 from paracosm.game.demo import DEMO_ID, demo_spine, demo_world
 from paracosm.game.worlds import WorldLibrary
-from paracosm.media.prompts import CLOSE, FRAMED, FULL, NEVER, PORTRAIT, portrait_prompt
+from paracosm.media.prompts import (
+    AT_REST,
+    CLOSE,
+    FRAMED,
+    FULL,
+    NEVER,
+    PORTRAIT,
+    portrait_prompt,
+)
 from paracosm.media.styles import HOUSE, PAINTED, SKIN, painted, styled
 from paracosm.paths import WORLDS_DIR
 from paracosm.tools.starterart import MAX_FACES, face_file
@@ -172,9 +180,12 @@ def test_a_face_is_asked_for_close_and_of_an_adult() -> None:
     asked = portrait_prompt(style, "a small, unhurried woman in rubber boots, keys at her belt")
     assert asked == (
         f"{HOUSE['gouache']}. The palette leans to alpine blues and lantern gold. {PORTRAIT}: "
-        f"a small, unhurried woman in rubber boots, keys at her belt. {FRAMED} {SKIN} {FULL} "
-        f"{NEVER}"
+        f"a small, unhurried woman in rubber boots, keys at her belt. {FRAMED} {AT_REST} {SKIN} "
+        f"{FULL} {NEVER}"
     )
+    # A face is what its owner's scenes are drawn from, and the look on it goes into every
+    # one of them: it is asked for at rest.
+    assert AT_REST == "The face is calm and at rest, mouth closed, looking levelly out."
     assert "of an adult" in PORTRAIT and "from the chest up" in PORTRAIT
     # A face is shown in an arch, rounded where the head is: the head is asked for small,
     # with room above it. Asked for close, every one lost its crown to the arch.

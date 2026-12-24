@@ -61,11 +61,14 @@ def folder(spines_dir: Path, world_id: str) -> Path:
     return spines_dir / world_id / FACES_DIR
 
 
-# How a face is framed has changed once: drawn close, every head lost its crown to the
-# arch it is shown in. A face keeps its name when it is drawn again (the name comes from
-# what it was drawn from), so which faces were drawn under today's framing is written
-# down beside them, and the others are drawn again, once, by the next update.
-FRAMING = 2
+# How a face is drawn has changed twice. Drawn close, every head lost its crown to the
+# arch it is shown in. And drawn with whatever look its words gave it, a face that smiled
+# was drawn smiling in every scene its owner stood in: a face is now drawn at rest
+# (``prompts.AT_REST``, 24 December 2026). A face keeps its name when it is drawn again
+# (the name comes from what it was drawn from), so which faces were drawn as faces are
+# drawn today is written down beside them, and the others are drawn again, once, by the
+# next update.
+FRAMING = 3
 FRAMED_FILE = "framing.json"
 
 

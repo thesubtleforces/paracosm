@@ -54,9 +54,11 @@ LAST_CALL = (
 )
 LAST_ASIDE = " It cannot be put off again."
 LAST_CHANCE = " (last chance)"  # in the line under a scene, after the work not done
+OVERTAKEN = "Out of your hands"  # in the same line, before a task that events closed
 EARNED = (
-    "The hero did what the moment asked of them: what was left of the chapter's work "
-    "follows from it, and is theirs."
+    "The hero did what the moment asked of them, and the chapter closes on that act: show "
+    "what it did, in full. Anything else of the chapter's work that was still undone stays "
+    "undone, and the scene claims no more for them than they did."
 )
 
 
@@ -137,11 +139,14 @@ def last_moment(state: CampaignState) -> bool:
 
 def objective_text(objective: Objective) -> str:
     """A counted objective reads "1 of 3 bell clues"; a single task reads "Next: ...". One
-    that events closed keeps its own count, or reads "Missed: ...": never "Done"."""
+    that events closed keeps its own count, or reads "Out of your hands: ...": never
+    "Done". (It read "Missed", under a scene in which events had just brought the hero to
+    the very place the task named: what events close is not always lost, and is never
+    the player's doing. A story read cold, 24 December 2026.)"""
     if objective.total > 1 or objective.counted:
         return f"{objective.done} of {objective.total} {objective.label}"
     if objective.lost:
-        return f"Missed: {objective.label}"
+        return f"{OVERTAKEN}: {objective.label}"
     return f"Done: {objective.label}" if objective.complete else f"Next: {objective.label}"
 
 
@@ -358,10 +363,13 @@ def advance(
             return out
         if forced:
             if res.progressed:
-                # They took the moment: the chapter closes on what they did, and what
-                # was left of its work is theirs.
+                # They took the moment: the chapter closes on what they did. What they did
+                # is counted, as any step is. The rest of the chapter's work is closed
+                # with it and keeps its own count: all of it used to be counted as done,
+                # and a line that read "2 of 2" stood over a scene in which the second
+                # had just been lost (a story read cold, 24 December 2026).
                 for objective in chapter.objectives:
-                    objective.done = objective.total
+                    objective.lost = not objective.complete
                 out.directives.append(EARNED)
             else:
                 # The story does not wait: what was left undone is resolved by events, at
@@ -476,8 +484,9 @@ def advance(
             "The story has stalled. The world acts now: "
             + (_push(state, plan) or "something that has not happened in this story before: a "
                "new lead arrives from an unexpected quarter, or danger comes closer.")
-            + " The world hands the hero this lead: offer one choice toward an open "
-            "objective that simply works (stat none)."
+            + " The world hands the hero this lead: bring the next step of an open "
+            "objective within reach, and offer the act that does it as a choice that simply "
+            "works (stat none)."
         )  # fmt: skip
     turns_left = chapter.turn_limit - chapter.turns_used
     if turns_left <= 1:
@@ -558,7 +567,11 @@ def _crossroads(state: CampaignState, spine: Spine | None, res: Resolution, out:
         # to put, and what it changed has been told since.
         state.notes[SETTLED + flag.key] = 1
         return ""
-    passed_by = 1 <= put <= MAX_ASIDES and not taken and res.check.source == "referee"
+    # (Words that say no to it are an answer, as a tap on the way of refusing is.)
+    refused = res.check.refuses == flag.key
+    passed_by = (
+        1 <= put <= MAX_ASIDES and not taken and not refused and res.check.source == "referee"
+    )
     if not put or passed_by:
         state.notes[PUT + flag.key] = put + 1
         out.mode = "crossroads"
@@ -618,6 +631,7 @@ def finale_aside(state: CampaignState, spine: Spine | None, res: Resolution) -> 
         and int(state.notes.get("finale_held", 0)) < MAX_ASIDES
         and res.check.source == "referee"
         and not res.flag_set
+        and not res.check.refuses  # typed words that say no are an answer
         and bool(live_flags(state, spine))
     )
 

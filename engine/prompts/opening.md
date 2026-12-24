@@ -11,6 +11,7 @@ When the description names an existing property:
 - Never reproduce lines, scenes, lyrics or plots from it.
 - Set "inspired_by" to the property's name. Otherwise leave it empty.
 - In "style" and in every "picture", describe the look in your own words (palette and light). Never name a property, a studio, an artist or a brand there.
+- A "picture" with people in it says what is on their faces and how they stand, as its scene has them ("three wreckers on the shingle, hard-faced, one shading a lantern with his hand"). Whoever draws it gives a pleasant smile to any face it is told nothing about.
 
 # What makes a good opening
 

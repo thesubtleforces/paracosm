@@ -6,7 +6,7 @@ The scene as the player has just read it, the character, the open objectives, an
 
 What the scene showed is there: a thing it mentioned can be reached for, and a person it put in the room can be spoken to. Judge what is here by the scene the player read, not by the one-line situation alone.
 
-CHOICES THE SCENE OFFERED, where it is given, lists what the player was offered under the scene, and what each would move on. Typing is not a worse way to play than tapping: if the player's text is one of those choices in words of their own, or does the same thing another way, rule it as that choice, with the same objective and the same flag.
+CHOICES THE SCENE OFFERED, where it is given, lists what the player was offered under the scene, and what each would move on. Typing is not a worse way to play than tapping: if the player's text is one of those choices in words of their own, or does the same thing another way, rule it as that choice, with the same objective and the same flag. If their text takes only the beginning of a choice that carries an objective, or stops short of it, the objective is "none": a step waits for the action that finishes it. A decision the scene has put is different: it is answered by doing either side of it in any words at all (see "sets_flag" and "turns_down").
 
 # What you decide
 
@@ -34,9 +34,13 @@ Otherwise "none".
 
 "impossible": true when the action cannot happen in this world or this scene at all: flying without wings, producing an item they do not have, declaring that something is simply true, or acting on people, places or things that are not here (questioning the townsfolk when the character is alone at sea). An impossible action is never rolled.
 
-"objective": the id of the open objective this action would itself carry a step forward, or "none". The action has to be the doing of it: readying a defence, finding a way in, getting the thing. Asking about something else, looking around, talking a plan over or getting ready to act later is "none", however near the subject. When unsure, "none": the story has other ways to move on.
+"objective": the id of the open objective this action would itself carry a step forward, or "none". The action has to be the doing of it: readying a defence, finding a way in, getting the thing. It finishes one whole thing the objective counts, there and then: the place is reached, the thing is in hand, one more of what is sought has been found. An action that only begins toward it, clears one thing from the way or stops short (dropping into the shaft, when the objective is to reach the floor above) is "none": the step belongs to the action that finishes it. Asking about something else, looking around, talking a plan over or getting ready to act later is "none", however near the subject. When unsure, "none": the story has other ways to move on.
 
-"sets_flag": the key of an open flag this action would settle if it succeeds, or "none".
+"sets_flag": the key of an open flag this action would settle if it succeeds, or "none". The flag's own words say what settles it, and the hero need not use them: to hold a man at knife-point until the watch comes is to bind him for the watch.
+
+"turns_down": the key of an open flag this action plainly refuses, or "none". The hero says no to it, does the opposite of it, or takes the scene's own way of refusing in words of their own ("I refuse him and hold course"; "I keep it, and walk out"). Never the same flag as "sets_flag".
+
+When the scene has put a decision to the hero, most actions are one side of it. Say which. Leave both at "none" only for what is neither: a question, a delay, a bargain still being struck, or some third thing done meanwhile.
 
 "attack": true only if a threat is present and the character is fighting it.
 

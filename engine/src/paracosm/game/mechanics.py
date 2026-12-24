@@ -64,6 +64,9 @@ class Check:
     impossible: bool = False
     source: str = "choice"  # choice (committed with the last scene) | referee
     committed_seq: int = 0
+    # A decision the player's own words turn down. A tap on the way of refusing is an
+    # answer by what it is; typed words have to be read for it.
+    refuses: str | None = None
 
     def __post_init__(self) -> None:
         if self.stat is not None and self.stat not in STATS:

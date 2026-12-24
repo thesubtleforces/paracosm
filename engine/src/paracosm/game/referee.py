@@ -53,6 +53,7 @@ def referee_schema(objective_ids: list[str], flag_keys: list[str]) -> dict[str, 
             "impossible",
             "objective",
             "sets_flag",
+            "turns_down",
             "attack",
             "uses_item",
         ],  # fmt: skip
@@ -66,6 +67,7 @@ def referee_schema(objective_ids: list[str], flag_keys: list[str]) -> dict[str, 
             "impossible": {"type": "boolean"},
             "objective": {"type": "string", "enum": [*objective_ids, "none"]},
             "sets_flag": {"type": "string", "enum": [*flag_keys, "none"]},
+            "turns_down": {"type": "string", "enum": [*flag_keys, "none"]},
             "attack": {"type": "boolean"},
             "uses_item": {"type": "string", "maxLength": 60},
         },
@@ -235,8 +237,12 @@ def check_from_ruling(
 
     objective = data["objective"] if data["objective"] in objectives else None
     sets_flag = data["sets_flag"] if data["sets_flag"] in flags else None
+    # What the player's words turn down. Nothing can be both taken and turned down.
+    refuses = data["turns_down"] if data["turns_down"] in flags else None
     if kind != "action" or impossible:
-        objective, sets_flag = None, None
+        objective, sets_flag, refuses = None, None, None
+    if refuses == sets_flag:
+        refuses = None
     # At a chapter's last moment the work itself simply works, typed as well as tapped:
     # the button that offers it needs no roll, and the same act in the player's own words
     # is not a worse one.
@@ -270,4 +276,5 @@ def check_from_ruling(
         impossible=impossible,
         source="referee",
         committed_seq=seq,
+        refuses=refuses,
     )

@@ -79,6 +79,42 @@ def short_look(look: str) -> str:
     return " ".join(words) or "the same figure"
 
 
+# The look on a face belongs to the moment, and a look says what stays the same about
+# someone. Some looks say a smile all the same ("an easy smile", "a wiry, grinning
+# twenty-something"), and each stood in for its owner's name in the sentence of every
+# picture: the owner's hero grinned through a robbery going wrong, in picture after
+# picture and for the whole of a clip (their first story, 24 December 2026). A face may
+# smile where it is shown beside a name. In a scene, that part of a look is left out.
+_MOOD = "smile|grin|smirk|scowl|frown|sneer|laugh"
+_MOOD_PHRASE = re.compile(
+    rf"(?:\s+(?:and|with))?\s*\b(?:an?|the|his|her|their)\s+(?:[\w'’-]+\s+){{0,3}}?"
+    rf"(?:{_MOOD})\b(?:\s+that\s+[^,;.]*)?",
+    re.IGNORECASE,
+)
+# "with a crooked smile and a pole" is still "with a pole".
+_MOOD_FIRST = re.compile(
+    rf"\b(with)\s+(?:an?|the|his|her|their)\s+(?:[\w'’-]+\s+){{0,3}}?(?:{_MOOD})\s+and\s+",
+    re.IGNORECASE,
+)
+_MOOD_WORD = re.compile(
+    r"\b(?:smiling|grinning|smirking|scowling|frowning|sneering|laughing|beaming|glowering|"
+    r"cheerful|cheery|jolly|merry)\b"
+    r",?\s*",
+    re.IGNORECASE,
+)
+_LEFT_COMMA = re.compile(r"^((?:an?|the)\s+[\w'’-]+),\s+(?=[\w'’-]+\s+(?:in|with|of|wearing)\b)")
+
+
+def at_rest(look: str) -> str:
+    """A look without the look on the face: "an elegant figure in a midnight suit, an
+    easy smile, eyes that are always counting" is "an elegant figure in a midnight suit,
+    eyes that are always counting". A look that says nothing else is kept as it is."""
+    plain = _MOOD_WORD.sub("", _MOOD_PHRASE.sub("", _MOOD_FIRST.sub(r"\1 ", look)))
+    plain = re.sub(r"\s*,(?:\s*,)+", ",", plain)  # where a part between two commas went
+    plain = _LEFT_COMMA.sub(r"\1 ", " ".join(plain.split()).strip(" ,"))
+    return plain if len(plain.split()) > 1 else look.strip()
+
+
 def without_names(scene: str, looks: Mapping[str, str]) -> tuple[str, list[str]]:
     """The scene with every known name replaced, and the looks of those who were named.
 
@@ -94,11 +130,12 @@ def without_names(scene: str, looks: Mapping[str, str]) -> tuple[str, list[str]]
         clean = name.strip()
         if not clean:
             continue
-        names.append((clean, look.strip(), clean))
+        look = at_rest(look)  # the look on their face is the scene's to say
+        names.append((clean, look, clean))
         # Someone is as often called by one part of their name: "Renn", "the Constable".
         for word in clean.split():
             if word != clean and len(word) > 2:
-                names.append((word, look.strip(), clean))
+                names.append((word, look, clean))
     brought_in: set[str] = set()
     for name, look, whose in sorted(names, key=lambda entry: -len(entry[0])):
         pattern = re.compile(rf"(?<![\w]){re.escape(name)}(?:'s)?(?![\w])", re.IGNORECASE)
@@ -131,23 +168,36 @@ def drawn_from(shown: Sequence[str], *, named: bool = True) -> str:
     Handed one face and no word about it, the picture model gave that face to every figure
     it drew: a wall of soldiers who were all the story's hero, and a hero standing beside
     her own double (two real stories, 24 December 2026). Told whose face it is and
-    that they are there once, it mostly did not."""
-    people = [short_look(look) for look in shown if look.strip()][: len(_NTH)]
+    that they are there once, it mostly did not.
+
+    It was also told that "everyone else in it has a face of their own", and took that
+    for news of other people: a hero alone at a vault door was drawn among five men in
+    suits, four pictures in four. Told that nobody else has that face, the hero stood
+    alone, two in two (the same day)."""
+    people = [short_look(at_rest(look)) for look in shown if look.strip()][: len(_NTH)]
     if not people:
         return ""
-    others = "Everyone else in it has a face, hair and build of their own."
+    # A reference picture has a look on its face too, and a face that smiles beside a
+    # name was drawn smiling wherever its owner stood.
+    moment = (
+        "The look on every face is what this moment calls for, whatever it is in a "
+        "reference picture."
+    )
     if len(people) == 1:
         once = (
-            "That person is in this picture once."
+            "That person is in this picture once"
             if named
-            else "If that person is in this picture, they are in it once."
+            else "If that person is in this picture, they are in it once"
         )
-        return f"The reference picture is of one person: {people[0]}. {once} {others}"
+        return (
+            f"The reference picture is of one person: {people[0]}. {once}, and nobody else "
+            f"in it has their face. {moment}"
+        )
     listed = "; ".join(f"the {_NTH[n]} is {who}" for n, who in enumerate(people))
     return (
         f"The reference pictures are of {len(people)} people: {listed}. Each is in this "
         f"picture once, with the face, the hair and the clothes of their own reference "
-        f"picture. {others}"
+        f"picture, and nobody else in it has any of those faces. {moment}"
     )
 
 
@@ -176,7 +226,8 @@ def picture_prompt(
     is how each person looks whose face the picture is drawn from, in the order the faces
     are handed over (``drawn_from``): a look the sentence did not name is one whose person
     may not be in the picture."""
-    looks = dict(looks or {})
+    looks = {name: at_rest(look) for name, look in (looks or {}).items()}
+    faces = [at_rest(look) for look in faces]
     scene_text, shown = without_names(scene, looks)
     extra = [looks[name] for name in present if looks.get(name) and looks[name] not in shown]
     told = [_sentence(style), _sentence(scene_text)]
@@ -208,13 +259,18 @@ PORTRAIT = f"A bust portrait of an adult, {ROOM}"
 # them here but the framing.
 CLOSE = f"A bust portrait, {ROOM}"
 FRAMED = "Nothing below the chest is in the picture. Plain background, even light."
+# A face is what its owner's scenes are drawn from, and the look on it goes with it into
+# every one of them: handed a face that smiled, the picture model drew the smile in a
+# vault with the alarm going, whatever the scene's own words said (six test pictures,
+# 24 December 2026). So a face is drawn at rest, and the scene says the rest.
+AT_REST = "The face is calm and at rest, mouth closed, looking levelly out."
 
 
 def portrait_prompt(style: str, look: str, *, hero: bool = True) -> str:
     """A character alone, plainly lit, to draw their later scenes from, and to show as
     their face. ``hero`` is False for someone a story's hero meets."""
-    told = [_sentence(style), _sentence(f"{PORTRAIT if hero else CLOSE}: {look}")]
-    return _whole(told, [FRAMED, SKIN if painted(style) else "", FULL, NEVER])
+    told = [_sentence(style), _sentence(f"{PORTRAIT if hero else CLOSE}: {at_rest(look)}")]
+    return _whole(told, [FRAMED, AT_REST, SKIN if painted(style) else "", FULL, NEVER])
 
 
 MAP = (

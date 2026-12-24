@@ -1380,6 +1380,103 @@ Its two worst finds, and what became of them:
   settle what was under it. Both are the plan writer's, and untouched here.
 - A story now runs to its planned length. For anyone used to twelve turns, that is longer.
 
+### A step is counted for the doing of it (24 Dec)
+
+The owner's own story, once it could be opened, pointed away from typed moves and at the
+turns of its chapters. The four stories the cold reader had just read (0.41 breaks a
+move) had the same fault, and their own records showed the cause.
+
+| The line under the scene said | The player had |
+| --- | --- |
+| One more key to a door, of two | Listened at a grille, and asked a question |
+| A floor reached, and the chapter turned | Dropped into the shaft at its foot |
+| A rooftop reached: "Done" | Traced a route on a sheet of paper |
+| A breach held, of two | Compared two thumbprints |
+
+Each time the scene after had to make the line true, and did the thing itself in a
+sentence: a shaft climbed, a vault opened, an assault thrown back. All ten of that
+reading's worst finds stood on such a scene.
+
+**Why.** The referee was doing as it had been told: a typed move that is one of the
+offered choices in the player's own words is ruled as that choice, with whatever the
+choice would move on. It was the narrator that had marked the choices. Told to "mark
+every choice that would plausibly earn a step", it marked more than half of everything
+it offered (54 of 92 in one story), listening, watching and asking among them. A player
+who tapped was counted the same way.
+
+**What changed.**
+
+- **A choice is marked only when taking it is the doing of one counted thing**
+  (`prompts/narrator.md`). The narrator asks of each: if this works, will the next scene
+  show that one thing done, so that the count may fairly go up by one? Getting nearer,
+  listening, asking the way and getting ready are offered unmarked. Every scene still
+  offers at least one real step, and brings one within a single act where none is.
+- **A step belongs to the move that finishes it** (`prompts/referee.md`). Typed words
+  that take only the beginning of a marked choice carry no step.
+- **A scene whose move earned no step is told so** (`NO_STEP` in `game/narrator.py`), and
+  shows none of the counted things found. This came second. With fewer moves counted,
+  the narrator went on showing them found all the same, and the line under the scene,
+  which had run ahead of the story, now ran behind it: a scene called something "the
+  third sign" over a line that read "1 of 3".
+- **A last moment that is taken counts what was done**, and no more (`EARNED` in
+  `game/pacing.py`). The rest of the chapter's work used to be counted as done with it,
+  and a line read "2 of 2" over a scene in which the second had just been lost.
+- **A task that events closed reads "Out of your hands"**, where it read "Missed": the
+  word stood under a scene in which events had just brought the hero to the very place
+  the task named.
+- **Typed words that turn a decision down are an answer** (`turns_down`, from the
+  referee; `Check.refuses`). A tap on the way of refusing was always one. "I refuse him
+  and hold course", typed where that very choice stood on a button, was ruled an action
+  that settled nothing, and the decision came back three scenes running. The referee is
+  also told that a decision is taken by doing it in any words, and that when a scene has
+  put one, most actions are one side of it.
+- The world's push, after two turns with nothing gained, hands over the next real step.
+
+**Read a fourth time.** Five stories on the first two of these changes (three typed,
+one tapped, one short and mixed), by the same reader and the same bar.
+
+| | Moves | Breaks found | A move | The worst kind |
+| --- | --- | --- | --- | --- |
+| Before (the third reading) | 87 | 36 | 0.41 | 2 |
+| A step counted for the doing of it | 140 | 32 | 0.23 | 2 |
+
+An act the story had built to, done in a sentence: seven before, two now. Of 51 typed
+questions that cost nothing or succeeded, 50 were answered in full where they were asked.
+Nobody laughed in the wrong place. Each story that had been told before read better than
+its last telling.
+
+It also **played worse at two points**, in the reader's words: the line under the scene,
+and a choice of two answered with something else. The line was wrong more often than
+before, now by saying too little (nine chapters of ten turned with their count short,
+and in seven of those the scenes had shown more found than the line gave credit for).
+And a typed answer to a decision was not always taken. The last four changes above are
+the answer to those. Two more stories were played on them; what the reader makes of
+those is not in this note yet.
+
+**What it costs.** The marks fell from more than half of what was offered to about two
+in five, and one in five in the short story. A tapping player's story is as long as it
+was. A typing player who goes straight at the goal is counted about as often as before
+(six steps in 29 moves, where it was seven in 28). One who wanders is not: four steps in
+38 moves and two in 34, where the same two stories had counted eight in 25 and eight in
+23. Their questions used to move the count by accident. Now the step stays on offer,
+scene after scene, until they take it or the chapter's time is up, and their stories ran
+half as long again. Both of the reading's worst finds were endings that chose for a
+player who had answered the last choice with something else seven times.
+
+**Not settled.**
+
+- **Whether a count that seldom moves is what a typing player wants.** It is honest, and
+  the story no longer does their work for them. It may also read as failing: "1 of 3",
+  "(last chance)", and the chapter turns. The owner's next story is the test, and it is
+  one of the questions put to them.
+- **"(last chance)" is ignored.** Eleven times in five stories; twice the player used the
+  move for what the label is about. A person may heed it where a scripted player did not.
+- **A short story ran to 18 moves** where about ten are promised: three last moments and
+  six moves at two decisions the player answered in their own words. The last of those
+  should now be taken the first time.
+- **A scene still gathers people from wherever they were** when a decision needs them: a
+  rooftop on which everyone was already waiting.
+
 ### Sagas (12 Dec)
 
 One Epic arc change and one set of factions were asked of the real models on 12 Dec.
