@@ -95,9 +95,11 @@ def status_line(state: CampaignState) -> str:
     if chapter is not None and state.chapters:
         parts.append(f"Chapter {state.chapter + 1} of {chapter_count(state)}")
         open_now = chapter.open_objectives()
-        focus = (
-            open_now[0] if open_now else (chapter.objectives[-1] if chapter.objectives else None)
-        )
+        # What is still to do; or, with nothing left to do, what was missed before what
+        # was done.
+        missed = [o for o in chapter.objectives if o.lost]
+        closed = missed[0] if missed else (chapter.objectives[-1] if chapter.objectives else None)
+        focus = open_now[0] if open_now else closed
         if focus is not None:
             # A player is told when the next move is the last there is for it: a narrator
             # was, and four players in six went on to do something else.
@@ -120,9 +122,12 @@ def last_moment(state: CampaignState) -> bool:
 
 
 def objective_text(objective: Objective) -> str:
-    """A counted objective reads "1 of 3 bell clues"; a single task reads "Next: ..."."""
+    """A counted objective reads "1 of 3 bell clues"; a single task reads "Next: ...". One
+    that events closed keeps its own count, or reads "Missed: ...": never "Done"."""
     if objective.total > 1 or objective.counted:
         return f"{objective.done} of {objective.total} {objective.label}"
+    if objective.lost:
+        return f"Missed: {objective.label}"
     return f"Done: {objective.label}" if objective.complete else f"Next: {objective.label}"
 
 
@@ -338,14 +343,17 @@ def advance(
             out.directives.append(LAST_CALL.format(undone=undone))
             return out
         if forced:
-            for objective in chapter.objectives:
-                objective.done = objective.total
             if res.progressed:
-                # They took the moment: the chapter closes on what they did.
+                # They took the moment: the chapter closes on what they did, and what
+                # was left of its work is theirs.
+                for objective in chapter.objectives:
+                    objective.done = objective.total
                 out.directives.append(EARNED)
             else:
                 # The story does not wait: what was left undone is resolved by events, at
-                # a cost.
+                # a cost. It is closed, and it is not counted as done.
+                for objective in chapter.objectives:
+                    objective.lost = not objective.complete
                 out.overtaken = True
                 out.directives.append(
                     "Events overtake the hero: " + (_push(state, plan) or

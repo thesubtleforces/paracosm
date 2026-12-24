@@ -1315,6 +1315,31 @@ The referee is now shown what the scene offered and what each choice would move 
 than tapping: a choice taken in the player's own words is ruled as that choice. At a
 chapter's last moment the work itself needs no roll, typed as well as tapped.
 
+**Read a third time.** The same reader, four more stories, on all of the above.
+
+| | Moves | Breaks found | A move | The worst kind |
+| --- | --- | --- | --- | --- |
+| Before | 53 | 65 | 1.23 | 9 |
+| After the first change | 109 | 62 | 0.57 | 5 |
+| With swept scenes told in full | 110 | 51 | 0.46 | 5 |
+| With all of the above | 87 | 36 | 0.41 | 2 |
+
+Of 51 typed questions that cost nothing or succeeded, 49 were answered in full in the scene
+they were asked in; ten of 69 had not been. No dilemma was staged twice, nothing was
+refused that a hero had the means for, and nobody laughed in the wrong place. In three of
+the four the act the story had been building to was played by a typed move. "The best of
+the sixteen" was one of these four.
+
+Its two worst finds, and what became of them:
+
+- A last chance that failed on its roll, and then the whole assault in five sentences,
+  under a line that read "2 of 2 breaches held". Work that events closed was counted as
+  done so that the story's clockwork could move on, and the line under the scene said so
+  to the player. It is now closed and keeps its own count (`Objective.lost`): the line
+  reads "1 of 2 breaches held", or "Missed: ..." for a single task, and never "Done".
+- An ending in which the player's own third way worked on its roll, and the plan's ending
+  happened all the same. Not changed: see below.
+
 **Not settled.**
 
 - **A scripted player is not a person**, four premises are not every story, and one
@@ -1327,6 +1352,11 @@ chapter's last moment the work itself needs no roll, typed as well as tapped.
 - **A player who never chooses still gets an ending.** After five comebacks the next move
   is the answer, whatever it is, and the ending tells it as something that came about
   without them. One story in the last four ended so.
+- **A third way at the last decision is played, and the ending is still one of the
+  plan's.** A story's endings are written with its plan, and are what a passport counts.
+  A player who answers the last choice with an idea of their own is given the scenes for
+  it, and then one of those endings. Whether a story should be able to end a way its plan
+  did not foresee is a larger question than this day's.
 - **A narrator marks almost every choice it offers as a step**, so a tapping player moves
   a chapter on with nearly every success. A typed move now counts the same. Whether that
   is too easy for both is not looked at here.

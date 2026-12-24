@@ -160,10 +160,14 @@ class Objective:
     total: int = 1
     done: int = 0
     counted: bool = False  # the label reads after a count, even if only one step is left
+    # Closed by events with its work not done. The story's clockwork is finished with it,
+    # and it is never shown as done: a gate was driven in under a line that read "2 of 2
+    # breaches held" (seen by an independent reader in two real stories).
+    lost: bool = False
 
     @property
     def complete(self) -> bool:
-        return self.done >= self.total
+        return self.done >= self.total or self.lost
 
 
 @dataclass

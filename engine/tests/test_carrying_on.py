@@ -23,7 +23,9 @@ from paracosm.game.models import (
     Objective,
     PendingChoice,
     carried_as,
+    dump_state,
     item_words,
+    load_state,
     one_thing,
 )
 from paracosm.game.narrator import (
@@ -63,6 +65,7 @@ from paracosm.game.pacing import (
     finale_room,
     last_moment,
     latest,
+    objective_text,
     status_line,
     update_recap,
 )
@@ -692,6 +695,52 @@ def test_a_chapters_last_moment_is_put_to_the_player_before_events_take_it() -> 
     advance(state, SPINE, rolled(state, hero, 15), clock_before=0)
     assert state.notes[CALLED + "2"] == 1 and CALLS not in state.notes
     assert advance(state, SPINE, rolled(state, hero, 15)).mode == "finale"
+
+
+def test_work_that_events_closed_is_never_shown_as_done() -> None:
+    """A gate was driven in under a line that read "2 of 2 breaches held": work that
+    events closed was counted as done, so that the story's clockwork could move on, and
+    the line under the scene then said so to the player (an independent reader, in two
+    real stories). It is closed, and it keeps its own count."""
+    state, hero = fresh()
+    state.chapter = 2
+    last = state.chapters[2]
+    lamp = last.objectives[0]
+    last.objectives.append(Objective(id="oil", label="cans of oil carried up", total=2, done=1))
+    last.objectives.append(Objective(id="door", label="bar the door", done=1))
+    last.turns_used = last.turn_limit - 1
+    advance(state, SPINE, rolled(state, hero, 15))  # its last moment
+    assert "Next: relight the lamp (last chance)" in status_line(state)
+    swept = advance(state, SPINE, rolled(state, hero, 15))  # and events take it
+    assert swept.overtaken and last.complete and state.open_objectives() == []
+    assert [(o.id, o.done, o.lost) for o in last.objectives] == [
+        ("lamp_lit", 0, True), ("oil", 1, True), ("door", 1, False),
+    ]  # fmt: skip
+    # A single task reads "Missed", and a counted one keeps the count it had: never "Done".
+    assert objective_text(lamp) == "Missed: relight the lamp"
+    assert objective_text(last.objectives[1]) == "1 of 2 cans of oil carried up"
+    assert objective_text(last.objectives[2]) == "Done: bar the door"
+    assert objective_text(Objective(id="x", label="relight the lamp")) == "Next: relight the lamp"
+    # The line under the scene says what was missed, before anything that was done.
+    assert status_line(state).startswith("Chapter 3 of 3 · Missed: relight the lamp · ")
+    assert "(last chance)" not in status_line(state)
+    # It is kept so in a saved story.
+    kept = load_state(dump_state(state)).chapters[2].objectives
+    assert [o.lost for o in kept] == [True, True, False]
+    # A story saved before there was such a thing has lost nothing.
+    older = dump_state(state)
+    for chapter in older["chapters"]:
+        for objective in chapter["objectives"]:
+            del objective["lost"]
+    assert not any(o.lost for c in load_state(older).chapters for o in c.objectives)
+
+    # Taken at its last moment, a chapter's work is the player's: all of it, and none lost.
+    state, hero = fresh()
+    first = state.chapters[0]
+    first.turns_used = first.turn_limit - 1
+    advance(state, SPINE, rolled(state, hero, 15))
+    advance(state, SPINE, rolled(state, hero, 15, objective="lamp_faults"))
+    assert [(o.done, o.total, o.lost) for o in first.objectives] == [(2, 2, False)]
 
 
 def test_a_player_is_told_when_a_chapters_work_has_one_move_left() -> None:
