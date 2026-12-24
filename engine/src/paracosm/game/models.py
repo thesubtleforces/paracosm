@@ -148,6 +148,9 @@ class Character:
     look: str = ""  # fixed visual description, used only in art prompts
     dead: bool = False
     held: int = 0  # at a table: rounds in a row this seat has let pass without a move
+    # A player's own hero, made as someone who preys on people. Played in private at R
+    # only (the maker's choice, 24 December 2026): ``core/heroes.py`` says where.
+    preys: bool = False
 
     def modifier(self, stat: str) -> int:
         return int(self.stats.get(stat, 0))

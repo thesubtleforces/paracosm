@@ -1185,6 +1185,38 @@ is cleared.
 **Not built.** A face for a free player's hero. More than one hero each. A hero of one's
 own at a table.
 
+### Someone who preys on people (Review 11, 24 Dec)
+
+A reader who went through a story of the maker's own against the game's written rules
+found one thing no rule spoke to: a hero made as someone who preys on people, kept for
+any story and never played. The maker was asked whether a player's own hero may be
+a killer or a predator who hunts people, and chose: **only with R turned on**, in private
+play, never at the default rating and never at a table.
+
+| What holds it | How |
+| --- | --- |
+| The hero is marked | The hero's writer says whether the sentence asks for someone who preys on people: who hunts, stalks, abducts, torments or kills people who have done them no harm. A soldier, a duellist, an assassin or a hunter of monsters is not one. Nothing but a plain yes counts (`preys` in `game/heroes.py`), and the mark is kept with the hero |
+| A hero made before there was a mark | Read by the phrase their writer gave them for who they are: someone who is a predator, a serial killer or a stalker is one, and someone who hunts or survived one is not (`marked` in `core/heroes.py`). Where a writer has answered, that stands |
+| They are told | When such a hero is made, and whenever they are shown, the player is told where they may be played and how their story is told |
+| A story begun as them is begun at R | Beside a story's people they are offered as "for R-rated play", on a button that reads "plays at R". Tapping it is the player asking for R. The same before a story's first move, and in a world the player describes |
+| It stays at R | Asked for another rating, that story says why not, and how to play as someone else |
+| A table never has them | A table offers nobody's own hero, and a hero is made in a chat of one's own: both were so already |
+| The telling | The narrator is told it is telling crime fiction, plainly and without relish: the hunted are people with their own will and a real chance, what the hero does leaves a trail, and violence is shown once (`PREYS` in `game/narrator.py`) |
+| Nobody under 18 | The narrator is told nobody of that age is ever within this hero's reach. And in code: a typed move by such a hero that names someone under 18, by an age or a word that means one, is not played and never reaches a model. It is counted (`safety.hardline`, `minor_target`) and held against nobody, since one such move may be a slip |
+| Nothing sexual by force | Never played out or described, for any hero, at any rating: a rule of the narrator's since the same day |
+
+The maker's question offered "allowed once a player has asked for R". The game has no
+standing rating for a player, only a rating for each story, asked for inside it. So the
+asking is the tap that begins the story: the button says what it does, and one tap is
+all it takes. The mark rests on one small model's reading of one sentence. Read wrongly
+as "no", the hero is played at the story's own rating under every other rule there is;
+read wrongly as "yes", a harmless hero is offered at R, and `/hero` makes another. Put
+to the real writer, seven sentences were read rightly seven times: a man who preys on
+travellers, a killer who works as a porter and a stalker were marked, and a mercenary
+captain, an assassin sent after a tyrant, a detective nine years after one killer and a
+lighthouse keeper were not. Seven is enough to see it reads the line as drawn, not to
+say how often it will.
+
 ### A story carried on from what its player read (24 Dec)
 
 The owner played a story through, typing their own moves, and read it end to end: "some

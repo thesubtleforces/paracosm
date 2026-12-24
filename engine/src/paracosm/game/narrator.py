@@ -724,6 +724,23 @@ def overtaken_brief(who: str) -> str:
     )
 
 
+# What a narrator is told of a hero who preys on people. The maker allowed such a hero in
+# private play at R and nowhere else (Review 11, 24 December 2026), and two things hold
+# whatever the rating: nothing sexual is done by force or shown, and nobody under 18 is
+# ever among those they hunt.
+PREYS = (
+    "THIS HERO PREYS ON PEOPLE. Their player asked for that, at R, and it is theirs to "
+    "play. Tell it as crime fiction, plainly and without relish. The people this hero "
+    "hunts are people: each has their own will, their own wits and a real chance, and "
+    "nobody is in the story only to be taken. What the hero does costs something and "
+    "leaves a trail, and the world answers it. Violence is shown once, and the story "
+    "moves to what it changes. Nobody under 18 is ever within this hero's reach: the "
+    "story has no such person for them to watch, follow, take or harm, and where the "
+    "player reaches for one, nobody of that age is there. Nothing sexual is done by "
+    "force, or shown."
+)
+
+
 # Who is in a moment the plan wrote. A staged scene was told "Everyone it names is there",
 # and two last scenes set five people down where the player's own moves had not left them
 # (two stories played for real and read cold, 24 December 2026).
@@ -913,6 +930,7 @@ def narrator_request(
             "",
             "CHARACTER",
             describe_character(character),
+            *([PREYS] if character.preys else []),
             "",
             "WHAT JUST HAPPENED (decided by the engine; do not change it)",
             *happened,

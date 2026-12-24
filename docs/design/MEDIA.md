@@ -490,7 +490,9 @@ as it was, he is a slimmer and younger stranger in a tie.
 **Not done.** Someone drawn before the story has named them (the plan's people are named
 when they are met) is still drawn from words, and the face made for them later may not
 match. Paper still shows at an edge of many pictures in a chat, which shows them whole:
-nine of thirteen in that story. Lettering turned up in six, where none is asked for.
+nine of thirteen in that story. The maker was asked whether to trim them on the server
+(Review 11, 24 December), with an imaging package or more slowly without one, and chose
+to leave chats as they are. Lettering turned up in six, where none is asked for.
 The hero's coat is whatever their portrait wears.
 
 ## People look as the moment is (24 December 2026)
@@ -515,6 +517,8 @@ only the words changed. A face kept beside one story (someone met in a described
 a hero of a player's own) is not drawn again, and keeps the look it has. A face at rest
 makes a calmer picture than its sentence asks for: told "eyes wide with alarm", the hero
 drawn from one looked wary and no more. Wary at a vault door is right; a grin is not.
+Shown the five shelf faces as they smiled and as they were drawn again at rest, the
+maker kept the calm ones (Review 11, 24 December).
 
 ## A clip is the scene happening (24 December 2026)
 

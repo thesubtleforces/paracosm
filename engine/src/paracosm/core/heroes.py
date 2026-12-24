@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
+from collections.abc import Mapping
 from dataclasses import asdict, replace
 from typing import TYPE_CHECKING, Any
 
@@ -24,6 +26,7 @@ from paracosm.game.heroes import (
     borrowed,
     hero_from,
     hero_request,
+    preys,
 )
 from paracosm.game.models import CampaignState, Character
 from paracosm.game.text import clean_prose, count_words
@@ -66,6 +69,34 @@ def _name(face: str) -> str:
     return "" if face.partition(":")[0] == COMING else face
 
 
+# The rating a story plays at when its hero is one who preys on people, and stays at.
+# The maker's choice (Review 11, 24 December 2026): such a hero is for private play with
+# R turned on, and never for the default rating or a table. A table offers nobody's own
+# hero, and a hero is made in a chat of one's own, so what is left to hold is the rating:
+# a story begun as them is begun at R, by a button that says so, and is kept there.
+PREYS_AT = "R"
+
+# A hero made before there was such a mark carries none. Who they are, in the writer's own
+# phrase, is read for it: someone who is one of these, and is not after one.
+_IS_ONE = re.compile(
+    r"\b(?:predator|serial\s+killer|murderer|stalker|kidnapper|strangler|poisoner|preys\s+on)\b",
+    re.IGNORECASE,
+)
+_AFTER_ONE = re.compile(
+    r"\b(?:hunt|track|catch|chas|stop|pursu|investigat|surviv|escap|haunt)\w*", re.IGNORECASE
+)
+
+
+def marked(kept: Mapping[str, Any]) -> bool:
+    """Whether a kept hero is one who preys on people: as their writer said, or, for one
+    made before writers were asked, as their own phrase says."""
+    said = kept.get("preys")
+    if said is not None:
+        return said is True
+    concept = str(kept.get("concept") or "")
+    return bool(_IS_ONE.search(concept)) and not _AFTER_ONE.search(concept)
+
+
 # What a made hero is announced under when the sentence was somebody's, and the sentence
 # that says so.
 MADE_OF = {"real": "own.made_real", "story": "own.made_story"}
@@ -93,7 +124,7 @@ class Heroes:
         return Character(
             seat="a", name=kept["name"], concept=kept["concept"], look=kept["look"],
             stats=dict(kept["stats"]), inventory=list(kept["inventory"]),
-            hp=kept["hp_max"], hp_max=kept["hp_max"],
+            hp=kept["hp_max"], hp_max=kept["hp_max"], preys=marked(kept),
         )  # fmt: skip
 
     # -- their face ----------------------------------------------------------------------------
@@ -193,7 +224,8 @@ class Heroes:
     def _keep(self, player_id: str, hero: Character, sentence: str) -> None:
         whole = asdict(hero)
         kept = {
-            key: whole[key] for key in ("name", "concept", "look", "stats", "inventory", "hp_max")
+            key: whole[key]
+            for key in ("name", "concept", "look", "stats", "inventory", "hp_max", "preys")
         }
         with self.svc.db.tx() as conn:
             old = self._letting_go(conn, player_id)
@@ -299,6 +331,7 @@ class Heroes:
             try:
                 hero = hero_from(result.data)
                 whose = borrowed(result.data)
+                hero.preys = preys(result.data)
                 break
             except HeroTooYoung:
                 return None, "own.grown"
@@ -314,7 +347,14 @@ class Heroes:
             # Counted, without the sentence or the name: how often it is asked is worth
             # knowing, and whose it was is nobody's business but the player's.
             self.svc.events.log("hero.borrowed", player_id=action.player_id, whose=whose)
+        if hero.preys:
+            self.svc.events.log("hero.preys", player_id=action.player_id)
         return hero, MADE_OF.get(whose, "own.made")
+
+    def rated(self, hero: Character) -> str:
+        """What is said of a hero who preys on people wherever they are shown or offered:
+        where they may be played, and how their story is told. "" for anyone else."""
+        return self._t("own.preys", name=hero.name.split()[0]) if hero.preys else ""
 
     def card(self, hero: Character, key: str = "own.yours") -> str:
         """A hero of the player's own, in the Game Master's words."""
@@ -383,7 +423,10 @@ class Heroes:
             # typed while a story is open is a move in it. Either way nothing is waited
             # for: they are told how to say it in one message.
             text = self.card(hero) if hero is not None else self._t("own.ask")
-            return self._says(f"{text}\n\n{self._t('own.how')}")
+            rated = self.rated(hero) if hero is not None else ""
+            return self._says(
+                "\n\n".join(part for part in (text, rated, self._t("own.how")) if part)
+            )
         store.meta_set("awaiting", AWAITING)
         return self._says(
             self._t("own.ask"), force_reply=True, placeholder=self._t("own.placeholder")
@@ -464,6 +507,8 @@ class Heroes:
         if key in NOT_THEIRS:
             # Said in a sentence, as the content policy promises: the hero is the game's own.
             words.insert(0, self._t(NOT_THEIRS[key]))
+        if hero.preys:
+            words.append(self.rated(hero))
         open_story = self.engine._open_story(store)
         if open_story is not None and open_story[1].seats:
             # A story keeps the hero it began with. Told "yours now, in any story", a

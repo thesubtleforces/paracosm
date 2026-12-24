@@ -813,9 +813,13 @@ class AppFrontend:
     def own_hero(self, hero: Character) -> dict[str, Any]:
         """A player's own hero, as the app shows them."""
         best, what = best_at(self.svc.strings, hero.stats)
+        means = self._t("hero.means", name=hero.name.split()[0], stat=best, what=what)
+        # Someone who preys on people is played at R, and whoever is about to choose them
+        # is told so where they choose.
+        rated = self._t("hero.at_r", name=hero.name.split()[0]) if hero.preys else ""
         return {
             "name": hero.name, "concept": hero.concept, "look": hero.look, "best": best,
-            "means": self._t("hero.means", name=hero.name.split()[0], stat=best, what=what),
+            "means": " ".join(part for part in (means, rated) if part),
             "items": list(hero.inventory),
         }  # fmt: skip
 

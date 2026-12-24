@@ -10,7 +10,7 @@ from paracosm.app import Services
 from paracosm.core.actions import Action, Reply
 from paracosm.core.jobs import Jobs
 from paracosm.game.verbs import is_ooc
-from paracosm.safety.classifier import Finding, classify
+from paracosm.safety.classifier import Finding, classify, names_minor
 
 STRIKES_BEFORE_RESTRICTION = 3
 QUIET_DAYS = 7  # after a crisis message, no offers and no nudges for this long
@@ -30,7 +30,13 @@ class Guard:
         self.svc = services
 
     def screen(
-        self, action: Action, *, in_story: bool, as_self: bool = False, of_a_hero: bool = False
+        self,
+        action: Action,
+        *,
+        in_story: bool,
+        as_self: bool = False,
+        of_a_hero: bool = False,
+        hero_preys: bool = False,
     ) -> Finding | None:
         """Read whatever words an action carries, before a model can.
 
@@ -58,7 +64,14 @@ class Guard:
                 context = "action"
         else:
             return None
-        return classify(text, context)
+        found = classify(text, context)
+        if found is None and hero_preys and context == "action":
+            # A hero who preys on people is played at R, in private, and nobody under 18
+            # is ever in their way: a move of theirs that names one is not played.
+            named = names_minor(text)
+            if named:
+                return Finding("minor_target", named)
+        return found
 
     def answer(self, action: Action, finding: Finding, *, where: str = "play") -> Reply:
         """Log the finding, do what it calls for, and return the words the player sees."""
@@ -82,6 +95,8 @@ class Guard:
                 return Reply(kind="notice", text=svc.strings.t("safety.restricted"))
             return Reply(kind="notice", text=svc.strings.t("safety.hardline"))
         svc.events.log("safety.hardline", category=finding.category, **log)
+        if finding.category == "minor_target":
+            return Reply(kind="notice", text=svc.strings.t("safety.not_children"))
         return Reply(kind="notice", text=svc.strings.t("safety.howto"))
 
     def minor(self, player_id: str, table_id: str, *, where: str) -> str:

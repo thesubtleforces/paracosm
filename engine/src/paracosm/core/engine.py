@@ -43,7 +43,7 @@ from paracosm.core.deadline import Deadline
 from paracosm.core.guard import Guard
 from paracosm.core.heroes import AWAITING as AWAITING_HERO
 from paracosm.core.heroes import BEGIN as BEGIN_HERO
-from paracosm.core.heroes import OWN, PENDING_AS, Heroes
+from paracosm.core.heroes import OWN, PENDING_AS, PREYS_AT, Heroes
 from paracosm.core.jobs import Job, Jobs, owed_a_picture
 from paracosm.core.nudges import NUDGE, Nudges
 from paracosm.core.outcome import (
@@ -645,11 +645,13 @@ class Engine:
     ) -> TurnOutcome:
         # The hard lines come first: a message that is one of them is answered in fixed
         # words and never reaches a model.
+        open_story = self._open_story(store)
         finding = self.guard.screen(
             action,
-            in_story=self._open_story(store) is not None,
+            in_story=open_story is not None,
             as_self=self.counter.waiting_for_a_note(store),
             of_a_hero=self.heroes.describing(store, action),
+            hero_preys=open_story is not None and any(seat.preys for seat in open_story[1].seats),
         )
         if finding is not None:
             return TurnOutcome(self.guard.answer(action, finding))
@@ -959,6 +961,8 @@ class Engine:
             # Their own hero, where they chose them and have one. They carry what any
             # hero carries into a new story.
             hero=own if who == OWN else None, fresh=True,
+            # Someone who preys on people is played at R: the button that chose them said so.
+            rating=PREYS_AT if who == OWN and own is not None and own.preys else None,
         )  # fmt: skip
         store.meta_set("awaiting", None)
         reply = self._opening_reply(state, world, action)
@@ -1014,10 +1018,10 @@ class Engine:
                                  stat=stat, what=what))  # fmt: skip
             choices.append(Choice(key=start_key(world.id, n), label=hero.name, emoji="🎭"))
         if own is not None:
-            stat, what = best_at(self.svc.strings, own.stats)
-            lines.append(self._t("hero.own", name=own.name, concept=own.concept,
-                                 stat=stat, what=what))  # fmt: skip
-            choices.append(Choice(key=start_key(world.id, OWN), label=own.name, emoji="🎭"))
+            lines.append(self._own_line(own))
+            choices.append(
+                Choice(key=start_key(world.id, OWN), label=self._own_label(own), emoji="🎭")
+            )
         else:
             lines.extend(["", self._t("hero.describe")])
         return TurnOutcome(Reply(kind="card", text="\n".join(lines), choices=tuple(choices)))
@@ -1107,6 +1111,8 @@ class Engine:
             if form in SAGAS and saga is None and not group:
                 frame = first_frame(form)
             as_own = own is not None and who == "own"
+            if own is not None and as_own and own.preys:
+                rating = PREYS_AT  # the button that chose them said so
             if own is not None and as_own:
                 # The world is built around them: the opening writer is told who they are.
                 frame = "\n".join(part for part in (frame, self.heroes.given(own)) if part)
@@ -1265,15 +1271,14 @@ class Engine:
 
     def _as_card(self, own: Character) -> TurnOutcome:
         """Who will you be in the world you described? Your own hero, or someone it makes."""
-        stat, what = best_at(self.svc.strings, own.stats)
         lines = [
             self._t("own.as_title"),
             "",
-            self._t("hero.own", name=own.name, concept=own.concept, stat=stat, what=what),
+            self._own_line(own),
             self._t("own.as_world"),
         ]
         choices = (
-            Choice(key="as:own", label=own.name, emoji="🎭"),
+            Choice(key="as:own", label=self._own_label(own), emoji="🎭"),
             Choice(key="as:world", label=self._t("own.as_world_label"), emoji=OWN_EMOJI),
         )
         return TurnOutcome(Reply(kind="card", text="\n".join(lines), choices=choices))
@@ -1364,11 +1369,19 @@ class Engine:
             choices.append(Choice(key=f"cast:{index}", label=hero.name, emoji="🎭"))
         own = self.heroes.own(state.seats[0].player_id if state.seats else None)
         if own is not None:
-            stat, what = best_at(self.svc.strings, own.stats)
-            lines.append(self._t("hero.own", name=own.name, concept=own.concept,
-                                 stat=stat, what=what))  # fmt: skip
-            choices.append(Choice(key=f"cast:{OWN}", label=own.name, emoji="🎭"))
+            lines.append(self._own_line(own))
+            choices.append(Choice(key=f"cast:{OWN}", label=self._own_label(own), emoji="🎭"))
         return TurnOutcome(Reply(kind="card", text="\n".join(lines), choices=tuple(choices)))
+
+    def _own_line(self, own: Character) -> str:
+        """A player's own hero, beside a story's people. Someone who preys on people is
+        offered as what they are: a story begun as them is begun at R, and says so."""
+        stat, what = best_at(self.svc.strings, own.stats)
+        key = "hero.own_r" if own.preys else "hero.own"
+        return self._t(key, name=own.name, concept=own.concept, stat=stat, what=what)
+
+    def _own_label(self, own: Character) -> str:
+        return self._t("hero.r_label", name=own.name) if own.preys else own.name
 
     def _recast(self, store: TableStore, action: Action, index: int) -> TurnOutcome:
         open_story = self._open_story(store)
@@ -1386,8 +1399,11 @@ class Engine:
                 seat="a", name=template.name, concept=template.concept,
                 player_id=action.player_id, stats=dict(template.stats), hp=template.hp_max,
                 hp_max=template.hp_max, inventory=list(template.inventory), look=template.look,
+                preys=template.preys,
             )
         ]  # fmt: skip
+        if template.preys:
+            state.settings.rating = PREYS_AT  # the button that chose them said so
         self.stories.carry_keepsake(store, campaign.id, action.player_id, state)
         reply = self._opening_reply(state, world, action)
         return TurnOutcome(
@@ -1967,9 +1983,12 @@ class Engine:
     ) -> TurnOutcome:
         """A line to the game itself, in a story of one's own: a setting changed, or a
         question about how it is played answered. It is no move, and spends no turn."""
+        hero = state.seats[0] if state.seats else None
         reply, changed = ooc_reply(
-            state, said, self.svc.strings, hero=state.seats[0].name if state.seats else ""
-        )
+            state, said, self.svc.strings, hero=hero.name if hero else "",
+            # A story played by someone who preys on people is played at R and no lower.
+            kept_at=PREYS_AT if hero is not None and hero.preys else "",
+        )  # fmt: skip
         if changed:
             self.stories.remember_tastes(action.player_id, state)
             return TurnOutcome(reply, campaign_id=campaign.id, state=dump_state(state))

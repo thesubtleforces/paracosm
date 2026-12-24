@@ -2985,3 +2985,4 @@ utc,line,kind,role,model,tokens_in,tokens_out,tokens_cached,tokens_reasoning,cos
 2026-12-24T21:02:11Z,prompt_tuning,manual,,,0,0,0,0,0.330600,0,"24 Dec: The Glass Ledger played again by a pressing player, after the last scene was changed"
 2026-12-24T21:23:16Z,prompt_tuning,manual,,,0,0,0,0,0.004000,0,"24 Dec: a last move that was read backwards, put to two referees again 23 times"
 2026-12-24T21:23:45Z,prompt_tuning,manual,,,0,0,0,0,-0.001500,0,24 Dec: the entry above was a little over what the 23 calls cost
+2026-12-24T22:07:37Z,prompt_tuning,manual,,,0,0,0,0,0.000600,0,"24 Dec: seven sentences put to the hero writer, to see which it marks as preying on people"

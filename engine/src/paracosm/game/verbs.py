@@ -299,11 +299,13 @@ def ooc_reply(
     max_rating: str = "R",
     hero: str = "",
     may_change: bool = True,
+    kept_at: str = "",
 ) -> tuple[Reply, bool]:
     """Handle a line to the game itself: a setting to change, or a question about how it
     is played. ``hero`` is whom the asker is playing. Someone who may change nothing (at
-    a table, anyone but its host) is still answered. Returns the reply and whether state
-    changed."""
+    a table, anyone but its host) is still answered. ``kept_at`` is the one rating this
+    story may be played at, where its hero is someone who is played at no other. Returns
+    the reply and whether state changed."""
     text = message.lower()
     if hero and _ABOUT_HERO_RE.search(text):
         return Reply(kind="notice", text=strings.t("ooc.hero", hero=hero)), False
@@ -342,6 +344,9 @@ def ooc_reply(
                 wanted = rating
                 break
         if wanted is not None:
+            if kept_at and wanted != kept_at:
+                said = strings.t("ooc.rating_kept", hero=hero, rating=kept_at)
+                return Reply(kind="notice", text=said), False
             if RATINGS.index(wanted) > RATINGS.index(max_rating):
                 wanted = max_rating
             state.settings.rating = wanted

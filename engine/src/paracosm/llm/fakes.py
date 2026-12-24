@@ -530,6 +530,7 @@ def fake_hero(request: LLMRequest) -> dict[str, Any]:
             if "from the film" in sentence.lower()
             else "none"
         ),
+        "preys": "preys on" in sentence.lower(),
     }
 
 

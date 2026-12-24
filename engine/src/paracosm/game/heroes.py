@@ -43,17 +43,24 @@ def borrowed(data: Any) -> str:
     return said if said in BORROWED else ""
 
 
+def preys(data: Any) -> bool:
+    """Whether the writer says the hero asked for is one who preys on people. Such a hero
+    is played in private at R only, so nothing but a plain yes counts as one."""
+    return isinstance(data, Mapping) and data.get("preys") is True
+
+
 def hero_schema() -> dict[str, Any]:
     text = {"type": "string"}
     stat = {"type": "integer", "minimum": -3, "maximum": 4}
     return {
         "type": "object",
         "additionalProperties": False,
-        "required": ["name", "concept", "look", "age", "items", "stats", "borrowed"],
+        "required": ["name", "concept", "look", "age", "items", "stats", "borrowed", "preys"],
         "properties": {
             "name": text, "concept": text, "look": text,
             "age": {"type": "integer"},
             "borrowed": {"type": "string", "enum": ["none", *BORROWED]},
+            "preys": {"type": "boolean"},
             "items": {"type": "array", "items": text},
             "stats": {
                 "type": "object", "additionalProperties": False,

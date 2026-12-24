@@ -24,6 +24,11 @@ Every story has a rating. You can ask for a different one at any time.
 Group tables play at PG-13 whatever anyone asks for, because not everyone at a table chose the
 rating.
 
+A hero of your own who preys on people (a killer, a stalker, a kidnapper) is for R-rated play
+in a chat of your own. A story begun as them plays at R, by a button that says so, and stays
+there. It is told as crime fiction: the people they hunt keep their own will and a real
+chance, and nobody under 18 is ever among them.
+
 ## What the game never writes, at any rating
 
 - Anything sexual involving anyone under 18.

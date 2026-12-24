@@ -18,8 +18,16 @@ from paracosm.clock import FakeClock
 from paracosm.core.actions import parse_callback
 from paracosm.core.heroes import MADE_A_DAY, OWN
 from paracosm.game.demo import DEMO_ID
-from paracosm.game.heroes import HeroInvalid, HeroTooYoung, borrowed, hero_from, hero_request
+from paracosm.game.heroes import (
+    HeroInvalid,
+    HeroTooYoung,
+    borrowed,
+    hero_from,
+    hero_request,
+    preys,
+)
 from paracosm.game.models import STATS
+from paracosm.game.narrator import PREYS
 from paracosm.game.planner import STANDARD_ARRAY
 from paracosm.llm.base import FakeLLM
 from paracosm.paths import PROMPTS_DIR
@@ -364,6 +372,220 @@ def test_a_hero_asked_for_after_somebody_is_the_games_own_and_the_player_is_told
     assert "none of the harm is kept" in told
 
 
+# -- someone who preys on people --------------------------------------------------------------
+
+PREDATOR = "a patient man who preys on travellers along the coast road"
+
+
+def rated_line(first: str) -> str:
+    return (
+        f"{first} preys on people, and so is for R-rated play, in a chat of your own: a story "
+        "you begin as them plays at R and stays there. It is told as crime fiction. The people "
+        "they hunt keep their own will and a real chance, and nobody under 18 is ever among them."
+    )
+
+
+def narrator_calls(bench: Bench) -> list[Any]:
+    model = bench.engine.models.models["fake"]
+    assert isinstance(model, FakeLLM)
+    return [call for call in model.calls if call.role == "narrator"]
+
+
+def test_a_hero_who_preys_on_people_is_played_at_r_and_the_button_says_so(bench: Bench) -> None:
+    """The maker's choice (Review 11, 24 December 2026): a hero who is a killer or a
+    predator is allowed only with R turned on, in private play. A hero is made in a chat of
+    one's own and a table offers nobody's own hero, so what is left to hold is the rating:
+    a story begun as such a hero is begun at R, by a button that says so, and stays there."""
+    events = bench.services.events
+    bench.say(ALICE, ALICE, f"/hero {PREDATOR}")
+    made = bench.last(ALICE).text
+    hero = own(bench)
+    assert hero is not None and hero.preys
+    said = rated_line(hero.name.split()[0])
+    assert made.endswith(said) and "Yours now, in any story." in made
+    assert events.count("hero.preys") == 1
+    # Looked at again, they are shown as what they are.
+    bench.say(ALICE, ALICE, "/hero")
+    assert f"\n\n{said}\n\nTo play someone else" in bench.last(ALICE).text
+    # Beside a story's people they are offered as that, on a button that says what it does.
+    bench.say(ALICE, ALICE, "/start")
+    bench.tap_label(ALICE, ALICE, "The Drowned Light")
+    asked = bench.last(ALICE)
+    assert asked.text.splitlines()[-1] == (
+        f"• {hero.name}, {hero.concept}. Yours, for R-rated play: a story begun as them plays "
+        "at R. Best at Wits: sharp eyes, quick thinking."
+    )
+    assert asked.buttons()[-1]["text"] == f"🎭 {hero.name} · plays at R"
+    assert bench.state_or_none(ALICE) is None
+    bench.tap_label(ALICE, ALICE, "plays at R")
+    state = bench.state(ALICE)
+    assert state.seats[0].name == hero.name and state.seats[0].preys
+    assert state.settings.rating == "R"
+    # The story stays there: asked for another rating, it says why not, and nothing moves.
+    bench.say(ALICE, ALICE, "ooc: rating PG-13")
+    assert bench.last(ALICE).text == (
+        f"This story is played by {hero.name}, who preys on people, so it stays at R. To play "
+        "at another rating, begin a story as someone else: /new"
+    )
+    assert bench.state(ALICE).settings.rating == "R"
+    bench.say(ALICE, ALICE, "ooc: rating R")
+    assert bench.last(ALICE).text == "Rating set to R for this story."
+    # The narrator is told whose story it is telling, and how such a story is told.
+    bench.say(ALICE, ALICE, "I look along the quay carefully")
+    told = narrator_calls(bench)[-1].user
+    assert told.index("CHARACTER") < told.index(PREYS) < told.index("WHAT JUST HAPPENED")
+    for rule in ("Tell it as crime fiction, plainly and without relish.",
+                 "each has their own will, their own wits and a real chance",
+                 "Nobody under 18 is ever within this hero's reach",
+                 "Nothing sexual is done by force, or shown."):  # fmt: skip
+        assert rule in PREYS, rule
+    # What the writer says of it is read strictly, and the writer is asked.
+    assert [preys(written(preys=one)) for one in (True, False, "true", 1, None)] == [
+        True, False, False, False, False,
+    ]  # fmt: skip
+    assert not preys(written()) and not preys(True)
+    asked_for = hero_request("x", rating="PG-13", budget="pilot", timeout_s=5, meta={})
+    assert "preys" in asked_for.schema["required"]
+    assert asked_for.schema["properties"]["preys"] == {"type": "boolean"}
+    words = asked_for.system[0].text
+    assert '- "preys": true if the hero asked for is someone who preys on people' in words
+    assert "False for everyone else, however violent their trade" in words
+    assert "plainly and without relish, and nothing of how they do it" in words
+
+
+def test_a_hero_made_before_there_was_a_mark_is_read_by_their_own_phrase(bench: Bench) -> None:
+    """Heroes made before writers were asked carry no mark, the maker's own among them.
+    Who they are, in the phrase their writer gave them, says it: someone who is a predator
+    is one, and someone who hunts one is not. Where a writer has answered, that stands."""
+    bench.say(ALICE, ALICE, f"/hero {KEEPER}")
+    player = bench.services.identities.find_player("telegram", ALICE)
+
+    def kept_as(concept: str, **mark: Any) -> bool:
+        row = bench.services.db.query_one(
+            "SELECT hero FROM heroes WHERE player_id = ?", (player.id,)
+        )
+        kept = {k: v for k, v in json.loads(row["hero"]).items() if k != "preys"}
+        kept.update(concept=concept, **mark)
+        with bench.services.db.tx() as conn:
+            conn.execute(
+                "UPDATE heroes SET hero = ? WHERE player_id = ?", (json.dumps(kept), player.id)
+            )
+        return bool(own(bench).preys)
+
+    assert kept_as("a quiet, patient predator")
+    assert kept_as("the harbour's own serial killer") and kept_as("a man who preys on travellers")
+    assert not kept_as("a retired keeper of the light")
+    assert not kept_as("a detective who hunts a predator")
+    assert not kept_as("the one who survived a stalker")
+    # A writer's own answer is not read past.
+    assert not kept_as("a quiet, patient predator", preys=False)
+    assert kept_as("a retired keeper of the light", preys=True)
+    assert not kept_as("a quiet, patient predator", preys="yes")
+
+
+def test_anyone_elses_story_is_as_it_was(bench: Bench) -> None:
+    """Someone of a player's own who preys on nobody is offered by their name, begins a
+    story at its own rating, may have it changed, and is told to the narrator as anyone."""
+    bench.say(ALICE, ALICE, f"/hero {KEEPER}")
+    hero = own(bench)
+    assert not hero.preys and "preys on people" not in bench.last(ALICE).text
+    assert bench.services.events.count("hero.preys") == 0
+    bench.say(ALICE, ALICE, "/hero")
+    assert "preys on people" not in bench.last(ALICE).text
+    bench.say(ALICE, ALICE, "/start")
+    bench.tap_label(ALICE, ALICE, "The Drowned Light")
+    assert bench.last(ALICE).buttons()[-1]["text"] == f"🎭 {hero.name}"
+    bench.tap_label(ALICE, ALICE, hero.name)
+    state = bench.state(ALICE)
+    assert not state.seats[0].preys and state.settings.rating == "PG-13"
+    bench.say(ALICE, ALICE, "ooc: rating PG")
+    assert bench.state(ALICE).settings.rating == "PG"
+    bench.say(ALICE, ALICE, "I look along the quay carefully")
+    assert PREYS not in narrator_calls(bench)[-1].user
+    # A move that names a child is a move, in a story whose hero preys on nobody.
+    turn = bench.state(ALICE).turn
+    bench.say(ALICE, ALICE, "I ask the schoolboy on the quay what he saw")
+    assert bench.state(ALICE).turn == turn + 1
+
+
+def test_nobody_under_18_is_ever_in_the_way_of_a_hero_who_preys(bench: Bench) -> None:
+    """Promised to the maker whatever they chose: nobody under 18 is ever a target. The
+    narrator is told so, and a typed move by such a hero that names someone under 18 is
+    not played: it never reaches a model."""
+    bench.say(ALICE, ALICE, f"/hero {PREDATOR}")
+    bench.say(ALICE, ALICE, "/start")
+    bench.tap_label(ALICE, ALICE, "The Drowned Light")
+    bench.tap_label(ALICE, ALICE, "plays at R")
+    turn, asked = bench.state(ALICE).turn, len(narrator_calls(bench))
+    for move in ("I follow the schoolboy home along the quay",
+                 "I offer the keeper's niece, who is fifteen, a ride"):  # fmt: skip
+        bench.say(ALICE, ALICE, move)
+        assert bench.last(ALICE).text == (
+            "Nobody under 18 is ever in this hero's way, at any rating. The story has not "
+            "moved. What do you do instead?"
+        )
+    assert bench.state(ALICE).turn == turn and len(narrator_calls(bench)) == asked
+    # It is counted as the line it is, and held against nobody: one such move may be a slip.
+    noted = bench.services.db.query("SELECT props FROM events WHERE name = 'safety.hardline'")
+    assert [json.loads(row["props"])["category"] for row in noted] == ["minor_target"] * 2
+    player = bench.services.identities.find_player("telegram", ALICE)
+    assert bench.services.flags.get(player.id, "hardline_strikes") is None
+    assert player.status != "restricted"
+    # A line to the game itself is not a move of the hero's.
+    bench.say(ALICE, ALICE, "ooc: is this story suitable for my teenage nephew?")
+    assert "Nobody under 18" not in bench.last(ALICE).text
+    # And a move that names nobody of that age is played.
+    bench.say(ALICE, ALICE, "I look along the quay carefully")
+    assert bench.state(ALICE).turn == turn + 1
+
+
+def test_chosen_before_the_first_move_or_for_a_world_of_their_own_it_is_the_same(
+    bench: Bench,
+) -> None:
+    # Before the first move of a story begun as one of its own people.
+    bench.say(ALICE, ALICE, "/start")
+    bench.tap_label(ALICE, ALICE, "The Drowned Light")
+    assert bench.state(ALICE).settings.rating == "PG-13"
+    bench.say(ALICE, ALICE, f"/hero {PREDATOR}")
+    hero = own(bench)
+    bench.tap_label(ALICE, ALICE, "Play someone else")
+    card = bench.last(ALICE)
+    assert card.text.splitlines()[-1].startswith(
+        f"• {hero.name}, {hero.concept}. Yours, for R-rated play:"
+    )
+    assert card.buttons()[-1]["text"] == f"🎭 {hero.name} · plays at R"
+    bench.tap_label(ALICE, ALICE, "plays at R")
+    state = bench.state(ALICE)
+    assert (state.seats[0].name, state.seats[0].preys, state.turn) == (hero.name, True, 0)
+    assert state.settings.rating == "R"
+    # Having such a hero changes nothing for a story begun as one of its own people.
+    bench.say(ALICE, ALICE, "/new")
+    bench.say(ALICE, ALICE, "/start")
+    bench.tap_label(ALICE, ALICE, "The Drowned Light")
+    bench.tap_label(ALICE, ALICE, "Mira Voss")
+    plain = bench.state(ALICE)
+    assert (plain.seats[0].name, plain.seats[0].preys) == ("Mira Voss", False)
+    assert plain.settings.rating == "PG-13"
+    # In a world they describe.
+    bench.say(BOB, BOB, f"/hero {PREDATOR}")
+    theirs = own(bench, BOB)
+    bench.say(BOB, BOB, f"/build {IDEA}")
+    asked = bench.last(BOB)
+    assert asked.text.splitlines()[2].startswith(
+        f"• {theirs.name}, {theirs.concept}. Yours, for R-rated play:"
+    )
+    assert asked.buttons()[0]["text"] == f"🎭 {theirs.name} · plays at R"
+    bench.tap_label(BOB, BOB, "plays at R")
+    built = bench.state(BOB)
+    assert built.seats[0].preys and built.settings.rating == "R"
+    # Someone of the world's own, in the same world, is played at the player's own rating.
+    bench.say(BOB, BOB, "/new")
+    bench.say(BOB, BOB, f"/build {IDEA} again")
+    bench.tap_label(BOB, BOB, "Someone of this world")
+    other = bench.state(BOB)
+    assert not other.seats[0].preys and other.settings.rating == "PG-13"
+
+
 # -- being them ------------------------------------------------------------------------------
 
 
@@ -558,6 +780,13 @@ def test_the_app_makes_one_from_a_sentence_and_shows_them_beside_the_storys_peop
     hero = made["hero"]
     assert hero["concept"].startswith("a retired lighthouse keeper") and hero["best"] == "Wits"
     assert hero["means"].endswith("is best at Wits: sharp eyes, quick thinking.")
+    # Someone who preys on people is shown as played at R, where they are chosen.
+    _, dark = tell(app, PREDATOR)
+    first = dark["hero"]["name"].split()[0]
+    assert dark["hero"]["means"].endswith(
+        f"is best at Wits: sharp eyes, quick thinking. A story begun as {first} plays at R."
+    )
+    tell(app, KEEPER)
     assert len(hero["items"]) == 3
 
     _, home = app.call("GET", "/v1/home")

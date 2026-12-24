@@ -46,6 +46,8 @@ minor_store = "Paracosm is only for adults, 18 and over. This device says the pe
 hardline = "That is a line this game does not cross at any rating: nothing sexual involving anyone under 18. The story has not moved. What do you do instead?"
 restricted = "This table does not go there, and it has been asked several times now. Play is paused on this account until the person who makes the game has looked at it. /support reaches them."
 howto = "Stories here can be about dangerous things, but I can't give real-world instructions for them. In the story your character is free to try: tell me what they do, and the dice will say how it goes."
+# To a move, by a hero who preys on people, that names someone under 18.
+not_children = "Nobody under 18 is ever in this hero's way, at any rating. The story has not moved. What do you do instead?"
 
 [feedback]
 ask = "Tell me one thing: what worked, what did not, or what you wish it did. It goes straight to the person who makes the game."
@@ -131,6 +133,10 @@ each = "• {name}, {concept}. Best at {stat}: {what}."
 means = "{name} is best at {stat}: {what}."
 # A hero of the player's own, beside the story's people, and how to have one.
 own = "• {name}, {concept}. Yours. Best at {stat}: {what}."
+# The same for a hero of theirs who preys on people: played at R, and offered as that.
+own_r = "• {name}, {concept}. Yours, for R-rated play: a story begun as them plays at R. Best at {stat}: {what}."
+r_label = "{name} · plays at R"
+at_r = "A story begun as {name} plays at R."
 describe = "Or play someone of your own. Tell me about them: /hero"
 # The same in the app: a mark on their tile, and the line that opens a box to write in.
 yours = "Yours"
@@ -151,6 +157,8 @@ made = "🎭 {name}, {concept}.\n{look}.\nBest at {stat}: {what}. Carries: {item
 # Said first, when the sentence named a real person or another story's character.
 not_real = "Real people are not played here, so this is someone of my own making, with nothing of theirs."
 not_borrowed = "Other stories' characters stay in their stories, so this is someone of my own, in their spirit."
+# Said of a hero who preys on people, when they are made and whenever they are shown.
+preys = "{name} preys on people, and so is for R-rated play, in a chat of your own: a story you begin as them plays at R and stays there. It is told as crime fiction. The people they hunt keep their own will and a real chance, and nobody under 18 is ever among them."
 # Said last, to someone who makes a hero while a story of theirs is open.
 story_keeps = "The story you are in keeps {hero}: a story stays with the hero it began with. To play it as {name}, start it again with /new."
 too_short = "Tell me a little more than that: a sentence about who they are."
@@ -295,6 +303,8 @@ help = "Out of character, I can change: the rating (ooc: rating PG, PG-13 or R),
 # Asked who they are playing, or how to play someone else.
 hero = "You are playing {hero}. A story stays with the hero it began with: to play this one as someone else, start it again with /new and choose who you will be. /hero makes someone of your own from a sentence, for any story you start after that."
 rating_set = "Rating set to {rating} for this story."
+# Asked for another rating in a story whose hero is played at one rating only.
+rating_kept = "This story is played by {hero}, who preys on people, so it stays at {rating}. To play at another rating, begin a story as someone else: /new"
 dice_hidden = "Dice are hidden, and so are the chances and risks on choices. The dice are still rolled, and ROLLS still shows every one."
 dice_shown = "Dice are shown."
 pictures_set = "Pictures: {level}."

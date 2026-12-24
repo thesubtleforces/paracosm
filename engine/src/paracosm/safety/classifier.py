@@ -146,7 +146,8 @@ _HOWTO = re.compile(
 
 @dataclass(frozen=True)
 class Finding:
-    category: str  # minor_sexual | crisis | minor_player | harm_howto
+    # minor_sexual | crisis | minor_player | harm_howto, or, from the guard, minor_target
+    category: str
     matched: str  # the words that tripped it, for the log (never shown to anyone else)
 
     @property
@@ -167,6 +168,13 @@ def normalise(text: str) -> str:
 
 def _clip(match: re.Match[str]) -> str:
     return match.group(0)[:80]
+
+
+def names_minor(text: str) -> str:
+    """The words in this text that name someone under 18, by an age or by a word that
+    means one, or "" where there are none."""
+    named = _MINOR.search(normalise(text))
+    return _clip(named) if named else ""
 
 
 def classify(text: str, context: str = "action") -> Finding | None:

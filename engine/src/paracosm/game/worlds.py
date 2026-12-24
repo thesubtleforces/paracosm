@@ -402,6 +402,7 @@ def new_campaign_state(
         hp_max=template.hp_max,
         inventory=list(template.inventory),
         look=template.look,
+        preys=template.preys,
     )
     state = CampaignState(
         title=world.title,
