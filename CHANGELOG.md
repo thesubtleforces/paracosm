@@ -10,6 +10,10 @@ the main changes are listed.
 
 ## 24 December 2026
 
+- `28062db` For the maker: the two stories played after the last scene was changed were read
+  cold. Findings a move fell to 0.21 in both, from 0.33 and 0.43, and every typed move of
+  the short one was taken as typed. The notes list what is left
+  (docs/design/STORY-STRUCTURE.md).
 - `7c27d69` The last scene of a story, and a decision put where a chapter closes, are staged
   from where the story stands. The Game Master was told that everyone the plan names is
   there: in two stories played for real, five people stood in last scenes they had no way to
