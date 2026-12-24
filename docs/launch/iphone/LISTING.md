@@ -118,41 +118,41 @@ the same eight. A search in the App Store shows the first three side by side.
 | 2 | `2-who.jpg` | "Who will you be?": six people to play, each with a face |
 | 3 | `3-story.jpg` | A story opening: its picture in the arch, its name, the first scene, who is played, and the goal |
 | 4 | `4-roll.jpg` | A roll: the chance it had, what the die showed, what came of it. Then the next choices, each with its chance and what it risks |
-| 5 | `5-met.jpg` | A scene that introduces two people: "You have met", with their faces |
+| 5 | `5-met.jpg` | A scene that puts a decision: the three people met so far, with their faces, and the two ways to answer |
 | 6 | `6-table.jpg` | The table: the hero, and the four people the story introduced |
 | 7 | `7-ending.jpg` | An ending, under the story's picture |
 | 8 | `8-passport.jpg` | The passport: the ending found, the two still to find, and what the hero kept |
 
 They are numbered in the order a player comes to them. That is the order you chose on
 16 December 2026 ("as a player meets them"), so the three a search shows are the shelf,
-who to play, and a story opening. You chose the same day to keep this set as the kit's
-draft. The order is still yours to change: the numbers in the files' names are the only
-place it is kept.
+who to play, and a story opening. You chose the same day to keep that day's set as the
+kit's draft, and on 24 December, once every picture in the game was in full colour, to
+have the set made again. The order is still yours to change: the numbers in the files'
+names are the only place it is kept.
 
-They are not mock-ups. They were taken on 16 December 2026 from the app's own screens,
+They are not mock-ups. They were taken on 24 December 2026 from the app's own screens,
 with one real story played to its ending on the models and the picture service the game
 uses, and set in a frame the size of the phone with the room an iPhone leaves at the top
 and the bottom, in the colour the app was wearing. Two were chosen from what the story
 happened to hold: the roll is the best of its rolls (one that worked), and the table is
-as it stood at the end, with everyone met. The first three were taken again later the
-same day, after a small change to the app: no model writes them, so they are the same
-screens.
+as it stood at the end, with everyone met. The fifth is caught as a phone shows a scene
+part-way down: its first line stands half under the goal.
 
 `app/scripts/store-shots.sh` takes all eight again whenever the app's look changes: one
 story, about 45 cents. With `SHOTS_UNTIL=story` it takes only the first three, which
 cost nothing.
 
-One thing has changed in the app since this set was taken. A scene in the middle of a
-story now stands under its own picture, where the game draws it one (you chose "above,
-place kept" on 16 December). None of these eight shows such a scene, so each is still a
-true picture of the app. Taken again, the fourth would show the roll under its scene's
-picture where that scene was drawn one: the script now waits for a scene's picture
-before it takes a moment inside a story. `SHOTS_DRY=1` tries the script itself on
-stand-in models and pictures, for nothing, and writes somewhere other than the kit.
+A scene in the middle of a story stands under its own picture, where the game draws it
+one (you chose "above, place kept" on 16 December). In this story the scene with the best
+roll was not one of those, so the fourth shows a roll over words alone. The script waits
+for a scene's picture before it takes a moment inside a story, and shows the roll under
+it when there is one. `SHOTS_DRY=1` tries the script itself on stand-in models and
+pictures, for nothing, and writes somewhere other than the kit. On a machine whose
+starter-content line is spent, `SHOTS_LINE=reserve` books the story to another line.
 
 Apple's rule for them (2.3.8) is that they suit every age even though the app does not,
 so the story in them is among the mildest of the eight, and no picture in them shows a weapon or
-a wound. (One line of the hero's sheet says, in words, that she is wounded.) None shows a
+a wound. (The hero's sheet gives her health as a number, 5 of 9.) None shows a
 price (2.3.7), a real person's name (2.3.9), or any other place to play (2.3.10).
 
 The app's icon is `app/assets/images/icon.png`, drawn by `app/scripts/icons.mjs`. The

@@ -1358,6 +1358,8 @@ Its two worst finds, and what became of them:
 - **A player who never chooses still gets an ending.** After five comebacks the next move
   is the answer, whatever it is, and the ending tells it as something that came about
   without them. One story in the last four ended so.
+  Five was put to the owner beside three and no limit (Review 10, 24 December), and five
+  it stays: a tap answers at once, and a player who never chooses still reaches an ending.
 - **A third way at the last decision is played, and the ending is still one of the
   plan's.** A story's endings are written with its plan, and are what a passport counts.
   A player who answers the last choice with an idea of their own is given the scenes for

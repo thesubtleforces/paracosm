@@ -2944,3 +2944,21 @@ utc,line,kind,role,model,tokens_in,tokens_out,tokens_cached,tokens_reasoning,cos
 2026-12-24T07:11:01Z,media_tests,manual,,,0,0,0,0,0.933000,0,"24 Dec: two more whole stories with every scene pictured, drawn from every shown face (24 pictures, 2 clips)"
 2026-12-24T08:15:25Z,prompt_tuning,manual,,,0,0,0,0,1.257000,0,24 Dec: four whole stories with typed moves on two more rules (a decision waits for its answer; a chapter's last moment is put to the player)
 2026-12-24T08:27:02Z,prompt_tuning,manual,,,0,0,0,0,1.034000,0,"24 Dec: four more whole stories with typed moves, with the referee shown the choices on offer and a chapter's last moment marked for the player"
+2026-12-24T11:19:32Z,reserve,llm,narrator,moonshotai/kimi-k3.1-pro,5955,510,0,0,0.005867,0,
+2026-12-24T11:19:38Z,reserve,llm,narrator,moonshotai/kimi-k3.1-pro,5981,491,0,0,0.005722,0,
+2026-12-24T11:19:44Z,reserve,llm,narrator,moonshotai/kimi-k3.1-pro,6423,720,0,0,0.007687,0,
+2026-12-24T11:19:49Z,reserve,image,consistent,blackforestlabs/flux-3/klein/edit-image,0,0,0,0,0.009000,0,
+2026-12-24T11:19:56Z,reserve,llm,narrator,moonshotai/kimi-k3.1-pro,6616,532,0,0,0.006241,0,
+2026-12-24T11:20:01Z,reserve,llm,narrator,moonshotai/kimi-k3.1-pro,6212,492,0,0,0.005800,0,
+2026-12-24T11:20:08Z,reserve,llm,narrator,moonshotai/kimi-k3.1-pro,6281,608,0,0,0.006748,0,
+2026-12-24T11:20:15Z,reserve,llm,narrator,moonshotai/kimi-k3.1-pro,6715,703,0,0,0.007639,0,
+2026-12-24T11:20:15Z,reserve,image,consistent,blackforestlabs/flux-3/klein/edit-image,0,0,0,0,0.009000,0,
+2026-12-24T11:20:22Z,reserve,image,consistent,blackforestlabs/flux-3/klein/edit-image,0,0,0,0,0.009000,0,
+2026-12-24T11:20:22Z,reserve,llm,narrator,moonshotai/kimi-k3.1-pro,6489,521,0,0,0.006115,0,
+2026-12-24T11:20:28Z,reserve,llm,narrator,moonshotai/kimi-k3.1-pro,6550,690,0,0,0.007485,0,
+2026-12-24T11:20:34Z,reserve,llm,narrator,moonshotai/kimi-k3.1-pro,6466,453,0,0,0.005564,0,
+2026-12-24T11:20:38Z,reserve,image,consistent,blackforestlabs/flux-3/klein/edit-image,0,0,0,0,0.009000,0,
+2026-12-24T11:20:41Z,reserve,llm,narrator,moonshotai/kimi-k3.1-pro,6843,515,0,0,0.006173,0,
+2026-12-24T11:20:50Z,reserve,llm,narrator,anthropic/claude-fable-5.2,2312,537,7899,0,0.118966,1,
+2026-12-24T11:20:57Z,reserve,image,consistent,blackforestlabs/flux-3/klein/edit-image,0,0,0,0,0.009000,0,
+2026-12-24T11:21:03Z,reserve,video,cutscene,minimax/h3-max-turbo/image-to-video,0,0,0,0,0.200000,0,

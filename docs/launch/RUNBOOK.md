@@ -581,8 +581,8 @@ only: no player, and none of anyone's words.
 | The pilot | $18 | | | Not begun: it is your players' |
 | Payment tests | $10 | | | Not begun: it needs your bot and a few Stars |
 | Nightly checks | $6 | $0.06 | | |
-| Kept back | $9 | $0.03 | $0.16 | The second of the two new stories planned again, with its faces and map, once starter content had no room left |
-| **In all** | **$100** | **$42.48** | **$6.79** | **$49.27 spent, $50.73 left** |
+| Kept back | $9 | $0.35 | $0.28 | The second of the two new stories planned again, with its faces and map, once starter content had no room left. And, on 24 December, the App Store's eight screenshots made again in the full-colour look, from one real story (44 cents): you chose that the same day |
+| **In all** | **$100** | **$42.80** | **$6.91** | **$49.71 spent, $50.29 left** |
 
 On 24 December $14 was moved between lines, as the plan allows: $7 out of what was kept
 back and $7 out of the pilot's line, which this build never draws on (your pilot runs on
