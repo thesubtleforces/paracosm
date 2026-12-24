@@ -10,6 +10,12 @@ the main changes are listed.
 
 ## 24 December 2026
 
+- `1fcee6d` The App Store's eight screenshots are made again in the full-colour look, from
+  one real story played through the app. They are a draft for the maker to approve, as
+  before. And a decision a player answers with something else still comes back five times:
+  the maker chose that over three and over no limit.
+- `1fcee6d` For the maker: the seed budget stands at 49.71 dollars spent of 100. The
+  screenshots' story cost 44 cents, on the line kept back.
 - `449c660` For the maker: paracosm story pack sends you your newest story as one file, in
   your own chat with the bot, to attach for whoever builds the game. In it: every scene as
   you read it, what the game decided behind each, and every picture and clip with the words
