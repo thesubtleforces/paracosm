@@ -10,6 +10,53 @@ the main changes are listed.
 
 ## 24 December 2026
 
+- `9852ff9` A story follows from what you last read. The Game Master is now shown the scene
+  you have just read and your move as you typed it, and keeps the whole story in mind, not
+  its last eight scenes. Typing your own moves was where a story stopped making sense:
+  scenes that did not follow, things said twice, laughter in the wrong place.
+- `9852ff9` A decision you answer with something else is come back to in a few lines. It is
+  no longer staged again from the start, with everyone arriving and saying their piece a
+  second time.
+- `9852ff9` Something you carry is found by whatever you call it (the logbook, for the
+  keeper's logbook), and a thing the scene has just shown you can be used. A hero had been
+  told that turning a key they were holding cannot happen in this world.
+- `9852ff9` When a chapter closes or time runs out before you have done its work, the story
+  still moves on, and now tells how: who comes, what gives way, what is taken out of your
+  hands. It used to do the thing you had been making ready for in half a sentence.
+- `9852ff9` An ending keeps your hero's part as you played it. It no longer has them choose
+  what you did not, or forget what you had them promise.
+- `9852ff9` A scene's words have more room. One turn in a hundred was lost, with the dice
+  said to be dropped, when the Game Master ran past its limit.
+- `9852ff9` For the maker: sixteen whole stories were played on the real models by a player
+  that types its own moves, and an independent reader was given twelve of them unlabelled.
+  Places a careful reader would stop: 1.23 a move before, 0.46 now. What it still found, and
+  what is not settled, is in docs/design/STORY-STRUCTURE.md.
+- `3ded4e2` Pictures are in full colour, with people and things drawn clearly. The styles
+  that printed in two inks hid the scene. All five styles keep their own hand, and a story's
+  own colours now lean its palette. The eight stories' opening pictures and their
+  forty-eight heroes' faces are drawn again.
+- `3ded4e2` A picture fills its frame. Every picture is painted to its edges and runs a
+  little past its frame, so no margin shows. In the app a scene's picture is drawn at the
+  arch's own shape, with its people whole and in the middle, and a story's own picture is
+  the same wide shape everywhere it is shown.
+- `3ded4e2` The people in a picture are the people whose faces you have been shown. Your
+  hero is drawn from the face you chose them by, and whoever else the scene names from
+  theirs, three in a picture at most. A face is put on one person and no other: a wall of
+  soldiers had all been drawn as the hero. (On plans that keep characters recognisable.)
+- `3ded4e2` A clip plays what happens. It is told what its picture shows, how the scene
+  ended, and that it is to move. It used to be asked for small movements, and that is what
+  it gave: a hand, a shift of light.
+- `3ded4e2` No name the story knows is sent to whoever draws or films a scene: each person
+  is put in by their look. A clip had only the heroes' names taken out.
+- `3ded4e2` For the maker: this update draws your server's own faces of the people in each
+  story, and its maps, again in the new look, by itself: about four cents a story on your
+  picture key. Until it has, a scene is drawn from words for anyone whose face is not there.
+  A story already begun keeps the style it began in.
+- `0902a44` For the maker: the seed budget's statement is brought up to today
+  (docs/launch/RUNBOOK.md). The work after your first play-through spent $10.20 of it:
+  $46.98 of $100 is spent in all. Fourteen dollars were moved between lines, seven of them
+  out of the pilot's line, which this build never draws on. 24 cents was a slip of the
+  build's own, and is marked as one.
 - `f7ff2c3` For the maker: the fix just before this one added a rule to every one of the
   game's files. On a file in which an older version had once written the same entry twice,
   that rule would have stopped the file opening. Such a file is now tidied and opened as
