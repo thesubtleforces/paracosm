@@ -18,7 +18,7 @@ from paracosm.core.outcome import HELD_ROLL, TurnOutcome
 from paracosm.core.stories import campaign_id_for
 from paracosm.game.chronicle import chronicle_text, ending_title, file_name
 from paracosm.game.models import CampaignState, dump_state, load_state
-from paracosm.game.pacing import quest_text, status_line
+from paracosm.game.pacing import latest, quest_text, status_line
 from paracosm.game.spine import Spine
 from paracosm.game.text import shorten
 from paracosm.game.verbs import look_reply
@@ -219,7 +219,7 @@ class Shelf:
             lines.append(status_line(state) or self._t("saves.turn", turn=state.turn))
             lines.append(self._t("quests.goal", goal=state.goal))
         if state.recap.strip():
-            lines.extend(["", self._t("saves.previously", recap=shorten(state.recap, 400))])
+            lines.extend(["", self._t("saves.previously", recap=shorten(latest(state), 400))])
         choices: list[Choice] = []
         if not state.ended:
             if row.id == active:

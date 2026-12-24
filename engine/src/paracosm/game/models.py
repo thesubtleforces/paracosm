@@ -7,9 +7,10 @@ bounded changes and code decides which of them happen.
 from __future__ import annotations
 
 import dataclasses
+import re
 import types
 import typing
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, TypeVar, get_args, get_origin, get_type_hints
 
@@ -83,6 +84,45 @@ MAX_INVENTORY = 12
 # its answer, one way or the other (``pacing``): it is not open any more.
 SETTLED = "settled:"
 MAX_ITEM_NAME = 40
+
+# Words that say nothing of which thing is meant: "my lamp" is "the storm lamp".
+_LITTLE_WORDS = frozenset(
+    ["a", "an", "the", "my", "your", "his", "her", "their", "its", "our", "of", "own", "old", "s"]
+)
+
+
+def item_words(text: str) -> frozenset[str]:
+    """The words that say which thing is meant, whatever the case or the punctuation."""
+    return frozenset(re.findall(r"[a-z0-9]+", text.lower())) - _LITTLE_WORDS
+
+
+def carried_as(named: str, inventory: Sequence[str]) -> list[str]:
+    """The things a hero carries that a few words could mean: the one of that very name,
+    or else every one whose name holds those words or is held in them.
+
+    A player says "the logbook" of "the keeper's logbook" and "my lamp" of "storm lamp", and
+    the referee is asked to name a thing as the player did. Matched letter for letter, a
+    hero was told three times running that turning a key they were holding "cannot happen
+    in this world" (a real story, 24 December 2026)."""
+    plain = " ".join(named.lower().split())
+    exact = [item for item in inventory if " ".join(item.lower().split()) == plain]
+    if exact:
+        return exact[:1]
+    words = item_words(named)
+    if not words:
+        return []
+    return [
+        item for item in inventory
+        if (theirs := item_words(item)) and (words <= theirs or theirs <= words)
+    ]  # fmt: skip
+
+
+def one_thing(named: str) -> str:
+    """The first thing of a list of things. A scene earns one thing at most, and a narrator
+    that wrote two into the one place ("brass lamp key, coil of rope") left a hero
+    carrying a single thing of that name, which no words for either half could find."""
+    return re.split(r"\s*[,;]\s*", named.strip(), maxsplit=1)[0].strip()
+
 
 # A table of several players. A round closes this long after its first move, or at once
 # when everyone present has moved.

@@ -2000,9 +2000,14 @@ class Engine:
         player = self.svc.identities.get_player(action.player_id)
         turns_chapter = direction.chapter_closed and direction.mode == "scene"
         put = direction.decisions if direction.mode in STAGED else None
+        # The move in the player's own words, where they typed one and it was refereed as
+        # a move in the story (a number typed for a choice is that choice).
+        said = action.text if res.check.source == "referee" else ""
         request = narrator_request(
             state, spine, character, res, direction.directives, mode=direction.mode,
-            turn=turns_chapter, decisions=put, budget=self.line_for(player),
+            turn=turns_chapter, decisions=put, said=said, again=direction.again,
+            overtaken=direction.overtaken,
+            budget=self.line_for(player),
             timeout_s=deadline.allow(NARRATOR_SECONDS, reserve=0.5),
             meta={**meta, "finishing": True},
         )  # fmt: skip
@@ -2020,7 +2025,7 @@ class Engine:
                 return validate_scene(
                     result.data, state=state, spine=spine, character=character, res=res,
                     mode=direction.mode, revealed=direction.directives, lenient=skip > 0,
-                    turn=turns_chapter, decisions=put,
+                    turn=turns_chapter, decisions=put, again=direction.again,
                 )  # fmt: skip
             except SceneInvalid as bad:
                 last = bad.reason

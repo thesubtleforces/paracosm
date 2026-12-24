@@ -20,6 +20,7 @@ from paracosm.game.narrator import (
     FINALE_WORDS_MAX,
     MAX_WHO,
     REFUSE_LABEL,
+    SCENE_TOKENS,
     TURN_WORDS_MAX,
     WORDS_MAX,
     SceneInvalid,
@@ -2623,7 +2624,7 @@ def test_the_scene_that_puts_an_early_choice_is_asked_for_and_checked_as_a_final
     assert "moment" in request.schema["properties"]
     assert request.meta["context"]["flag_keys"] == ["spared_brine"]
     assert request.meta["context"]["mode"] == "crossroads"
-    assert request.max_tokens == 1200  # the room of a staged scene, not of a plain one
+    assert request.max_tokens == SCENE_TOKENS[1]  # the room of a staged scene, not of a plain one
     # Whoever the chapter's closing beat names and the player has not met is to be
     # brought in by name, as at a finale: a choice may then name them.
     crowded = an_early_choice()

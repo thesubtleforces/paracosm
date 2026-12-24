@@ -1500,7 +1500,9 @@ class Party:
         put = direction.decisions if direction.mode in STAGED else None
         request = party_request(
             state, spine, acted, direction.directives, held=idle, arrived=arrived,
-            mode=direction.mode, turn=turns_chapter, decisions=put, budget=e.line_for(host),
+            mode=direction.mode, turn=turns_chapter, decisions=put, again=direction.again,
+            overtaken=direction.overtaken,
+            budget=e.line_for(host),
             timeout_s=deadline.allow(NARRATOR_SECONDS, reserve=0.5),
             meta={**meta, "finishing": True},
         )  # fmt: skip
@@ -1517,7 +1519,7 @@ class Party:
                     result.data, state=state, spine=spine, character=acted[0][0],
                     res=acted[0][1], mode=direction.mode, revealed=direction.directives,
                     lenient=skip > 0, party=acted, echo_strict=not retrying,
-                    turn=turns_chapter, decisions=put,
+                    turn=turns_chapter, decisions=put, again=direction.again,
                 )  # fmt: skip
             except SceneInvalid as bad:
                 last = bad.reason

@@ -11,7 +11,15 @@ from collections.abc import Mapping
 from typing import Any
 
 from paracosm.game.mechanics import Check
-from paracosm.game.models import DIFFICULTIES, RISKS, STATS, CampaignState, Character
+from paracosm.game.models import (
+    DIFFICULTIES,
+    RISKS,
+    STATS,
+    CampaignState,
+    Character,
+    carried_as,
+    item_words,
+)
 from paracosm.game.spine import Spine
 from paracosm.llm.base import LLMRequest, SystemBlock
 from paracosm.paths import PROMPTS_DIR
@@ -19,6 +27,7 @@ from paracosm.schema import SchemaError, validate
 
 REFEREE_KINDS = ("action", "question", "rest", "out_of_scope")
 MAX_PLAYER_TEXT = 600
+LAST_SCENE_CHARS = 1800  # how much of the scene the player is answering is shown with it
 
 
 class RefereeInvalid(ValueError):
@@ -102,11 +111,16 @@ def referee_request(
     objectives = state.open_objectives()
     flags = open_flags(state)
     threat = state.scene.threat
+    # What the player is answering. The referee was given one sentence of where things
+    # stood: it could not tell what the scene had put in front of the hero, and judged a
+    # move on something the scene had shown as a move on nothing.
+    read = state.scene.last_narration.strip()[-LAST_SCENE_CHARS:]
     parts = [
         "SCENE",
         f"Location: {state.scene.location or 'unknown'}",
         f"Situation: {state.scene.summary or 'the story has just begun'}",
         f"Threat present: {threat.name} ({threat.tier})" if threat else "Threat present: none",
+        *(["", "THE SCENE AS THE PLAYER HAS JUST READ IT", read] if read else []),
         "",
         "CHARACTER",
         describe_character(character),
@@ -148,6 +162,14 @@ def referee_request(
     )
 
 
+def shown(item: str, state: CampaignState) -> bool:
+    """Whether the scene the player has just read speaks of this thing. What a scene showed
+    is there to be used: a cape the hero was handed in it is not yet in their pack, and is
+    no less in their hands."""
+    words = item_words(item)
+    return bool(words) and words <= item_words(state.scene.last_narration)
+
+
 def check_from_ruling(
     data: Any, state: CampaignState, character: Character, seq: int
 ) -> Check | None:
@@ -172,8 +194,8 @@ def check_from_ruling(
     attack = bool(data["attack"]) and threat is not None and kind == "action"
     impossible = bool(data["impossible"])
     item = str(data["uses_item"]).strip()
-    if item and item.lower() not in {i.lower() for i in character.inventory}:
-        impossible = True  # the plan leans on something the character does not have
+    if item and not carried_as(item, character.inventory) and not shown(item, state):
+        impossible = True  # the plan leans on something that is neither carried nor there
 
     rolls = kind == "action" and not impossible and data["roll"] != "none"
     stat: str | None = None

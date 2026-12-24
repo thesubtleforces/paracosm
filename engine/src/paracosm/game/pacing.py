@@ -16,8 +16,14 @@ from paracosm.game.places import mark_place, place_index, place_now, same_place
 from paracosm.game.saga import place
 from paracosm.game.spine import Ending, FlagSpec, Spine, SpineChapter
 
-MAX_RECAP_SENTENCES = 8
-MAX_RECAP_CHARS = 1100
+# The story so far, a sentence a scene: what the narrator is given to stay true to, and
+# what RECAP shows. Eight sentences were kept, and a story of twenty scenes was written to
+# its end by a narrator that knew only its last third: read end to end, late scenes
+# contradicted early ones. A whole story of the usual length is kept now. A long one still
+# loses its oldest lines, which its arcs' own summaries hold.
+MAX_RECAP_SENTENCES = 36
+MAX_RECAP_CHARS = 4800
+LATEST_SENTENCES = 3  # how much of it a card of the story shows: where it was left
 STALL_TURNS = 2  # turns without progress before the world pushes
 STALL_TURNS_SEASONED = 3  # for players who have finished a story before
 MAX_FINALE_BEATS = 3  # a story's last decisions are put in at most this many scenes
@@ -38,6 +44,13 @@ class Direction:
     pushed: bool = False
     # In a staged scene (``STAGED``): the tracked choices it puts to the player, by key.
     decisions: list[str] = field(default_factory=list)
+    # The staged scene puts a decision the player has already read being put: it is come
+    # back to, not staged a second time.
+    again: bool = False
+    # The story has moved on without waiting for the hero: a chapter closed with its work
+    # undone, or the clock ran out. How they come to where the scene has them is then told
+    # in full, and never as something they did.
+    overtaken: bool = False
 
 
 def chapter_count(state: CampaignState) -> int:
@@ -133,8 +146,15 @@ def come_to(state: CampaignState, spine: Spine | None, location: str) -> str:
     return place
 
 
+def latest(state: CampaignState) -> str:
+    """Where a story was left: the last few sentences of what has happened in it."""
+    lines = [line for line in state.recap.split("\n") if line.strip()]
+    return "\n".join(lines[-LATEST_SENTENCES:])
+
+
 def update_recap(state: CampaignState, sentence: str) -> None:
-    """Keep a short rolling memory of what happened, oldest lines dropping off."""
+    """Keep the story so far, a sentence a scene, the oldest lines dropping off a story
+    longer than is kept."""
     sentence = sentence.strip()
     if not sentence:
         return
@@ -183,6 +203,7 @@ def advance(
         # A question asked at the finale is answered there. It is nobody's answer to the
         # decision, so the decision still stands and nothing ends.
         out.mode = "finale"
+        out.again = True
         out.decisions = live_flags(state, spine)
         state.notes["finale_put"] = len(out.decisions)
         out.directives.append(
@@ -196,6 +217,7 @@ def advance(
         # A question asked where a choice has been put is answered there. It is nobody's
         # answer to the choice, so the choice still stands and the chapter stays open.
         out.mode = "crossroads"
+        out.again = True
         out.decisions = [waiting.key]
         out.directives.append(
             "The decision stands. Answer inside the moment, then put the same decision "
@@ -242,6 +264,7 @@ def advance(
         for skipped in state.chapters[state.chapter : -1]:
             skipped.closed = True
         out.chapter_closed = True
+        out.overtaken = True
         state.chapter = len(state.chapters) - 1
         final = state.chapters[-1]
         final.turn_limit = final.turns_used + 1
@@ -262,6 +285,7 @@ def advance(
             # The story does not wait: what was left undone is resolved by events, at a cost.
             for objective in chapter.objectives:
                 objective.done = objective.total
+            out.overtaken = True
             out.directives.append(
                 "Events overtake the hero: " + (_push(state, plan) or
                 "what they were seeking is forced into the open, at a cost to them.")
@@ -293,6 +317,7 @@ def advance(
                     f"Time is all but gone: {clock_text(state)}. This is the last moment."
                 )
             if aside:
+                out.again = True
                 out.directives.append(
                     "The finale stands. The action above was not an answer to it: show what "
                     "it did, in the same place with the same people, then put the same "
@@ -451,6 +476,7 @@ def _crossroads(state: CampaignState, spine: Spine | None, res: Resolution, out:
         chapter.turn_limit = chapter.turns_used + 1
         plan = spine.chapter(state.chapter)
         if passed_by:
+            out.again = True
             out.directives.append(
                 "The decision stands. The action above was not an answer to it: show what "
                 "it did, in the same place with the same people, then put the same "
