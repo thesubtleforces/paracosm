@@ -10,6 +10,14 @@ the main changes are listed.
 
 ## 24 December 2026
 
+- `b2a2d3a` A hero of your own who preys on people (a killer, a stalker, a kidnapper) is for
+  R-rated play, in a chat of your own. You are told so when they are made. Beside a story's
+  people they are offered on a button that reads "plays at R": a story begun as them is
+  begun at R and stays there. It is told as crime fiction, and nobody under 18 is ever in
+  such a hero's way: a typed move that names one is not played. A hero made before this
+  update is read by who their own description says they are.
+- `b2a2d3a` For the maker, from Review 11: the five shelf faces drawn at rest are kept, and
+  pictures in a chat are left as they are (the paper's edge is not trimmed).
 - `28062db` For the maker: the two stories played after the last scene was changed were read
   cold. Findings a move fell to 0.21 in both, from 0.33 and 0.43, and every typed move of
   the short one was taken as typed. The notes list what is left
