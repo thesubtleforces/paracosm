@@ -10,6 +10,35 @@ the main changes are listed.
 
 ## 24 December 2026
 
+- `2634364` Where a chapter turns, the story gets there from where the scene stands. A
+  chapter's planned way out used to be laid over the scene as it was written before anything
+  was played: someone could be in two places a scene apart, or gone between two sentences.
+  Six readers found it in a story of the owner's own. Read cold after the change, two
+  stories turned four chapters with nobody misplaced.
+- `2634364` The Game Master keeps track, from scene to scene, of where everyone and
+  everything is (a note of its own, never shown), and shows it when the clock has moved. A
+  thing your move takes is yours whenever the move worked, roll or no roll.
+- `2634364` A move you type is played as you typed it: your own verb, nobody and nowhere you
+  did not name, nothing made milder. Read cold, 11 of 12 and 17 of 21 typed moves were taken
+  as typed, where 6 of 11 had been.
+- `2634364` At a decision, a yes that comes with a condition is a yes, a no said by a way
+  that cannot work is still a no, and nothing you type is taken as turning down a decision
+  the scene has not put to you.
+- `2634364` A question about the game ("how do I play as someone else?") is answered however
+  you type it: alone or at a table, with "ooc:" or without, and with a slip of a letter in
+  it ("occ:"). It used to be taken for a move in the story.
+- `2634364` A hero you ask for after a real person, or after somebody else's character, is
+  made as an original of the game's own, and you are told so. Made while a story is open,
+  you are told that story keeps the hero it began with, and how to play as the new one.
+- `2634364` Pictures: someone a scene describes without naming is drawn from their own face.
+  A story's last picture is drawn from its people's faces where your plan keeps faces. The
+  sentence a picture is drawn from says who is in it first, and is no longer cut short.
+- `2634364` The longer clip (the 22-second kind) holds its camera still, and each thing that
+  happens in it begins sooner. Made for real for the first time, a clip of this kind zoomed
+  in until both its people had left the picture. Made again from the same still, she works
+  the lock, rises and goes through the door, and he ducks after her.
+- `2634364` For the maker: the seed budget stands at 53.64 dollars spent of 100. Three
+  dollars moved from the pilot's line to prompt tuning.
 - `0c1a419` In a scene you step into, the button for the one thing to do now asks the world
   in the spelling its model acts on. It asked in the world's own spelling ("attack"), which
   the model does nothing with: the owner pressed it on a real phone and nothing happened.
