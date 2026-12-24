@@ -1620,14 +1620,23 @@ with no account in or just before the two last scenes.
 | --- | --- | --- | --- |
 | Breaks a scene, on the stricter count | 1.24 | 0.92 and 0.81 | 0.64 and 0.48 |
 | Major and clear breaks a scene | 0.50 | 0.33 and 0.14 | 0.14 and 0.10 |
-| Breaks of the worst kind | 2 | 2 and 0 | 0 and 0 |
+| Breaks of the worst kind, on that count | 2 | 2 and 0 | 0 and 0 |
+| The cold reader's findings a move | 0.32 | 0.33 and 0.43 | 0.21 and 0.21 |
+| Typed moves taken as typed | 6 of 11 | 11 of 12 and 17 of 21 | 14 of 14 and 25 of 29 |
+| A decision asked again after it had been answered | Twice | Never | Never |
 | People placed with no account at a chapter's turn or in the last scene | The villain, three times | 5, all in the last scenes | None |
 
-What is left, by that reader's own list: a clock whose lines in the telling do not agree
-with each other (an hour named twice, a deadline that arrives before its hour), one
-thread of nine scenes that came to nothing, one line given to the wrong speaker at a
-climax, and one ending. The cold reader's report on this round was not in when this was
-written.
+The cold reader, of the short one: "the first of the thirty-two in which a pressing
+player gets through with nothing taken, softened or undone." Of the long one: it holds
+for twenty-eight of its twenty-nine moves, its last scene "for the first time, staged
+from where the story stood". They stand sixth and eighth of the thirty-two stories read
+on that bar, where the first round stood fourteenth and eighteenth.
+
+What is left, by the two readers' own lists: a clock whose lines in the telling do not
+agree with each other (an hour named twice, a deadline that arrives before its hour),
+one thread of nine scenes that came to nothing, one line given to the wrong speaker at
+a climax, a line under a scene that read "Out of your hands" for a place the hero was
+standing in, and one ending, which both readers put first.
 
 **The ending, and a typed answer read twice.** At the last decision of the second story
 the player handed the thing over whole. The referee marked the move as breaking it, and
