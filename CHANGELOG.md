@@ -10,6 +10,11 @@ the main changes are listed.
 
 ## 24 December 2026
 
+- `f7ff2c3` For the maker: the fix just before this one added a rule to every one of the
+  game's files. On a file in which an older version had once written the same entry twice,
+  that rule would have stopped the file opening. Such a file is now tidied and opened as
+  before. Found before any update was run; none of this build's own twenty-one files was
+  like that.
 - `87a3589` A hero who has no face (made while pictures were paused, or before your plan
   drew faces) is drawn theirs when you next begin a story as them. It used to be drawn only
   at the moment they were made, or never.
