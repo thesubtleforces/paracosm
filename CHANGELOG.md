@@ -10,6 +10,15 @@ the main changes are listed.
 
 ## 24 December 2026
 
+- `449c660` For the maker: paracosm story pack sends you your newest story as one file, in
+  your own chat with the bot, to attach for whoever builds the game. In it: every scene as
+  you read it, what the game decided behind each, and every picture and clip with the words
+  whoever made it was given. Your own stories only, and no key, account or address inside.
+  paracosm story lists your stories, to pack an older one.
+- `449c660` A story played before this version packs with its words, its rulings and its
+  pictures. What each picture was asked for, and how each scene was steered, are written
+  down from this version on. Fetching pictures back from Telegram is tried against a
+  stand-in only: the first pack on a real machine is its first real try.
 - `f012ad3` The line under a scene no longer says a chapter's work was done when events did
   it for you. It keeps the count you reached (1 of 2 breaches held), or reads Missed for a
   single task. It had read 2 of 2 breaches held over a gate that had just been driven in.
