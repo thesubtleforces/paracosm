@@ -31,7 +31,7 @@ from paracosm.app import Services
 from paracosm.core.actions import Action
 from paracosm.core.jobs import MAX_ATTEMPTS, PICTURE, Job, RetryLater
 from paracosm.core.stories import TASTE_PICTURES
-from paracosm.game.models import CampaignState, load_state
+from paracosm.game.models import CampaignState, Character, load_state
 from paracosm.game.narrator import planned
 from paracosm.game.spine import Spine
 from paracosm.llm.costs import BudgetExceeded
@@ -39,12 +39,14 @@ from paracosm.media import faces, maps, styles
 from paracosm.media.config import MediaConfig, Piece, load_media
 from paracosm.media.fal import Fal, MediaError, MediaRefused
 from paracosm.media.prompts import (
+    COVER,
     beat_prompt,
     clip_prompt,
     closing_words,
     map_prompt,
     picture_prompt,
     portrait_prompt,
+    without_names,
 )
 from paracosm.net import HttpError, HttpTimeout, HttpUnreachable, fetch_bytes
 from paracosm.paths import WORLDS_DIR
@@ -75,6 +77,9 @@ KEPT_BEATS = ("opening", "ending")  # the pictures of a story that are kept with
 # clip stands in for its picture, which is shown only if the clip does not come. On a
 # screen that draws a scene under its picture, the picture is part of the page.
 ONE_PIECE = ("telegram",)
+# How many faces one picture is drawn from: its hero's and two more. Three people in one
+# picture were each kept apart by the picture model; more were not tried.
+MAX_FACES_IN_FRAME = 3
 HELD = "held"  # a picture made and not shown: its clip is to be shown in its place
 PORTRAIT_KEY = "portrait:"  # a table's note of the portrait kept for a story
 
@@ -118,6 +123,10 @@ class Studio:
         # the kept file's name, the address its front end shows. A platform that keeps
         # what it is sent (Telegram) has none, and is handed the vendor's own link.
         self.keeps: dict[str, Callable[[str, str], str]] = {}
+        # The frame a platform stands a scene's picture in, by the frame's name
+        # (``prompts.SEATED``), where it has one: the picture is then drawn at that
+        # frame's shape and told how to sit in it. A chat shows a picture whole.
+        self.frames: dict[str, str] = {}
         self.fetch = fetch_bytes  # how a made file is fetched, to be kept
         # The longer cutscene, made at the video vendor (media/steered.py), where there is
         # a key for it. Tried first where it fits; the short kind is made if it fails.
@@ -543,7 +552,12 @@ class Studio:
         )
         return float(value or 0.0)
 
-    def _image_payload(self, piece: Piece, prompt: str, reference: str = "") -> dict[str, Any]:
+    def _image_payload(
+        self, piece: Piece, prompt: str, reference: str | Sequence[str] = "", frame: str = ""
+    ) -> dict[str, Any]:
+        """What the vendor is sent for one picture. ``frame`` names the frame it will
+        stand in: where the price list gives that frame a size, the picture is drawn at
+        it. ``reference`` is the picture, or the pictures, its people are drawn from."""
         payload: dict[str, Any] = {
             "prompt": prompt,
             "enable_prompt_expansion": False,  # the prompt is the style: it is not rewritten
@@ -551,15 +565,10 @@ class Studio:
             "output_format": "jpeg",
             "num_images": 1,
         }
-        if piece.options.get("aspect_ratio"):
-            payload["aspect_ratio"] = str(piece.options["aspect_ratio"])  # a shape, not a size
-        else:
-            payload["image_size"] = {
-                "width": int(piece.options.get("width", 896)),
-                "height": int(piece.options.get("height", 672)),
-            }
-        if reference:
-            payload["image_urls"] = [reference]
+        payload.update(piece.shape(frame))
+        drawn_from = [reference] if isinstance(reference, str) else list(reference)
+        if any(drawn_from):
+            payload["image_urls"] = [held for held in drawn_from if held]
         return payload
 
     def _portrait(self, job: Job, state: CampaignState) -> str:
@@ -578,6 +587,14 @@ class Studio:
             # Their face is on its way. This one picture is drawn from their look alone:
             # a portrait made for the story meanwhile would be a second face for them.
             return ""
+        # One of a story's ready heroes has a face already too: the one the player was
+        # shown where they chose who to play. Their scenes are drawn from that face. A
+        # portrait used to be drawn for the story instead, from the same words, and never
+        # shown: so the hero in every picture was somebody else than the face beside
+        # their name (the owner's first play-through: "the characters don't match").
+        shown = self._ready_face(state, hero)
+        if shown:
+            return shown
         fresh = self.svc.clock.now() - PORTRAIT_FRESH_SECONDS
         row = self.svc.db.query_one(
             "SELECT url FROM media WHERE campaign_id = ? AND kind = 'portrait' AND url IS NOT NULL "
@@ -605,6 +622,64 @@ class Studio:
         self._write(_named(job, "portrait"), "portrait", "made", url=made.url, cost=made.cost)
         self._copy(job, made.url, note=PORTRAIT_KEY + campaign)
         return made.url
+
+    def _hero_in(
+        self, job: Job, state: CampaignState, scene: str, looks: Mapping[str, str]
+    ) -> list[tuple[str, str]]:
+        """The hero's face with how they look, where the hero is in the picture; nothing
+        where they are not. The hero is in a picture whose sentence names them, and in one
+        that names nobody at all (a narrator that says "a sergeant" for the hero). A
+        picture that names others and not the hero is one the hero is looking at: handed
+        the hero's face all the same, the picture model put it on somebody in it."""
+        hero = next((seat for seat in state.players() if seat.look), None)
+        if hero is None:
+            return []
+        named = [name for name in looks if without_names(scene, {name: "named"})[1]]
+        if named and hero.name not in named:
+            return []
+        held = self._portrait(job, state)
+        return [(held, hero.look)] if held else []
+
+    def _ready_face(self, state: CampaignState, hero: Character) -> str:
+        """The face a story's ready hero ships with, as an address that holds the picture
+        itself, or "" where the hero is not one of them or has none."""
+        world = self.engine.worlds.get(state.world_id)
+        for n, ready in enumerate(world.cast if world is not None else []):
+            if ready.name == hero.name and ready.look == hero.look:
+                assert world is not None
+                found = mediastore.whole(self.worlds_dir / world.id / faces.hero_file(n))
+                return _held(*found) if found is not None else ""
+        return ""
+
+    def _faces_in(self, job: Job, state: CampaignState, scene: str) -> list[tuple[str, str]]:
+        """The faces of the people a scene's picture shows, where the player has been
+        shown one: each as an address that holds the picture itself, with how its person
+        looks. A scene was drawn from its hero's portrait and from words for everyone
+        else, and the people in it were then not the people whose faces stand on the
+        story's page. Drawn from all their faces, three people in a picture were each the
+        one in their own face (three scenes, 24 December 2026)."""
+        met = job.payload.get("looks")
+        if not isinstance(met, dict) or self.svc.config.people_faces == faces.OFF:
+            return []
+        home, table_id = self.svc.config.home, job.table_id or ""
+        campaign = str(job.payload.get("campaign") or "")
+        found: list[tuple[str, str]] = []
+        for name, look in met.items():
+            if len(found) >= MAX_FACES_IN_FRAME - 1:
+                break
+            if not look or not without_names(scene, {str(name): str(look)})[1]:
+                continue  # nobody the picture's own sentence names
+            file = faces.face_name(state.style, str(look))
+            # Drawn on this machine when the story's plan was written, or drawn when they
+            # were met and kept beside this story alone.
+            face = mediastore.whole(faces.find(home / "worlds", state.world_id, file))
+            if face is None and table_id and campaign and TableStore.exists(home, table_id):
+                with TableStore(home, table_id, self.svc.clock) as store:  # it only reads
+                    kept = store.meta_get(f"{faces.KEPT_KEY}{campaign}:{file}")
+                face = mediastore.read(home, table_id, campaign, str(kept)) if kept else None
+            if face is not None:
+                found.append((_held(*face), str(look)))
+        return found
 
     def _kept_portrait(self, job: Job) -> str:
         """The portrait kept beside a story, as an address that holds the picture itself,
@@ -827,26 +902,49 @@ class Studio:
         self.engine.record_use(str(payload.get("player") or ""), "pictures", 1, f"media:{job.id}")
         self._write(job, "map", "sent")
 
+    def _looks(self, job: Job, state: CampaignState) -> dict[str, str]:
+        """How everyone a picture or a clip may name looks, by name: those the story has
+        met as their faces show them, and its heroes, whose own look wins. Someone met
+        whom the plan gives no look is here with none, so that their name is taken out
+        of what is sent all the same: no name reaches a picture model, which makes
+        nothing of one, or makes somebody real of it."""
+        met = job.payload.get("looks")
+        looks = {str(k): str(v) for k, v in met.items() if v} if isinstance(met, dict) else {}
+        looks.update({seat.name: seat.look for seat in state.seats if seat.look})
+        for name in state.people:
+            looks.setdefault(name, "")
+        return looks
+
     def _picture(self, job: Job, state: CampaignState, kind: str) -> Made | None:
         scene = str(job.payload.get("scene") or "")
-        looks = {seat.name: seat.look for seat in state.seats if seat.look}
-        met = job.payload.get("looks")
-        if isinstance(met, dict):
-            # Those the story has met, as their faces show them. A hero's own look wins.
-            looks = {**{str(k): str(v) for k, v in met.items() if v}, **looks}
-        prompt = picture_prompt(state.style, scene, looks, rating=state.settings.rating)
+        looks = self._looks(job, state)
+        # A scene's picture is drawn for the frame it will stand in, where the platform
+        # has one. A picture to keep (a story's own, an ending's) is a story's cover, and
+        # is shown in more frames than one.
+        table = self.svc.identities.get_table(job.table_id or "")
+        frame = COVER if kind == "key_art" else self.frames.get(table.platform if table else "", "")
+        role = kind
+        faces_of: list[tuple[str, str]] = []
+        if kind == "consistent":
+            # The hero's face, then the faces of whoever else the picture shows.
+            faces_of = [
+                *self._hero_in(job, state, scene, looks),
+                *self._faces_in(job, state, scene),
+            ]
+            role = "consistent" if faces_of else "picture"
+        prompt = picture_prompt(
+            state.style, scene, looks, rating=state.settings.rating, frame=frame,
+            faces=[look for _, look in faces_of],
+        )  # fmt: skip
         if classify(prompt, "world_prompt") is not None:
             self._write(job, kind, "failed", detail="the prompt was not one to draw")
             self.svc.events.log("media.refused", table_id=job.table_id, kind=kind, why="prompt")
             return None
-        role, reference = kind, ""
-        if kind == "consistent":
-            reference = self._portrait(job, state)
-            role = "consistent" if reference else "picture"
         piece = self.config.piece(role)
         assert piece is not None
+        drawn_from = [held for held, _ in faces_of]
         try:
-            return self._make(job, role, self._image_payload(piece, prompt, reference))
+            return self._make(job, role, self._image_payload(piece, prompt, drawn_from, frame))
         except (MediaError, BudgetExceeded) as exc:
             self._gave_up(job, kind, exc)
             return None
@@ -917,7 +1015,7 @@ class Studio:
             self._write(job, "clip", "skipped", detail="the story had moved on")
             return
         payer = str(job.payload.get("player") or "")
-        looks = {seat.name: seat.look for seat in state.seats if seat.look}
+        looks = self._looks(job, state)
         steered = self.steered if job.table_id else None
         if steered is not None and steered.waiting(job).is_file():
             # Made before the game last stopped, and not yet sent: it is sent now.
@@ -938,8 +1036,15 @@ class Studio:
                 self._send_steered(job, payer)
                 return
             self.engine.jobs.touch(job.id)  # still at work: the short kind takes a while too
+            # What the still shows, and how the scene ended in its own words: a clip is
+            # the scene happening. Words the game would not have drawn are left out, and
+            # the clip is made from what its picture was made from.
+            scene, then = str(job.payload.get("scene") or ""), str(job.payload.get("then") or "")
+            prompt = clip_prompt(scene, looks, then)
+            if then and classify(prompt, "world_prompt") is not None:
+                prompt = clip_prompt(scene, looks)
             payload = {
-                "prompt": clip_prompt(str(job.payload.get("scene") or ""), looks),
+                "prompt": prompt,
                 "image_url": str(job.payload.get("still") or ""),
                 "duration": int(piece.options.get("seconds", 5)),
                 "resolution": str(piece.options.get("resolution", "768P")),

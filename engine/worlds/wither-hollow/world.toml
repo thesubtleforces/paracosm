@@ -16,7 +16,7 @@ tone = "gothic chiller, candlelit and uneasy, more dread than gore"
 # these words follow it into every picture, a face included: so they name colours and
 # light, and nothing that could be drawn.
 house = "ink"
-style = "candle amber against deep violet shadow"
+style = "amber against deep violet shadow"
 
 # The story's own colours: the app wears them while it is played. Each is read
 # against the others before it is used, and a set whose words could not be read is

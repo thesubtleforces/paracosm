@@ -25,6 +25,7 @@ from paracosm.core.heroes import COMING, FACE_WAIT_SECONDS, OWN
 from paracosm.core.jobs import Job
 from paracosm.core.stories import TASTE_PICTURES
 from paracosm.game.demo import DEMO_ID
+from paracosm.media import styles
 from paracosm.media.studio import OWN_FACE_JOB, PICTURE_JOB, PRIORITY
 from paracosm.net import HttpError
 from paracosm.store import mediastore
@@ -113,7 +114,7 @@ def test_on_a_plan_that_keeps_characters_their_face_is_drawn_once_when_they_are_
     # is theirs), the look, and never the name.
     assert cast.vendor.asked_for() == [PORTRAIT]
     (asked,) = cast.vendor.prompts()
-    assert asked.startswith("Gouache illustration on textured paper")
+    assert asked.startswith(styles.HOUSE["gouache"] + ". A bust portrait")
     assert ADULT in asked and hero["look"] in asked and "Natural skin tones." in asked
     assert hero["name"] not in asked and hero["name"].split()[0] not in asked
     assert ("own_face", "sent") in cast.rows()

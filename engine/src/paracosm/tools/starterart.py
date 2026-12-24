@@ -41,12 +41,16 @@ from paracosm.media import faces as people
 from paracosm.media import maps
 from paracosm.media.config import MediaConfig, Piece
 from paracosm.media.fal import Fal, MediaError, MediaRefused
-from paracosm.media.prompts import map_prompt, picture_prompt, portrait_prompt
+from paracosm.media.prompts import COVER, map_prompt, picture_prompt, portrait_prompt
 from paracosm.media.studio import OPENING_FILE, _url_of
 from paracosm.safety.classifier import classify
 
 MAX_WIDTH = 1280
 QUALITY = 86
+# A story's own picture is asked for painted to its edges, and one in eight still came
+# back with the thin border of a print round it. In the app the border falls outside the
+# frame (the bleed); a chat shows the picture whole. So a sliver is cut from every side.
+OPENING_TRIM = 0.02  # of each side
 # A face is shown small, and there are six to a story: it is kept small. It is shown in
 # an arch, cut to the arch's edge, so the edge of the paper or the print it was drawn on
 # is trimmed away first: a hand-made style draws its own margins. Nothing is trimmed from
@@ -121,12 +125,13 @@ def _draw(
 ) -> bytes:
     """One picture from the vendor, as it came. Raises when none can be had, or when the
     line it would be booked to has no room for it."""
+    # The shape the game itself asks for a piece at. This tool once asked for a size of
+    # its own, of a model that takes a shape and not a size: left to choose, the model drew
+    # eight stories' own pictures in five shapes, two of them tall, and a tall picture in
+    # the wide frame a story opens under showed its middle two fifths.
     payload = {
         "prompt": prompt,
-        "image_size": {
-            "width": int(piece.options.get("width", 1024)),
-            "height": int(piece.options.get("height", 768)),
-        },
+        **piece.shape(),
         "enable_prompt_expansion": False,
         "enable_safety_checker": config.safety,
         "output_format": "jpeg",
@@ -175,8 +180,9 @@ def make_starter_art(
             continue
         wanted: list[tuple[str, Any, str, int, int, float]] = []
         if openings:
-            prompt = picture_prompt(world.style, world.opening.picture)
-            wanted.append((OPENING_FILE, key_art, prompt, MAX_WIDTH, QUALITY, 0.0))
+            # A story's own picture stands in the shelf's arch and under its opening.
+            prompt = picture_prompt(world.style, world.opening.picture, frame=COVER)
+            wanted.append((OPENING_FILE, key_art, prompt, MAX_WIDTH, QUALITY, OPENING_TRIM))
         if faces:
             for n, hero in enumerate(world.cast[:MAX_FACES]):
                 if hero.look.strip():  # nobody is drawn from nothing

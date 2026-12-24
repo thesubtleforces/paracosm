@@ -74,6 +74,16 @@ def _read(path: Path | None) -> tuple[bytes, str] | None:
         return None
 
 
+def whole(path: Path | None) -> tuple[bytes, str] | None:
+    """A picture that ships with the game or was drawn beside a plan, read whole, and what
+    kind of file it is. None for one that is not there, is not a file of its own, or is
+    not a picture of the kind its name says."""
+    if path is None or path.suffix[1:] not in TYPES or path.is_symlink() or not path.is_file():
+        return None
+    found = _read(path)
+    return found if found is not None and _is_picture(found[0], path.suffix[1:]) else None
+
+
 def _story_folder(home: Path, table_id: str, campaign_id: str) -> Path | None:
     if not is_id(campaign_id, CAMPAIGN):
         return None

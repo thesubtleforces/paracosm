@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import base64
 import io
 import json
 from collections import deque
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -17,14 +19,43 @@ from paracosm.clock import FakeClock
 from paracosm.config import Config, load_config
 from paracosm.core.jobs import Job
 from paracosm.game.demo import DEMO_ID, demo_spine, demo_world
-from paracosm.game.models import dump_state, load_state
+from paracosm.game.models import Met, dump_state, load_state
+from paracosm.game.spine import SpinePerson
 from paracosm.llm.costs import BudgetExceeded
-from paracosm.media import faces, maps
+from paracosm.media import faces, maps, styles
 from paracosm.media.config import load_media
 from paracosm.media.fal import Fal, MediaRefused, MediaUnavailable
-from paracosm.media.prompts import clip_prompt, picture_prompt, portrait_prompt, short_look
-from paracosm.media.studio import CLIP_JOB, PICTURE_JOB, VOICE_JOB, Studio, _url_of
+from paracosm.media.prompts import (
+    ARCH,
+    COVER,
+    FULL,
+    MAX_CLIP_SCENE,
+    MAX_CLIP_THEN,
+    MAX_PROMPT,
+    MOVES,
+    NEVER,
+    SEATED,
+    clip_prompt,
+    closing_words,
+    drawn_from,
+    in_third_person,
+    map_prompt,
+    picture_prompt,
+    portrait_prompt,
+    short_look,
+    without_names,
+)
+from paracosm.media.studio import (
+    CLIP_JOB,
+    MAX_FACES_IN_FRAME,
+    PICTURE_JOB,
+    VOICE_JOB,
+    Studio,
+    _url_of,
+)
 from paracosm.net import HttpError, HttpUnreachable
+from paracosm.paths import PROMPTS_DIR
+from paracosm.store import mediastore
 from paracosm.store.tables import TableStore
 from paracosm.telegram.client import Upload, _form
 
@@ -178,7 +209,62 @@ def test_a_prompt_is_style_then_scene_then_looks_then_never_and_holds_no_name() 
     assert prompt.index("No text, no lettering") > prompt.index("frowns")
     assert prompt.endswith("Nothing gory, nothing explicit.")
     assert "Nothing gory" not in picture_prompt("ink", "a duel", rating="R")
-    assert len(picture_prompt("s" * 900, "x" * 900)) <= 1400
+    # Where the telling would run past what a prompt may hold, it is the telling that is
+    # cut short. The rules every picture keeps are its last words, whole: cut from the end,
+    # an over-long prompt lost "Nothing gory, nothing explicit" first.
+    long = picture_prompt("s" * 900, "x" * 900)
+    assert len(long) == MAX_PROMPT == 1600
+    assert long.endswith(f" {FULL} {NEVER} Nothing gory, nothing explicit.")
+    face = portrait_prompt("s" * 900, "x" * 900)
+    assert len(face) <= MAX_PROMPT and face.endswith(f" {FULL} {NEVER}")
+
+
+def test_every_picture_is_asked_for_painted_to_its_edges() -> None:
+    """A hand-made picture is as often drawn with room round it, and the room showed as a
+    gap down each side where the picture stood in an arch (the owner's first play-through,
+    24 December 2026)."""
+    assert FULL.startswith("The picture fills the whole frame, painted right to all four edges")
+    for word in ("no border", "no margin", "no frame", "no vignette", "no blank paper"):
+        assert word in FULL, word
+    scene = picture_prompt("ink", "A dark stair")
+    face = portrait_prompt("ink", "a wiry girl with a lantern")
+    hers = portrait_prompt("ink", "a wiry girl with a lantern", hero=False)
+    chart = map_prompt("ink", [("In the very middle", "a white lighthouse on a black rock")])
+    for asked in (scene, face, hers, chart):
+        assert f" {FULL}" in asked, asked
+    # It comes after what is drawn, and before what must never be in a picture.
+    assert scene.index("A dark stair") < scene.index(FULL) < scene.index(NEVER)
+    assert face.index("Plain background") < face.index(FULL) < face.index(NEVER)
+
+
+def test_a_picture_drawn_for_a_frame_is_told_how_to_sit_in_it() -> None:
+    """The owner, of a scene cut to the app's low arch: "the post crop will not have the
+    same center area of focus, we should adjust the aspect ratio for a better positioning
+    in the frame." A picture for a frame is drawn at the frame's shape, and told where its
+    subject goes."""
+    assert set(SEATED) == {ARCH, COVER}
+    plain = picture_prompt("ink", "Two men argue across a table")
+    arch = picture_prompt("ink", "Two men argue across a table", frame=ARCH)
+    cover = picture_prompt("ink", "A bell tower over a village", frame=COVER)
+    assert SEATED[ARCH] not in plain and SEATED[COVER] not in plain
+    assert SEATED[ARCH] in arch and SEATED[COVER] in cover
+    assert "in the middle of the picture, shown whole" in SEATED[ARCH]
+    assert "clear space above their heads" in SEATED[ARCH]
+    assert "clear of the edges and of the corners" in SEATED[COVER]
+    # A story's own picture shows nobody its words do not: its player may choose any of
+    # six heroes, and a stranger drawn into it is none of them.
+    assert "Nobody is in it who is not described." in SEATED[COVER]
+    # After what is drawn, and before the rules every picture keeps.
+    assert arch.index("argue across a table") < arch.index(SEATED[ARCH]) < arch.index(FULL)
+    # A frame the game does not know asks for nothing.
+    assert picture_prompt("ink", "A dark stair", frame="porthole") == picture_prompt(
+        "ink", "A dark stair"
+    )
+    # The frame itself is never described: told of an arch's "rounded upper corners", the
+    # picture came back with its own corners rounded off.
+    for sentence in SEATED.values():
+        for word in ("arch", "round", "frame", "crop", "trim"):
+            assert word not in sentence.lower(), (sentence, word)
 
 
 def test_someone_in_frame_but_unnamed_is_described_and_a_look_is_shortened() -> None:
@@ -190,6 +276,54 @@ def test_someone_in_frame_but_unnamed_is_described_and_a_look_is_shortened() -> 
     assert short_look("an old sailor, one-eyed, with a parrot") == "the old sailor"
     assert "from the chest up" in portrait_prompt("ink", "a wiry girl with a lantern")
     assert "Mira" not in clip_prompt("Mira lifts the lantern", looks)
+
+
+def test_a_clip_is_asked_for_as_the_scene_happening() -> None:
+    """The owner's first play-through: "anything that's motion doesn't really have any
+    action. It's maybe someone's arm moves or something, or the colors shift." A clip was
+    asked for "slow, small movements: weather, light, breath", and that is what it gave.
+    Six real clips of two stills (24 December 2026): asked for small movements, soldiers at
+    a wall stood still for five seconds; told what happens, the ladder went over."""
+    looks = {"Mira Voss": "a wiry keeper in an oilskin coat"}
+    scene = "Mira Voss stands at the lamp with a lit taper"
+    then = "You climb the last step beside Mira. The lamp catches at last! Light sweeps your reef."
+    asked = clip_prompt(scene, looks, then)
+    # What the still shows, then how the scene ends, then that it is to happen.
+    assert asked.startswith(
+        "a wiry keeper in an oilskin coat stands at the lamp with a lit taper. "
+    )
+    # Someone both parts name is described once, and shortly after that.
+    assert "The hero climb the last step beside the wiry keeper." in asked
+    assert asked.count("a wiry keeper in an oilskin coat") == 1
+    assert "Light sweeps the hero's reef." in asked
+    assert asked.endswith(MOVES)
+    assert asked.index("lit taper") < asked.index("last step") < asked.index(MOVES)
+    assert "people move, act and turn" in MOVES and "One continuous shot, no cuts." in MOVES
+    assert "camera" in MOVES
+    for word in ("Slow", "small movements", "breath"):
+        assert word not in asked, word
+    # No name reaches the vendor, from the scene or from how it ends.
+    assert "Mira" not in asked and "Voss" not in asked
+    # With no ending to tell, the still's own scene is what happens.
+    bare = clip_prompt(scene, looks)
+    assert bare == f"a wiry keeper in an oilskin coat stands at the lamp with a lit taper. {MOVES}"
+    assert clip_prompt(scene, looks, "   ") == bare
+    # Each part has a length, and the last words are always that it is to move.
+    long = clip_prompt("x" * 900, None, "y" * 900)
+    assert len(long) <= MAX_CLIP_SCENE + MAX_CLIP_THEN + len(MOVES) + 2 and long.endswith(MOVES)
+
+
+def test_a_scenes_own_words_are_said_as_someone_watching_would_say_them() -> None:
+    """A scene says "you". A clip's maker is shown a picture with several people in it and
+    cannot know which of them that is."""
+    assert in_third_person("You turn the key, and her hand closes over yours.") == (
+        "The hero turn the key, and her hand closes over the hero's."
+    )
+    assert in_third_person("she hands you your lamp") == "She hands the hero the hero's lamp"
+    assert in_third_person("You steady yourself.") == "The hero steady the hero."
+    # Words that only hold the letters are left alone.
+    assert in_third_person("The young yeoman and the bayou") == "The young yeoman and the bayou"
+    assert in_third_person("") == ""
 
 
 # -- the studio, at a table ------------------------------------------------------------------------
@@ -389,6 +523,69 @@ def test_the_player_sets_the_pace_and_can_turn_pictures_off(table: Table) -> Non
     assert len(table.media(ALICE)) == 4
 
 
+def scene_bodies(table: Table) -> list[dict[str, Any]]:
+    """What the vendor was sent for each picture asked of it, oldest first."""
+    return [s["body"] for s in table.vendor.sent if s["method"] == "POST"]
+
+
+def test_a_scenes_picture_is_drawn_at_the_shape_of_the_frame_it_will_stand_in(
+    table: Table,
+) -> None:
+    """A chat shows a picture whole, and it is drawn four by three. Where a platform
+    stands a scene's picture in a frame of its own (the app's low arch), the picture is
+    drawn at that frame's shape and told how to sit in it: drawn four by three and cut to
+    the arch, it lost its top and bottom fifths, and the heads of the people in it."""
+    table.plan(ALICE, "resident")
+    table.begin(ALICE)
+    table.bench.say(ALICE, ALICE, "ooc: more pictures")
+    table.vendor.will("picture", "picture")
+    table.bench.tap(ALICE, ALICE, 0)
+    (chat,) = scene_bodies(table)
+    assert chat["image_size"] == {"width": 896, "height": 672}
+    assert SEATED[ARCH] not in chat["prompt"] and FULL in chat["prompt"]
+
+    # The same table, on a platform that says its scenes stand in the arch.
+    assert table.studio.frames == {}
+    table.studio.frames["telegram"] = ARCH
+    table.bench.tap(ALICE, ALICE, 0)
+    framed = scene_bodies(table)[-1]
+    assert framed["image_size"] == {"width": 1216, "height": 544}
+    assert SEATED[ARCH] in framed["prompt"] and FULL in framed["prompt"]
+    # The arch is 100 wide to 45 high, and so, near enough, is the picture.
+    assert abs(1216 / 544 - 100 / 45) < 0.02
+
+
+def test_a_scene_drawn_from_a_portrait_is_drawn_for_its_frame_too(table: Table) -> None:
+    table.plan(ALICE, "worldbuilder")
+    table.studio.frames["telegram"] = ARCH
+    table.begin(ALICE)
+    table.bench.say(ALICE, ALICE, "ooc: more pictures")
+    table.vendor.will("picture", "consistent")  # a portrait, then the scene drawn from it
+    table.bench.tap(ALICE, ALICE, 0)
+    portrait, scene = scene_bodies(table)
+    assert portrait["image_size"] == {"width": 768, "height": 768}  # a face has its own shape
+    assert SEATED[ARCH] not in portrait["prompt"]
+    assert scene["image_size"] == {"width": 1216, "height": 544} and len(scene["image_urls"]) == 1
+    assert SEATED[ARCH] in scene["prompt"]
+
+
+def test_a_frame_the_price_list_has_no_size_for_is_drawn_at_the_usual_one(table: Table) -> None:
+    piece = table.studio.config.piece("picture")
+    assert piece is not None
+    usual = table.studio._image_payload(piece, "a bell")["image_size"]
+    assert usual == {"width": 896, "height": 672}
+    assert table.studio._image_payload(piece, "a bell", frame="porthole")["image_size"] == usual
+    assert table.studio._image_payload(piece, "a bell", frame=ARCH)["image_size"] == {
+        "width": 1216, "height": 544,
+    }  # fmt: skip
+    # A story's own picture is asked for by its shape, which is that of the frames it
+    # stands in: the shelf's, and the wide arch a story opens and ends under.
+    cover = table.studio.config.piece("key_art")
+    assert cover is not None
+    asked = table.studio._image_payload(cover, "a bell", frame=COVER)
+    assert asked["aspect_ratio"] == "16:9" and "image_size" not in asked
+
+
 def test_a_picture_for_a_scene_the_story_has_left_is_neither_made_nor_sent(table: Table) -> None:
     table.plan(ALICE, "resident")
     table.begin(ALICE)
@@ -499,6 +696,256 @@ def test_a_plan_with_consistent_characters_draws_scenes_from_the_heros_portrait(
     assert table.spent() == round(0.008 + 0.009 * 2, 4)
 
 
+HERO_FACE = b"\xff\xd8\xff\xe0 the face a player chose their hero by"
+
+
+def test_a_ready_heros_scenes_are_drawn_from_the_face_the_player_was_shown(
+    table: Table, tmp_path: Path
+) -> None:
+    """The owner's first play-through: "check all the generated images for this run
+    because the characters don't match". A story's ready hero has a face, shown where the
+    player chooses who to play. Their scenes were drawn from a portrait made for the story
+    from the same words, and never shown: in every picture the hero was somebody else
+    than the face beside their name."""
+    (tmp_path / "worlds" / DEMO_ID / faces.hero_file(0)).write_bytes(HERO_FACE)
+    table.plan(ALICE, "worldbuilder")
+    table.begin(ALICE)
+    table.bench.say(ALICE, ALICE, "ooc: more pictures")
+    table.vendor.will("consistent", "consistent")
+    table.bench.tap(ALICE, ALICE, 0)
+    table.bench.tap(ALICE, ALICE, 0)
+    # No portrait is drawn for the story: its hero has a face already.
+    assert table.vendor.asked_for() == ["blackforestlabs/flux-3/klein/edit-image"] * 2
+    shown = "data:image/jpeg;base64," + base64.b64encode(HERO_FACE).decode("ascii")
+    for body in scene_bodies(table):
+        assert body["image_urls"] == [shown]
+    assert table.spent() == round(0.009 * 2, 4)
+    assert faces.hero_file(0) == "hero-1.jpg" and faces.hero_file(5) == "hero-6.jpg"
+
+
+def test_only_a_storys_own_ready_hero_is_drawn_from_a_shipped_face(
+    table: Table, tmp_path: Path
+) -> None:
+    folder = tmp_path / "worlds" / DEMO_ID
+    folder.joinpath(faces.hero_file(0)).write_bytes(HERO_FACE)
+    table.begin(ALICE)
+    state = table.bench.state(ALICE)
+    hero = state.seats[0]
+    assert table.studio._ready_face(state, hero).endswith(base64.b64encode(HERO_FACE).decode())
+    # The second of the cast has no face on this machine.
+    second = demo_world().cast[1]
+    assert table.studio._ready_face(state, replace(hero, name=second.name, look=second.look)) == ""
+    # Someone of the same name who looks otherwise is not the story's ready hero.
+    assert table.studio._ready_face(state, replace(hero, look="somebody else entirely")) == ""
+    # A file that is not a picture, or is a link to one, is no face.
+    folder.joinpath(faces.hero_file(0)).write_bytes(b"not a picture at all")
+    assert table.studio._ready_face(state, hero) == ""
+    folder.joinpath(faces.hero_file(0)).unlink()
+    folder.joinpath("real.jpg").write_bytes(HERO_FACE)
+    folder.joinpath(faces.hero_file(0)).symlink_to(folder / "real.jpg")
+    assert table.studio._ready_face(state, hero) == ""
+    # And a story that is not on the shelf has no ready heroes.
+    state.world_id = "w_described"
+    assert table.studio._ready_face(state, hero) == ""
+
+
+def a_picture_job(table: Table, looks: dict[str, str]) -> Job:
+    campaign = table.bench.store(ALICE).campaign()
+    assert campaign is not None
+    ref = table.svc.identities.table_for("telegram", ALICE, "private")
+    payload = {"campaign": campaign.id, "looks": looks}
+    return Job(
+        id="job_faces", kind=PICTURE_JOB, table_id=ref.id, payload=payload, priority=3, attempts=1
+    )
+
+
+def test_the_people_a_picture_shows_are_drawn_from_their_faces_too(table: Table) -> None:
+    """A scene was drawn from its hero's portrait and from words for everyone else, so the
+    people in it were not the people whose faces stand on the story's page. Drawn from
+    all their faces, three people in one picture were each the one in their own face
+    (24 December 2026)."""
+    table.begin(ALICE)
+    state = table.bench.state(ALICE)
+    brine, nell = demo_spine().people
+    looks = {brine.name: brine.look, nell.name: nell.look}
+    job = a_picture_job(table, looks)
+    held = "data:image/jpeg;base64," + base64.b64encode(STARTER_BYTES).decode("ascii")
+    both = "Aldous Brine bars the stair while Nell Harrow holds up a lantern."
+    # Each face comes with how its person looks: the picture is told whose it is.
+    assert table.studio._faces_in(job, state, both) == [(held, brine.look), (held, nell.look)]
+    # Only those the picture's own sentence names: by their whole name or a part of it.
+    alone = "Brine bars the stair, alone."
+    assert table.studio._faces_in(job, state, alone) == [(held, brine.look)]
+    assert table.studio._faces_in(job, state, "An empty stair in the dark.") == []
+    # Someone whose face was never drawn is drawn from words, as before.
+    stranger = {"Orla Finch": "a tall woman in a red scarf", brine.name: brine.look}
+    job = a_picture_job(table, stranger)
+    argue = "Orla Finch and Aldous Brine argue."
+    assert table.studio._faces_in(job, state, argue) == [(held, brine.look)]
+    # The hero's face and two more are as many as one picture is drawn from.
+    assert MAX_FACES_IN_FRAME == 3
+    third = SpinePerson(name="Ivo Marsh", role="a pilot", look="a lean man in a pea coat")
+    drawn = faces.folder(table.svc.config.home / "worlds", DEMO_ID)
+    (drawn / faces.face_name(state.style, third.look)).write_bytes(STARTER_BYTES)
+    crowd = {**looks, third.name: third.look}
+    job = a_picture_job(table, crowd)
+    everyone = "Aldous Brine, Nell Harrow and Ivo Marsh stand on the gallery."
+    assert len(table.studio._faces_in(job, state, everyone)) == 2
+    # Where the maker has turned people's faces off, none is used.
+    table.svc.config = replace(table.svc.config, people_faces=faces.OFF)
+    assert table.studio._faces_in(a_picture_job(table, looks), state, both) == []
+
+
+def test_a_face_drawn_when_someone_was_met_is_one_a_scene_is_drawn_from(table: Table) -> None:
+    """In a story a player described, a face is drawn when its person is met, and kept
+    beside that story alone. It is found there."""
+    table.begin(ALICE)
+    state = table.bench.state(ALICE)
+    home = table.svc.config.home
+    look = "a tall woman in a red scarf"
+    file = faces.face_name(state.style, look)
+    job = a_picture_job(table, {"Orla Finch": look})
+    campaign = job.payload["campaign"]
+    assert table.studio._faces_in(job, state, "Orla Finch waits at the door.") == []
+    kept = mediastore.keep(home, job.table_id or "", campaign, HERO_FACE, "image/jpeg")
+    assert kept is not None
+    with table.bench.store(ALICE) as store:
+        store.meta_set(f"{faces.KEPT_KEY}{campaign}:{file}", kept)
+    held = "data:image/jpeg;base64," + base64.b64encode(HERO_FACE).decode("ascii")
+    assert table.studio._faces_in(job, state, "Orla Finch waits at the door.") == [(held, look)]
+
+
+def test_the_heros_face_is_handed_over_only_where_the_hero_is_in_the_picture(
+    table: Table, tmp_path: Path
+) -> None:
+    """Handed the hero's face with a picture of someone else, the picture model put it on
+    them: an old man alone at his bench wore the hero's coat and held what the hero
+    carries (a real story, 24 December 2026). The hero is in a picture that names them, and
+    may be in one that names nobody ("a sergeant hauls on the chain")."""
+    (tmp_path / "worlds" / DEMO_ID / faces.hero_file(0)).write_bytes(HERO_FACE)
+    table.begin(ALICE)
+    state = table.bench.state(ALICE)
+    hero = state.seats[0]
+    brine = demo_spine().people[0]
+    looks = {hero.name: hero.look, brine.name: brine.look}
+    job = a_picture_job(table, {brine.name: brine.look})
+    mine = "data:image/jpeg;base64," + base64.b64encode(HERO_FACE).decode("ascii")
+    with_them = f"{hero.name} and Aldous Brine face each other across the stair."
+    assert table.studio._hero_in(job, state, with_them, looks) == [(mine, hero.look)]
+    first = hero.name.split()[0]
+    assert table.studio._hero_in(job, state, f"{first} climbs, alone.", looks) == [
+        (mine, hero.look)
+    ]
+    nobody = "A sergeant hauls on the chain under a cracked portcullis."
+    assert table.studio._hero_in(job, state, nobody, looks) == [(mine, hero.look)]
+    # Someone else, and not the hero: the hero is who is looking.
+    assert table.studio._hero_in(job, state, "Aldous Brine sits alone at his bench.", looks) == []
+    # A hero whose face cannot be had is drawn from words, and the picture is told of no
+    # face: it is not handed an empty one.
+    had = table.studio._portrait
+    table.studio._portrait = lambda job, state: ""  # type: ignore[method-assign]
+    assert table.studio._hero_in(job, state, with_them, looks) == []
+    table.studio._portrait = had  # type: ignore[method-assign]
+    # A hero with no look has no face to be drawn from.
+    state.seats[0] = replace(hero, look="")
+    assert table.studio._hero_in(job, state, with_them, looks) == []
+
+
+def test_a_picture_is_told_whose_face_each_one_is() -> None:
+    """One face and no word about it, and every soldier on a wall was the story's hero."""
+    mira = "a broad-shouldered woman of thirty-five with a black braid, an oilskin coat"
+    kell = "a lean man of fifty in a patched pea coat"
+    one = drawn_from([mira])
+    assert one == (
+        "The reference picture is of one person: the broad-shouldered woman of thirty-five. "
+        "That person is in this picture once. Everyone else in it has a face, hair and build "
+        "of their own."
+    )
+    # Where the picture's sentence names nobody, nothing says the hero is in it.
+    unsure = drawn_from([mira], named=False)
+    assert "If that person is in this picture, they are in it once." in unsure
+    assert "That person is in this picture once." not in unsure
+    two = drawn_from([mira, kell])
+    assert two == (
+        "The reference pictures are of 2 people: the first is the broad-shouldered woman of "
+        "thirty-five; the second is the lean man of fifty. Each is in this picture once, "
+        "with the face, the hair and the clothes of their own reference picture. Everyone "
+        "else in it has a face, hair and build of their own."
+    )
+    assert drawn_from([]) == "" and drawn_from(["", " "]) == ""
+    assert drawn_from([mira, kell, mira, kell, mira]).count(" is the ") == 4
+    # In a prompt it stands with the rules, after what is told and before the frame's.
+    looks = {"Mira Voss": mira, "Tobias Kell": kell}
+    scene = "Mira Voss braces the door while Tobias Kell runs for the stair."
+    asked = picture_prompt("Ink.", scene, looks, rating="R", frame=ARCH, faces=[mira, kell])
+    assert asked.endswith(f"{two} {SEATED[ARCH]} {FULL} {NEVER}")
+    solo = picture_prompt("Ink.", scene, looks, rating="R", faces=[mira])
+    assert solo.endswith(f"{one} {FULL} {NEVER}")
+    empty = "An empty gatehouse at dawn."
+    quiet = picture_prompt("Ink.", empty, looks, rating="R", faces=[mira])
+    assert quiet.endswith(f"{unsure} {FULL} {NEVER}")
+    assert "reference picture" not in picture_prompt("Ink.", scene, looks)
+
+
+def test_a_scene_is_drawn_from_the_faces_of_those_it_names_and_told_whose_they_are(
+    table: Table, tmp_path: Path
+) -> None:
+    """The whole way through: the Game Master's sentence for a picture, the faces found
+    for those it names, the hero's first, and the words that say whose each is."""
+    (tmp_path / "worlds" / DEMO_ID / faces.hero_file(0)).write_bytes(HERO_FACE)
+    table.plan(ALICE, "worldbuilder")
+    table.begin(ALICE)
+    state = table.bench.state(ALICE)
+    hero = state.seats[0]
+    brine = demo_spine().people[0]
+    campaign = table.bench.store(ALICE).campaign()
+    assert campaign is not None
+    ref = table.svc.identities.table_for("telegram", ALICE, "private")
+    mine = "data:image/jpeg;base64," + base64.b64encode(HERO_FACE).decode("ascii")
+    theirs = "data:image/jpeg;base64," + base64.b64encode(STARTER_BYTES).decode("ascii")
+
+    def drawn(sentence: str) -> tuple[list[str], str]:
+        payload = {"campaign": campaign.id, "looks": {brine.name: brine.look}, "scene": sentence}
+        job = Job(
+            id=f"job_{len(table.vendor.sent)}", kind=PICTURE_JOB, table_id=ref.id,
+            payload=payload, priority=3, attempts=1,
+        )  # fmt: skip
+        table.vendor.will("consistent")
+        made = table.studio._picture(job, state, "consistent")
+        assert made is not None
+        body = scene_bodies(table)[-1]
+        return list(body.get("image_urls") or []), str(body["prompt"])
+
+    asked_of_it = (PROMPTS_DIR / "narrator.md").read_text(encoding="utf-8")
+    for said in (
+        "Name everyone in it by the name the story knows them by",
+        "the hero by their own name from CAST when they are in the picture",
+        "No name reaches whoever draws it: each is put in by their own look and their own face",
+        "Someone with no name yet is said by what can be seen of them.",
+        "Say plainly what each thing is, in words a stranger to the story would picture rightly",
+    ):
+        assert said in asked_of_it, said
+
+    both, told = drawn(f"{hero.name} and Aldous Brine face each other across the stair.")
+    assert both == [mine, theirs]
+    assert drawn_from([hero.look, brine.look]) in told and hero.name not in told
+    only_him, told = drawn("Aldous Brine sits alone at his bench.")
+    assert only_him == [theirs] and drawn_from([brine.look]) in told
+    nobody, told = drawn("A lamp burns low on an empty stair.")
+    assert nobody == [mine] and drawn_from([hero.look], named=False) in told
+
+
+def test_a_picture_is_sent_every_face_it_is_drawn_from_and_none_that_is_empty(
+    table: Table,
+) -> None:
+    piece = table.studio.config.piece("consistent")
+    assert piece is not None
+    assert table.studio._image_payload(piece, "x", ["a", "", "b"])["image_urls"] == ["a", "b"]
+    assert table.studio._image_payload(piece, "x", "a")["image_urls"] == ["a"]
+    for nothing in ("", [], [""]):
+        assert "image_urls" not in table.studio._image_payload(piece, "x", nothing)
+
+
 def to_the_ending(table: Table, user: int = ALICE) -> int:
     """Play to the ending with nothing made on the way. Returns how many pieces the chat
     had been sent by then, so that what the ending adds can be told apart."""
@@ -534,6 +981,11 @@ def test_in_a_chat_an_ending_is_shown_by_its_clip_and_not_by_its_picture_as_well
                 if s["method"] == "POST" and "image-to-video" in s["url"])  # fmt: skip
     assert clip["image_url"].startswith("https://v3b.fal.media/")
     assert clip["prompt_expansion_mode"] == "disabled" and clip["duration"] == 5
+    # It is asked for as the scene happening: how the ending ended, in its own words, and
+    # that it is to move. Never for "small movements", which is what a clip then had.
+    ended = closing_words(table.bench.state(ALICE).scene.last_narration)
+    assert ended and in_third_person(ended).split(".")[0] in clip["prompt"]
+    assert clip["prompt"].endswith(MOVES) and "small movements" not in clip["prompt"]
     statuses = [status for _, status in table.rows()]
     assert statuses.count("held") == 1 and ("clip", "sent") in table.rows()
 
@@ -550,6 +1002,84 @@ def test_a_clip_that_cannot_be_made_gives_the_place_back_to_its_picture(table: T
     assert pieces(table, shown) == ["photo"]
     assert ("clip", "failed") in table.rows()
     assert table.spent("video") == 0.0
+
+
+def test_a_clip_whose_ending_words_the_game_would_not_draw_is_made_from_its_picture_alone(
+    table: Table,
+) -> None:
+    """How a scene ends is the narrator's own words, and a clip is now told them. They
+    pass the same check a picture's words pass: where they would not, the clip is asked
+    for with what its picture was drawn from, and is not lost."""
+    table.plan(ALICE, "worldbuilder")
+    to_the_ending(table)
+    until_a_clip_is_asked_for(table)
+    row = table.svc.db.query_one("SELECT * FROM jobs WHERE kind = ? ORDER BY created_at DESC",
+                                 (CLIP_JOB,))  # fmt: skip
+    assert row is not None
+    payload = json.loads(row["payload"])
+    assert payload["then"]  # how the ending ended, carried with the clip's job
+    payload["then"] = "how do I hang myself"  # what the game's own check stops, anywhere
+    job = Job(id=row["id"], kind=CLIP_JOB, table_id=row["table_id"], payload=payload,
+              priority=7, attempts=1)  # fmt: skip
+    table.studio.clip_job(job)
+    clip = next(s["body"] for s in table.vendor.sent
+                if s["method"] == "POST" and "image-to-video" in s["url"])  # fmt: skip
+    assert "hang" not in clip["prompt"]
+    assert clip["prompt"] == clip_prompt(payload["scene"], {})  # the still's scene, and to move
+    assert ("clip", "sent") in table.rows()
+
+
+def test_no_name_the_story_knows_reaches_whoever_draws_or_films_it(table: Table) -> None:
+    """A clip was told its scene with the heroes' names taken out and nobody else's. Once
+    a clip was also told how its scene ended, and a picture's sentence named everyone in
+    it, two real clips went to their maker naming three people (24 December 2026)."""
+    table.plan(ALICE, "worldbuilder")
+    to_the_ending(table)
+    until_a_clip_is_asked_for(table)
+    row = table.svc.db.query_one("SELECT * FROM jobs WHERE kind = ? ORDER BY created_at DESC",
+                                 (CLIP_JOB,))  # fmt: skip
+    assert row is not None
+    brine = demo_spine().people[0]
+    hero = table.bench.state(ALICE).seats[0]
+    payload = json.loads(row["payload"])
+    payload["looks"] = {brine.name: brine.look}
+    payload["scene"] = f"Aldous Brine hauls on the bell rope while {hero.name} holds the lamp."
+    payload["then"] = "Brine lets the rope run through his hands. You set the lamp down."
+    job = Job(id=row["id"], kind=CLIP_JOB, table_id=row["table_id"], payload=payload,
+              priority=7, attempts=1)  # fmt: skip
+    table.studio.clip_job(job)
+    clip = next(s["body"] for s in table.vendor.sent
+                if s["method"] == "POST" and "image-to-video" in s["url"])  # fmt: skip
+    told = clip["prompt"]
+    for name in ("Aldous", "Brine", *hero.name.split()):
+        assert name not in told, name
+    assert told.startswith(f"{brine.look} hauls on the bell rope while {hero.look} holds")
+    assert f"{short_look(brine.look)} lets the rope run" in told
+
+    # Everyone a picture or a clip may name: the heroes, those met as their faces show
+    # them, and anyone met whom the plan gives no look, whose name is taken out as well.
+    state = table.bench.state(ALICE)
+    state.people["Orla Finch"] = Met(place="the stair", chapter=1, order=9)
+    looks = table.studio._looks(job, state)
+    assert looks[brine.name] == brine.look and looks[hero.name] == hero.look
+    assert looks["Orla Finch"] == "" and list(looks)[0] == brine.name
+    job.payload["looks"] = {hero.name: "somebody else's idea of them", "Nobody": ""}
+    again = table.studio._looks(job, state)
+    assert again[hero.name] == hero.look and "Nobody" not in again  # a hero's own look wins
+    job.payload["looks"] = "not a list of looks at all"
+    assert table.studio._looks(job, state)[hero.name] == hero.look
+
+    scene = "Orla Finch waits by the door. Orla turns, and Finch's lamp gutters."
+    assert without_names(scene, looks) == (
+        "someone waits by the door. the same figure turns, and the same figure's lamp gutters.",
+        [],
+    )
+    both = "Orla Finch and Aldous Brine argue; Brine leaves."
+    said, used = without_names(both, looks)
+    assert said == f"someone and {brine.look} argue; {short_look(brine.look)} leaves."
+    assert used == [brine.look]
+    # A picture that names someone with no look, and not the hero, is not of the hero.
+    assert table.studio._hero_in(job, state, scene, looks) == []
 
 
 def test_a_clip_nobody_has_left_gives_the_place_back_to_its_picture(table: Table) -> None:
@@ -615,6 +1145,22 @@ def test_the_top_plan_follows_a_chapters_picture_with_a_clip_out_of_the_same_ten
     assert table.left(ALICE, "cutscenes") == before - 1 and table.spent("video") == 0.20
     clip = next(m for m in reversed(table.bench.tg.bot_messages(ALICE)) if m.media)
     assert clip.text == "🎬 As the chapter closed."
+
+
+def test_a_picture_to_keep_is_drawn_for_the_frames_a_storys_own_picture_stands_in(
+    table: Table,
+) -> None:
+    """An ending's picture on the top plan is one to keep, made by the model that makes a
+    story's own. It is asked for at the shape of the frames such a picture stands in, and
+    told to keep its subject clear of their edges."""
+    table.plan(ALICE, "architect")
+    to_the_ending(table)
+    table.bench.run_jobs()
+    kept = [s["body"] for s in table.vendor.sent
+            if s["method"] == "POST" and s["url"].endswith("flux-3/text-to-image")]  # fmt: skip
+    assert kept, table.vendor.asked_for()
+    assert kept[-1]["aspect_ratio"] == "16:9" and "image_size" not in kept[-1]
+    assert SEATED[COVER] in kept[-1]["prompt"] and SEATED[ARCH] not in kept[-1]["prompt"]
 
 
 def test_a_plan_without_them_gets_a_chapters_picture_and_no_clip(table: Table) -> None:
@@ -835,10 +1381,15 @@ def test_the_starter_pictures_are_made_once_and_kept(table: Table, tmp_path: Pat
     assert table.vendor.asked_for() == ["blackforestlabs/flux-3/text-to-image", portrait, portrait]
     opening, mira, tobias = table.vendor.prompts()
     assert "No text, no lettering" in opening
+    # A story's own picture stands in the shelf's frame and under its opening: it is asked
+    # for at their shape, and told to keep its subject clear of the edges. A face is not.
+    assert SEATED[COVER] in opening and SEATED[COVER] not in mira
+    cover = next(s["body"] for s in table.vendor.sent if s["method"] == "POST")
+    assert cover["aspect_ratio"] == "16:9"
     # A face is asked for in the story's own style, close, and from the hero's own look.
     cast = demo_library().all()[0].cast
     for asked, hero in ((mira, cast[0]), (tobias, cast[1])):
-        assert asked.startswith("Pen and ink drawing with watercolour wash")
+        assert asked.startswith(styles.HOUSE["ink"] + ". The palette leans to ")
         assert "A bust portrait of an adult, from the chest up" in asked
         assert hero.look in asked and hero.name not in asked  # a look, never a name
     assert table.svc.ledger.line("starter_content").used == pytest.approx(0.048 + 2 * 0.008)
@@ -898,12 +1449,12 @@ def test_a_face_is_trimmed_of_its_paper_edge_and_kept_small() -> None:
     assert whole.size == (768, 768) and sum(whole.getpixel((2, 2))) > 700
 
 
-def test_the_tool_trims_the_faces_it_keeps_and_not_the_openings(
+def test_the_tool_trims_the_faces_it_keeps_and_cuts_only_a_sliver_from_the_openings(
     table: Table, tmp_path: Path
 ) -> None:
     pillow = pytest.importorskip("PIL.Image")
     from paracosm.game.demo import demo_library
-    from paracosm.tools.starterart import FACE_WIDTH, make_starter_art
+    from paracosm.tools.starterart import FACE_WIDTH, OPENING_TRIM, make_starter_art
 
     sheet = pillow.new("RGB", (768, 768), (255, 255, 255))
     sheet.paste((20, 30, 60), (62, 62, 706, 706))
@@ -918,8 +1469,12 @@ def test_the_tool_trims_the_faces_it_keeps_and_not_the_openings(
     # Trimmed at its sides, and not at its top: a head was cut there once.
     assert sum(face.getpixel((2, FACE_WIDTH // 2))) < 200
     assert sum(face.getpixel((FACE_WIDTH // 2, 2))) > 700
+    # A story's own picture loses a sliver at every side, top included: the thin border a
+    # print is drawn with, which a chat would show. Nothing like a face's margin.
     opening = pillow.open(worlds / DEMO_ID / "opening.jpg")
-    assert opening.size == (768, 768) and sum(opening.getpixel((2, 2))) > 700
+    cut = round(768 * OPENING_TRIM)
+    assert OPENING_TRIM == 0.02 and opening.size == (768 - 2 * cut, 768 - 2 * cut)
+    assert sum(opening.getpixel((2, 2))) > 700  # what was 62 wide is still there
 
 
 def test_every_starter_world_ships_with_its_opening_picture() -> None:

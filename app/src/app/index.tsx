@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
+import { BLEED } from '@/components/arch';
 import { useAsk } from '@/components/card-screen';
 import { HeroChoice } from '@/components/hero-choice';
 import { ReplyView } from '@/components/reply-view';
@@ -201,7 +202,17 @@ export default function HomeScreen() {
               }>
               <Card style={styles.world}>
                 {world.art ? (
-                  <Image source={{ uri: api.absolute(world.art) }} style={styles.art} accessibilityLabel="" />
+                  // Drawn with the bleed every picture has, so that its own edge is
+                  // outside the frame and never a gap in it.
+                  <View style={styles.art} testID="world-art">
+                    <Image
+                      source={{ uri: api.absolute(world.art) }}
+                      style={styles.artPicture}
+                      resizeMode="cover"
+                      accessibilityLabel=""
+                      testID="world-art-picture"
+                    />
+                  </View>
                 ) : null}
                 <View style={styles.worldText}>
                   {world.genre ? <Muted style={styles.kicker}>{world.genre}</Muted> : null}
@@ -266,7 +277,9 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.raised,
     borderTopLeftRadius: 96,
     borderTopRightRadius: 96,
+    overflow: 'hidden',
   },
+  artPicture: { width: '100%', height: '100%', transform: [{ scale: BLEED }] },
   own: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two + 2 },
   ownWords: { flex: 1, fontFamily: Fonts.sansBold },
   input: {

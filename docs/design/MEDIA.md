@@ -20,8 +20,8 @@ was called for real once and its exchange kept as a test fixture
 | Piece | Made by | Cost | Seen on 12 Dec |
 | --- | --- | --- | --- |
 | Turn art | FLUX 3 Klein, 896×672 | $0.008 | 1 to 2 seconds |
-| The same hero in a new scene | Klein Edit, from the hero's portrait | $0.009 | 2 to 4 seconds |
-| A hero's portrait (never shown) | FLUX 3 Klein, 768×768 | $0.008, once a day per story | 2 seconds |
+| The same people in a new scene | Klein Edit, from the faces of those the picture names: the hero's and up to two more | $0.009 | 2 to 4 seconds |
+| A hero's portrait (never shown) | FLUX 3 Klein, 768×768. Only for a hero with no face already: a story's ready hero is drawn from the face the player chose them by | $0.008, once a day per story | 2 seconds |
 | The face of someone a hero meets | FLUX 3 Klein, 768×768 | $0.008, once | 2 seconds (16 Dec) |
 | The face of a hero a player made of a sentence | FLUX 3 Klein, 768×768 | $0.008, once a hero, counted when it is theirs | 2 to 3 seconds (24 Dec) |
 | A story's map | FLUX 3 Klein, 768×768 | $0.008, once | 2 seconds (23 Dec) |
@@ -196,10 +196,10 @@ What drawing the first 23 showed (16 Dec, 25 cents with the redrawing):
   their look says how old they are.
 - **A palette taken at its word paints skin in it.** In the gouache story of gold and
   turquoise, one woman came back turquoise and another tinted. The three styles that
-  paint in full colour (gouache, ink and wash, pulp cover) now end a face's prompt with
+  painted in full colour (gouache, ink and wash, pulp cover) ended a face's prompt with
   "Natural skin tones." All four were drawn again and came back with skin of their own
-  colour. The two styles that print in two inks draw a face in their inks, which is what
-  they are.
+  colour. The two styles that printed in two inks drew a face in their inks. (Since 24
+  December every style is in full colour, and every face's prompt ends so.)
 - **A look needs its period, here too.** "A kettle helm" came back as a hard hat, "a
   red-lacquered breastplate" as a sleeveless top, and "a youth of seventeen" as a child
   of ten. The plan's writer is now told that whoever draws from a look knows nothing of
@@ -319,17 +319,18 @@ person might have made them (`engine/src/paracosm/media/styles.py`):
 
 | Name | What the picture model is told, word for word |
 | --- | --- |
-| `gouache` | Gouache illustration on textured paper, flat opaque colour, visible brushwork, soft edges, a limited palette |
-| `linocut` | Linocut print, bold carved black lines, two flat ink colours on cream paper, visible gouge marks, slightly out of register |
-| `ink` | Pen and ink drawing with watercolour wash, fine cross-hatching, loose washes of two colours, deckled paper |
-| `print` | Two-colour risograph print, coarse halftone dots, flat overlapping shapes with no gradients, the two inks slightly out of register |
-| `pulp` | Painted pulp paperback cover illustration of the 1950s, dramatic light, saturated oils, slightly worn print texture |
+| `gouache` | Gouache painting, opaque colour, visible brushwork, a full natural palette, figures and objects drawn clearly, fine detail |
+| `linocut` | Hand-coloured woodcut-style illustration, bold carved black lines, many flat colours, figures and objects drawn clearly, fine detail |
+| `ink` | Pen and ink drawing in full watercolour, fine cross-hatching, natural colours, figures and objects drawn clearly, fine detail |
+| `print` | Screen print illustration, crisp ink outlines, flat shapes in six ink colours, fine halftone shading, figures and objects drawn clearly, fine detail |
+| `pulp` | Pulp adventure illustration of the 1950s painted in oils, dramatic light, saturated colour, figures and objects drawn clearly, fine detail |
 
 A story is given one, once. A story on the shelf names it in its file (`house`), beside
-its own colours and light (`style`): The Glass Ledger is a two-colour print in magenta
-and teal, Karrow Ford a linocut in torch orange and slate blue, Six Lights Below a pulp
-cover in deep teal and lamp yellow, Wither Hollow ink and wash, The Silent Bell and
-Saffron Gate gouache. For a story a player describes, the opening's writer chooses one of
+its own colours and light (`style`): The Glass Ledger is a screen print led by magenta
+and teal, Karrow Ford a woodcut led by torch orange and slate blue, Six Lights Below a
+pulp adventure painting in deep teal and lamp yellow, Wither Hollow ink and watercolour,
+The Silent Bell and Saffron Gate gouache. The story's own colours follow the style as
+"The palette leans to …": they lead its pictures and do not fence them in. For a story a player describes, the opening's writer chooses one of
 the five and says the story's colours and light beside it; a word that is not one of the
 five is read as gouache, and the opening is never sent back for it. A story begun before
 there were house styles keeps the style it began with.
@@ -350,20 +351,140 @@ What was learned by drawing them (15 Dec; 17 cents of pictures, 13 cents of open
 - **A drawing gets signed.** An ink drawing came back signed in its corner, as drawings
   are, so a signature is now named among what must never be drawn.
 
-Not tried: a step-inside scene in a linocut or a two-colour print. A scene's moving
+Not tried: a step-inside scene in the woodcut or the screen print. A scene's moving
 picture is asked for in the story's style too, and the two scenes run so far were gouache
 and a photograph.
+
+### Full colour, and no paper (24 December 2026)
+
+The five were first chosen on a board (15 Dec) and three of them were in two colours: a
+linocut, an ink wash, a two-colour risograph print. After a first play-through the owner
+said of them: "It's definitely unique. I think because it's so stylized, it hinders being
+able to see the detail of the actual scene." And of every picture in an arch: "there's
+always some gaps in the margins, where it doesn't perfectly cover the whole frame."
+
+Both had one cause in the sentences themselves. 149 test pictures were drawn in five
+rounds (three made-up scenes, each style, each wording), and what they showed:
+
+- **A style that names an object is drawn as the object.** "On textured paper", "on
+  cream paper", "deckled paper", a "paperback cover": every one came back with the
+  paper's edge or the cover's worn corners round the picture, 5 to 15 hundredths of its
+  width. One story's own "inks on black paper" drew a black border by itself. Said as a
+  way of drawing and not as a thing, the same styles came back painted to their edges,
+  all but a print's thin border now and then ("colours printed in layers" was enough to
+  bring one back two times in three, so the woodcut says "many flat colours").
+- **Every picture is asked for painted to its edges** (`FULL` in
+  `engine/src/paracosm/media/prompts.py`), after what is drawn and before what must
+  never be. On the styles as they were, that alone cured gouache and nothing else.
+- **In full colour the scene can be read.** The same scenes were drawn both ways and
+  shown to the owner side by side, in the arch, at the arch's shape. They chose full
+  colour for all five, "but fix the clipping errors in the margins. You need some bleed
+  around the edges." Each sentence now ends "figures and objects drawn clearly, fine
+  detail". ("Rich detail" filled a lighthouse stair with onlookers nobody had asked for.)
+- **A story's own colours lead and do not limit.** Set down bare after the style, two
+  colours were taken for the only two there were. They follow it now as "The palette
+  leans to …".
+- **Every face keeps the colour of skin.** With no style left that prints in two inks,
+  every face's prompt ends "Natural skin tones."
+
+What a story began with it keeps: a story in play on the day of an update goes on in the
+style it was begun in, word for word.
+
+## A picture is drawn for its frame
+
+The owner, of a scene's picture cut to the app's arch: "Anticipating that the post crop
+will not have the same center area of focus, we should adjust the aspect ratio for a
+better positioning in the frame."
+
+- **A scene in the app is drawn wide.** The app stands a scene's picture in a low arch,
+  100 wide to 45 high. Drawn four by three and cut to it, a picture lost its top and
+  bottom fifths, and the heads of the people in it. The app's front end now tells the
+  studio its frame (`Studio.frames`), and the picture is drawn at 1216 by 544
+  (`arch_width`, `arch_height` in `engine/config/media.toml`) and told where its people
+  go: "in the middle of the picture, shown whole, with clear space above their heads and
+  at both sides". A chat shows a picture whole and still gets four by three.
+- **The frame is never described to the picture model.** Told of "a low, wide frame with
+  rounded upper corners", it drew the picture itself with rounded corners, in three
+  styles of five.
+- **A story's own picture is sixteen by nine**, the shape of the shelf's frame and near
+  that of the arch a story opens and ends under. The tool that draws the shelf's
+  pictures used to ask the cover model for a size, which that model ignores: left to
+  choose, it drew eight stories' pictures in five shapes, two of them tall, and a tall
+  picture in a wide frame showed its middle two fifths (the bell of The Silent Bell, and
+  none of its village). The tool and the game now ask through one rule (`Piece.shape`).
+- **A story's own picture shows nobody its words do not.** Told to put "the subject" in
+  the middle, the model stood a woman in the middle of an empty hall and gave a suitcase
+  on a terrace its owner. A story's player may choose any of six heroes.
+- **The bleed.** Every picture in an arch, and on the shelf, is drawn eight hundredths
+  larger than its frame (`BLEED` in `app/src/components/arch.tsx`), so that its own
+  outer edge is outside the frame. A face keeps the enlargement it already had. The
+  shelf's own pictures also lose a sliver at every side when they are made
+  (`OPENING_TRIM`), for a chat, which shows them whole.
+- **A map is not enlarged.** Its lights are placed by where its places lie in the
+  picture, and a picture drawn larger would put each of them a little way off.
+
+The shelf's eight pictures and its forty-eight heroes' faces were drawn again in the new
+look on 24 December, and every one was looked at in each frame it stands in. The faces of
+the people in a machine's own plans, and its maps, are named from the style they were
+drawn in: the next update draws them again by itself, about four cents a story.
 
 ## How a prompt is built
 
 The same way every time, in this order: the story's style, word for word, which is its
 house style and then its own colours and light; one sentence of
 what a camera would see (the narrator writes it with every scene); the fixed look of anyone
-in frame; and what must never be drawn (text, a signature, logos, and at PG-13 anything
-gory or explicit). **A name never reaches the picture model.** Where the scene names someone, their
+in frame; how the picture is to sit in the frame it will stand in, where it is drawn for
+one; that it is painted to its edges; and what must never be drawn (text, a signature,
+logos, and at PG-13 anything gory or explicit). Where all of that would run past what a
+prompt may hold, it is the telling that is cut short and never the rules: cut from its
+end, an over-long prompt lost "Nothing gory, nothing explicit" first.
+**A name never reaches the picture model.** Where the scene names someone, their
 look is put in the name's place: a name means nothing to a picture model, or worse, means
-somebody real. The prompt also passes the game's own hard-line check, and the vendor's
-safety checker runs on what is made.
+somebody real. Someone the story has met whom its plan gives no look is "someone", and
+then "the same figure". A clip is told the same way, by the same looks. The prompt also
+passes the game's own hard-line check, and the vendor's safety checker runs on what is
+made.
+
+## The same people in every picture (24 December 2026)
+
+The owner's first play-through: "check all the generated images for this run because the
+characters don't match". Three things were wrong, and each was seen in a whole story
+played with every scene pictured.
+
+| What was seen | Why | Now |
+| --- | --- | --- |
+| The hero in the pictures was not the face beside their name | A story's ready hero has a face, shown where the player chooses who to play. Their scenes were drawn from a second portrait, made for the story from the same words and never shown | A ready hero is drawn from the face that was shown (`Studio._ready_face`). No portrait is made for them |
+| Nobody else matched their face | Everyone but the hero was drawn from words. And the narrator was told to write a picture's sentence with no names, so the game could not tell who was in it | The narrator names everyone in a picture's sentence (`prompts/narrator.md`). No name is sent: each is put in by their look, and the picture is drawn from their face as well, the hero's first and two more at most (`Studio._faces_in`, `MAX_FACES_IN_FRAME`) |
+| One face, and everybody had it: a wall of soldiers who were all the hero, an old man alone at his bench in the hero's coat | The picture model puts a face it is handed on whoever it draws | The picture is told whose face each one is and that they are in it once (`drawn_from` in `media/prompts.py`). The hero's face is handed over only where the hero is in the picture: a sentence that names others and not the hero is one the hero is looking at (`Studio._hero_in`) |
+
+Two stories were played again afterwards, 24 pictures. In both, the hero and the three
+people each story met were themselves from picture to picture: the same faces, hair and
+clothes as the faces on the story's page. Twice in the 24 a person was drawn two times in
+one picture. A hero is still sometimes drawn younger than their face. More than three
+people in one picture have not been tried: a fourth is drawn from words, as before.
+
+People's faces are found where they already were: beside the plans on the machine that
+wrote them, or kept beside the one story that met them. Where the maker has turned
+people's faces off (`paracosm set faces.people off`), only the hero's is used.
+
+## A clip is the scene happening (24 December 2026)
+
+The same play-through: "anything that's motion doesn't really have any action. It's
+maybe someone's arm moves or something, or the colors shift". A clip was asked for "slow,
+small movements: weather, light, breath", and that is what it gave. Six test clips from
+two stills settled it: asked for small movements, soldiers at a wall stood still for five
+seconds; told what happens, the ladder went over.
+
+A clip is now told three things (`clip_prompt`): what its still shows, how the scene
+ended in the narrator's own closing words (put in the third person, since a film has no
+"you"), and that it is to happen, in real time, in one shot, with the camera pushing
+slowly in. Someone both parts name is described once. The closing words pass the same
+check a picture's words pass; where they would not, the clip is made from its still's
+sentence alone, and is not lost.
+
+Four endings filmed this way in whole stories: an old man takes a bell rope in both hands
+and pulls; three soldiers turn to watch a column ride onto a bridge as the camera goes
+past them. Five seconds is still five seconds: one thing happens, not a scene.
 
 ## Once, and only once
 

@@ -47,6 +47,7 @@ from paracosm.game.worlds import World
 from paracosm.ids import TABLE, is_id
 from paracosm.media import faces, maps
 from paracosm.media.palette import checked, is_light
+from paracosm.media.prompts import ARCH
 from paracosm.media.walk import WalkRefused
 from paracosm.notify.push import BadAddress
 from paracosm.safety.invites import PREFIX as INVITE_PREFIX
@@ -158,6 +159,8 @@ class AppFrontend:
             # The app keeps nothing it is shown, so the game keeps the pictures worth
             # keeping, and this is the address the app fetches one from.
             engine.studio.keeps[PLATFORM] = lambda story, name: f"{KEPT_AT}{story}/{name}"
+            # The app stands a scene's picture in a low arch: it is drawn for that.
+            engine.studio.frames[PLATFORM] = ARCH
 
     def _t(self, key: str, /, **values: Any) -> str:
         return self.svc.strings.t(key, **values)

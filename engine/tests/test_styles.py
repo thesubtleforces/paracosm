@@ -1,9 +1,12 @@
 """The house styles: five hand-made ways to draw, and every story's pictures are one of them.
 
-The owner chose them on a board of five samples of one scene (docs/design/BRAND.md). What
-is held here: that every picture of a story is asked for in that story's one style, word
-for word; that each story on the shelf names one; and that a story a player describes is
-given one by its opening's writer and is never sent back over it.
+The owner chose them on a board of five samples of one scene, and chose again after a
+first play-through (24 December 2026), from the same scenes drawn in two colours and in
+full colour: full colour, drawn clearly (docs/design/BRAND.md). What is held here: that
+every picture of a story is asked for in that story's one style, word for word; that each
+story on the shelf names one; that a story a player describes is given one by its
+opening's writer and is never sent back over it; and that no style names a thing a
+picture could be drawn on, or fences a picture into two colours.
 """
 
 from __future__ import annotations
@@ -26,8 +29,8 @@ from paracosm.game.worlds import (
 )
 from paracosm.llm.base import LLMRequest
 from paracosm.llm.fakes import fake_opening
-from paracosm.media.prompts import NEVER, picture_prompt, portrait_prompt
-from paracosm.media.styles import DEFAULT, HOUSE, NAMES, settle, styled
+from paracosm.media.prompts import FULL, NEVER, picture_prompt, portrait_prompt
+from paracosm.media.styles import DEFAULT, HOUSE, LEANS, NAMES, SKIN, painted, settle, styled
 from paracosm.paths import PROMPTS_DIR, WORLDS_DIR
 
 REPO = Path(__file__).resolve().parents[2]
@@ -50,13 +53,48 @@ def test_there_are_five_and_each_has_a_name_a_person_reads() -> None:
 
 @pytest.mark.parametrize("house", list(HOUSE))
 def test_a_house_style_leads_every_prompt_word_for_word(house: str) -> None:
-    style = styled(house, "storm blues and lamplight gold")
-    assert style == f"{HOUSE[house]}. Storm blues and lamplight gold"
+    style = styled(house, "Storm blues and lamplight gold")
+    # The story's own colours lead the picture and do not fence it in.
+    assert LEANS == "The palette leans to"
+    assert style == f"{HOUSE[house]}. The palette leans to storm blues and lamplight gold"
     scene = picture_prompt(style, "A lit doorway in a lighthouse at dusk.")
-    assert scene.startswith(f"{HOUSE[house]}. Storm blues and lamplight gold. A lit doorway")
-    assert scene.endswith(f"{NEVER} Nothing gory, nothing explicit.")
+    assert scene.startswith(f"{style}. A lit doorway")
+    assert scene.endswith(f"{FULL} {NEVER} Nothing gory, nothing explicit.")
     face = portrait_prompt(style, "a slight young woman in a wool coat")
-    assert face.startswith(f"{HOUSE[house]}. Storm blues and lamplight gold. A bust portrait")
+    assert face.startswith(f"{style}. A bust portrait")
+    # Every one of the five is in full colour, so in every one a face keeps the colour of skin.
+    assert painted(style) and f" {SKIN} " in face
+
+
+def test_no_style_names_a_thing_to_draw_on_and_every_one_is_in_full_colour() -> None:
+    """The first five named their object ("on textured paper", "on cream paper", "deckled
+    paper", a "paperback cover"), and the picture came back with the object drawn: the
+    edge of the paper round it, which showed as a gap where the picture stood in an arch.
+    Three of them were in two colours, and the owner could not see the scene for the
+    style (their first play-through, 24 December 2026)."""
+    for name, sentence in HOUSE.items():
+        low = sentence.lower()
+        for thing in ("paper", "cover", "poster", "deckled", "canvas", "page", "card"):
+            assert thing not in low, (name, thing)
+        for few in ("two ", "limited", "duotone", "risograph", "monochrome"):
+            assert few not in low, (name, few)
+        assert "figures and objects drawn clearly" in sentence, name
+        assert "colour" in low, name
+
+
+def test_a_story_begun_in_an_older_style_still_keeps_the_colour_of_skin() -> None:
+    """A story keeps the style it began with, word for word. Three of the styles before
+    these painted in full colour, and a face drawn for a story begun in one still does."""
+    for began in (
+        "Gouache illustration on textured paper, flat opaque colour. Alpine blues",
+        "Pen and ink drawing with watercolour wash, fine cross-hatching. Candle amber",
+        "Painted pulp paperback cover illustration of the 1950s. Deep teal",
+    ):
+        assert painted(began), began
+    # The two that printed in two inks drew a face in their inks, and still do.
+    assert not painted("Linocut print, bold carved black lines, two flat ink colours")
+    assert not painted("Two-colour risograph print, coarse halftone dots")
+    assert not painted("moody ink and watercolour, storm blues")  # and one with no house style
 
 
 def test_each_sentence_is_the_one_written_down_word_for_word() -> None:
@@ -75,7 +113,7 @@ def test_a_picture_is_never_signed() -> None:
 
 def test_a_storys_own_words_are_tidied_and_one_with_no_house_style_keeps_them_as_they_are() -> None:
     assert styled("ink", "  candle amber,\n deep violet shadow. ") == (
-        f"{HOUSE['ink']}. Candle amber, deep violet shadow"
+        f"{HOUSE['ink']}. The palette leans to candle amber, deep violet shadow"
     )
     assert styled("pulp", "") == HOUSE["pulp"]  # no colours of its own: the house style alone
     # A story begun before there were house styles, and a word that is not one of them.
@@ -124,6 +162,26 @@ def test_every_starter_story_is_drawn_in_one_house_style_and_between_them_all_fi
     )  # fmt: skip
 
 
+# Things a colour was once named after. Each was then in every picture of its story:
+# "alpine blues" set an inn's table under open sky and mountains, "torch orange" and
+# "firelight" lit fires on a river, and "blossom white" grew flowers in a cellar.
+THINGS = (
+    "alpine", "snow", "lantern", "torch", "fire", "candle", "lamp", "hedge", "blossom", "lemon",
+    "sea", "night", "neon", "sun", "moon", "storm", "paper", "water", "fog",
+)  # fmt: skip
+
+
+def test_a_shelf_storys_own_colours_name_no_thing_that_could_be_drawn() -> None:
+    for world in starters():
+        own = tomllib.loads((WORLDS_DIR / world.id / "world.toml").read_text(encoding="utf-8"))
+        named = [thing for thing in THINGS if thing in own["style"].lower()]
+        assert not named, (world.id, named)
+    # And an opening's writer is told so, with an example that keeps to it.
+    told = (PROMPTS_DIR / "opening.md").read_text(encoding="utf-8")
+    assert '"burnt orange and slate blue, low warm light"' in told
+    assert "Name a colour by its colour and never by a thing of that colour" in told
+
+
 def silent_bell(house: str | None) -> dict[str, Any]:
     raw = tomllib.loads((WORLDS_DIR / "silent-bell" / "world.toml").read_text(encoding="utf-8"))
     if house is None:
@@ -134,10 +192,11 @@ def silent_bell(house: str | None) -> dict[str, Any]:
 
 
 def test_a_world_file_names_a_house_style_or_none_and_never_one_that_is_not() -> None:
-    assert world_from_toml(silent_bell("linocut")).style.startswith(HOUSE["linocut"] + ". Alpine")
+    told = world_from_toml(silent_bell("linocut")).style
+    assert told.startswith(HOUSE["linocut"] + ". The palette leans to cold blues")
     # A file that names none is drawn in its own words, as every story once was.
     plain = world_from_toml(silent_bell(None))
-    assert (plain.house, plain.style) == ("", "alpine blues and lantern gold, soft snowlight")
+    assert (plain.house, plain.style) == ("", "cold blues and warm gold, soft clear light")
     with pytest.raises(WorldError, match="is not a house style"):
         world_from_toml(silent_bell("oil on velvet"))
 
@@ -155,7 +214,8 @@ def test_how_a_story_is_drawn_is_no_part_of_its_fingerprint() -> None:
 
 def test_the_demonstration_story_is_drawn_in_a_house_style_too() -> None:
     world = demo_world()
-    assert world.house == "ink" and world.style.startswith(HOUSE["ink"] + ". Storm blues")
+    assert world.house == "ink"
+    assert world.style.startswith(HOUSE["ink"] + ". The palette leans to storm blues")
 
 
 # -- a story a player describes --------------------------------------------------------------------
@@ -176,7 +236,9 @@ def test_an_openings_writer_chooses_one_of_the_five_and_says_only_colours_beside
     data["house"], data["style"] = "linocut", "torch orange and slate blue, river mist."
     world, _ = world_from_opening(data, rating="PG-13", world_id="w_test")
     assert world.house == "linocut"
-    assert world.style == f"{HOUSE['linocut']}. Torch orange and slate blue, river mist"
+    assert world.style == (
+        f"{HOUSE['linocut']}. The palette leans to torch orange and slate blue, river mist"
+    )
     state = new_campaign_state(world, demo_spine(), player_id="pl_test")
     assert state.style == world.style
 

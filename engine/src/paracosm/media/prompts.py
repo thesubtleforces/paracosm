@@ -2,7 +2,8 @@
 
 A campaign's pictures look like one hand drew them because every prompt is built in one
 order: the campaign's style first and word for word, then one sentence of what a camera
-would see, then the fixed look of anyone in frame, then what must never be in a picture.
+would see, then the fixed look of anyone in frame, then how the picture is to sit in the
+frame it will stand in, and last what must never be in a picture.
 
 A name never reaches the picture model. Where a scene names someone, their look is put in
 the name's place: a name means nothing to a picture model, or worse, means somebody real.
@@ -21,8 +22,35 @@ from paracosm.media.styles import SKIN, painted
 NEVER = "No text, no lettering, no captions, no signature, no watermark, no logos."
 GENTLE = "Nothing gory, nothing explicit."
 RATED_GENTLY = ("G", "PG", "PG-13")
-MAX_PROMPT = 1400
+MAX_PROMPT = 1600
 MAX_LOOKS = 3
+# A picture is painted to its edges. One made by hand is as often drawn with room round
+# it, and a model asked for a hand-made picture draws the room too: stood in a frame, it
+# showed as a gap down each side (the owner's first play-through, 24 December 2026).
+FULL = (
+    "The picture fills the whole frame, painted right to all four edges and into all four "
+    "corners: no border, no margin, no frame, no vignette, no blank paper at the edges."
+)
+# How a picture is to sit in the frame it will stand in, by the frame's name. A picture is
+# drawn at the shape of its frame (``Studio.frames``, the price list's sizes) and told
+# where its subject goes: drawn four by three and cut to the app's low arch, a scene lost
+# the heads of the people in it. The frame itself is never described: told of an arch's
+# "rounded upper corners", the model drew the picture with its own corners rounded off.
+ARCH = "arch"  # the low, wide arch the app stands a scene's picture in
+COVER = "cover"  # a story's own picture: the shelf's frame, and the arch it opens under
+SEATED: dict[str, str] = {
+    ARCH: (
+        "The people and what they are doing are in the middle of the picture, shown whole, "
+        "with clear space above their heads and at both sides."
+    ),
+    # Told of "the subject", a picture of an empty hall came back with a woman standing in
+    # the middle of it, and a terrace with a suitcase on it with the suitcase's owner: a
+    # story's own picture must not show a hero, when its player may choose any of six.
+    COVER: (
+        "What the picture shows is in the middle of it, clear of the edges and of the "
+        "corners. Nobody is in it who is not described."
+    ),
+}
 
 
 def _sentence(text: str) -> str:
@@ -56,36 +84,80 @@ def without_names(scene: str, looks: Mapping[str, str]) -> tuple[str, list[str]]
 
     The first time someone is named their look stands in for the name; after that a short
     form of it does ("the slight young woman"). Longer names are replaced first, so a full
-    name goes before its first name does.
+    name goes before its first name does. Someone with no look ("") is "someone", and then
+    "the same figure": their name is taken out all the same.
     """
     used: list[str] = []
     text = scene
-    names: list[tuple[str, str]] = []
+    names: list[tuple[str, str, str]] = []  # what is written, their look, whose name it is
     for name, look in looks.items():
         clean = name.strip()
         if not clean:
             continue
-        names.append((clean, look.strip()))
+        names.append((clean, look.strip(), clean))
         # Someone is as often called by one part of their name: "Renn", "the Constable".
         for word in clean.split():
             if word != clean and len(word) > 2:
-                names.append((word, look.strip()))
-    for name, look in sorted(names, key=lambda pair: -len(pair[0])):
+                names.append((word, look.strip(), clean))
+    brought_in: set[str] = set()
+    for name, look, whose in sorted(names, key=lambda entry: -len(entry[0])):
         pattern = re.compile(rf"(?<![\w]){re.escape(name)}(?:'s)?(?![\w])", re.IGNORECASE)
         if not pattern.search(text):
             continue
         again = short_look(look) if look else "the same figure"
-        first_time = bool(look) and look not in used
-        if first_time:
+        first_time = whose not in brought_in and look not in used
+        brought_in.add(whose)
+        if first_time and look:
             used.append(look)
 
         def swap(match: re.Match[str], words: str) -> str:
             return words + ("'s" if match.group(0).lower().endswith("'s") else "")
 
         if first_time:
-            text = pattern.sub(partial(swap, words=look), text, count=1)
+            text = pattern.sub(partial(swap, words=look or "someone"), text, count=1)
         text = pattern.sub(partial(swap, words=again), text)
     return text, used
+
+
+_NTH = ("first", "second", "third", "fourth")
+
+
+def drawn_from(shown: Sequence[str], *, named: bool = True) -> str:
+    """What a picture drawn from faces is told of them. ``shown`` is how each of those
+    faces' people looks, in the order their faces are handed over. ``named`` says the
+    picture's own sentence names them: a hero's face is handed over with a sentence that
+    names nobody too, and nothing then says the hero is in the picture at all.
+
+    Handed one face and no word about it, the picture model gave that face to every figure
+    it drew: a wall of soldiers who were all the story's hero, and a hero standing beside
+    her own double (two real stories, 24 December 2026). Told whose face it is and
+    that they are there once, it mostly did not."""
+    people = [short_look(look) for look in shown if look.strip()][: len(_NTH)]
+    if not people:
+        return ""
+    others = "Everyone else in it has a face, hair and build of their own."
+    if len(people) == 1:
+        once = (
+            "That person is in this picture once."
+            if named
+            else "If that person is in this picture, they are in it once."
+        )
+        return f"The reference picture is of one person: {people[0]}. {once} {others}"
+    listed = "; ".join(f"the {_NTH[n]} is {who}" for n, who in enumerate(people))
+    return (
+        f"The reference pictures are of {len(people)} people: {listed}. Each is in this "
+        f"picture once, with the face, the hair and the clothes of their own reference "
+        f"picture. {others}"
+    )
+
+
+def _whole(told: Sequence[str], rules: Sequence[str]) -> str:
+    """A prompt of what is to be drawn and then the rules every picture keeps. Where the
+    two would run past what a prompt may hold, it is the telling that is cut short: the
+    rules are the last words of every prompt, whole."""
+    last = " ".join(part for part in rules if part)
+    first = " ".join(part for part in told if part)
+    return f"{first[: max(0, MAX_PROMPT - len(last) - 1)].rstrip()} {last}".strip()
 
 
 def picture_prompt(
@@ -95,20 +167,25 @@ def picture_prompt(
     *,
     rating: str = "PG-13",
     present: tuple[str, ...] = (),
+    frame: str = "",
+    faces: Sequence[str] = (),
 ) -> str:
     """The whole prompt for one picture. ``looks`` maps a name to a fixed look; ``present``
-    names those who are in frame even if the scene sentence does not say so."""
+    names those who are in frame even if the scene sentence does not say so. ``frame`` is
+    the frame the picture will stand in, where it is drawn for one (``SEATED``). ``faces``
+    is how each person looks whose face the picture is drawn from, in the order the faces
+    are handed over (``drawn_from``): a look the sentence did not name is one whose person
+    may not be in the picture."""
     looks = dict(looks or {})
     scene_text, shown = without_names(scene, looks)
     extra = [looks[name] for name in present if looks.get(name) and looks[name] not in shown]
-    parts = [_sentence(style), _sentence(scene_text)]
+    told = [_sentence(style), _sentence(scene_text)]
     figures = extra[: max(0, MAX_LOOKS - len(shown))]
     if figures:
-        parts.append(_sentence("In frame: " + "; ".join(figures)))
-    parts.append(NEVER)
-    if rating in RATED_GENTLY:
-        parts.append(GENTLE)
-    return " ".join(part for part in parts if part)[:MAX_PROMPT]
+        told.append(_sentence("In frame: " + "; ".join(figures)))
+    gentle = GENTLE if rating in RATED_GENTLY else ""
+    whose = drawn_from(faces, named=all(look.strip() in shown for look in faces))
+    return _whole(told, [whose, SEATED.get(frame, ""), FULL, NEVER, gentle])
 
 
 # A look often says what someone wears on their feet or carries at their belt, and a
@@ -136,15 +213,8 @@ FRAMED = "Nothing below the chest is in the picture. Plain background, even ligh
 def portrait_prompt(style: str, look: str, *, hero: bool = True) -> str:
     """A character alone, plainly lit, to draw their later scenes from, and to show as
     their face. ``hero`` is False for someone a story's hero meets."""
-    return " ".join(
-        part for part in (
-            _sentence(style),
-            _sentence(f"{PORTRAIT if hero else CLOSE}: {look}"),
-            FRAMED,
-            SKIN if painted(style) else "",
-            NEVER,
-        ) if part
-    )[:MAX_PROMPT]  # fmt: skip
+    told = [_sentence(style), _sentence(f"{PORTRAIT if hero else CLOSE}: {look}")]
+    return _whole(told, [FRAMED, SKIN if painted(style) else "", FULL, NEVER])
 
 
 MAP = (
@@ -160,14 +230,9 @@ UNLETTERED = (
 def map_prompt(style: str, laid: Sequence[tuple[str, str]]) -> str:
     """A story's places as one picture from above, in its own style. ``laid`` is each
     place as where it lies, in words ("In the top left corner"), and how it looks."""
-    return " ".join(
-        part for part in (
-            _sentence(style),
-            _sentence(MAP),
-            *(_sentence(f"{where}, {look}") for where, look in laid),
-            UNLETTERED,
-        ) if part
-    )[:MAX_PROMPT]  # fmt: skip
+    told = [_sentence(style), _sentence(MAP)]
+    told.extend(_sentence(f"{where}, {look}") for where, look in laid)
+    return _whole(told, [UNLETTERED, FULL])
 
 
 def beat_prompt(words: str, looks: Mapping[str, str] | None = None) -> str:
@@ -189,7 +254,40 @@ def closing_words(narration: str, limit: int = 320) -> str:
     return " ".join(kept)[:limit]
 
 
-def clip_prompt(scene: str, looks: Mapping[str, str] | None = None) -> str:
-    """What moves in a few seconds of motion made from a still."""
-    text, _ = without_names(scene, dict(looks or {}))
-    return _sentence(text)[:600] + " Slow, small movements: weather, light, breath. No cuts."
+# A clip is a few seconds of the scene happening. It was asked for "slow, small movements:
+# weather, light, breath", so that nothing in it could go wrong, and nothing in it went at
+# all: the owner's first play-through had clips in which "maybe someone's arm moves or
+# something, or the colors shift" (24 December 2026). Six real clips of two stills showed
+# the difference: asked only for small movements, soldiers at a wall stood still for five
+# seconds; told what happens and that it is to happen, the ladder went over.
+MOVES = (
+    "The action plays out as described, in real time: people move, act and turn. The "
+    "camera pushes slowly forward. One continuous shot, no cuts."
+)
+MAX_CLIP_SCENE = 500
+MAX_CLIP_THEN = 320
+_YOU = (
+    (re.compile(r"\byou(?:rself)?\b", re.IGNORECASE), "the hero"),
+    (re.compile(r"\byours?\b", re.IGNORECASE), "the hero's"),
+)
+
+
+def in_third_person(told: str) -> str:
+    """A scene's own words, which say "you", as someone watching would say them. A clip's
+    maker is shown a picture with several people in it and does not know which is "you"."""
+    told = _YOU[1][0].sub(_YOU[1][1], told)  # "your" and "yours" before "you"
+    told = _YOU[0][0].sub(_YOU[0][1], told)
+    return told[:1].upper() + told[1:]
+
+
+def clip_prompt(scene: str, looks: Mapping[str, str] | None = None, then: str = "") -> str:
+    """What happens in a few seconds of motion made from a still: what the still shows,
+    then how the scene ends in its own words (``then``), and that it is to happen."""
+    # Read as one text, so that someone both parts name is described once and is "the
+    # tall woman" after that: a look said twice left little room for what happens.
+    both = " ".join(scene.split()) + "\n" + in_third_person(" ".join(then.split()))
+    seen, _, after = without_names(both, dict(looks or {}))[0].partition("\n")
+    told = [_sentence(seen)[:MAX_CLIP_SCENE]]
+    if after.strip():
+        told.append(_sentence(after)[:MAX_CLIP_THEN])
+    return " ".join([*told, MOVES])

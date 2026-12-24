@@ -24,10 +24,10 @@ from paracosm.game.demo import DEMO_ID, demo_spine, demo_world
 from paracosm.game.models import dump_state, load_state
 from paracosm.game.spine import CELLS, SpinePlace
 from paracosm.game.worlds import WorldLibrary
-from paracosm.media import maps
+from paracosm.media import maps, styles
 from paracosm.media.config import load_media
 from paracosm.media.fal import Fal
-from paracosm.media.prompts import MAX_PROMPT, map_prompt
+from paracosm.media.prompts import FULL, MAX_PROMPT, map_prompt
 from paracosm.media.studio import MAP_JOB
 from paracosm.net import HttpError
 from paracosm.store import mediastore
@@ -143,7 +143,7 @@ def test_only_a_map_by_its_own_name_in_its_own_story_is_ever_found(tmp_path: Pat
 def test_a_map_is_asked_for_in_the_storys_style_place_by_place_with_nothing_written() -> None:
     laid = [(maps.WHERE[place.at], place.look) for place in places()]
     asked = map_prompt(style(), laid)
-    assert asked.startswith("Pen and ink drawing with watercolour wash")
+    assert asked.startswith(styles.HOUSE["ink"] + ". The palette leans to ")
     # The style, what kind of picture it is, each place where it lies, and that it is
     # lettered by nobody: a screen writes on it, and only what a player has found.
     told = [
@@ -157,7 +157,9 @@ def test_a_map_is_asked_for_in_the_storys_style_place_by_place_with_nothing_writ
         UNLETTERED,
     ]
     at = [asked.index(sentence) for sentence in told]
-    assert at == sorted(at) and at[0] > 0 and asked.endswith(UNLETTERED)
+    assert at == sorted(at) and at[0] > 0 and asked.endswith(f"{UNLETTERED} {FULL}")
+    # Painted to its edges, as every picture is: a map is lit by where its places lie, and
+    # a margin of its own would put each of them a little way off.
     # No place's name goes to the vendor: only how it looks.
     for place in places():
         assert place.name not in asked

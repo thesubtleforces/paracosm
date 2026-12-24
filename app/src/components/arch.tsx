@@ -30,7 +30,8 @@ type Props = {
   /**
    * How much larger than the arch the picture is drawn. A face drawn in a hand-made
    * style has a margin of its own (the paper's edge, a print's border): drawn a little
-   * large, the margin falls outside the arch.
+   * large, the margin falls outside the arch. Left out, a picture that is not a face is
+   * drawn with the bleed every picture has (`BLEED`).
    */
   zoom?: number;
   /**
@@ -57,6 +58,16 @@ export const ARCH_RISE = 0.94;
 export const RISE_MS = 500;
 
 /**
+ * The bleed: how much larger than its frame a picture is drawn, so that its own outer
+ * edge always falls outside. A picture is asked for painted to its edges and does not
+ * always come back so: a print keeps a thin border, a wash stops short of a corner, and
+ * in a frame cut exactly to the picture that showed as a gap in the margin (the owner's
+ * first play-through, and their word for the cure, 24 December 2026). About four
+ * hundredths of the picture is let go at each side.
+ */
+export const BLEED = 1.08;
+
+/**
  * How much of a face's own height is let go above it: a sliver, so that the edge of the
  * paper it is drawn on does not show as a line across the top of its arch.
  */
@@ -71,7 +82,7 @@ export function hung(width: number, height: number, zoom = 1) {
   return { width: side, height: side, left: (width - side) / 2, top: -side * FACE_TOP };
 }
 
-type RisingProps = { source: ImageSourcePropType; zoom?: number; testID?: string };
+type RisingProps = { source: ImageSourcePropType; zoom: number; testID?: string };
 
 /** A picture that comes up over the light already in its arch, once it has loaded. */
 function Rising({ source, zoom, testID }: RisingProps) {
@@ -80,7 +91,7 @@ function Rising({ source, zoom, testID }: RisingProps) {
   return (
     <Animated.Image
       source={source}
-      style={[StyleSheet.absoluteFill, styles.fill, { opacity: shown }, zoom ? { transform: [{ scale: zoom }] } : null]}
+      style={[StyleSheet.absoluteFill, styles.fill, { opacity: shown }, { transform: [{ scale: zoom }] }]}
       resizeMode="cover"
       accessibilityLabel=""
       testID={testID}
@@ -146,7 +157,7 @@ export function Arch({
           style={
             face
               ? [styles.hung, hung(width, height, zoom)]
-              : [styles.fill, zoom ? { transform: [{ scale: zoom }] } : null]
+              : [styles.fill, { transform: [{ scale: zoom ?? BLEED }] }]
           }
           resizeMode="cover"
           accessibilityLabel=""
@@ -160,7 +171,7 @@ export function Arch({
         </Svg>
       )}
       {uri && source && rises ? (
-        <Rising source={source} zoom={zoom} testID={testID ? `${testID}-picture` : undefined} />
+        <Rising source={source} zoom={zoom ?? BLEED} testID={testID ? `${testID}-picture` : undefined} />
       ) : null}
     </View>
   );

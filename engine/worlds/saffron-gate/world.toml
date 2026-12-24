@@ -16,7 +16,7 @@ tone = "sun-bleached desert adventure, hopeful and hard-travelled"
 # these words follow it into every picture, a face included: so they name colours and
 # light, and nothing that could be drawn.
 house = "gouache"
-style = "bleached gold and turquoise, hard bright sunlight"
+style = "bleached gold and turquoise, hard bright daylight"
 
 # The story's own colours: the app wears them while it is played. Each is read
 # against the others before it is used, and a set whose words could not be read is
@@ -48,7 +48,7 @@ lead = "Check the map for water"
 [opening]
 location = "The edge of the Glass Flats, at sunrise"
 situation = "A sand-skiff carries a cold-cask of serum toward Saffron Gate. A storm wall is rising behind, and the trail forks around a field of standing glass."
-picture = "A small sail-driven sand-skiff racing across a glittering glass desert at sunrise, a sealed cask lashed behind the mast, a brown storm wall on the horizon behind."
+picture = "A small sail-driven sand-skiff racing across a glittering glass desert at sunrise, a lone pilot in desert wraps at the tiller, seen from far off, a sealed cask lashed behind the mast, a brown storm wall on the horizon behind."
 narration = """
 The sand-skiff hums under you, its sail the only shade for a hundred miles, and the Glass Flats throw the sunrise back in your eyes. Lashed behind the mast is a cold-cask no bigger than a sea chest: serum for Saffron Gate, where the blue fever is already in the wells. Behind you the storm wall is a brown smear on the horizon. Ahead, the trail forks around a field of standing glass, and the wind is rising.
 """

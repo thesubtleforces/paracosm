@@ -9,7 +9,7 @@ from paracosm.app import Services
 from paracosm.core.actions import make_callback, parse_callback, start_key, start_of
 from paracosm.game.demo import DEMO_ID, demo_spine, demo_world
 from paracosm.game.worlds import WorldLibrary
-from paracosm.media.prompts import CLOSE, FRAMED, NEVER, PORTRAIT, portrait_prompt
+from paracosm.media.prompts import CLOSE, FRAMED, FULL, NEVER, PORTRAIT, portrait_prompt
 from paracosm.media.styles import HOUSE, PAINTED, SKIN, painted, styled
 from paracosm.paths import WORLDS_DIR
 from paracosm.tools.starterart import MAX_FACES, face_file
@@ -171,8 +171,9 @@ def test_a_face_is_asked_for_close_and_of_an_adult() -> None:
     style = styled("gouache", "alpine blues and lantern gold")
     asked = portrait_prompt(style, "a small, unhurried woman in rubber boots, keys at her belt")
     assert asked == (
-        f"{HOUSE['gouache']}. Alpine blues and lantern gold. {PORTRAIT}: a small, unhurried "
-        f"woman in rubber boots, keys at her belt. {FRAMED} {SKIN} {NEVER}"
+        f"{HOUSE['gouache']}. The palette leans to alpine blues and lantern gold. {PORTRAIT}: "
+        f"a small, unhurried woman in rubber boots, keys at her belt. {FRAMED} {SKIN} {FULL} "
+        f"{NEVER}"
     )
     assert "of an adult" in PORTRAIT and "from the chest up" in PORTRAIT
     # A face is shown in an arch, rounded where the head is: the head is asked for small,
@@ -184,15 +185,15 @@ def test_a_face_is_asked_for_close_and_of_an_adult() -> None:
 
 def test_a_face_painted_in_full_colour_keeps_the_colour_of_skin() -> None:
     """ "A limited palette" of gold and turquoise, taken at its word, painted a woman's
-    face turquoise. The three styles that paint are told that skin is skin. The two that
-    print in two inks draw a face in their inks, which is what they are."""
+    face turquoise. A style that paints is told that skin is skin. Since 24 December 2026
+    every one of the five paints in full colour, so every face is told so."""
     for house in HOUSE:
         style = styled(house, "bleached gold and turquoise, hard bright sunlight")
         for hero in (True, False):
             asked = portrait_prompt(style, "a broad woman of thirty with a shaved head", hero=hero)
-            assert (SKIN in asked) == (house in PAINTED), (house, hero)
-        assert painted(style) == (house in PAINTED)
-    assert PAINTED == ("gouache", "ink", "pulp") and SKIN == "Natural skin tones."
+            assert SKIN in asked, (house, hero)
+        assert painted(style), house
+    assert tuple(HOUSE) == PAINTED and SKIN == "Natural skin tones."
     # A story with no house style keeps its own words, and nothing is added to them.
     assert not painted("storybook gouache, alpine blues")
     # Someone a hero meets is not said to be an adult: their look says how old they are.

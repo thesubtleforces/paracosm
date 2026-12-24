@@ -44,6 +44,12 @@ KEPT_KEY = "face:"
 ZOOM = 1.19
 
 
+def hero_file(n: int) -> str:
+    """The file the face of a story's ready hero ships in, beside the story's own picture.
+    ``n`` counts the story's cast from nought."""
+    return f"hero-{n + 1}.jpg"
+
+
 def face_name(style: str, look: str) -> str:
     """The file a face is kept in: named from what it was drawn from, and from nothing a
     player is ever shown whole."""

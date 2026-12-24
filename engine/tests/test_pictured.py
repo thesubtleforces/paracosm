@@ -22,6 +22,7 @@ from paracosm.core.outcome import Reply
 from paracosm.game.demo import DEMO_ID
 from paracosm.media.fal import Fal, MediaRefused
 from paracosm.media.fal_standin import KEY, WAIT_SECONDS, StandinPictures
+from paracosm.media.prompts import ARCH, SEATED
 from paracosm.media.studio import Studio
 from paracosm.store.tables import TableStore
 from test_api import TOKEN, Client, signed
@@ -116,6 +117,35 @@ def test_a_scene_that_is_to_have_a_picture_says_so_and_its_picture_says_which_sc
         # It comes after its own scene and before the next: of the scene on screen.
         assert scene["seq"] < photo["seq"] < (after["seq"] if after else 10**9)
         assert photo["reply"]["pictured"] is False  # a picture is not itself owed one
+
+
+def test_in_the_app_a_scenes_picture_is_drawn_for_the_arch_it_stands_in(
+    gallery: Gallery, clock: FakeClock
+) -> None:
+    """The app stands a scene's picture in a low arch, and says so to the studio: the
+    picture is drawn at the arch's shape and told where its people go. A chat shows a
+    picture whole and says nothing. (The owner, of a picture cut to the arch: "we should
+    adjust the aspect ratio for a better positioning in the frame.")"""
+    assert gallery.studio.frames == {"app": ARCH}
+    asked: list[dict[str, Any]] = []
+    pictures = drawing(clock)
+
+    def watched(method: str, url: str, **more: Any) -> Any:
+        if method == "POST":
+            asked.append(more["body"])
+        return pictures(method, url, **more)
+
+    gallery.studio.fal = Fal(KEY, http=watched, clock=clock)
+    gallery.plan("resident")
+    reply = begin(gallery, "more")["reply"]
+    gallery.settle()
+    gallery.app.tap(reply)
+    gallery.settle()
+    scenes = [body for body in asked if "image_size" in body]
+    assert scenes, asked
+    for body in scenes:
+        assert body["image_size"] == {"width": 1216, "height": 544}
+        assert SEATED[ARCH] in body["prompt"]
 
 
 def test_a_scene_between_two_pictures_says_nothing_and_gets_none(gallery: Gallery) -> None:

@@ -31,7 +31,7 @@ from paracosm.game.spine import SpinePerson
 from paracosm.game.worlds import WorldLibrary, new_campaign_state
 from paracosm.llm.base import FakeLLM
 from paracosm.llm.fakes import fake_narrator, fake_planner, fake_referee
-from paracosm.media import faces, maps
+from paracosm.media import faces, maps, styles
 from paracosm.media.config import load_media
 from paracosm.media.fal import Fal
 from paracosm.media.studio import Studio
@@ -233,7 +233,7 @@ def test_the_people_of_a_plan_are_drawn_once_and_kept_beside_it(svc: Services) -
     assert vendor.asked_for() == [PORTRAIT, PORTRAIT]
     orla, bram = vendor.prompts()
     for asked, look in ((orla, ORLA_LOOK), (bram, BRAM_LOOK)):
-        assert asked.startswith("Pen and ink drawing with watercolour wash")
+        assert asked.startswith(styles.HOUSE["ink"] + ". The palette leans to ")
         assert f"{CLOSE}: {look}." in asked
         assert "of an adult" not in asked and "No text, no lettering" in asked
         assert "Orla" not in asked and "Bram" not in asked
@@ -821,7 +821,7 @@ def test_on_a_plan_that_keeps_characters_a_face_is_drawn_when_its_person_is_met(
     # Asked for once, as a face is: the story's style, close, the look and never the name.
     assert cast.vendor.asked_for() == [PORTRAIT]
     (asked,) = cast.vendor.prompts()
-    assert asked.startswith("Pen and ink drawing with watercolour wash")
+    assert asked.startswith(styles.HOUSE["ink"] + ". The palette leans to ")
     assert f"{CLOSE}: {ORLA_LOOK}." in asked
     assert "Orla" not in asked and "of an adult" not in asked
     assert ("face", "sent") in cast.rows()

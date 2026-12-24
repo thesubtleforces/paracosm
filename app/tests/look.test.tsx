@@ -4,7 +4,7 @@ import { StyleSheet, Text } from 'react-native';
 import HomeScreen from '@/app/index';
 import StoryScreen from '@/app/story';
 import TableScreen from '@/app/table';
-import { Arch, FACE_TOP, hung } from '@/components/arch';
+import { Arch, BLEED, FACE_TOP, hung } from '@/components/arch';
 import { Body, Button, Card } from '@/components/ui';
 import { Colors } from '@/constants/theme';
 import type { Home, Look, Reply, TableView } from '@/lib/api';
@@ -625,8 +625,30 @@ test('a face is hung from the top of its arch, whatever the arch’s shape', () 
   expect(FACE_TOP).toBeLessThan(0.05);
 });
 
-test('a picture that is no face is fitted to the middle of its arch, as before', async () => {
+test('a picture that is no face is fitted to the middle of its arch, with the bleed every picture has', async () => {
+  // The owner's first play-through: "there's always some gaps in the margins, where it
+  // doesn't perfectly cover the whole frame". A picture's own edge (a print's border, a
+  // wash that stops short) is drawn outside the frame.
   await render(<Arch width={120} uri="http://game/v1/art/w/opening.jpg" testID="story" />);
   const picture = screen.getByTestId('story-picture', { includeHiddenElements: true });
-  expect(StyleSheet.flatten(picture.props.style)).toEqual({ width: '100%', height: '100%' });
+  expect(StyleSheet.flatten(picture.props.style)).toEqual({ width: '100%', height: '100%', transform: [{ scale: BLEED }] });
+  expect(BLEED).toBeGreaterThan(1.05);
+  expect(BLEED).toBeLessThan(1.12); // and no more is let go than a margin is wide
+  // The frame is what cuts it.
+  expect(screen.getByTestId('story', { includeHiddenElements: true })).toHaveStyle({ overflow: 'hidden' });
+  await screen.unmount();
+  // Told how large to draw it, an arch draws it so.
+  await render(<Arch width={120} uri="http://game/v1/art/w/opening.jpg" zoom={1.3} testID="story" />);
+  const told = screen.getByTestId('story-picture', { includeHiddenElements: true });
+  expect(StyleSheet.flatten(told.props.style).transform).toEqual([{ scale: 1.3 }]);
+  await screen.unmount();
+  // A picture that comes up in an arch that waited for it has the same bleed.
+  await render(<Arch width={120} uri="http://game/v1/art/w/opening.jpg" rises testID="story" />);
+  const risen = screen.getByTestId('story-picture', { includeHiddenElements: true });
+  expect(StyleSheet.flatten(risen.props.style).transform).toEqual([{ scale: BLEED }]);
+  await screen.unmount();
+  // A face has a size of its own, and is hung: it is not scaled a second time.
+  await render(<Arch width={120} uri="http://game/v1/art/w/hero-1.jpg" face testID="story" />);
+  const face = screen.getByTestId('story-picture', { includeHiddenElements: true });
+  expect(StyleSheet.flatten(face.props.style).transform).toBeUndefined();
 });

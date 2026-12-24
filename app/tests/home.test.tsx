@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { StyleSheet } from 'react-native';
 
 import HomeScreen from '@/app/index';
+import { BLEED } from '@/components/arch';
 import type { Home, Playable, Reply } from '@/lib/api';
 import { SessionProvider, useSession } from '@/lib/session';
 
@@ -76,6 +77,23 @@ async function open(turns: { status: number; body: unknown }[], body: unknown = 
   await waitFor(() => screen.getByTestId('world-drowned-light'));
   return made;
 }
+
+test('a story on the shelf shows its picture with the bleed, in a frame that cuts it', async () => {
+  // A picture's own edge is drawn outside its frame, on the shelf as in an arch: seen
+  // for real, the edge of the paper a picture was drawn on was a gap down each side.
+  const pictured: Home = { ...home, worlds: [{ ...home.worlds[0], art: '/v1/art/drowned-light/opening.jpg' }] };
+  await open([], pictured);
+  expect(screen.getByTestId('world-art')).toHaveStyle({ overflow: 'hidden', aspectRatio: 16 / 9 });
+  const picture = screen.getByTestId('world-art-picture', { includeHiddenElements: true });
+  expect(picture.props.source).toEqual({ uri: 'http://game/v1/art/drowned-light/opening.jpg' });
+  expect(StyleSheet.flatten(picture.props.style)).toEqual({ width: '100%', height: '100%', transform: [{ scale: BLEED }] });
+  expect(picture.props.resizeMode).toBe('cover');
+});
+
+test('a story with no picture has no frame for one', async () => {
+  await open([]);
+  expect(screen.queryByTestId('world-art')).toBeNull();
+});
 
 beforeEach(() => {
   jest.mocked(router.navigate).mockClear();

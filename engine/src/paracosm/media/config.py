@@ -26,6 +26,22 @@ class Piece:
     def cost(self, chars: int = 0) -> float:
         return round(self.usd + self.usd_per_1000_chars * chars / 1000.0, 6)
 
+    def shape(self, frame: str = "") -> dict[str, Any]:
+        """What the vendor is told of a picture's shape. A model that takes a shape and not
+        a size is given its shape. Any other is given a size: the one the price list keeps
+        for the frame the picture will stand in, where it keeps one, and else its usual."""
+        options = self.options
+        if options.get("aspect_ratio"):
+            return {"aspect_ratio": str(options["aspect_ratio"])}
+        framed = bool(frame) and f"{frame}_width" in options and f"{frame}_height" in options
+        wide, high = (f"{frame}_width", f"{frame}_height") if framed else ("width", "height")
+        return {
+            "image_size": {
+                "width": int(options.get(wide, 896)),
+                "height": int(options.get(high, 672)),
+            }
+        }
+
 
 @dataclass(frozen=True)
 class WalkConfig:

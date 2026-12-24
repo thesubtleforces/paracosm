@@ -20,12 +20,19 @@ endpoint = "blackforestlabs/flux-3/klein/text-to-image"
 usd = 0.008
 width = 896
 height = 672
+# Where the picture will stand in a frame of its own, it is drawn at the frame's shape.
+# The app stands a scene's picture in a low arch, 100 wide to 45 high: drawn four by
+# three and cut to it, the picture lost its top and bottom fifths, and heads with them.
+arch_width = 1216
+arch_height = 544
 
 [images.consistent]      # the same character in a new scene, from their portrait
 endpoint = "blackforestlabs/flux-3/klein/edit-image"
 usd = 0.009
 width = 896
 height = 672
+arch_width = 1216
+arch_height = 544
 
 [images.portrait]        # the portrait a character's later scenes are drawn from
 endpoint = "blackforestlabs/flux-3/klein/text-to-image"
@@ -43,8 +50,11 @@ height = 768
 endpoint = "blackforestlabs/flux-3/text-to-image"
 usd = 0.048
 # This model takes a shape, not a size in pixels (its page, read 12 Dec 2026): left to
-# itself it chooses, and three chapters of one chronicle came out in two shapes.
-aspect_ratio = "4:3"
+# itself it chooses, and three chapters of one chronicle came out in two shapes. Sixteen
+# by nine is the shape of the frames a story's own picture stands in: the shelf's, and
+# the wide arch a story opens and ends under. A tall picture shown in them was cut to its
+# middle two fifths.
+aspect_ratio = "16:9"
 
 [images.walk_still]      # the wide still a step-inside scene opens on
 endpoint = "blackforestlabs/flux-3/text-to-image"
