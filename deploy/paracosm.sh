@@ -23,6 +23,8 @@ paracosm changes    what changed in the game, newest first (an update says what 
 paracosm takeover   move the game to another bot: the one your players already know
 paracosm site <address>   put the game's site at an address of your own (one tunnel)
 paracosm report     a short report to paste back to Claude: no keys, ids or anyone's words
+paracosm story pack    your newest story, packed for Claude to look at: the bot sends you one file
+paracosm story         your stories, to pack an older one (paracosm story pack 2)
 paracosm doctor     check everything that should be true
 paracosm budget     what has been spent
 paracosm desk       what players have told you

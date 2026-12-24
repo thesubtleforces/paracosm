@@ -194,7 +194,8 @@ paracosm update         # fetches the newest version again
 
 There is no one-command way back to an older version yet. If an update breaks the game,
 `paracosm report` and the last lines of `paracosm logs` are what whoever builds the game
-needs. `/maintenance on` tells players the table is closed for a moment, in the game's
+needs. If it is a story of your own that went wrong (scenes that stopped making sense,
+pictures of the wrong people), `paracosm story pack` is: the story itself, in one file. `/maintenance on` tells players the table is closed for a moment, in the game's
 own voice, while it is put right.
 
 ## You are going away

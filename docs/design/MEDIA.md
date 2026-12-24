@@ -486,6 +486,20 @@ Four endings filmed this way in whole stories: an old man takes a bell rope in b
 and pulls; three soldiers turn to watch a column ride onto a bridge as the camera goes
 past them. Five seconds is still five seconds: one thing happens, not a scene.
 
+## What was asked for is kept beside what was made (24 December 2026)
+
+When the maker said the people in the pictures were not the people in the story, and that
+a clip did nothing, the first thing to look at was what whoever made each one had been
+told. It was written down nowhere: only the scene's sentence was kept, and the words
+actually sent were built and thrown away.
+
+Now the words sent for a scene's picture and for a clip are kept beside it (the `detail`
+of its line in `media`), names already taken out. `paracosm story pack` puts them in a
+maker's pack with the picture itself, fetched back from Telegram by the name it was sent
+under, and with the faces the player was shown, so the three can be laid side by side.
+What was made and never sent (a hero's portrait, the still a clip was made from) is
+fetched from the vendor for the day its address lasts, and from nowhere else.
+
 ## Once, and only once
 
 A job that runs twice (a crash, a retry) pays once, counts against the plan once and sends

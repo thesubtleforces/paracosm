@@ -1344,6 +1344,12 @@ Its two worst finds, and what became of them:
 
 - **A scripted player is not a person**, four premises are not every story, and one
   narrator was played. The owner's next story is the test.
+- **The owner's own story was never seen.** Everything above was found in stories played
+  here. `paracosm story pack` now sends one of the maker's own stories whole: every scene
+  as read, and behind each what the referee ruled, whether it counted as a step, and how
+  code steered the scene. Each turn's journal says so from this version on (`steered` in
+  `game/pacing.py`), so the counts in the table above can be taken from a real player's
+  story and not only from a model's.
 - **People carry two or three details that come back in every scene** (the reader counted
   one thirteen times in one story). The rule against describing someone twice is there and
   is not enough.

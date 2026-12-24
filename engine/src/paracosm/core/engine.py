@@ -108,6 +108,7 @@ from paracosm.game.pacing import (
     come_to,
     hand_over_lead,
     quest_text,
+    steered,
     update_recap,
 )
 from paracosm.game.planner import MAX_PROMPT, partial_spine
@@ -1841,6 +1842,7 @@ class Engine:
             "outcome": res.outcome,
             "summary": draft.journal,
             "repairs": draft.repairs,
+            "steer": steered(direction),
         }
         return TurnOutcome(
             reply,

@@ -111,6 +111,21 @@ class StandIn:
                     chat = int((parse_qs(url.query).get("chat") or ["0"])[0])
                     self._answer(200, standin.shown(chat))
                     return
+                parts = url.path.strip("/").split("/", 2)
+                if len(parts) == 3 and parts[0] == "file" and parts[1].startswith("bot"):
+                    # A file the bot sent, fetched back: its bytes, for the bot's own token.
+                    known = not standin.token or parts[1][3:] == standin.token
+                    try:
+                        data = standin.telegram.download(parts[2]) if known else None
+                    except TelegramError:
+                        data = None
+                    if data is not None:
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/octet-stream")
+                        self.send_header("Content-Length", str(len(data)))
+                        self.end_headers()
+                        self.wfile.write(data)
+                        return
                 self._answer(404, {"ok": False, "error_code": 404, "description": "Not Found"})
 
             def do_POST(self) -> None:  # noqa: N802

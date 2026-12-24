@@ -597,6 +597,40 @@ treasury. An entry made by hand in error is taken back with a second entry below
 added to, so the slip and its correction both stay in it. The budget closes at the public
 launch.
 
+## A story of yours that went wrong
+
+When a story you played went wrong, say what you saw, and send the story itself:
+
+```sh
+paracosm story pack
+```
+
+It packs your newest story into one file, and the bot sends you that file in your own
+chat with it. Attach the file for whoever builds the game. `paracosm story` lists your
+stories, and `paracosm story pack 2` packs the one before the newest.
+
+| In the file | What it is |
+| --- | --- |
+| `story.txt` | Every scene as you read it, with the move that led to it |
+| `turns.jsonl` | Behind each scene: how your move was ruled and rolled, how the game steered the scene (a chapter closed, a last moment put, a decision come back to), what it asked to have drawn, which model answered and when |
+| `pictures/` | Each picture and clip the story showed, fetched back from Telegram. And what was made and never sent (your hero's portrait, the still a clip was made from), for the day its maker keeps it |
+| `media.jsonl` | For each of them, the words whoever made it was given |
+| `faces/`, `map` | The faces of the story's people and its map, as you were shown them |
+| `plan.json`, `state.json` | The story's hidden plan, and the story as it stands |
+| `walk.json` | The scene you stepped into, if you did: the world as it was written, and what became of each try |
+
+- **Your own stories only.** Nobody else's story can be packed.
+- **It gives the story away.** Its hidden plan is in it, so it is not for posting anywhere
+  public. It holds no key, no token, no chat or account of anybody's, and no address of
+  anything.
+- **Pack soon after playing.** What Telegram was sent, it keeps. What was made and never
+  sent lasts a day.
+- **A story played before 24 December 2026** packs with its words, its rulings and its
+  pictures. The words each picture was asked for, and how each scene was steered, are
+  written down from that day's version on.
+- Once it is sent, no copy is left on this machine. `--keep` leaves one in
+  `/srv/paracosm/packs`, for the game's own user alone.
+
 ## When something goes wrong
 
 `docs/launch/INCIDENTS.md`. If a rights holder writes: `docs/launch/TAKEDOWN.md`.
@@ -618,8 +652,8 @@ the picture answered late and held nothing still. Scenes were moved to another m
 that (step 8). `paracosm report` prints a summary that is safe to paste back to whoever is
 building the game: no keys, no ids, none of anyone's words.
 
-Still tried against stand-ins only: a Raspberry Pi, real Stars, and everything about a
-real phone.
+Still tried against stand-ins only: a Raspberry Pi, real Stars, everything about a real
+phone, and fetching a story's pictures back from Telegram (`paracosm story pack`).
 
 What was added on 23 and 24 December has run on real models from the build's own terminal
 and in a browser at a phone's size, and not yet anywhere else: the two new stories, the

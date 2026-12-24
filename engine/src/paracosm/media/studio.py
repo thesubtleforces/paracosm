@@ -25,7 +25,6 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
-from urllib.parse import urlparse
 
 from paracosm.app import Services
 from paracosm.core.actions import Action
@@ -101,6 +100,9 @@ class Made:
     url: str
     cost: float
     piece: str
+    # The words whoever made it was given. They are written beside a scene's picture and
+    # a clip, so that a maker looking at one that went wrong can see what was asked for.
+    asked: str = ""
 
 
 class Studio:
@@ -431,24 +433,12 @@ class Studio:
 
     # -- pictures that are kept ----------------------------------------------------------------
 
-    def _from_vendor(self, url: str) -> bool:
-        """Whether an address is one of the vendor's own file hosts, over https. Nothing
-        is ever fetched from anywhere else, whatever an answer says."""
-        try:
-            parts = urlparse(url)
-        except ValueError:
-            return False
-        host = (parts.hostname or "").lower()
-        return parts.scheme == "https" and any(
-            host == known or host.endswith("." + known) for known in self.config.keep_from
-        )
-
     def _copy(self, job: Job, url: str, note: str = "") -> str | None:
         """Copy a made picture into its table's own folder, beside its story. Returns the
         name it is kept under, or None when it could not be copied. ``note`` is a key
         under which the table writes that name down, to find the picture again."""
         table_id, campaign = job.table_id or "", str(job.payload.get("campaign") or "")
-        if not table_id or not campaign or not self._from_vendor(url):
+        if not table_id or not campaign or not self.config.from_vendor(url):
             return None
         try:
             data, kind = self.fetch(url, max_bytes=mediastore.MAX_BYTES, timeout=20.0)
@@ -538,7 +528,7 @@ class Studio:
             self._spend(job, piece, role, cost, ms, ok=False)
             raise MediaRefused("the vendor's answer held no file")
         self._spend(job, piece, role, cost, ms, ok=True)
-        return Made(url, cost, role)
+        return Made(url, cost, role, str(payload.get("prompt") or ""))
 
     def _ms(self, began: float) -> int:
         return int((self.svc.clock.monotonic() - began) * 1000)
@@ -713,7 +703,7 @@ class Studio:
             if made is None:
                 return
             url = made.url
-            self._write(job, kind, "made", url=url, cost=made.cost)
+            self._write(job, kind, "made", url=url, cost=made.cost, detail=made.asked)
             payer = str(job.payload.get("player") or "")
             self.engine.record_use(payer, "key_art" if kind == "key_art" else "pictures", 1,
                                    f"media:{job.id}")  # fmt: skip
@@ -830,7 +820,7 @@ class Studio:
 
     def _keep_face(self, url: str, whose: str) -> str | None:
         """Copy a made face from the vendor into the game's own keeping."""
-        if not self._from_vendor(url):
+        if not self.config.from_vendor(url):
             return None
         try:
             data, kind = self.fetch(url, max_bytes=mediastore.MAX_BYTES, timeout=20.0)
@@ -1058,7 +1048,7 @@ class Studio:
                 self._picture_instead(job)
                 return
             url = made.url
-            self._write(job, "clip", "made", url=url, cost=made.cost)
+            self._write(job, "clip", "made", url=url, cost=made.cost, detail=made.asked)
             self.engine.record_use(payer, "cutscenes", 1, f"media:{job.id}")
         self._deliver(job, "clip", "video", url)
 
@@ -1075,7 +1065,11 @@ class Studio:
         a player their cutscene."""
         table = self.svc.identities.get_table(job.table_id or "")
         still = str(job.payload.get("still") or "")
-        if table is None or not self.steered.fits(table.platform) or not self._from_vendor(still):
+        if (
+            table is None
+            or not self.steered.fits(table.platform)
+            or not self.config.from_vendor(still)
+        ):
             return False
         first = beat_prompt(str(job.payload.get("scene") or ""), looks)
         after = str(job.payload.get("then") or "")

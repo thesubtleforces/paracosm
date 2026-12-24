@@ -155,6 +155,7 @@ class FakeTelegram:
         self.description = ""
         self.short_description = ""
         self.files: set[str] = set()  # the file ids this Telegram has given out
+        self.file_data: dict[str, bytes] = {}  # and what each one holds
         # Files handed over as bytes, by the message that carried them: (name, bytes).
         self.documents: dict[int, tuple[str, bytes]] = {}
         self.webhook_url = ""  # set when another program receives this bot's updates
@@ -607,7 +608,30 @@ class FakeTelegram:
             "file-" + hashlib.sha256(f"{name}:{sent}:{len(self.files)}".encode()).hexdigest()[:24]
         )
         self.files.add(file_id)
+        # What Telegram then holds: the upload itself, or what it fetched from the address.
+        self.file_data[file_id] = (
+            value.data if isinstance(value, Upload) else b"fetched from " + sent.encode()
+        )
         return sent, file_id
+
+    def _m_getFile(self, args: dict[str, Any]) -> dict[str, Any]:
+        file_id = str(args.get("file_id") or "")
+        if file_id not in self.file_data:
+            raise TelegramError("getFile", 400, "Bad Request: invalid file_id")
+        return {
+            "file_id": file_id,
+            "file_unique_id": file_id[-12:],
+            "file_size": len(self.file_data[file_id]),
+            "file_path": f"sent/{file_id}",
+        }
+
+    def download(self, path: str, *, timeout: float = 30.0) -> bytes:
+        """What `getFile` gave a path for, as the real client fetches it."""
+        with self._lock:
+            data = self.file_data.get(path.removeprefix("sent/"))
+        if data is None or not path.startswith("sent/"):
+            raise TelegramError("download", 404, "Not Found")
+        return data
 
     def _send_file(self, method: str, name: str, args: dict[str, Any]) -> dict[str, Any]:
         chat = self._chat_for_send(args, method)

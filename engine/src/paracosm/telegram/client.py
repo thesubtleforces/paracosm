@@ -12,6 +12,7 @@ The token is part of the URL, so nothing in this module ever puts a URL in an er
 from __future__ import annotations
 
 import json
+import re
 import urllib.error
 import urllib.request
 import uuid
@@ -115,6 +116,27 @@ class TelegramClient(Protocol):
     ) -> Any: ...
 
 
+class TelegramFiles(TelegramClient, Protocol):
+    """A client that can also fetch back a file Telegram holds."""
+
+    def download(self, path: str, *, timeout: float = 30.0) -> bytes: ...
+
+
+# What Telegram lets a bot fetch back, and the shape of the path it gives for a file.
+MAX_FETCH_BYTES = 20 * 1024 * 1024
+FILE_PATH_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_./-]{0,199}")
+
+
+def fetch_file(client: TelegramFiles, file_id: str) -> bytes:
+    """A file by the name Telegram gave it when the bot sent it: a picture or a clip a
+    story showed. Telegram keeps what a bot sent, and hands back up to 20 MB of it."""
+    found = client.call("getFile", {"file_id": file_id})
+    path = str(found.get("file_path") or "")
+    if not path:
+        raise TelegramError("getFile", 400, "Telegram gave no path for that file")
+    return client.download(path)
+
+
 class BotAPI:
     """The real client, over HTTPS with the standard library."""
 
@@ -122,6 +144,30 @@ class BotAPI:
         if not token:
             raise ValueError("a bot token is required")
         self._base = f"{api_base.rstrip('/')}/bot{token}/"
+        self._files = f"{api_base.rstrip('/')}/file/bot{token}/"
+
+    def download(self, path: str, *, timeout: float = 30.0) -> bytes:
+        """A file Telegram holds, by the path `getFile` gave for it. Its address holds the
+        bot's token, so nothing that goes wrong here says where it was fetched from."""
+        if not FILE_PATH_RE.fullmatch(path) or ".." in path:
+            raise TelegramError("download", 400, "not a file's path")
+        request = urllib.request.Request(self._files + path, method="GET")
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                data: bytes = response.read(MAX_FETCH_BYTES + 1)
+        except urllib.error.HTTPError as exc:
+            raise TelegramError("download", exc.code, "the file could not be fetched") from None
+        except TimeoutError:
+            raise TelegramTimeout("download") from None
+        except urllib.error.URLError as exc:
+            if isinstance(exc.reason, TimeoutError):
+                raise TelegramTimeout("download") from None
+            raise TelegramUnreachable("download", type(exc.reason).__name__) from None
+        except OSError as exc:
+            raise TelegramUnreachable("download", type(exc).__name__) from None
+        if len(data) > MAX_FETCH_BYTES:
+            raise TelegramError("download", 413, "larger than a bot may fetch")
+        return data
 
     def call(
         self, method: str, params: Mapping[str, Any] | None = None, *, timeout: float = 15.0

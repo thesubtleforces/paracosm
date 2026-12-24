@@ -107,6 +107,12 @@ def keep(home: Path, table_id: str, campaign_id: str, data: bytes, content_type:
     return name
 
 
+def kept(home: Path, table_id: str, campaign_id: str) -> list[Path]:
+    """Everything kept beside one story, in the order of its names."""
+    folder = _story_folder(home, table_id, campaign_id)
+    return sorted(folder.iterdir()) if folder is not None and folder.is_dir() else []
+
+
 def find(home: Path, table_id: str, campaign_id: str, name: str) -> Path | None:
     """Where a kept picture is, if this table has kept one by that name for that story."""
     folder = _story_folder(home, table_id, campaign_id)

@@ -6,6 +6,7 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 from paracosm.paths import CONFIG_DIR
 
@@ -113,6 +114,18 @@ class MediaConfig:
 
     def piece(self, name: str) -> Piece | None:
         return self.images.get(name) or self.clips.get(name) or self.voices.get(name)
+
+    def from_vendor(self, url: str) -> bool:
+        """Whether an address is one of the vendor's own file hosts, over https. Nothing
+        is ever fetched from anywhere else, whatever an answer says."""
+        try:
+            parts = urlparse(url)
+        except ValueError:
+            return False
+        host = (parts.hostname or "").lower()
+        return parts.scheme == "https" and any(
+            host == known or host.endswith("." + known) for known in self.keep_from
+        )
 
 
 def load_media(path: Path | None = None) -> MediaConfig:

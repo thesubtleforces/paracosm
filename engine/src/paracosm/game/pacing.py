@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from itertools import product
+from typing import Any
 
 from paracosm.game.mechanics import Resolution, pass_time
 from paracosm.game.models import SETTLED, CampaignState, Objective, PendingChoice
@@ -77,6 +78,19 @@ class Direction:
     # undone, or the clock ran out. How they come to where the scene has them is then told
     # in full, and never as something they did.
     overtaken: bool = False
+
+
+def steered(direction: Direction) -> dict[str, Any]:
+    """How code steered one scene, for the story's own journal: only what was out of the
+    ordinary. It is what a maker reads to see where a story was moved along and why (a
+    chapter closed, a last moment put, a decision come back to, events overtaking)."""
+    note: dict[str, Any] = {} if direction.mode == "scene" else {"mode": direction.mode}
+    for part in ("chapter_closed", "pushed", "again", "overtaken"):
+        if getattr(direction, part):
+            note[part] = True
+    if direction.decisions:
+        note["decisions"] = list(direction.decisions)
+    return note
 
 
 def chapter_count(state: CampaignState) -> int:

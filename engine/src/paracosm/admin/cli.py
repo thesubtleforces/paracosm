@@ -2475,6 +2475,65 @@ def drill(args: argparse.Namespace, home: Path | None = None) -> int:
     return 0 if report.ok else 1
 
 
+def cmd_story(args: argparse.Namespace, svc: Services) -> int:
+    """The maker's own stories, and one of them packed for whoever builds the game: what
+    was read and done, what the game decided behind it, and its pictures. It is sent to
+    the maker in their own chat with the bot, as one file."""
+    from paracosm.admin import storypack
+    from paracosm.media.config import load_media
+    from paracosm.telegram.client import Upload, fetch_file
+
+    if svc.config.owner_telegram_id is None:
+        print("The game does not know who its maker is: there is no owner in its settings.")
+        return 1
+    stories = storypack.own_stories(svc)
+    if not stories:
+        print("You have played no story here yet. Play one, then run this again.")
+        return 1
+    if args.action == "list":
+        print("Your stories, newest first:")
+        print("\n".join(storypack.listing(stories)))
+        print("\nparacosm story pack      packs the newest and sends it to you in the bot's chat")
+        print("paracosm story pack 2    packs the second, and so on")
+        return 0
+    if not 1 <= args.number <= len(stories):
+        print(f"There is no story number {args.number}: you have {len(stories)}. "
+              "`paracosm story` lists them.")  # fmt: skip
+        return 1
+    story = stories[args.number - 1]
+    token = svc.config.bot_token
+    client = BotAPI(token, svc.config.telegram_api_base) if token else None
+    fetch = (lambda name: fetch_file(client, name)) if client is not None else None
+    pack = storypack.build(svc, story, fetch, storypack.vendor_fetch(load_media().from_vendor))
+    size = f"{len(pack.data) / 1_048_576:.1f} MB"
+    print(f"Packed “{pack.title}”: {pack.turns} turns, {pack.held} pictures and clips, {size}.")
+    for label, names in (("Could not be fetched back", pack.missing),
+                         ("Left out, to keep it small enough to send", pack.left_out)):  # fmt: skip
+        if names:
+            print(f"{label}: {'; '.join(names)}.")
+    sent = False
+    if client is not None:
+        words = (f"{pack.title}: the story packed for whoever builds the game. It holds the "
+                 "story's hidden plan, so it is not for posting anywhere public.")  # fmt: skip
+        try:
+            client.call(
+                "sendDocument",
+                {"chat_id": int(svc.config.owner_telegram_id), "caption": words,
+                 "document": Upload(pack.name, pack.data, "application/zip")},
+                timeout=120.0,
+            )  # fmt: skip
+            sent = True
+        except Exception as exc:  # the file is kept here instead, and that is said
+            print(f"The bot could not send it to you ({type(exc).__name__}).")
+    if sent:
+        print(f"Sent to you in your chat with the bot, as one file: {pack.name}")
+        print("Attach that file for whoever builds the game. It gives the story's hidden plan "
+              "away, so do not post it anywhere public.")  # fmt: skip
+    if args.keep or not sent:
+        print(f"It is on this machine at {storypack.keep(svc, pack)}")
+    return 0
+
+
 def cmd_version(args: argparse.Namespace, svc: Services) -> int:
     print(f"paracosm {__version__} (schema {svc.db.schema_version()}, env {svc.config.env})")
     return 0
@@ -2761,6 +2820,16 @@ def build_parser() -> argparse.ArgumentParser:
     paytest.add_argument("action", nargs="?", choices=["status", "on", "off", "export"],
                          default="status")  # fmt: skip
     paytest.set_defaults(func=cmd_paytest)
+
+    story = sub.add_parser(
+        "story", help="your own stories, and one packed for whoever builds the game to look at"
+    )
+    story.add_argument("action", nargs="?", choices=["list", "pack"], default="list")
+    story.add_argument("number", nargs="?", type=int, default=1,
+                       help="which story to pack, counted from the newest (1)")  # fmt: skip
+    story.add_argument("--keep", action="store_true",
+                       help="also keep the file on this machine once it is sent")  # fmt: skip
+    story.set_defaults(func=cmd_story)
 
     report = sub.add_parser("report", help="how the game is doing here, safe to paste")
     report.add_argument("--offline", action="store_true", help="do not ask Telegram anything")
