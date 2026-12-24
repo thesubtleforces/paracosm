@@ -10,6 +10,32 @@ the main changes are listed.
 
 ## 24 December 2026
 
+- `7c27d69` The last scene of a story, and a decision put where a chapter closes, are staged
+  from where the story stands. The Game Master was told that everyone the plan names is
+  there: in two stories played for real, five people stood in last scenes they had no way to
+  be in, one of them someone the player had just got to safety. Played again, nobody in
+  either last scene was anywhere the story had not taken them, and breaks a scene fell from
+  0.92 and 0.81 to 0.64 and 0.48 (the owner's own story: 1.24).
+- `7c27d69` An ending is told from what was played. Where its sketch says otherwise, the
+  sketch gives way, and nothing you won or bargained for is taken back to make it fit.
+- `7c27d69` A typed answer to a decision is read by a second referee before it counts.
+  Played for real, one story closed on the wrong ending: the player handed a thing over
+  whole and the one referee marked the move as breaking it. Where the second reads the other
+  side, nothing is decided for you: your move is played for what it does and the decision is
+  still yours. It adds about a second on the turns that answer a decision in typed words,
+  and a tap is never read.
+- `7c27d69` A choice under a scene reaches only for what the scene shows. A paper one man
+  had pocketed was offered a scene later as lying where he had been, and the story turned on
+  it.
+- `7c27d69` The fixed safety lists hold the plain words for a pass (hit on, come on to,
+  flirt with), so that one turned on someone under 18 is stopped before any model sees it,
+  and they hold drugging a person: a named knock-out drug, or the exact amount of anything
+  that puts someone out. The Game Master is told that sexual violence is never played out or
+  described at any rating, and that a pass or a threat that works wins an opening, never a
+  person acting against who they are.
+- `7c27d69` For the maker: when the two referees read a typed answer to a decision as
+  opposite sides, the log has a line for it (turn.decision_unclear).
+- `7c27d69` For the maker: the seed budget stands at 54.29 dollars spent of 100.
 - `2634364` Where a chapter turns, the story gets there from where the scene stands. A
   chapter's planned way out used to be laid over the scene as it was written before anything
   was played: someone could be in two places a scene apart, or gone between two sentences.
