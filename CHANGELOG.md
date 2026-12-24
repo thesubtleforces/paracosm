@@ -10,6 +10,13 @@ the main changes are listed.
 
 ## 24 December 2026
 
+- `f012ad3` The line under a scene no longer says a chapter's work was done when events did
+  it for you. It keeps the count you reached (1 of 2 breaches held), or reads Missed for a
+  single task. It had read 2 of 2 breaches held over a gate that had just been driven in.
+- `f012ad3` For the maker: the same independent reader read four more stories on all of the
+  day's changes. Places a careful reader would stop: 0.41 a move, from 1.23. The worst kind:
+  two in 87 moves, from nine in 53. 49 of 51 typed questions were answered where they were
+  asked. What it still found is in docs/design/STORY-STRUCTURE.md.
 - `b87ce56` Step inside a story's last place and there is one thing to do there, taken from
   how the story ended: a bell to ring, a gate to open, a lamp to light. The page says what
   it is before the place opens and while you walk, and its button reads what the thing is. A
