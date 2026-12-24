@@ -10,6 +10,15 @@ the main changes are listed.
 
 ## 24 December 2026
 
+- `b87ce56` Step inside a story's last place and there is one thing to do there, taken from
+  how the story ended: a bell to ring, a gate to open, a lamp to light. The page says what
+  it is before the place opens and while you walk, and its button reads what the thing is. A
+  scene used to be a place to walk about in and nothing more. Whether the place answers is
+  not yet seen: a scene's picture goes straight to a phone, and has never been watched from
+  here.
+- `b87ce56` For the maker: paracosm walks try now opens a lane with a bell tower at its end
+  and asks you to ring the bell. One tap shows whether it rings, which is the thing nobody
+  has yet seen.
 - `6562b86` Typing a move counts as much as tapping one. The referee who rules on what you
   type had never been shown the buttons under the scene: type the very thing a button
   offered, in your own words, and it was ruled to be something else, and the step that
