@@ -8,6 +8,24 @@ list, and `paracosm update` says what is new since the version that machine had.
 The private test began on 12 December 2026. Before the first line with today's date, only
 the main changes are listed.
 
+## 24 December 2026
+
+- `6eb62d2` Describe a hero of your own on a plan that keeps characters recognisable (a
+  pilot player's is one) and they are drawn a face. In the app it arrives in their arch a
+  few seconds after they are made, where a hero is chosen and on the Table. In Telegram it
+  is sent as a picture under their card, with their name. Every story played as them is
+  drawn from that one face. A free player's hero keeps the plain arch. (Review 8)
+- `6eb62d2` Describe someone else, send /hero forget, or delete the account, and the face
+  goes with the hero. Join the app to a Telegram account and the hero that is kept brings
+  their face.
+- `6eb62d2` A hero's look now always says what they wear. A face is drawn from the look
+  alone, and one that named no clothes was drawn with bare shoulders.
+- `6eb62d2` For the maker: a face is about a cent on the picture key, out of the plan's
+  pictures, and none is drawn while pictures are paused. `paracosm update` makes room for it
+  in the game's records by itself. Faces are kept in heroes/ in the data folder and, like
+  every kept picture, are not in the nightly backup. Drawn for real and looked at in the app
+  in a browser; not yet seen in the real Telegram or on a phone.
+
 ## 23 December 2026
 
 - `76249cd` Describe a hero as I'm sixteen, a squire with a stolen horse and the Game Master
