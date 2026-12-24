@@ -106,6 +106,7 @@ from paracosm.game.pacing import (
     Direction,
     advance,
     come_to,
+    count_shown,
     hand_over_lead,
     quest_text,
     steered,
@@ -1701,6 +1702,9 @@ class Engine:
             character.inventory.remove(draft.item_used)
         update_recap(state, draft.journal)
         remember_people(state, draft, spine)
+        # A counted thing the scene showed the hero's own action to have done, where no
+        # step was counted for it beforehand: the line under the scene follows the scene.
+        shown = draft.earned if count_shown(state, res, direction, draft.earned) else None
         if direction.pushed:
             hand_over_lead(draft.choices)  # the world pushed: its lead simply works
         store.meta_set(HELD_ROLL, None)
@@ -1832,7 +1836,7 @@ class Engine:
                     *self.counter.rating_choices(),
                 ),
             )
-        if direction.chapter_closed or clock_moved or res.progressed:
+        if direction.chapter_closed or clock_moved or res.progressed or shown:
             reply = _with(reply, pin=quest_text(state))
         journal = {
             "turn": state.turn,
@@ -1843,6 +1847,7 @@ class Engine:
             "summary": draft.journal,
             "repairs": draft.repairs,
             "steer": steered(direction),
+            **({"shown": shown} if shown else {}),
         }
         return TurnOutcome(
             reply,

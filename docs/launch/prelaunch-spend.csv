@@ -2971,3 +2971,4 @@ utc,line,kind,role,model,tokens_in,tokens_out,tokens_cached,tokens_reasoning,cos
 2026-12-24T17:55:04Z,prompt_tuning,manual,,,0,0,0,0,1.483500,0,"Five real stories played under the new rule for what counts as a step (three typed, one tapped, one mixed), in a scratch folder, 24 Dec"
 2026-12-24T17:55:05Z,media_tests,manual,,,0,0,0,0,0.192000,0,"Twenty test pictures and two test faces: whether people smile in a tense scene, and what fills a picture with strangers (made in a scratch folder, 24 Dec)"
 2026-12-24T18:13:29Z,prompt_tuning,manual,,,0,0,0,0,0.572600,0,"Two more real stories on the follow-up changes (a scene told when no step was earned; the honest count at a last moment), in a scratch folder, 24 Dec"
+2026-12-24T18:38:42Z,prompt_tuning,manual,,,0,0,0,0,0.842900,0,"Three more real stories, to check that the count under a scene follows what the scene shows (in a scratch folder, 24 Dec)"

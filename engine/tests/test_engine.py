@@ -547,6 +547,50 @@ def test_a_refused_move_is_over_and_is_not_replayed(services: Services) -> None:
     )
 
 
+def test_the_line_under_a_scene_follows_what_the_scene_shows_the_action_to_have_done(
+    services: Services,
+) -> None:
+    """A move that had not been marked as a step, on a roll that worked, and a scene that
+    shows the hero finding one of the counted things by it: the count goes up with the
+    scene. It stayed where it was, and the line under a scene said "0 of 3" under three
+    finds (two stories read cold, 24 December 2026)."""
+
+    def finds(request: LLMRequest) -> dict[str, Any]:
+        scene = fake_narrator(request)
+        if "No step was counted for this action beforehand" in request.user:
+            scene["earned"] = "lamp_faults"  # the scene shows the hero's own act finding one
+        return scene
+
+    bench = make_bench(
+        services, allow=[ALICE], models={"primary": _models(finds)}, dice=FixedDice([2, 15])
+    )
+    bench.tg.add_user(ALICE, "Alice")
+    begin_story(bench)
+
+    def last_note() -> dict[str, Any]:
+        with bench.store(ALICE) as store:
+            campaign = store.campaign()
+            assert campaign is not None
+            return store.journal_tail(campaign.id, 1)[0]
+
+    # The stand-in referee counts no step for a move that wanders. On a roll that fails,
+    # the scene's word counts nothing either: a step is for what worked.
+    bench.say(ALICE, ALICE, "I wander round the lamp and try its housing")
+    faults = bench.state(ALICE).chapters[0].objectives[0]
+    assert (faults.id, faults.done) == ("lamp_faults", 0)
+    assert "0 of 2 lamp faults found" in bench.scenes(ALICE)[-1].text
+    assert "shown" not in last_note()
+    # On a roll that works, the count goes up with the scene that showed it.
+    bench.say(ALICE, ALICE, "I wander round the lamp again and try the housing once more")
+    state = bench.state(ALICE)
+    assert state.chapters[0].objectives[0].done == 1 and state.turns_since_progress == 0
+    assert "1 of 2 lamp faults found" in bench.scenes(ALICE)[-1].text
+    assert last_note()["shown"] == "lamp_faults"
+    # And the pinned goal says so too, as it does after any step.
+    chat = bench.tg.chats[ALICE]
+    assert chat.pinned is not None and "1 of 2 lamp faults found" in chat.messages[chat.pinned].text
+
+
 def test_a_scene_that_contradicts_the_dice_is_not_shown(services: Services) -> None:
     def liar(request: LLMRequest) -> dict[str, Any]:
         scene = fake_narrator(request)

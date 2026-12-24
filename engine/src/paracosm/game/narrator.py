@@ -143,6 +143,9 @@ class SceneDraft:
     repairs: list[str] = field(default_factory=list)
     item_seat: str | None = None  # at a table: whose pack the items are about
     people: list[tuple[str, str]] = field(default_factory=list)  # newly met: name, who
+    # An objective the scene shows the hero's own action to have done one more of, where
+    # no step was counted for the action beforehand (``pacing.count_shown``).
+    earned: str | None = None
 
 
 # One character's move in a round at a table, and what the dice made of it.
@@ -194,6 +197,7 @@ def narrator_schema(
         "location": {"type": "string", "maxLength": 400},
         "situation": {"type": "string", "maxLength": 1200},
         "journal": {"type": "string", "maxLength": 1200},
+        "earned": {"type": "string", "enum": [*objective_ids, "none"]},
         "choices": {"type": "array", "maxItems": 8, "items": choice},
         "threat": {
             "type": "object",
@@ -411,10 +415,13 @@ def describe_outcome(
 # story read cold, 24 December 2026). The standing rule against it was there and was
 # not enough, so the scene is told outright.
 NO_STEP = (
-    "No step was earned: nothing that an open objective counts is found, taken, reached "
-    "or done in this scene, whatever else the action gains. At most the hero comes by a "
-    "lead toward it. Call nothing in the scene the first, second or third of what is "
-    "counted: the count is the engine's, and the player can see it."
+    "No step was counted for this action beforehand, and most such actions earn none: a "
+    "lead-up yields a lead, and the scene shows nothing that an open objective counts "
+    "found, taken, reached or done. If what this action itself did, by the outcome above, "
+    "is one more of what an open objective counts (the hero's own act finds it, reaches "
+    'it, takes it), show that plainly and name the objective in "earned": the count the '
+    "player sees will follow. Never add such a thing to help the story along. Call "
+    "nothing the first, second or third of what is counted: the count is the engine's."
 )
 
 
@@ -1539,6 +1546,13 @@ def validate_scene(
         picture=picture, repairs=repairs,
         item_seat=owner.seat if party is not None and owner is not None else None,
         people=_people(data.get("people"), state, narration),
+        # Read only where one hero acted in an ordinary scene: a round at a table, a scene
+        # that turns a chapter or stages a decision, and an ending count nothing this way.
+        earned=(
+            data["earned"]
+            if party is None and mode == "scene" and not turn and data["earned"] in objectives
+            else None
+        ),
     )  # fmt: skip
 
 

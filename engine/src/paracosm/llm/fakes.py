@@ -167,6 +167,7 @@ def fake_narrator(request: LLMRequest) -> dict[str, Any]:
         "location": location,
         "situation": f"Turn {turn}: the situation has moved on after the last action.",
         "journal": f"Turn {turn}: {str(ctx.get('intent') or 'the hero acted')[:120]} ({echo}).",
+        "earned": "none",
         "choices": choices,
         "threat": {"name": "", "tier": "none"},
         "item_gained": "",

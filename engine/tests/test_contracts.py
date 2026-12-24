@@ -41,7 +41,9 @@ from paracosm.game.pacing import (
     CALLS,
     MAX_ASIDES,
     MAX_FINALE_BEATS,
+    Direction,
     advance,
+    count_shown,
     finale_open,
     finale_room,
     hand_over_lead,
@@ -112,6 +114,7 @@ def scene(**changes: Any) -> dict[str, Any]:
         "location": "The lamp room",
         "situation": "The lamp was sabotaged and someone is on the stair.",
         "journal": "Mira found the wick cut short on purpose.",
+        "earned": "none",
         "choices": [
             {
                 "label": "Examine the lens housing",
@@ -145,9 +148,16 @@ def scene(**changes: Any) -> dict[str, Any]:
 
 
 def checked(data: dict[str, Any], state: CampaignState, hero: Character, res: Resolution,
-            mode: str = "scene", lenient: bool = False) -> Any:  # fmt: skip
+            mode: str = "scene", lenient: bool = False, turn: bool = False) -> Any:  # fmt: skip
     return validate_scene(
-        data, state=state, spine=SPINE, character=hero, res=res, mode=mode, lenient=lenient
+        data,
+        state=state,
+        spine=SPINE,
+        character=hero,
+        res=res,
+        mode=mode,
+        lenient=lenient,
+        turn=turn,
     )
 
 
@@ -353,8 +363,13 @@ def test_a_scene_whose_move_earned_no_step_is_told_to_show_none_of_what_is_count
     brief = told(plain)
     assert NO_STEP in brief
     assert brief.index("WHAT JUST HAPPENED") < brief.index(NO_STEP)
-    assert "nothing that an open objective counts is found, taken, reached or done" in NO_STEP
-    assert "Call nothing in the scene the first, second or third of what is counted" in NO_STEP
+    assert "most such actions earn none: a lead-up yields a lead" in NO_STEP
+    assert "the scene shows nothing that an open objective counts found, taken, reached" in NO_STEP
+    assert "Call nothing the first, second or third of what is counted" in NO_STEP
+    # What the action itself plainly did is another matter: the scene says so, and the
+    # count follows the scene (``count_shown``).
+    assert 'show that plainly and name the objective in "earned"' in NO_STEP
+    assert "Never add such a thing to help the story along" in NO_STEP
     # A scene that turns a chapter, stages a decision or ends the story is told what it is.
     for kw in ({"turn": True}, {"mode": "finale"}, {"mode": "crossroads"}, {"mode": "ending"}):
         assert NO_STEP not in told(plain, **kw)
@@ -366,6 +381,77 @@ def test_a_scene_whose_move_earned_no_step_is_told_to_show_none_of_what_is_count
         for objective in chapter.objectives:
             objective.done = objective.total
     assert NO_STEP not in told(rolled(state, hero, 15))
+
+
+def test_the_count_follows_what_a_scene_shows_the_heros_own_action_to_have_done() -> None:
+    """What a move may earn is settled before its scene is written; what it does is
+    settled by the scene. With a step counted only for the doing of it, the two disagreed
+    the other way: in 18 scenes of 62 a move that had not been marked found, reached or
+    finished a counted thing on a roll that worked, and the line under the scene stayed
+    where it was (two stories read cold, 24 December 2026)."""
+    ordinary = Direction()
+
+    def counted(res: Resolution, direction: Direction = ordinary, what: str | None = "lamp_faults",
+                state: CampaignState | None = None) -> bool:  # fmt: skip
+        return count_shown(state or story, res, direction, what)
+
+    story, hero = fresh()
+    faults = story.chapters[0].objectives[0]
+    story.turns_since_progress = 2
+    worked = rolled(story, hero, 15)  # an action that worked, and was marked as no step
+    assert counted(worked) and (faults.done, faults.total) == (1, 2)
+    assert story.turns_since_progress == 0
+    # An action that needed no roll works too.
+    story, hero = fresh()
+    assert counted(rolled(story, hero, 15, stat=None, difficulty=None))
+    # One step at most, and only for an action that worked.
+    for check, die in (
+        ({}, 2),  # it failed
+        ({"kind": "question", "stat": None, "difficulty": None}, 15),  # a question
+        ({"impossible": True, "stat": None, "difficulty": None}, 15),  # it could not be done
+        ({"objective": "lamp_faults"}, 15),  # a step was counted for it beforehand
+    ):
+        story, hero = fresh()
+        faults = story.chapters[0].objectives[0]
+        res = rolled(story, hero, die, **check)
+        before = faults.done
+        assert not counted(res), check
+        assert faults.done == before
+    # Never where a chapter turns, a decision is staged or the story ends.
+    for direction in (
+        Direction(chapter_closed=True), Direction(mode="finale"), Direction(mode="crossroads"),
+        Direction(mode="ending"),
+    ):  # fmt: skip
+        story, hero = fresh()
+        assert not counted(rolled(story, hero, 15), direction)
+    # Only what is open in the chapter being played: nothing unknown, finished or later.
+    story, hero = fresh()
+    later = story.chapters[1].objectives[0].id
+    for what in (None, "", "win_the_game", later):
+        assert not counted(rolled(story, hero, 15), what=what), what
+    story.chapters[0].objectives[0].done = story.chapters[0].objectives[0].total
+    assert not counted(rolled(story, hero, 15))
+    # A chapter whose work is finished this way turns on the next scene.
+    story, hero = fresh()
+    faults = story.chapters[0].objectives[0]
+    faults.done = faults.total - 1
+    plain = rolled(story, hero, 15)
+    assert not advance(story, SPINE, plain).chapter_closed
+    assert counted(plain) and faults.complete and story.chapter == 0
+    assert advance(story, SPINE, rolled(story, hero, 15)).chapter_closed and story.chapter == 1
+
+    # The narrator's word is read only where one hero acted in an ordinary scene.
+    state, hero = fresh()
+    res = rolled(state, hero, 15)
+    said = checked(scene(earned="lamp_faults"), state, hero, res)
+    assert said.earned == "lamp_faults"
+    assert checked(scene(), state, hero, res).earned is None  # "none" is nothing
+    assert checked(scene(earned="lamp_faults"), state, hero, res, turn=True).earned is None
+    with pytest.raises(SceneInvalid):
+        checked(scene(earned="win_the_game"), state, hero, res)
+    told = (PROMPTS_DIR / "narrator.md").read_text(encoding="utf-8")
+    assert '- "earned": almost always "none".' in told
+    assert "What the scene shows and what the count says always agree." in told
 
 
 def test_a_scene_that_closes_a_chapter_is_still_asked_for_its_choices() -> None:

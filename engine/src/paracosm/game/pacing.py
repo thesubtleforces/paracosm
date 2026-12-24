@@ -494,6 +494,44 @@ def advance(
     return out
 
 
+def count_shown(
+    state: CampaignState, res: Resolution, direction: Direction, objective_id: str | None
+) -> bool:
+    """Count a step that the scene itself showed the hero's action to have done. Returns
+    whether one was counted.
+
+    What a move may earn is settled before its scene is written: by the mark on the
+    choice that was tapped, or by the referee for typed words. What the move then does
+    is settled by the scene. Once a step was counted only for the doing of it, the two
+    stopped agreeing the other way: in 18 scenes of 62 a move that had not been marked
+    found, reached or finished a counted thing, on a roll that worked, and the line under
+    the scene stayed where it was ("0 of 3" under three finds, and "0 of 3 reached" with
+    the hero standing at the first of them. Two stories read cold, 24 December 2026).
+
+    So the narrator says, with the scene, whether the action did one more of what an open
+    objective counts (``SceneDraft.earned``), and it is counted here: one step, for an
+    action that worked, in an ordinary scene, where none was counted beforehand. Never
+    for a question, a failure or something that could not be done; never where a chapter
+    turns, a decision is staged or the story ends. A chapter whose work is finished this
+    way turns on the next scene, as it does when the last step is taken any other way.
+    """
+    objective = state.objective(objective_id)  # open, and of the chapter being played
+    worked = res.roll is None or res.success
+    if (
+        objective is None
+        or direction.mode != "scene"
+        or direction.chapter_closed
+        or res.progressed
+        or res.check.kind != "action"
+        or res.check.impossible
+        or not worked
+    ):
+        return False
+    objective.done += 1
+    state.turns_since_progress = 0
+    return True
+
+
 def live_flags(state: CampaignState, spine: Spine | None) -> list[str]:
     """The tracked choices still open that could change how this story ends.
 

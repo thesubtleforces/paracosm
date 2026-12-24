@@ -1431,6 +1431,16 @@ who tapped was counted the same way.
   also told that a decision is taken by doing it in any words, and that when a scene has
   put one, most actions are one side of it.
 - The world's push, after two turns with nothing gained, hands over the next real step.
+- **The count follows what the scene shows** (`count_shown` in `game/pacing.py`; "earned"
+  in the narrator's answer). This came last, and it is what makes the others hold. What
+  a move may earn is settled before its scene is written, by the mark on the choice that
+  was tapped or by the referee for typed words. What the move then does is settled by
+  the scene. However the marks are set, the two will sometimes disagree, and each way of
+  disagreeing had been seen: the line ahead of the story, then the line behind it. So
+  the narrator now says, with the scene, whether the hero's own action did one more of
+  what an open objective counts, and code counts it: one step at most, for an action
+  that worked, in an ordinary scene, where none was counted beforehand. Never for a
+  question, a failure or something that could not be done.
 
 **Read a fourth time.** Five stories on the first two of these changes (three typed,
 one tapped, one short and mixed), by the same reader and the same bar.
@@ -1449,9 +1459,37 @@ It also **played worse at two points**, in the reader's words: the line under th
 and a choice of two answered with something else. The line was wrong more often than
 before, now by saying too little (nine chapters of ten turned with their count short,
 and in seven of those the scenes had shown more found than the line gave credit for).
-And a typed answer to a decision was not always taken. The last four changes above are
-the answer to those. Two more stories were played on them; what the reader makes of
-those is not in this note yet.
+And a typed answer to a decision was not always taken.
+
+**Read a fifth time**, on two stories with a scene told when no step was earned and the
+honest count at a last moment: 14 breaks in 62 moves, the same 0.23 a move, and none of
+the worst kind. A typed answer at a decision was taken, no ending chose for its player,
+and no line was flatly false. But the line still said too little: in 18 scenes of the 62
+a move that had not been marked found, reached or finished a counted thing on a roll that
+worked, and the count stayed where it was ("0 of 3" under three finds). Telling the
+narrator to show no such thing had not stopped it, and should not have: those finds were
+the player's own. That is what the last change above is for.
+
+Three stories played on it: the tapped one ran 15 moves, every chapter finished by its
+player, with nine steps counted, three of them because the scene showed the find (it had
+run 21 moves under the first change and 29 under the second, with a "last chance" in
+every chapter). The short one ran 11 moves, where it had run 18. The typed one ran 33,
+with seven steps, two of them from the scene, and two last moments where it had had
+three.
+
+**Read a sixth time**, those three: 14 breaks in 58 moves, 0.24 a move, none of the worst
+kind. Nothing was strung out. No choice was asked again once it was answered, "(last
+chance)" came three times in 58 moves where it had come 17 times in 202, and the short
+story ran the ten moves it promises. In the typed story the count followed the player:
+no count rose for anything they had not typed.
+
+Two faults are left, one each way. The count still stayed put under a find in 14
+scenes: a question, which never counts, answered with two of the counted facts; a place
+reached on the way to another. And in the two tapped stories five of fifteen rises were
+for something the tap had not done: a button that only looks or goes nearer, marked as
+a step, and the story finishing the job in a sentence to make the count true. Four of
+those five were marks the narrator had put on the choice beforehand. The rule against
+marking a lead-up is in its instructions, and is not always kept.
 
 **What it costs.** The marks fell from more than half of what was offered to about two
 in five, and one in five in the short story. A tapping player's story is as long as it
@@ -1465,10 +1503,19 @@ player who had answered the last choice with something else seven times.
 
 **Not settled.**
 
-- **Whether a count that seldom moves is what a typing player wants.** It is honest, and
-  the story no longer does their work for them. It may also read as failing: "1 of 3",
-  "(last chance)", and the chapter turns. The owner's next story is the test, and it is
-  one of the questions put to them.
+- **The line under a scene and the scene still disagree now and then, both ways**: about
+  one scene in four shows more found than the line credits, and in a tapped story about
+  one rise in three is for a lead-up the narrator had marked. Each was several times
+  worse a day ago. What would close it is the narrator's marks, which no rule has yet
+  made exact, or counting only from the scene and never beforehand, which is a larger
+  change to how a chapter knows it is done.
+- **A question can be answered with a counted thing and is never counted.** A question
+  costs no turn and no roll: counting it would let a chapter be asked through for
+  nothing. Not counting it leaves the line behind the story. Open.
+- **Whether a count that moves only for the doing is what a typing player wants.** It is
+  honest, and the story no longer does their work for them. A player who explores
+  instead may see "1 of 3", "(last chance)", and the chapter turn. The owner's next
+  story is the test, and it is one of the questions put to them.
 - **"(last chance)" is ignored.** Eleven times in five stories; twice the player used the
   move for what the label is about. A person may heed it where a scripted player did not.
 - **A short story ran to 18 moves** where about ten are promised: three last moments and
