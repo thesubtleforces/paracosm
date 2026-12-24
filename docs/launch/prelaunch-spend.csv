@@ -2794,3 +2794,151 @@ utc,line,kind,role,model,tokens_in,tokens_out,tokens_cached,tokens_reasoning,cos
 2026-12-23T22:03:00Z,prompt_tuning,manual,,,0,0,0,0,0.492300,0,A world without end on real models: three seasons as a pilot player gets it (32 scenes)
 2026-12-24T00:12:36Z,media_tests,manual,,,0,0,0,0,0.115700,0,"A face for a hero of your own: seven real faces, one story begun as one of them, and a scene drawn from a kept face"
 2026-12-24T00:12:36Z,prompt_tuning,manual,,,0,0,0,0,0.000600,0,The hero-maker told always to say what a hero wears: eight sentences
+2026-12-24T06:17:50Z,prompt_tuning,manual,,,0,0,0,0,2.530000,0,"24 Dec: eleven whole stories on real models with a player who types (4 before the fix, 4 more baselines with the player corrected, 4 after; one described world each way)"
+2026-12-24T06:17:50Z,media_tests,manual,,,0,0,0,0,1.192000,0,"24 Dec: 149 test pictures in five rounds (paper edges, full colour against two colours, the frame's shape, the game's own new prompts)"
+2026-12-24T06:18:29Z,starter_content,image,key_art,blackforestlabs/flux-3/text-to-image,0,0,0,0,0.048000,0,opening: glass-ledger/opening.jpg
+2026-12-24T06:18:45Z,starter_content,image,key_art,blackforestlabs/flux-3/text-to-image,0,0,0,0,0.048000,0,opening: hawthorn-door/opening.jpg
+2026-12-24T06:19:08Z,starter_content,image,key_art,blackforestlabs/flux-3/text-to-image,0,0,0,0,0.048000,0,opening: heron-nights/opening.jpg
+2026-12-24T06:19:27Z,starter_content,image,key_art,blackforestlabs/flux-3/text-to-image,0,0,0,0,0.048000,0,opening: karrow-ford/opening.jpg
+2026-12-24T06:19:46Z,starter_content,image,key_art,blackforestlabs/flux-3/text-to-image,0,0,0,0,0.048000,0,opening: saffron-gate/opening.jpg
+2026-12-24T06:20:05Z,starter_content,image,key_art,blackforestlabs/flux-3/text-to-image,0,0,0,0,0.048000,0,opening: silent-bell/opening.jpg
+2026-12-24T06:20:24Z,starter_content,image,key_art,blackforestlabs/flux-3/text-to-image,0,0,0,0,0.048000,0,opening: six-lights-below/opening.jpg
+2026-12-24T06:20:46Z,starter_content,image,key_art,blackforestlabs/flux-3/text-to-image,0,0,0,0,0.048000,0,opening: wither-hollow/opening.jpg
+2026-12-24T06:22:00Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: glass-ledger/hero-1.jpg
+2026-12-24T06:22:04Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: glass-ledger/hero-2.jpg
+2026-12-24T06:22:07Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: glass-ledger/hero-3.jpg
+2026-12-24T06:22:10Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: glass-ledger/hero-4.jpg
+2026-12-24T06:22:12Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: glass-ledger/hero-5.jpg
+2026-12-24T06:22:15Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: glass-ledger/hero-6.jpg
+2026-12-24T06:22:17Z,starter_content,image,key_art,blackforestlabs/flux-3/text-to-image,0,0,0,0,0.048000,0,opening: heron-nights/opening.jpg
+2026-12-24T06:22:17Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: hawthorn-door/hero-1.jpg
+2026-12-24T06:22:21Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: hawthorn-door/hero-2.jpg
+2026-12-24T06:22:24Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: hawthorn-door/hero-3.jpg
+2026-12-24T06:22:29Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: hawthorn-door/hero-4.jpg
+2026-12-24T06:22:31Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: hawthorn-door/hero-5.jpg
+2026-12-24T06:22:34Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: hawthorn-door/hero-6.jpg
+2026-12-24T06:22:38Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: heron-nights/hero-1.jpg
+2026-12-24T06:22:45Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: heron-nights/hero-2.jpg
+2026-12-24T06:22:49Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: heron-nights/hero-3.jpg
+2026-12-24T06:22:53Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: heron-nights/hero-4.jpg
+2026-12-24T06:22:55Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: heron-nights/hero-5.jpg
+2026-12-24T06:22:58Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: heron-nights/hero-6.jpg
+2026-12-24T06:23:01Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: karrow-ford/hero-1.jpg
+2026-12-24T06:23:05Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: karrow-ford/hero-2.jpg
+2026-12-24T06:23:08Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: karrow-ford/hero-3.jpg
+2026-12-24T06:23:12Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: karrow-ford/hero-4.jpg
+2026-12-24T06:23:17Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: karrow-ford/hero-5.jpg
+2026-12-24T06:23:21Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: karrow-ford/hero-6.jpg
+2026-12-24T06:23:26Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: saffron-gate/hero-1.jpg
+2026-12-24T06:23:27Z,starter_content,image,key_art,blackforestlabs/flux-3/text-to-image,0,0,0,0,0.048000,0,opening: karrow-ford/opening.jpg
+2026-12-24T06:23:29Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: saffron-gate/hero-2.jpg
+2026-12-24T06:23:32Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: saffron-gate/hero-3.jpg
+2026-12-24T06:23:35Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: saffron-gate/hero-4.jpg
+2026-12-24T06:23:37Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: saffron-gate/hero-5.jpg
+2026-12-24T06:23:41Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: saffron-gate/hero-6.jpg
+2026-12-24T06:23:43Z,starter_content,image,key_art,blackforestlabs/flux-3/text-to-image,0,0,0,0,0.048000,0,opening: saffron-gate/opening.jpg
+2026-12-24T06:23:48Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: silent-bell/hero-1.jpg
+2026-12-24T06:23:51Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: silent-bell/hero-2.jpg
+2026-12-24T06:23:55Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: silent-bell/hero-3.jpg
+2026-12-24T06:23:57Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: silent-bell/hero-4.jpg
+2026-12-24T06:24:02Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: silent-bell/hero-5.jpg
+2026-12-24T06:24:02Z,starter_content,image,key_art,blackforestlabs/flux-3/text-to-image,0,0,0,0,0.048000,0,opening: wither-hollow/opening.jpg
+2026-12-24T06:24:04Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: silent-bell/hero-6.jpg
+2026-12-24T06:24:06Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: six-lights-below/hero-1.jpg
+2026-12-24T06:24:10Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: six-lights-below/hero-2.jpg
+2026-12-24T06:24:15Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: six-lights-below/hero-3.jpg
+2026-12-24T06:24:17Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: six-lights-below/hero-4.jpg
+2026-12-24T06:24:21Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: six-lights-below/hero-5.jpg
+2026-12-24T06:24:28Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: six-lights-below/hero-6.jpg
+2026-12-24T06:24:30Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: wither-hollow/hero-1.jpg
+2026-12-24T06:24:33Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: wither-hollow/hero-2.jpg
+2026-12-24T06:24:35Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: wither-hollow/hero-3.jpg
+2026-12-24T06:24:37Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: wither-hollow/hero-4.jpg
+2026-12-24T06:24:41Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: wither-hollow/hero-5.jpg
+2026-12-24T06:24:43Z,starter_content,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,face: wither-hollow/hero-6.jpg
+2026-12-24T06:25:12Z,media_tests,manual,,,0,0,0,0,0.072000,0,24 Dec: nine test pictures for the carved style's wording
+2026-12-24T06:25:17Z,media_tests,image,map,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,map: glass-ledger
+2026-12-24T06:25:19Z,media_tests,image,map,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,map: hawthorn-door
+2026-12-24T06:25:24Z,media_tests,image,map,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,map: heron-nights
+2026-12-24T06:25:26Z,media_tests,image,map,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,map: karrow-ford
+2026-12-24T06:25:30Z,media_tests,image,map,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,map: saffron-gate
+2026-12-24T06:25:33Z,media_tests,image,map,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,map: silent-bell
+2026-12-24T06:25:36Z,media_tests,image,map,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,map: six-lights-below
+2026-12-24T06:25:38Z,media_tests,image,map,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,map: wither-hollow
+2026-12-24T06:25:43Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: glass-ledger, person 1"
+2026-12-24T06:25:46Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: glass-ledger, person 2"
+2026-12-24T06:25:48Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: glass-ledger, person 3"
+2026-12-24T06:25:51Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: glass-ledger, person 4"
+2026-12-24T06:25:53Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: hawthorn-door, person 1"
+2026-12-24T06:25:56Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: hawthorn-door, person 2"
+2026-12-24T06:25:59Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: hawthorn-door, person 3"
+2026-12-24T06:26:04Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: hawthorn-door, person 4"
+2026-12-24T06:26:08Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: heron-nights, person 1"
+2026-12-24T06:26:12Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: heron-nights, person 2"
+2026-12-24T06:26:15Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: heron-nights, person 3"
+2026-12-24T06:26:17Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: karrow-ford, person 1"
+2026-12-24T06:26:20Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: karrow-ford, person 2"
+2026-12-24T06:26:27Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: karrow-ford, person 3"
+2026-12-24T06:26:30Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: karrow-ford, person 4"
+2026-12-24T06:26:33Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: saffron-gate, person 1"
+2026-12-24T06:26:35Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: saffron-gate, person 2"
+2026-12-24T06:26:39Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: saffron-gate, person 3"
+2026-12-24T06:26:45Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: saffron-gate, person 4"
+2026-12-24T06:26:47Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: silent-bell, person 1"
+2026-12-24T06:26:50Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: silent-bell, person 2"
+2026-12-24T06:26:53Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: silent-bell, person 3"
+2026-12-24T06:26:56Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: silent-bell, person 4"
+2026-12-24T06:27:03Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: six-lights-below, person 1"
+2026-12-24T06:27:07Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: six-lights-below, person 2"
+2026-12-24T06:27:09Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: six-lights-below, person 3"
+2026-12-24T06:27:12Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: six-lights-below, person 4"
+2026-12-24T06:27:16Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: wither-hollow, person 1"
+2026-12-24T06:27:19Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: wither-hollow, person 2"
+2026-12-24T06:27:21Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: wither-hollow, person 3"
+2026-12-24T06:27:24Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: wither-hollow, person 4"
+2026-12-24T06:31:52Z,media_tests,manual,,,0,0,0,0,0.240000,0,24 Dec: my mistake. A scratch script with no guard was imported by another and drew its 30 pictures a second time
+2026-12-24T06:31:53Z,media_tests,manual,,,0,0,0,0,1.321000,0,"24 Dec: six test clips of two stills (1.216), and three faces with nine scenes drawn from them (0.105)"
+2026-12-24T06:37:07Z,media_tests,image,map,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,map: glass-ledger
+2026-12-24T06:37:10Z,media_tests,image,map,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,map: hawthorn-door
+2026-12-24T06:37:14Z,media_tests,image,map,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,map: heron-nights
+2026-12-24T06:37:18Z,media_tests,image,map,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,map: karrow-ford
+2026-12-24T06:37:20Z,media_tests,image,map,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,map: saffron-gate
+2026-12-24T06:37:23Z,media_tests,image,map,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,map: silent-bell
+2026-12-24T06:37:25Z,media_tests,image,map,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,map: six-lights-below
+2026-12-24T06:37:28Z,media_tests,image,map,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,map: wither-hollow
+2026-12-24T06:37:30Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: glass-ledger, person 1"
+2026-12-24T06:37:33Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: glass-ledger, person 2"
+2026-12-24T06:37:35Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: glass-ledger, person 3"
+2026-12-24T06:37:38Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: glass-ledger, person 4"
+2026-12-24T06:37:42Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: hawthorn-door, person 1"
+2026-12-24T06:37:45Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: hawthorn-door, person 2"
+2026-12-24T06:37:49Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: hawthorn-door, person 3"
+2026-12-24T06:37:53Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: hawthorn-door, person 4"
+2026-12-24T06:37:56Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: heron-nights, person 1"
+2026-12-24T06:37:59Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: heron-nights, person 2"
+2026-12-24T06:38:03Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: heron-nights, person 3"
+2026-12-24T06:38:06Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: karrow-ford, person 1"
+2026-12-24T06:38:10Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: karrow-ford, person 2"
+2026-12-24T06:38:13Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: karrow-ford, person 3"
+2026-12-24T06:38:15Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: karrow-ford, person 4"
+2026-12-24T06:38:19Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: saffron-gate, person 1"
+2026-12-24T06:38:24Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: saffron-gate, person 2"
+2026-12-24T06:38:27Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: saffron-gate, person 3"
+2026-12-24T06:38:29Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: saffron-gate, person 4"
+2026-12-24T06:38:32Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: silent-bell, person 1"
+2026-12-24T06:38:35Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: silent-bell, person 2"
+2026-12-24T06:38:37Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: silent-bell, person 3"
+2026-12-24T06:38:40Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: silent-bell, person 4"
+2026-12-24T06:38:44Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: six-lights-below, person 1"
+2026-12-24T06:38:46Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: six-lights-below, person 2"
+2026-12-24T06:38:49Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: six-lights-below, person 3"
+2026-12-24T06:38:51Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: six-lights-below, person 4"
+2026-12-24T06:38:54Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: wither-hollow, person 1"
+2026-12-24T06:38:56Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: wither-hollow, person 2"
+2026-12-24T06:38:59Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: wither-hollow, person 3"
+2026-12-24T06:39:03Z,media_tests,image,portrait,blackforestlabs/flux-3/klein/text-to-image,0,0,0,0,0.008000,0,"face: wither-hollow, person 4"
+2026-12-24T07:01:32Z,media_tests,manual,,,0,0,0,0,0.124000,0,"24 Dec: people in pictures, rounds 2 and 3 (22 test pictures from made-up faces)"
+2026-12-24T07:01:33Z,media_tests,manual,,,0,0,0,0,0.965000,0,"24 Dec: two whole stories played with every scene pictured, to see whether the people match (27 pictures, 2 clips, 27 scenes of narration)"
+2026-12-24T07:01:33Z,media_tests,manual,,,0,0,0,0,0.108000,0,"24 Dec: 12 pictures, one face told to be one person against not told"
+2026-12-24T07:11:01Z,prompt_tuning,manual,,,0,0,0,0,1.136000,0,"24 Dec: four more whole stories with typed moves, on the rules as they now stand (112 typed moves)"
+2026-12-24T07:11:01Z,media_tests,manual,,,0,0,0,0,0.933000,0,"24 Dec: two more whole stories with every scene pictured, drawn from every shown face (24 pictures, 2 clips)"
