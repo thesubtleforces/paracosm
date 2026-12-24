@@ -10,6 +10,15 @@ the main changes are listed.
 
 ## 24 December 2026
 
+- `0c1a419` In a scene you step into, the button for the one thing to do now asks the world
+  in the spelling its model acts on. It asked in the world's own spelling ("attack"), which
+  the model does nothing with: the owner pressed it on a real phone and nothing happened.
+  The button is always there, first in its row, and what a world calls dashing is the Sprint
+  button. Whether the world then answers as it was told to is still to be seen on a real
+  phone.
+- `0c1a419` For the maker: `paracosm walks` says what a scene's buttons did: what its world
+  listed, each press as it was sent, and each press the model would not take. A story's pack
+  carries the same, with how far its page got and where it was opened.
 - `bb0dfff` The line under a scene follows what the scene shows. When your own move finds,
   reaches or takes one of the counted things, and it had not been marked as a step
   beforehand, the count goes up with the scene: it used to stay where it was ("0 of 3" under
