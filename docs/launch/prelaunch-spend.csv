@@ -2942,3 +2942,5 @@ utc,line,kind,role,model,tokens_in,tokens_out,tokens_cached,tokens_reasoning,cos
 2026-12-24T07:01:33Z,media_tests,manual,,,0,0,0,0,0.108000,0,"24 Dec: 12 pictures, one face told to be one person against not told"
 2026-12-24T07:11:01Z,prompt_tuning,manual,,,0,0,0,0,1.136000,0,"24 Dec: four more whole stories with typed moves, on the rules as they now stand (112 typed moves)"
 2026-12-24T07:11:01Z,media_tests,manual,,,0,0,0,0,0.933000,0,"24 Dec: two more whole stories with every scene pictured, drawn from every shown face (24 pictures, 2 clips)"
+2026-12-24T08:15:25Z,prompt_tuning,manual,,,0,0,0,0,1.257000,0,24 Dec: four whole stories with typed moves on two more rules (a decision waits for its answer; a chapter's last moment is put to the player)
+2026-12-24T08:27:02Z,prompt_tuning,manual,,,0,0,0,0,1.034000,0,"24 Dec: four more whole stories with typed moves, with the referee shown the choices on offer and a chapter's last moment marked for the player"
