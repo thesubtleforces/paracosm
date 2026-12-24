@@ -10,6 +10,20 @@ the main changes are listed.
 
 ## 24 December 2026
 
+- `c79c4df` The longer cutscene (about twenty seconds, where the maker has switched it on)
+  is told what happens in it: how it begins, then three or four things, one after another.
+  Before, it was told how the scene looked and how it ended, and a man could smile at
+  nothing for twenty seconds. No clip made the new way has been watched yet: the video
+  vendor's account had no credit.
+- `c79c4df` For the maker: when the video vendor's account runs out of credit, the game
+  tells you in your chat with the bot, closes scenes to step into, and makes clips the short
+  way. Add credit at the vendor, then run paracosm walks on. A scene the vendor cuts short
+  for want of credit is given back to its player.
+- `c79c4df` For the maker: paracosm story pack packs the newest story you have played. A
+  story begun a moment ago with nothing played in it, as "Continue this story" begins one,
+  is passed over, and the command says so.
+- `c79c4df` For the maker: the seed budget stands at 49.75 dollars spent of 100. Four cents
+  went on the longer clip's new writer.
 - `1fcee6d` The App Store's eight screenshots are made again in the full-colour look, from
   one real story played through the app. They are a draft for the maker to approve, as
   before. And a decision a player answers with something else still comes back five times:
