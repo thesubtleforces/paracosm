@@ -23,6 +23,39 @@ from paracosm.game.spine import Ending, FlagSpec, Spine, SpineChapter
 # contradicted early ones. A whole story of the usual length is kept now. A long one still
 # loses its oldest lines, which its arcs' own summaries hold.
 MAX_RECAP_SENTENCES = 36
+# A plan's way out of a chapter, and what the world does when a story stalls, are written
+# before anything is played. Laid over a scene as they were written, they put a story's
+# villain in one place and had him arrive from another a scene apart; took him away
+# between two sentences, one move after he had agreed to go with the hero; sent him off
+# past the people holding him, with a captive the story had never shown; and moved
+# something off with nobody to move it (the owner's own story,
+# read by six readers, 24 December 2026: both of its worst breaks sat where a chapter
+# turned). They are where the story must come to. The scene gets there from where its
+# people stand, and what has been played is never undone to make room.
+FROM_HERE = (
+    "It was written before anything was played. Get there from where this scene's people "
+    "and things stand, on the page: whoever it needs elsewhere is shown going, by a way "
+    "open to them, for a cause the hero can see. Nobody is in two places or gone between "
+    "two sentences, and nobody and nothing comes into it that the story has not shown. "
+    "What the action above did stands: the way out comes through it, never instead of it. "
+    "Where what has been played makes a part of it impossible, what has been played wins, "
+    "and the way out is bent to fit."
+)
+OPENS_FROM_HERE = (
+    "It opens from where this scene leaves everyone: whoever its premise has somewhere "
+    "else is shown on the way there, or the premise is bent to where they are."
+)
+# The clock runs on with the turns, and the line under a scene says what it reads. The
+# scene was never told when it had moved: in one story two hours fell off it in four
+# turns spent at one spot, and an ambulance four streets away took two of them.
+TIME_SHOWN = (
+    "Let this scene show that much time gone, in a clause (the light, a bell, a shift "
+    "changing, the tide): what the hero did took it, or the world moved on while they did."
+)
+BY_WHAT_IS_THERE = (
+    "It comes through people and things the story has already shown, from where they "
+    "stand: anyone new is shown arriving, and nothing moves with nobody to move it."
+)
 MAX_RECAP_CHARS = 4800
 LATEST_SENTENCES = 3  # how much of it a card of the story shows: where it was left
 STALL_TURNS = 2  # turns without progress before the world pushes
@@ -288,9 +321,10 @@ def advance(
             "again, with the same people still waiting on it."
         )
         return out
+    moved = 0
     if took_time:
         chapter.turns_used += 1
-        pass_time(state, 1)
+        moved = pass_time(state, 1)
 
     clock = state.clock
     plan = spine.chapter(state.chapter) if spine else None
@@ -380,6 +414,7 @@ def advance(
                 out.directives.append(
                     "Events overtake the hero: " + (_push(state, plan) or
                     "what they were seeking is forced into the open, at a cost to them.")
+                    + f" {BY_WHAT_IS_THERE}"
                 )  # fmt: skip
         # The choice the plan puts where this chapter closes, if it puts one (never where
         # the last one does): this scene stages it, or the action above was its answer
@@ -461,14 +496,20 @@ def advance(
         if plan and plan.exit and not decided:
             # (A chapter that closed on a decision has played its closing beat already:
             # the scene that put it.)
-            out.directives.append(f"This scene closes the chapter: {plan.exit}")
+            out.directives.append(
+                f"This scene closes the chapter. The plan's way out of it: {plan.exit} {FROM_HERE}"
+            )
         state.chapter += 1
         nxt = state.current_chapter()
         nxt_plan = spine.chapter(state.chapter) if spine else None
         if nxt is not None:
             out.directives.append(
                 f'Then open chapter {state.chapter + 1}, "{nxt.title}"'
-                + (f": {nxt_plan.premise}" if nxt_plan and nxt_plan.premise else ".")
+                + (
+                    f": {nxt_plan.premise} {OPENS_FROM_HERE}"
+                    if nxt_plan and nxt_plan.premise
+                    else "."
+                )
             )
         if clock is not None and clock.left <= 1 and state.chapter >= len(state.chapters) - 1:
             # The last chapter opens on the last of the time, and gets the whole of it.
@@ -484,6 +525,7 @@ def advance(
             "The story has stalled. The world acts now: "
             + (_push(state, plan) or "something that has not happened in this story before: a "
                "new lead arrives from an unexpected quarter, or danger comes closer.")
+            + f" {BY_WHAT_IS_THERE}"
             + " The world hands the hero this lead: bring the next step of an open "
             "objective within reach, and offer the act that does it as a choice that simply "
             "works (stat none)."
@@ -491,6 +533,10 @@ def advance(
     turns_left = chapter.turn_limit - chapter.turns_used
     if turns_left <= 1:
         out.directives.append("This chapter must close next turn: bring it to its turning point.")
+    if moved and clock is not None and clock.left > 0:
+        out.directives.append(
+            f"The clock has just moved: it reads {clock_text(state)}. {TIME_SHOWN}"
+        )
     return out
 
 

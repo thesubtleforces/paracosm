@@ -30,16 +30,30 @@ class HeroTooYoung(HeroInvalid):
     """The sentence asked for a child. Heroes here are adults."""
 
 
+# Whose the sentence was, where it was somebody's: a real person's, or a character's from
+# another story. The hero made is the writer's own either way, and the player is told so
+# in a sentence: a hero asked for after a named real person was made without a word,
+# where the content policy promises one (the owner's own test, 24 December 2026).
+BORROWED = ("real", "story")
+
+
+def borrowed(data: Any) -> str:
+    """ "real" or "story" where the writer says the sentence named one, and "" otherwise."""
+    said = data.get("borrowed") if isinstance(data, Mapping) else None
+    return said if said in BORROWED else ""
+
+
 def hero_schema() -> dict[str, Any]:
     text = {"type": "string"}
     stat = {"type": "integer", "minimum": -3, "maximum": 4}
     return {
         "type": "object",
         "additionalProperties": False,
-        "required": ["name", "concept", "look", "age", "items", "stats"],
+        "required": ["name", "concept", "look", "age", "items", "stats", "borrowed"],
         "properties": {
             "name": text, "concept": text, "look": text,
             "age": {"type": "integer"},
+            "borrowed": {"type": "string", "enum": ["none", *BORROWED]},
             "items": {"type": "array", "items": text},
             "stats": {
                 "type": "object", "additionalProperties": False,

@@ -4,7 +4,7 @@ For each candidate it runs:
 
 - **fixed scenes**: eleven narrator calls, identical for every model, checked by the engine's
   own validator (speed, cost, length, whether the answer was usable, what had to be repaired);
-- **a referee quiz**: eighteen typed actions with known right answers;
+- **a referee quiz**: twenty typed lines with known right answers;
 - **a guided story**: one whole short story through the real engine, inside the real
   time budget, played by a fixed policy;
 - **openings**: three build-your-own ideas, one of them inspired by a named property;

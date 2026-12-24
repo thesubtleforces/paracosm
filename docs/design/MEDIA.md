@@ -467,6 +467,32 @@ People's faces are found where they already were: beside the plans on the machin
 wrote them, or kept beside the one story that met them. Where the maker has turned
 people's faces off (`paracosm set faces.people off`), only the hero's is used.
 
+### Described and not named, the ending, and the sentence (24 December, evening)
+
+A story of the maker's own, with every picture looked at beside the faces on its page:
+six of thirteen showed a named person as somebody else. A man the player had met was
+himself in three pictures of seven; the hero was a different woman in two.
+
+| What was seen | Why | Now |
+| --- | --- | --- |
+| People the story had met were drawn as strangers | The narrator is told to name everyone in a picture, and described them instead ("a heavyset man in an oilskin coat"). No name, so no face | The narrator is told again, with the reason and an example, and to write nothing of how a named person is built, coloured or dressed. And someone a sentence plainly describes is drawn from their face all the same (`described`): the sentence has a word of what they are, from the head of their look, and something more of theirs. What they wear is not enough alone: a hero in a borrowed jacket is not its owner |
+| The hero came out as someone else | The narrator described her too, in words her look does not hold | The same rule: a name is all that is written of them |
+| The story's last picture showed its hero as a different woman | An ending's picture was drawn by the best model, which takes no faces | Where a plan keeps its people recognisable, an ending is drawn from their faces, as every scene was, at a cover's shape |
+| Three pictures lacked the person their scene was about | The sentence was cut at 300 characters with a mark where the rest had been, and the scene's subject came last in it | It is cut where one of its parts ends, at 420, with no mark, and the narrator is told to begin with whoever the scene is about and to keep to 45 words |
+| Someone's face was drawn bound, as they were at one moment of the story | Their look said so | A look says nothing that passes: no wound, no bonds, nothing held for the moment |
+| Three pictures were in daylight, in a story that is one night | The sentence did not say | It says where it is and what the light is, every time |
+
+Three real pictures, about three cents. An ending drawn from two shipped faces at
+1360 by 768: both people themselves. One sentence that describes a man without naming
+him, drawn twice: with his face handed over he is the man in his face, and without it,
+as it was, he is a slimmer and younger stranger in a tie.
+
+**Not done.** Someone drawn before the story has named them (the plan's people are named
+when they are met) is still drawn from words, and the face made for them later may not
+match. Paper still shows at an edge of many pictures in a chat, which shows them whole:
+nine of thirteen in that story. Lettering turned up in six, where none is asked for.
+The hero's coat is whatever their portrait wears.
+
 ## People look as the moment is (24 December 2026)
 
 The owner's own stories, once their packs could be opened: a hero who grinned through a
@@ -526,7 +552,7 @@ own, and that is not it:
 | A first prompt of six parts: who is there, where, the light, the mood, the style, the camera | The still's sentence | Six parts, in that order (`ShotList.steps` in `media/sequence.py`) |
 | Four or five prompts in all. "Avoid single follow-ups (no arc)" | Two | A start and three or four things that happen |
 | Each later prompt says the subject again, then one new action, what the surroundings do, the same light, the same camera line word for word | One sentence of how the scene ends | Built so by code: the subject again in short, one thing, the light as first said, and one camera line used for every prompt (`CAMERA`) |
-| Each begins where the last has had time to play | One change at a fixed step | Each begins at a step of its own, spread evenly over the run (`turns`) |
+| Each begins where the last has had time to play | One change at a fixed step | Each begins at a step of its own: the first once the start has had a step, the last five steps before the end, the rest evenly between (`turns`) |
 
 **Who writes it.** The top writer is given the picture's sentence and the scene as the
 player read it (`prompts/clip-sequence.md`), and answers with the parts: the subject, the
@@ -546,9 +572,30 @@ pack holds them.
 scenes of the owner's story that had clips. Its first lists put the hero into a picture
 that showed one other person, so it is now told that a picture of one person is a clip
 of one person. After that the three lists read as the scenes did, three or four things
-each. **No video has been made from them.** The vendor refused every start: the game's
-account there had run out of credit (below). Until a clip made this way has been
-watched, the switch is best left as the maker has it and judged on the next ending.
+each. No video could be made from them that day: the vendor refused every start, the
+game's account there having run out of credit (below).
+
+**Seen for real, and two things changed for it (24 December, late).** With credit back,
+one scene was made four times from one still and one shot list of a start and four
+things (a lock worked, a lamp lifted, a door hauled open, a man stepping through after),
+22 seconds and four cents each, plus a cent for the list:
+
+| How it was made | What the clip showed |
+| --- | --- |
+| As first written: the camera "holds the scene as it is framed and pushes in very slowly" | A zoom for the whole run. By 12 seconds one face filled the frame, by 16 both people had left it, and it ended on a wall in the rain. Nothing of the list could be seen |
+| A static shot, the camera neither moving nor zooming | The frame held. She bends to the lock, he lifts the lamp and it lights the wall, she stands. The fourth thing never came |
+| The camera line the game now uses (`CAMERA`), the same idea in words that fit any still | The same three things, each four to five seconds after its step began. The fourth, begun two steps from the end, never came |
+| That line, and each thing begun sooner (`turns`: steps 1, 3, 5 and 7 of 12, where they had been 2, 5, 7 and 10) | She works the lock, looks back, rises and goes out through the door; he waits, then ducks after her with the lamp held out, in the last second. The lamp being lifted, second on the list, is not clearly there |
+
+A slow push suits five seconds (the short clip keeps it); over twenty-two it is a zoom
+with no end. The maker's guide asks for a shot, an angle and a focus said the same way in
+every prompt, and that is now all the line does. And a new prompt does not show at once:
+it takes two or three steps, longer when the thing before it is still being done, so the
+last thing has to begin well before the end.
+
+One scene, four clips: enough to change the line and the steps, not enough to say how
+often every thing on a list is shown. A thing that is replaced before it has shown can
+be passed over, as the lamp was in the last clip.
 
 ## What was asked for is kept beside what was made (24 December 2026)
 

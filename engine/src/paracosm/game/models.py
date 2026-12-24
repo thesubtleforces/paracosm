@@ -229,6 +229,9 @@ class Scene:
     last_narration: str = ""
     threat: Threat | None = None
     softened: bool = False  # someone at the table asked for this beat to be toned down
+    # The narrator's own note of where people and things are, carried from scene to scene.
+    # No player is ever shown it: it may name people they have not met.
+    whereabouts: str = ""
 
 
 @dataclass

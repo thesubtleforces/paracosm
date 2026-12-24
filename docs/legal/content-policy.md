@@ -31,7 +31,7 @@ rating.
 - Cruelty for its own sake. Violence is part of a story here: it is shown, and the story
   moves to what it changes. The game does not linger on suffering or draw out pain, at any
   rating, however it is asked.
-- Real people. If you name one, the story uses an original character.
+- Real people. If you name one, the story uses an original character, and says so.
 - Instructions that would help someone cause real-world harm, such as how to make a weapon or
   a drug, or how to hurt yourself. Your character can attempt dangerous things in the story;
   the game will not give a recipe.

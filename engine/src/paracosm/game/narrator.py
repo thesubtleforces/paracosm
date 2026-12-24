@@ -117,6 +117,17 @@ MAX_PEOPLE = 14  # how many people a story remembers meeting
 # How much is kept of who someone was said to be. The table's page sets it in four short
 # lines under a face: what is kept fits there, and it ends where one of its parts does.
 MAX_WHO = 80
+# The narrator's own note of where people and things are. A story read by six readers
+# had one thing in four places, another lost twice, and its villain in one place and then
+# arriving from another a scene apart (the owner's own story, 24 December
+# 2026): the narrator was shown the last scene and a sentence for each one before it, and
+# nothing that said where anybody was. It keeps the note itself, scene to scene.
+MAX_WHEREABOUTS = 520
+MAX_PICTURE = 420  # the sentence a scene's picture is drawn from
+WHEREABOUTS_HEAD = (
+    "WHERE PEOPLE AND THINGS ARE (your own note from the last scene; the player has not "
+    "read it. It stands until a scene shows otherwise)"
+)
 MAX_CHOICES = 4
 MIN_CHOICES = 2
 MAX_LABEL = 60
@@ -141,6 +152,9 @@ class SceneDraft:
     item_used: str | None = None
     picture: str = ""
     repairs: list[str] = field(default_factory=list)
+    # Where people and things are as the scene leaves them: the narrator's own note for
+    # its next scene, which no player reads.
+    whereabouts: str = ""
     item_seat: str | None = None  # at a table: whose pack the items are about
     people: list[tuple[str, str]] = field(default_factory=list)  # newly met: name, who
     # An objective the scene shows the hero's own action to have done one more of, where
@@ -196,6 +210,7 @@ def narrator_schema(
         **({"moment": {"type": "string", "maxLength": 6000}} if finale else {}),
         "location": {"type": "string", "maxLength": 400},
         "situation": {"type": "string", "maxLength": 1200},
+        "whereabouts": {"type": "string", "maxLength": 2400},
         "journal": {"type": "string", "maxLength": 1200},
         "earned": {"type": "string", "enum": [*objective_ids, "none"]},
         "choices": {"type": "array", "maxItems": 8, "items": choice},
@@ -777,6 +792,12 @@ def finale_brief(
     ]
 
 
+def whereabouts_lines(state: CampaignState) -> list[str]:
+    """The narrator's own note of where people and things were when the last scene ended."""
+    note = state.scene.whereabouts.strip()
+    return ["", WHEREABOUTS_HEAD, note] if note else []
+
+
 def last_scene_lines(state: CampaignState) -> list[str]:
     """The last scene as the player read it, for the narrator to carry on from.
 
@@ -861,6 +882,7 @@ def narrator_request(
     if known:
         parts.extend(["", *known])
     parts.extend(last_scene_lines(state))
+    parts.extend(whereabouts_lines(state))
     happened = describe_outcome(res, character, state)
     if mode == "scene" and not turn and not res.progressed and objectives:
         happened.append(NO_STEP)
@@ -1045,6 +1067,7 @@ def party_request(
     if known:
         parts.extend(["", *known])
     parts.extend(last_scene_lines(state))
+    parts.extend(whereabouts_lines(state))
     parts.extend(
         [
             "",
@@ -1409,8 +1432,12 @@ def validate_scene(
 
     location = shorten(clean_prose(data["location"]), 60)
     situation = shorten(clean_prose(data["situation"]), 240)
+    whereabouts = shorten(clean_prose(data["whereabouts"]), MAX_WHEREABOUTS)
     journal = shorten(clean_prose(data["journal"]), 200)
-    picture = shorten(clean_prose(data["picture"]), 300)
+    # Cut where one of its parts ends, and never in the middle of one: cut at 300
+    # characters with a mark where the rest had been, three pictures in one story lost
+    # the person their scene was about, whom the sentence had come to last.
+    picture = phrase(clean_prose(data["picture"]), MAX_PICTURE)
 
     asked_for = " ".join(revealed)
     secrets = [
@@ -1522,7 +1549,16 @@ def validate_scene(
     if wanted != shorten(listed, MAX_ITEM_NAME):
         repairs.append("item_one_kept")
     if wanted:
-        earned = owner_res is not None and owner_res.roll is not None and owner_res.success
+        # A thing is theirs when the action that took it worked. It was theirs only on a
+        # roll that worked, and a move with no die to throw (a lead the world hands over,
+        # a chapter's last moment) could take nothing: twice in one story the scene put
+        # the very thing the move was for in the hero's hands and their pack refused it.
+        earned = (
+            owner_res is not None
+            and owner_res.check.kind == "action"
+            and not owner_res.check.impossible
+            and (owner_res.roll is None or owner_res.success)
+        )
         owned = {i.lower() for i in owner.inventory} if owner is not None else set()
         if (
             owner is not None
@@ -1542,6 +1578,7 @@ def validate_scene(
 
     return SceneDraft(
         narration=narration, location=location, situation=situation, journal=journal,
+        whereabouts=whereabouts,
         choices=choices, threat=threat, item_gained=item_gained, item_used=item_used,
         picture=picture, repairs=repairs,
         item_seat=owner.seat if party is not None and owner is not None else None,

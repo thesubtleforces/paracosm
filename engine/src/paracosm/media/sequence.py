@@ -32,9 +32,15 @@ from paracosm.paths import PROMPTS_DIR
 FEWEST_BEATS, MOST_BEATS = 3, 4
 MAX_SUBJECT, MAX_PLACE, MAX_LIGHT, MAX_MOOD, MAX_AGAIN, MAX_BEAT = 360, 360, 180, 140, 200, 280
 MAX_STYLE, MAX_TOLD = 200, 1600
-# Said word for word in every step: the guide's one rule with no exception.
+# Said word for word in every step: the guide's one rule with no exception. It asks for a
+# shot, an angle and a focus, and the camera stands still. It was first told to push in
+# very slowly: over twenty-two seconds that is a zoom, and the first clip made this way
+# for real ended on a wall, both of its people gone from the frame at two thirds of the
+# way. The same still and the same steps with this line showed each thing happen
+# (24 December 2026).
 CAMERA = (
-    "The camera holds the scene as it is framed and pushes in very slowly. "
+    "Static shot, held exactly as the picture is framed, everything in focus. "
+    "The camera does not move and does not zoom: everyone stays whole in the frame. "
     "One continuous shot, no cuts, no lettering."
 )
 
@@ -58,9 +64,19 @@ class ShotList:
         ]
 
 
+# How many steps the last thing is given to be seen in. A new prompt takes two or three
+# steps to show in the picture: in two real clips each thing appeared four to five seconds
+# after its step began, and the last of four, begun two steps from the end, never did
+# (24 December 2026).
+TAIL = 5
+
+
 def turns(beats: int, steps: int) -> list[int]:
-    """The step of the run at which each beat begins: spread evenly, the start first."""
-    return [round(steps * (n + 1) / (beats + 1)) for n in range(beats)]
+    """The step of the run at which each beat begins: the first once the start has had a
+    step, the last with time left to be seen, the rest spread evenly between."""
+    last = max(beats, steps - TAIL)
+    gap = (last - 1) / max(1, beats - 1)
+    return [int(1 + gap * n + 0.5) for n in range(beats)]
 
 
 def shot_list_schema() -> dict[str, Any]:

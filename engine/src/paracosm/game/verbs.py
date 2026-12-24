@@ -45,7 +45,14 @@ CODE_VERBS: dict[str, str] = {
 }  # fmt: skip
 
 PICTURE_LEVELS = ("off", "fewer", "normal", "more")
-_OOC_RE = re.compile(r"^\s*ooc\s*[:\-]\s*(.*)$", re.IGNORECASE | re.DOTALL)
+# A line to the game itself begins "ooc:". One letter off is the same line: a player who
+# typed "Occ:" before a question about who they were playing was taken to be making a move
+# in the story, and told the game only runs games (the maker's own test, 24 December 2026).
+_OOC_RE = re.compile(r"^\s*(?:o{1,2}c{1,2}|oco)\s*[:\-]\s*(.*)$", re.IGNORECASE | re.DOTALL)
+# A line to the game that asks who is being played, or how to play someone else.
+_ABOUT_HERO_RE = re.compile(
+    r"\b(?:character|hero|play(?:ing)? as|who (?:am i|i am|i play|i'm playing))\b", re.IGNORECASE
+)
 
 
 def scene_choices(state: CampaignState, strings: Catalogue) -> tuple[Choice, ...]:
@@ -285,10 +292,23 @@ def is_ooc(text: str) -> str | None:
 
 
 def ooc_reply(
-    state: CampaignState, message: str, strings: Catalogue, *, max_rating: str = "R"
+    state: CampaignState,
+    message: str,
+    strings: Catalogue,
+    *,
+    max_rating: str = "R",
+    hero: str = "",
+    may_change: bool = True,
 ) -> tuple[Reply, bool]:
-    """Handle an out-of-character settings request. Returns the reply and whether state changed."""
+    """Handle a line to the game itself: a setting to change, or a question about how it
+    is played. ``hero`` is whom the asker is playing. Someone who may change nothing (at
+    a table, anyone but its host) is still answered. Returns the reply and whether state
+    changed."""
     text = message.lower()
+    if hero and _ABOUT_HERO_RE.search(text):
+        return Reply(kind="notice", text=strings.t("ooc.hero", hero=hero)), False
+    if not may_change:
+        return Reply(kind="notice", text=strings.t("ooc.help")), False
     if "dice" in text or "roll" in text:
         if "hide" in text or "hidden" in text:
             state.settings.dice_shown = False

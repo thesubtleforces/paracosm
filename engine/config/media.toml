@@ -33,6 +33,10 @@ width = 896
 height = 672
 arch_width = 1216
 arch_height = 544
+# An ending drawn from its people's faces is kept as the story's last picture, and stands
+# where a story's own picture does: it is drawn at that shape.
+cover_width = 1360
+cover_height = 768
 
 [images.portrait]        # the portrait a character's later scenes are drawn from
 endpoint = "blackforestlabs/flux-3/klein/text-to-image"

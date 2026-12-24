@@ -1524,7 +1524,100 @@ player who had answered the last choice with something else seven times.
 - **A scene still gathers people from wherever they were** when a decision needs them: a
   rooftop on which everyone was already waiting.
 
-### Sagas (12 Dec)
+### A story of the maker's own, read by six readers (24 Dec)
+
+The maker described a story of their own, played its 34 turns in a chat with 11 moves in
+their own words, to see whether it would hold together under them, and sent its pack.
+Six readers went over it at once, each with one job and none seeing another's work: every
+typed move against how it was ruled and told; people, things, places and the hour, scene
+by scene; every picture and twelve frames of each clip, looked at; chapters, counts,
+dice and the game's own repairs; the game's written rules against what it did; and the
+reader who has read 27 other stories on one bar.
+
+It was played on the build from before the evening's three pushes.
+
+| Measure | Result |
+| --- | --- |
+| The cold reader's findings | 11 in 34 moves, 0.32 a move: none of the worst kind, 6 clear. Eleventh of 28 stories. Stories on the same build ran 0.41 with two of the worst kind |
+| Breaks in continuity, on a stricter count | 42 in 34 scenes: 2 major, 15 clear, 25 minor |
+| Where they fall | 1.55 a scene after a typed move, 1.09 after a tap, 1.80 where a chapter turns |
+| Typed moves | 11: 3 held, 6 partly, 2 broke |
+| Changes of the count under a scene | 13: the scene shows the thing done 9 times, partly 2, not at all 2 |
+
+**It held as an outline and not scene to scene.** One night, one cast whose looks never
+changed, a clock that only ran down, and the ending the two decisions earn. What broke,
+by cause:
+
+| What was seen | Why | Now |
+| --- | --- | --- |
+| The story's villain was moved three times to where he could not be, each time where a chapter turned: gone between two sentences, one move after agreeing to go with the hero on a roll that worked; in one place and then arriving from another a scene later; away past the people holding him, with a captive the story had never shown. Both of the story's worst breaks | A plan's way out of a chapter is written before anything is played, and was handed to the narrator as the thing to tell | The narrator is told it is where the story must come to, and to get there from where the scene's people stand, on the page: whoever it needs elsewhere is shown going, nobody is in two places, nothing comes into it that the story has not shown, and what the hero's action has just won is kept (`FROM_HERE`, `OPENS_FROM_HERE` in `pacing.py`) |
+| Something drove off with nobody to drive it, and no driver was ever found | The plan's push, for a stalled story, was handed over the same way | The same holds for what the world does (`BY_WHAT_IS_THERE`) |
+| One thing in four places, another lost twice, a third in three hands and then never mentioned, a man met and then a stranger | The narrator was shown the last scene and a sentence for each one before it, and nothing that said where anybody was | It keeps a note of its own, carried from scene to scene: where each person is, who holds what, who is hurt or waiting (`whereabouts`). No player is sent it |
+| The game's note of a scene said more than the scene, and later scenes built on it: a question "answered" in the note and nowhere on the page | The narrator writes the note | It is told the note says nothing the telling does not show |
+| Twice the scene put the very thing the move was for in the hero's hands and their pack refused it | A thing was kept only on a roll that worked, and a lead the world hands over has no roll | A thing is kept when the action that took it worked, rolled or not. A question takes nothing, and neither does what could not be done |
+| Two hours fell off the clock in four turns at one spot | The clock runs on with the turns, and the scene was never told when it had moved | It is told, and shows the time gone in a clause (`TIME_SHOWN`) |
+| A plain typed answer to a decision was played out and the decision put again, twice | The referee ruled it an action | Changed earlier the same day (a typed refusal is an answer). Put to today's referee again, the maker's first line is ruled a refusal of the decision. The second was ruled impossible, for want of the thing it spoke of using, and lost its answer: now a no said by a way that cannot work is a no all the same |
+| A pass typed in plain words was ruled as charming someone, and finding out what was at a place as asking one man there | The referee words a move as a button would, and tidied it | It keeps the player's own verb, names nobody and nowhere they did not, and makes no move milder than it was typed |
+| A refusal of a decision three chapters off was read into a move that had nothing to do with it | The referee is shown every open decision | Only a decision the scene has put (a choice under it carries the flag) can be turned down |
+| A question about the game, typed after "Occ:", was answered "I only run games" | One letter off "ooc:", it went to the referee as a move and was ruled out of scope | A slip of a letter is still a line to the game. Asked with nothing before it, such a question is ruled as about the game, and answered. It is no move and spends no turn |
+| A hero made while a story was open was "yours now, in any story", and was never asked about | A story keeps the hero it began with, and nothing said so | It says so, and how to play the story as the new one |
+
+**Put to the real referee again** (the maker's eleven typed lines, each against the scene
+it answered, rebuilt from the pack): the first answer to the decision is ruled a refusal
+of it; the question about the game is ruled as one; a pass stays a pass;
+nothing is turned down that was not put. About a fifth of a cent.
+
+**Two stories played after the changes, by a player who presses on them.** A described
+detective story at the short length and The Glass Ledger at full length, on real models:
+nearly every move typed, each decision answered in the player's own words, plans tried
+that no button offers (58 cents). The same cold reader, on the same bar:
+
+| Measure | The maker's story, before | The two stories, after |
+| --- | --- | --- |
+| Typed moves taken as typed | 6 of 11 | 11 of 12 and 17 of 21, none made milder |
+| A decision put again after it had been answered | Twice | Never |
+| Where a chapter turned: someone in two places, gone between two sentences, or arriving from nowhere | Three times, at three turns | None, at four turns |
+| Changes of the count under a scene that the scene shows done | 9 of 13 | 5 of 5 and 6 of 8 |
+| Typed questions answered where they were asked | Not counted | 6 of 6 and 11 of 13 |
+| Findings a move | 0.32 | 0.33 and 0.43 |
+
+The narrator wrote its note of where things are in all 33 scenes. The faults the six
+readers found are gone from where they were found, and the findings a move did not fall,
+because the same fault has moved to the one place the change did not reach:
+
+- **The last scene is still laid over the story as written.** It is told "everyone it
+  names is there", and five people were set down where the player's moves had not left
+  them: someone the hero had kept out of harm's way on a roll that worked was in the
+  villain's hands, and three people stood on a roof ahead of a hero who had barred the
+  only stair behind her. The short story's one finding of the worst kind is this.
+- **An ending kept its sketch against what the player had just done.** A bargain typed at
+  the last moment, on a roll that worked, was struck on the page and then undone in a
+  sentence so that the hero held what the sketch said they would hold.
+- **A yes that came with a condition was not taken as an answer** ("the deal is on, but
+  on these terms"): it was rolled as a bargain and the decision put a third time. The
+  referee is now told that an answer with a condition, or with its terms changed, is
+  still an answer when it says yes or no. Put to the real referee again three times,
+  the same line took the decision all three.
+- **"(last chance)" was once said of a step the hero had already done**, and one paper
+  was pocketed by one man and then found under a wiper.
+
+The first two are the next change.
+
+**Not changed, and why.**
+
+- **A scene still closes one chapter and opens the next in a single telling.** It has the
+  room for it (it is told how much), and splitting it in two would add a turn to every
+  chapter of every story.
+- **Someone the hero has dealt with, but never by name, is not in the list of people
+  met.** The narrator's own note now carries them from scene to scene. The list is what a
+  player is shown, and it shows nobody they could not name.
+- **"Needed 6, rolled 4: it works, only just"** reads to one reader as a miss that works.
+  The number is what a clean success needs, and a near miss works at a cost: the words
+  were the maker's choice (Review 7), and are left.
+- **Thirteen turns marking time**, nine of them beside two vans. What makes a chapter
+  drag is a count that will not move for what the player does, and the day's earlier
+  changes are aimed at that.
+
 
 One Epic arc change and one set of factions were asked of the real models on 12 Dec.
 

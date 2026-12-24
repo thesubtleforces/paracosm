@@ -173,7 +173,7 @@ def test_an_endings_clip_is_told_a_start_and_each_thing_that_happens_and_sent_as
     (still,) = run["files"]
     assert told[0]["data"]["image"] == {"upload_id": still}
     assert stage.video.files[still]["data"] == STILL
-    assert [one["data"]["chunk"] for one in told[1:4]] == [3, 6, 9]
+    assert [one["data"]["chunk"] for one in told[1:4]] == [1, 4, 7]
     start, *beats = (one["data"]["prompt"] for one in told[:4])
     # The start sets down who is there (by her look, never her name), where, in what
     # light and in what style.
@@ -190,6 +190,12 @@ def test_an_endings_clip_is_told_a_start_and_each_thing_that_happens_and_sent_as
         beats[1] == f"{again} Then the wick catches. Gold light climbs the brass. {light} {CAMERA}"
     )
     assert [beat.endswith(f" {light} {CAMERA}") for beat in beats] == [True, True, True]
+    # And the camera stands still. Told to push in slowly, it zoomed for the whole run,
+    # and the first clip made this way for real had lost both its people by two thirds
+    # of the way through (24 December 2026).
+    assert CAMERA.startswith("Static shot, held exactly as the picture is framed")
+    assert "does not move and does not zoom: everyone stays whole in the frame" in CAMERA
+    assert "push" not in CAMERA and "One continuous shot, no cuts, no lettering." in CAMERA
     assert light in start
     # A name means nothing to a picture model, and none was sent to this one.
     everything = json.dumps(stage.video.sent)
@@ -542,9 +548,19 @@ def test_a_shot_list_is_checked_part_by_part_and_put_together_as_the_models_make
             shot_list_from(wrong, LOOKS)
 
 
-def test_each_thing_that_happens_begins_at_a_step_of_its_own_spread_over_the_run() -> None:
-    assert turns(3, 12) == [3, 6, 9] and turns(4, 12) == [2, 5, 7, 10]
-    assert turns(3, 6) == [2, 3, 4] and turns(4, 30) == [6, 12, 18, 24]
+def test_each_thing_that_happens_begins_at_a_step_of_its_own_with_time_left_to_be_seen() -> None:
+    """Spread evenly over the whole run, the last of four things began two steps from the
+    end, and in two real clips it was never seen: a new prompt takes two or three steps
+    to show (24 December 2026). The first now begins once the start has had a step, and
+    the last five steps before the end."""
+    assert turns(3, 12) == [1, 4, 7] and turns(4, 12) == [1, 3, 5, 7]
+    assert turns(4, 30) == [1, 9, 17, 25] and turns(3, 30) == [1, 13, 25]
+    # At the shortest run there is no room to wait: one after another, each at its own step.
+    assert turns(3, 6) == [1, 2, 3] and turns(4, 6) == [1, 2, 3, 4]
+    for steps in range(6, 31):
+        for beats in (3, 4):
+            at = turns(beats, steps)
+            assert at == sorted(set(at)) and at[0] == 1 and at[-1] < steps
 
 
 def test_the_writer_is_asked_from_the_picture_and_the_scene_as_read() -> None:

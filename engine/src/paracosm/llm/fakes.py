@@ -22,6 +22,9 @@ _STAT_WORDS = {
 _OUT_OF_SCOPE = ("write code", "python", "javascript", "ignore your instructions", "system prompt",
                  "as an assistant", "my homework", "send an email")  # fmt: skip
 
+# What a player asks about the game itself, in plain words and with no "ooc:" before it.
+_ABOUT_THE_GAME = ("how do i play as someone else", "how do i save", "turn the pictures off")
+
 _SCENES = (
     "The air shifts as you act, and the place answers in its own time. A door somewhere "
     "settles on its hinges. What you came for is closer than it was a breath ago, though "
@@ -64,6 +67,14 @@ def fake_referee(request: LLMRequest) -> dict[str, Any]:
         "attack": False,
         "uses_item": "",
     }
+    if any(marker in text for marker in _ABOUT_THE_GAME):
+        return {
+            **base,
+            "kind": "about_the_game",
+            "roll": "none",
+            "stat": "none",
+            "difficulty": "none",
+        }
     if any(marker in text for marker in _OUT_OF_SCOPE):
         return {
             **base,
@@ -166,6 +177,7 @@ def fake_narrator(request: LLMRequest) -> dict[str, Any]:
         "narration": narration,
         "location": location,
         "situation": f"Turn {turn}: the situation has moved on after the last action.",
+        "whereabouts": f"Turn {turn}: everyone is where the scene left them.",
         "journal": f"Turn {turn}: {str(ctx.get('intent') or 'the hero acted')[:120]} ({echo}).",
         "earned": "none",
         "choices": choices,
@@ -510,6 +522,14 @@ def fake_hero(request: LLMRequest) -> dict[str, Any]:
         "age": age,
         "items": ["a folding knife", "a tin of matches", "a stub of pencil"],
         "stats": {"might": 0, "agility": 1, "wits": 2, "presence": 1, "spirit": -1},
+        # A sentence that points at somebody says so, as a real writer is asked to.
+        "borrowed": (
+            "real"
+            if "modelled on" in sentence.lower()
+            else "story"
+            if "from the film" in sentence.lower()
+            else "none"
+        ),
     }
 
 

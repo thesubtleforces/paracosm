@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import secrets
 import threading
 import time
@@ -17,7 +18,7 @@ from paracosm.clock import FakeClock
 from paracosm.core.actions import parse_callback
 from paracosm.core.heroes import MADE_A_DAY, OWN
 from paracosm.game.demo import DEMO_ID
-from paracosm.game.heroes import HeroInvalid, HeroTooYoung, hero_from, hero_request
+from paracosm.game.heroes import HeroInvalid, HeroTooYoung, borrowed, hero_from, hero_request
 from paracosm.game.models import STATS
 from paracosm.game.planner import STANDARD_ARRAY
 from paracosm.llm.base import FakeLLM
@@ -311,7 +312,56 @@ def test_with_a_story_open_they_are_told_how_and_what_they_type_is_still_a_move(
     with bench.store(ALICE) as store:
         assert store.meta_get("awaiting") is None
     bench.say(ALICE, ALICE, f"/hero {KEEPER}")  # said in one message, it is made all the same
-    assert own(bench) is not None and bench.state(ALICE).seats[0].name == "Mira Voss"
+    hero = own(bench)
+    assert hero is not None and bench.state(ALICE).seats[0].name == "Mira Voss"
+    # A story keeps the hero it began with, and they are told so. Told only "yours now, in
+    # any story", the maker looked for their hero in the story they had open, was never
+    # asked who they would be, and learned from the sheet that they were someone else.
+    assert bench.last(ALICE).text.endswith(
+        "\n\nThe story you are in keeps Mira Voss: a story stays with the hero it began "
+        f"with. To play it as {hero.name.split()[0]}, start it again with /new."
+    )
+
+
+def test_a_hero_asked_for_after_somebody_is_the_games_own_and_the_player_is_told(
+    bench: Bench,
+) -> None:
+    """The maker asked for a hero modelled on a named real person. The game made an
+    invented man, as its rules say, and said nothing: the content policy promises a
+    sentence, and nothing was counted either."""
+    events = bench.services.events
+    bench.say(ALICE, ALICE, "/hero a quiet night clerk modelled on a man from the newspapers")
+    made = bench.last(ALICE).text
+    hero = own(bench)
+    assert hero is not None and made.startswith(
+        "Real people are not played here, so this is someone of my own making, with nothing "
+        f"of theirs.\n\n🎭 {hero.name}, {hero.concept}.\n"
+    )
+    assert "Yours now, in any story." in made
+    # It is counted, by which of the two it was, and never with the sentence or a name.
+    (noted,) = bench.services.db.query("SELECT props FROM events WHERE name = 'hero.borrowed'")
+    assert json.loads(noted["props"]) == {"whose": "real"}
+    bench.say(ALICE, ALICE, "/hero the tall detective from the film everyone has seen")
+    assert bench.last(ALICE).text.startswith(
+        "Other stories' characters stay in their stories, so this is someone of my own, in "
+        "their spirit.\n\n🎭 "
+    )
+    assert events.count("hero.borrowed") == 2
+    # Somebody of nobody's is announced as before.
+    bench.say(ALICE, ALICE, f"/hero {KEEPER}")
+    assert bench.last(ALICE).text.startswith("🎭 ") and events.count("hero.borrowed") == 2
+    # What the writer says of it is read strictly: anything else is nobody's.
+    said = ("real", "story", "none", "", 7, None)
+    assert [borrowed(written(borrowed=one)) for one in said] == ["real", "story", "", "", "", ""]
+    assert borrowed(written()) == "" and borrowed("real") == ""
+    # And the writer is asked, and told what may be kept of a real person.
+    asked = hero_request("x", rating="PG-13", budget="pilot", timeout_s=5, meta={})
+    assert "borrowed" in asked.schema["required"]
+    assert asked.schema["properties"]["borrowed"]["enum"] == ["none", "real", "story"]
+    told = asked.system[0].text
+    assert '- "borrowed": "real" if the sentence names a real person' in told
+    assert "shares their trade or walk of life and nothing else" in told
+    assert "none of the harm is kept" in told
 
 
 # -- being them ------------------------------------------------------------------------------

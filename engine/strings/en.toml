@@ -148,6 +148,11 @@ how = "To play someone else, tell me about them in one message, like this: /hero
 first = "Someone of your own is one tap away."
 yours = "🎭 Yours: {name}, {concept}.\n{look}.\nBest at {stat}: {what}. Carries: {items}."
 made = "🎭 {name}, {concept}.\n{look}.\nBest at {stat}: {what}. Carries: {items}.\n\nYours now, in any story. Choose one from the shelf or describe a world, and I'll ask who you will be. To play someone else, tell me about them: /hero"
+# Said first, when the sentence named a real person or another story's character.
+not_real = "Real people are not played here, so this is someone of my own making, with nothing of theirs."
+not_borrowed = "Other stories' characters stay in their stories, so this is someone of my own, in their spirit."
+# Said last, to someone who makes a hero while a story of theirs is open.
+story_keeps = "The story you are in keeps {hero}: a story stays with the hero it began with. To play it as {name}, start it again with /new."
 too_short = "Tell me a little more than that: a sentence about who they are."
 refused = "Not that one. Tell me about someone else."
 grown = "Heroes here are grown. Tell me about someone of eighteen or more."
@@ -286,7 +291,9 @@ presence = "winning people over"
 spirit = "nerve and will"
 
 [ooc]
-help = "Out of character, I can change: the rating (ooc: rating PG, PG-13 or R), the dice (ooc: hide dice, ooc: show dice), the pictures (ooc: fewer pictures, more pictures, no pictures) and whether scenes are read aloud (ooc: voice on, voice off). For anything else, /support reaches a person."
+help = "Out of character, I can change: the rating (ooc: rating PG, PG-13 or R), the dice (ooc: hide dice, ooc: show dice), the pictures (ooc: fewer pictures, more pictures, no pictures) and whether scenes are read aloud (ooc: voice on, voice off). /help says how the game is played, and /hero is for who you play. For anything else, /support reaches a person."
+# Asked who they are playing, or how to play someone else.
+hero = "You are playing {hero}. A story stays with the hero it began with: to play this one as someone else, start it again with /new and choose who you will be. /hero makes someone of your own from a sentence, for any story you start after that."
 rating_set = "Rating set to {rating} for this story."
 dice_hidden = "Dice are hidden, and so are the chances and risks on choices. The dice are still rolled, and ROLLS still shows every one."
 dice_shown = "Dice are shown."

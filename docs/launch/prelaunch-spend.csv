@@ -2972,3 +2972,12 @@ utc,line,kind,role,model,tokens_in,tokens_out,tokens_cached,tokens_reasoning,cos
 2026-12-24T17:55:05Z,media_tests,manual,,,0,0,0,0,0.192000,0,"Twenty test pictures and two test faces: whether people smile in a tense scene, and what fills a picture with strangers (made in a scratch folder, 24 Dec)"
 2026-12-24T18:13:29Z,prompt_tuning,manual,,,0,0,0,0,0.572600,0,"Two more real stories on the follow-up changes (a scene told when no step was earned; the honest count at a last moment), in a scratch folder, 24 Dec"
 2026-12-24T18:38:42Z,prompt_tuning,manual,,,0,0,0,0,0.842900,0,"Three more real stories, to check that the count under a scene follows what the scene shows (in a scratch folder, 24 Dec)"
+2026-12-24T20:14:08Z,prompt_tuning,manual,,,0,0,0,0,0.002400,0,"24 Dec: the owner's typed lines put to the referee again, two passes"
+2026-12-24T20:14:09Z,prompt_tuning,manual,,,0,0,0,0,0.000500,0,"24 Dec: a yes given with a condition, put to the referee six times"
+2026-12-24T20:14:09Z,prompt_tuning,manual,,,0,0,0,0,0.275700,0,"24 Dec: a described story played by a pressing player, after the evening's changes"
+2026-12-24T20:14:09Z,prompt_tuning,manual,,,0,0,0,0,0.298100,0,"24 Dec: The Glass Ledger played by a pressing player, after the evening's changes"
+2026-12-24T20:14:09Z,media_tests,manual,,,0,0,0,0,0.027000,0,"24 Dec: an ending drawn from two faces, and a described person with and without his face"
+2026-12-24T20:14:10Z,media_tests,manual,,,0,0,0,0,0.048500,0,"24 Dec: one longer clip made the game's way, shot list and run"
+2026-12-24T20:14:10Z,media_tests,manual,,,0,0,0,0,0.037900,0,24 Dec: the same clip with the camera locked
+2026-12-24T20:20:31Z,media_tests,manual,,,0,0,0,0,0.038600,0,24 Dec: the same clip with the camera sentence the game now uses
+2026-12-24T20:23:33Z,media_tests,manual,,,0,0,0,0,0.037900,0,"24 Dec: the same clip by the game's code as it now stands, steps begun sooner"

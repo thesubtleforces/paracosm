@@ -67,6 +67,9 @@ EVENTS: frozenset[str] = frozenset(
         "safety.minor",
         "safety.restricted",
         "safety.x_card",
+        # A hero was asked for after a real person or another story's character, and the
+        # game made one of its own: which of the two, and never the sentence or the name.
+        "hero.borrowed",
         # media
         "media.requested",
         "media.delivered",

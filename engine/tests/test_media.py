@@ -38,6 +38,7 @@ from paracosm.media.prompts import (
     at_rest,
     clip_prompt,
     closing_words,
+    described,
     drawn_from,
     in_third_person,
     map_prompt,
@@ -942,7 +943,10 @@ def test_whoever_writes_a_pictures_sentence_says_the_look_on_each_face() -> None
         ),
         ("chronicle.md", "(a painter told nothing paints a smile)"),
         # And a look is what stays the same about someone: it says no smile to begin with.
-        ("planner.md", "it says nothing of the look on their face: no smile, no scowl"),
+        ("planner.md", "it says nothing of the look on their face (no smile, no scowl)"),
+        # Nor anything that passes: someone's face was drawn as they were at one moment,
+        # bound, because their look said so (the maker's own story, the same day).
+        ("planner.md", "nothing of a state that passes (no wound, no bonds, no tears"),
         ("hero.md", "Nothing of the look on their face (no smile, no scowl)"),
     ):
         assert rule in (PROMPTS_DIR / file).read_text(encoding="utf-8"), (file, rule)
@@ -1021,8 +1025,14 @@ def test_a_scene_is_drawn_from_the_faces_of_those_it_names_and_told_whose_they_a
     for said in (
         "Name everyone in it by the name the story knows them by",
         "the hero by their own name from CAST when they are in the picture",
-        "No name reaches whoever draws it: each is put in by their own look and their own face",
+        "A name is all you write of how they are built, coloured and dressed",
+        "no name reaches whoever draws it, and each is put in by their own look and their own face",
+        "Described in your own words instead, they are drawn as a stranger.",
+        "Add to a name only what this moment changes",
         "Someone with no name yet is said by what can be seen of them.",
+        "one sentence, of at most 45 words",
+        "Begin with whoever the scene is about.",
+        "Say where it is and what the light is (night, rain, a lamp), every time",
         "Say plainly what each thing is, in words a stranger to the story would picture rightly",
     ):
         assert said in asked_of_it, said
@@ -1034,6 +1044,31 @@ def test_a_scene_is_drawn_from_the_faces_of_those_it_names_and_told_whose_they_a
     assert only_him == [theirs] and drawn_from([brine.look]) in told
     nobody, told = drawn("A lamp burns low on an empty stair.")
     assert nobody == [mine] and drawn_from([hero.look], named=False) in told
+
+    # A narrator told to name people describes them instead, often enough: in the maker's
+    # own story a man the player had met was himself in three pictures of seven, drawn
+    # from the words that described him, and not from his face.
+    # Someone a sentence plainly describes is drawn from their face all the same.
+    described_him, told = drawn(
+        f"{hero.name} faces a heavyset man in an oilskin coat across the stair."
+    )
+    assert described_him == [mine, theirs] and drawn_from([hero.look, brine.look]) in told
+    # And he counts as someone in the picture: one that describes him and does not name
+    # the hero is one the hero is looking at, as when he is named.
+    him_alone, _ = drawn("A heavyset man with a grey beard sits alone at his bench.")
+    assert him_alone == [theirs]
+    # What someone wears is not who they are. The hero in a coat like his is not him.
+    in_his_coat, _ = drawn(f"{hero.name} pulls on a tarred oilskin coat with lamp-black hands.")
+    assert in_his_coat == [mine]
+    assert described("A heavyset man in an oilskin coat.", brine.look)
+    assert not described(
+        "A man in a tarred oilskin coat, grey beard, lamp-black hands.", brine.look
+    )
+    assert not described("A heavyset door of oak.", brine.look)
+    # A look that says only what anyone might be is known by three things of its own.
+    plain = "a man of fifty in a grey coat, a silver watch chain, a limp"
+    assert described("A man in a grey coat with a silver watch chain.", plain)
+    assert not described("A man in a grey coat.", plain)
 
 
 def test_a_picture_is_sent_every_face_it_is_drawn_from_and_none_that_is_empty(
@@ -1251,17 +1286,47 @@ def test_the_top_plan_follows_a_chapters_picture_with_a_clip_out_of_the_same_ten
 def test_a_picture_to_keep_is_drawn_for_the_frames_a_storys_own_picture_stands_in(
     table: Table,
 ) -> None:
-    """An ending's picture on the top plan is one to keep, made by the model that makes a
-    story's own. It is asked for at the shape of the frames such a picture stands in, and
-    told to keep its subject clear of their edges."""
+    """An ending's picture is one to keep. On a plan that keeps its people recognisable it
+    is drawn from their faces, as every scene was: made by the model that makes a story's
+    own, without them, the last picture of the maker's own story showed its hero as a
+    different woman (24 December 2026). It is asked for at the shape of the frames such a
+    picture stands in, and told to keep its subject clear of their edges."""
     table.plan(ALICE, "architect")
     to_the_ending(table)
     table.bench.run_jobs()
+    assert not [s for s in table.vendor.sent if s["url"].endswith("flux-3/text-to-image")]
     kept = [s["body"] for s in table.vendor.sent
-            if s["method"] == "POST" and s["url"].endswith("flux-3/text-to-image")]  # fmt: skip
+            if s["method"] == "POST" and s["url"].endswith("flux-3/klein/edit-image")]  # fmt: skip
     assert kept, table.vendor.asked_for()
-    assert kept[-1]["aspect_ratio"] == "16:9" and "image_size" not in kept[-1]
+    assert kept[-1]["image_size"] == {"width": 1360, "height": 768} and kept[-1]["image_urls"]
     assert SEATED[COVER] in kept[-1]["prompt"] and SEATED[ARCH] not in kept[-1]["prompt"]
+
+
+def test_which_model_draws_a_storys_first_and_last_picture(table: Table) -> None:
+    """A story's own picture is drawn by the best model there is, where the plan has such
+    pictures: nobody in it has a face yet. Its last is drawn from its people's faces where
+    the plan keeps them, and by the best model only where it does not."""
+    table.plan(ALICE, "architect")
+    table.begin(ALICE)
+    state = table.bench.state(ALICE)
+    state.world_id = "a-world-somebody-described"  # one with no picture made beforehand
+    payer = table.svc.identities.player_for("telegram", ALICE).id
+    kind = table.studio._picture_kind
+    assert kind(state, payer, "opening", "a bell") == "key_art"
+    assert kind(state, payer, "ending", "a bell") == "consistent"
+    assert kind(state, payer, "chapter", "a bell") == "consistent"
+    # A plan with kept pictures that does not keep faces: its ending is one of them.
+    held = table.svc.entitlements.standing(table.svc.identities.get_player(payer))
+    assert held.plan is not None and held.left("key_art") > 0
+
+    class Plain:
+        plan = replace(held.plan, consistent_characters=False)
+        left = staticmethod(held.left)
+
+    table.svc.entitlements.standing = lambda player: Plain()  # type: ignore[method-assign,assignment,return-value]
+    assert kind(state, payer, "opening", "a bell") == "key_art"
+    assert kind(state, payer, "ending", "a bell") == "key_art"
+    assert kind(state, payer, "chapter", "a bell") == "picture"
 
 
 def test_a_plan_without_them_gets_a_chapters_picture_and_no_clip(table: Table) -> None:

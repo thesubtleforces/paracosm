@@ -226,6 +226,16 @@ def test_a_table_never_plays_above_pg13_whatever_its_host_prefers(bench: Bench) 
     reply(bench, BOB, "ooc: hide dice")  # settings are the host's to change
     assert "Only the host can do that" in bench.last(GROUP).text
     assert bench.state(GROUP).settings.dice_shown is True
+    # A question about the game, asked at the table in plain words, is answered for whoever
+    # asks it, about the one they are playing. It changes nothing, host or not.
+    mine = bench.state(GROUP).seat_of(bench.services.identities.player_for("telegram", BOB).id)
+    assert mine is not None
+    reply(bench, BOB, "how do I play as someone else in this story?")
+    assert bench.last(GROUP).text.startswith(f"You are playing {mine.name}. A story stays with")
+    reply(bench, BOB, "turn the pictures off please")
+    assert bench.last(GROUP).text.startswith("Out of character, I can change:")
+    state = bench.state(GROUP)
+    assert state.settings.pictures != "off" and state.tally.fourth_wall == 0
 
 
 # -- a round ---------------------------------------------------------------------------------------

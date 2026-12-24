@@ -156,6 +156,43 @@ def without_names(scene: str, looks: Mapping[str, str]) -> tuple[str, list[str]]
     return text, used
 
 
+# Words of a look that could be anybody's. What is left tells one person from another.
+_ANYBODYS = frozenset({
+    "a", "an", "the", "of", "in", "on", "at", "to", "with", "and", "or", "over", "under",
+    "his", "her", "their", "its", "man", "woman", "person", "figure", "one", "two", "very",
+    "old", "young", "older", "younger", "middle", "aged", "tall", "short",
+})  # fmt: skip
+
+
+def _telling(words: str) -> set[str]:
+    """The words of a phrase that tell one person from another, in lower case."""
+    found = {word.strip(".,;:'’\"()").lower() for word in words.split()}
+    return {word for word in found if len(word) > 2 and word not in _ANYBODYS}
+
+
+def described(scene: str, look: str) -> bool:
+    """Whether a picture's sentence describes the person this look is of, without naming
+    them.
+
+    A narrator is told to name everyone in a picture, so that each is put in by their own
+    look and drawn from their own face. Some describe them instead ("a heavyset man in an
+    oilskin coat"), and the person was then drawn from those words alone, as a
+    stranger: in one story a man the player had met was himself in three pictures of
+    seven. Their face is handed over all the same when the sentence has what they are (a
+    word from the head of their look: "heavyset", "huge") and something more of theirs (what
+    they wear or carry). What they wear is not enough alone: a hero in a borrowed jacket
+    is not its owner.
+    """
+    look = at_rest(look)
+    said = _telling(scene)
+    # "the heavyset man of sixty" is "heavyset": what they are, before how old.
+    head = _telling(short_look(look).split(" of ")[0])
+    rest = _telling(look) - head
+    if not head:
+        return len(rest & said) >= 3
+    return bool(head & said) and bool(rest & said)
+
+
 _NTH = ("first", "second", "third", "fourth")
 
 

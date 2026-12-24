@@ -21,6 +21,7 @@ from paracosm.game.heroes import (
     MIN_WORDS,
     HeroInvalid,
     HeroTooYoung,
+    borrowed,
     hero_from,
     hero_request,
 )
@@ -63,6 +64,12 @@ def _asked(face: str) -> float:
 def _name(face: str) -> str:
     """The name of a kept picture, or "" for none: a face on its way is not one yet."""
     return "" if face.partition(":")[0] == COMING else face
+
+
+# What a made hero is announced under when the sentence was somebody's, and the sentence
+# that says so.
+MADE_OF = {"real": "own.made_real", "story": "own.made_story"}
+NOT_THEIRS = {"own.made_real": "own.not_real", "own.made_story": "own.not_borrowed"}
 
 
 class Heroes:
@@ -273,7 +280,7 @@ class Heroes:
             meta={"player_id": action.player_id, "table_id": action.table_id,
                   "turn_id": f"hero:{action.id}"},
         )  # fmt: skip
-        hero = None
+        hero, whose = None, ""
         for skip in (0, 1):
             try:
                 # The everyday plan writer, whatever the player's plan: it is one small call.
@@ -291,6 +298,7 @@ class Heroes:
                 return None, "own.refused"
             try:
                 hero = hero_from(result.data)
+                whose = borrowed(result.data)
                 break
             except HeroTooYoung:
                 return None, "own.grown"
@@ -302,7 +310,11 @@ class Heroes:
         if classify(told, "world_prompt") or self.engine.check_world_prompt(told):
             return None, "own.refused"
         self._keep(action.player_id, hero, sentence)
-        return hero, "own.made"
+        if whose:
+            # Counted, without the sentence or the name: how often it is asked is worth
+            # knowing, and whose it was is nobody's business but the player's.
+            self.svc.events.log("hero.borrowed", player_id=action.player_id, whose=whose)
+        return hero, MADE_OF.get(whose, "own.made")
 
     def card(self, hero: Character, key: str = "own.yours") -> str:
         """A hero of the player's own, in the Game Master's words."""
@@ -448,7 +460,18 @@ class Heroes:
             return self._which() if key == WHICH else self._says(self._t(key))
         if store.meta_get("awaiting") == AWAITING:
             store.meta_set("awaiting", None)
-        told = self._says(self.card(hero, "own.made"), made=True)
+        words = [self.card(hero, "own.made")]
+        if key in NOT_THEIRS:
+            # Said in a sentence, as the content policy promises: the hero is the game's own.
+            words.insert(0, self._t(NOT_THEIRS[key]))
+        open_story = self.engine._open_story(store)
+        if open_story is not None and open_story[1].seats:
+            # A story keeps the hero it began with. Told "yours now, in any story", a
+            # player with a story open looked for their hero in it, was never asked who
+            # they would be, and found out from the sheet that they were someone else.
+            words.append(self._t("own.story_keeps", hero=open_story[1].seats[0].name,
+                                 name=hero.name.split()[0]))  # fmt: skip
+        told = self._says("\n\n".join(words), made=True)
         # Where their plan draws faces, theirs is drawn now, once, behind this answer.
         told.outbox.extend(self.face_wanted(action, hero))
         return told

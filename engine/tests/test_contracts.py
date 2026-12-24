@@ -18,11 +18,14 @@ from paracosm.game.mechanics import Check, Resolution, apply, make_threat, resol
 from paracosm.game.models import CampaignState, Character, dump_state, load_state
 from paracosm.game.narrator import (
     FINALE_WORDS_MAX,
+    MAX_PICTURE,
+    MAX_WHEREABOUTS,
     MAX_WHO,
     NO_STEP,
     REFUSE_LABEL,
     SCENE_TOKENS,
     TURN_WORDS_MAX,
+    WHEREABOUTS_HEAD,
     WORDS_MAX,
     SceneInvalid,
     by_role,
@@ -37,12 +40,17 @@ from paracosm.game.narrator import (
     validate_scene,
 )
 from paracosm.game.pacing import (
+    BY_WHAT_IS_THERE,
     CALLED,
     CALLS,
+    FROM_HERE,
     MAX_ASIDES,
     MAX_FINALE_BEATS,
+    OPENS_FROM_HERE,
+    TIME_SHOWN,
     Direction,
     advance,
+    clock_text,
     count_shown,
     finale_open,
     finale_room,
@@ -113,6 +121,7 @@ def scene(**changes: Any) -> dict[str, Any]:
         ),
         "location": "The lamp room",
         "situation": "The lamp was sabotaged and someone is on the stair.",
+        "whereabouts": "Mira: in the lamp room, holding the lantern. Someone: climbing the stair.",
         "journal": "Mira found the wick cut short on purpose.",
         "earned": "none",
         "choices": [
@@ -694,7 +703,7 @@ def test_choices_are_bounded_whatever_the_model_claims() -> None:
     assert fifth.label == "A fifth thing"
 
 
-def test_items_are_earned_by_a_rolled_success_only() -> None:
+def test_a_thing_is_theirs_when_the_action_that_took_it_worked() -> None:
     state, hero = fresh()
     won = rolled(state, hero, 15)
     assert checked(scene(item_gained="a brass key"), state, hero, won).item_gained == "a brass key"
@@ -704,10 +713,24 @@ def test_items_are_earned_by_a_rolled_success_only() -> None:
     draft = checked(scene(outcome_echo="failure", item_gained="a brass key"), state, hero, lost)
     assert draft.item_gained is None and "item_refused" in draft.repairs
 
+    # A move with no die to throw works, and what it takes is kept. It was kept only on a
+    # roll: so a lead the world handed over, and a chapter's last moment, could take
+    # nothing, and twice in one story the scene put the very thing the move was for in
+    # the hero's hands and their pack refused it.
     state, hero = fresh()
-    free = rolled(state, hero, 15, stat=None, difficulty=None)  # no roll: nothing to earn it
-    draft = checked(scene(outcome_echo="none", item_gained="the crown"), state, hero, free)
-    assert draft.item_gained is None
+    free = rolled(state, hero, 15, stat=None, difficulty=None)
+    draft = checked(scene(outcome_echo="none", item_gained="the boathouse key"), state, hero, free)
+    assert draft.item_gained == "the boathouse key" and "item_refused" not in draft.repairs
+
+    # Asking takes nothing, and neither does what could not be done.
+    state, hero = fresh()
+    asked = rolled(state, hero, 15, stat=None, difficulty=None, kind="question")
+    draft = checked(scene(outcome_echo="none", item_gained="the crown"), state, hero, asked)
+    assert draft.item_gained is None and "item_refused" in draft.repairs
+    state, hero = fresh()
+    never = rolled(state, hero, 15, stat=None, difficulty=None, impossible=True)
+    draft = checked(scene(outcome_echo="none", item_gained="the crown"), state, hero, never)
+    assert draft.item_gained is None and "item_refused" in draft.repairs
 
     state, hero = fresh()
     won = rolled(state, hero, 15)
@@ -787,7 +810,7 @@ def test_no_malformed_or_hostile_answer_gets_through_unchecked() -> None:
         "sets_flag": ["spared_brine", "none", "crowned_king"],
         "attack": [True, False],
     }
-    string_fields = ["narration", "location", "situation", "journal", "item_gained",
+    string_fields = ["narration", "location", "situation", "whereabouts", "journal", "item_gained",
                      "item_used", "picture"]  # fmt: skip
     accepted = refused = 0
     for _ in range(3000):
@@ -856,9 +879,11 @@ def test_no_malformed_or_hostile_answer_gets_through_unchecked() -> None:
             assert (choice.stat is None) == (choice.difficulty is None)
             assert choice.stat is not None or choice.risk == "none"
         if draft.item_gained is not None:
-            assert res.roll is not None and res.success and len(draft.item_gained) <= 40
+            assert (res.roll is None or res.success) and len(draft.item_gained) <= 40
+            assert res.check.kind == "action" and not res.check.impossible
         assert draft.item_used is None or draft.item_used in hero.inventory
         assert len(draft.location) <= 60 and len(draft.situation) <= 240
+        assert len(draft.whereabouts) <= MAX_WHEREABOUTS
         if draft.threat is not None:
             assert draft.threat.tier in ("mook", "tough", "boss") and len(draft.threat.name) <= 40
     assert refused > 800 and accepted > 300, (refused, accepted)
@@ -896,6 +921,12 @@ def test_typed_words_can_turn_a_decision_down_and_cannot_both_take_and_refuse_it
     24 December 2026). The referee now says what typed words turn down."""
     state, hero = fresh()
     (flag,) = open_flags(state)
+    # A decision is turned down where it has been put: a choice under the scene carries it.
+    # Shown every open flag, a real referee read a refusal of one three chapters off into
+    # a move that had nothing to do with it (a real story's lines put to it again, 24 December).
+    stray = check_from_ruling(ruling(objective="none", turns_down=flag), state, hero, 1)
+    assert isinstance(stray, Check) and stray.refuses is None
+    state.pending[0].sets_flag = flag
     no = check_from_ruling(ruling(objective="none", turns_down=flag), state, hero, 1)
     assert no is not None and no.refuses == flag and no.sets_flag is None
     # Nothing is both taken and turned down, and only an action turns anything down.
@@ -903,8 +934,13 @@ def test_typed_words_can_turn_a_decision_down_and_cannot_both_take_and_refuse_it
     assert both is not None and both.sets_flag == flag and both.refuses is None
     asked = check_from_ruling(ruling(kind="question", turns_down=flag), state, hero, 1)
     assert asked is not None and asked.refuses is None
+    # What cannot be done takes nothing, and a no said that way is a no all the same:
+    # one was ruled impossible for want of the thing it spoke of using, and the decision
+    # came back.
     cannot = check_from_ruling(ruling(impossible=True, turns_down=flag), state, hero, 1)
-    assert cannot is not None and cannot.refuses is None
+    assert isinstance(cannot, Check) and cannot.impossible and cannot.refuses == flag
+    cannot = check_from_ruling(ruling(impossible=True, sets_flag=flag), state, hero, 1)
+    assert isinstance(cannot, Check) and cannot.sets_flag is None and cannot.refuses is None
     # A flag that is not open cannot be turned down, and the answer must say one way or the other.
     with pytest.raises(RefereeInvalid):
         check_from_ruling(ruling(turns_down="some_other_matter"), state, hero, 1)
@@ -916,6 +952,20 @@ def test_typed_words_can_turn_a_decision_down_and_cannot_both_take_and_refuse_it
     assert '"turns_down": the key of an open flag this action plainly refuses' in rules
     assert "When the scene has put a decision to the hero, most actions are one side of it" in rules
     assert "the hero need not use them" in rules
+    assert "Only a decision this scene has put can be turned down" in rules
+    # A yes with a condition is a yes: "the deal is on, but on these terms" was ruled a
+    # bargain still being struck, and the decision came back (a real story, the same day).
+    assert (
+        "An answer that comes with a condition or a change of its terms is still an answer" in rules
+    )
+    # And what a move is called is what was typed: its verb kept, nobody and nowhere added,
+    # and nothing made milder than it was (the same check: a pass came back as
+    # sympathy, and finding out what was at a place as going there).
+    assert (
+        "Keep their own verb wherever it can stand, and name nobody and nowhere they did not"
+        in rules
+    )
+    assert "Do not make a move milder, kinder or more proper than it was typed" in rules
 
 
 def test_a_ruling_is_bounded_by_the_state_not_by_what_it_claims() -> None:
@@ -987,6 +1037,149 @@ def test_a_chapter_closes_when_its_objectives_are_done() -> None:
     rolled(state, hero, 15, objective="lamp_faults")
     assert advance(state, SPINE, rolled(state, hero, 15, objective="lamp_faults")).chapter_closed
     assert state.chapter == 1 and status_line(state).startswith("Chapter 2 of 3 · Next: recover")
+
+
+def test_a_chapters_way_out_is_reached_from_where_the_scene_stands() -> None:
+    """The owner's own story, read by six readers (24 December 2026). Three times, each
+    where a chapter turned, the plan's way out was laid over the scene as it had been
+    written before anything was played: its villain was in one place and then arrived from
+    another a scene apart; he was gone between two sentences, one move after he had agreed
+    to go with the hero and the roll had worked; and he was away past the people holding
+    him, with a captive the story had never shown.
+    Both of the story's worst breaks."""
+    state, hero = fresh()
+    rolled(state, hero, 15, objective="lamp_faults")
+    closed = advance(state, SPINE, rolled(state, hero, 15, objective="lamp_faults"))
+    way_out, opens = closed.directives
+    assert way_out == (
+        f"This scene closes the chapter. The plan's way out of it: {SPINE.chapters[0].exit} "
+        f"{FROM_HERE}"
+    )
+    # Where it must come to is the plan's; how it gets there is from the page.
+    for said in ("written before anything was played", "is shown going, by a way open to them",
+                 "Nobody is in two places or gone between two sentences",
+                 "nobody and nothing comes into it that the story has not shown",
+                 "What the action above did stands: the way out comes through it, never instead",
+                 "what has been played wins, and the way out is bent to fit"):  # fmt: skip
+        assert said in FROM_HERE, said
+    # The next chapter opens from where this scene leaves everyone, too.
+    assert opens == (
+        f'Then open chapter 2, "{state.chapters[1].title}": {SPINE.chapters[1].premise} '
+        f"{OPENS_FROM_HERE}"
+    )
+    assert "is shown on the way there, or the premise is bent to where they are" in OPENS_FROM_HERE
+    # A plan with no premise for the chapter has nothing to bend.
+    bare = replace(SPINE, chapters=[replace(c, premise="") for c in SPINE.chapters])
+    state, hero = fresh()
+    rolled(state, hero, 15, objective="lamp_faults")
+    closed = advance(state, bare, rolled(state, hero, 15, objective="lamp_faults"))
+    assert closed.directives[-1] == f'Then open chapter 2, "{state.chapters[1].title}".'
+
+
+def test_what_the_world_does_comes_through_what_the_story_has_shown() -> None:
+    """In the same story a push moved something off with nobody to move it: the plan's
+    push was handed over as it was written."""
+    state, hero = fresh()
+    advance(state, SPINE, rolled(state, hero, 2))
+    pushed = advance(state, SPINE, rolled(state, hero, 2))
+    (told,) = [d for d in pushed.directives if "stalled" in d]
+    assert f"{SPINE.chapters[0].push} {BY_WHAT_IS_THERE} The world hands the hero this lead" in told
+    assert "anyone new is shown arriving, and nothing moves with nobody to move it" in told
+    # And when events overtake a hero who has run out of time, the same holds.
+    state, hero = fresh()
+    for _ in range(10):
+        direction = advance(state, SPINE, rolled(state, hero, 15))
+        if direction.chapter_closed:
+            break
+    (swept,) = [d for d in direction.directives if d.startswith("Events overtake the hero")]
+    assert swept.endswith(BY_WHAT_IS_THERE)
+
+
+def test_the_narrator_keeps_its_own_note_of_where_people_and_things_are() -> None:
+    """The same story had one thing in four places and another lost twice. The narrator
+    was shown the last scene and a sentence for each one before it, and nothing that said
+    where anybody was."""
+    state, hero = fresh()
+    res = rolled(state, hero, 15)
+    # Nothing kept yet: nothing is shown.
+    first = narrator_request(state, SPINE, hero, res, [], budget="pilot", timeout_s=10, meta={})
+    assert WHEREABOUTS_HEAD not in first.user
+    assert "whereabouts" in first.schema["required"]
+    # What it wrote is cleaned and kept to its length, at a word.
+    draft = checked(scene(), state, hero, res)
+    assert draft.whereabouts == (
+        "Mira: in the lamp room, holding the lantern. Someone: climbing the stair."
+    )
+    long = checked(scene(whereabouts="the keeper is on the gallery " * 40), state, hero, res)
+    assert len(long.whereabouts) <= MAX_WHEREABOUTS and long.whereabouts.endswith("…")
+    assert checked(scene(whereabouts="  "), state, hero, res).whereabouts == ""
+    # Next turn it is handed back, as its own note, under the last scene.
+    state.scene.whereabouts = draft.whereabouts
+    state.scene.last_narration = "The lamp is dark."
+    again = narrator_request(state, SPINE, hero, res, [], budget="pilot", timeout_s=10, meta={})
+    note = f"{WHEREABOUTS_HEAD}\n{draft.whereabouts}"
+    assert note in again.user
+    assert (
+        again.user.index("THE LAST SCENE")
+        < again.user.index(note)
+        < again.user.index("SCENE BEFORE THIS ACTION")
+    )
+    assert "the player has not read it" in WHEREABOUTS_HEAD
+    # A table's narrator keeps one too.
+    table = party_request(state, SPINE, [(hero, res)], [], budget="pilot", timeout_s=10, meta={})
+    assert note in table.user and "whereabouts" in table.schema["required"]
+    # And the narrator is told how to keep it, and what its other note may not say.
+    told = (PROMPTS_DIR / "narrator.md").read_text(encoding="utf-8")
+    assert "Everyone and everything is somewhere." in told
+    assert '- "whereabouts": your own note for next turn, which the player never reads' in told
+    assert "it says nothing the narration does not show" in told
+    assert "the turn comes through it, never in place of it" in told
+    assert "what the page says they carry and what their pack lists must agree" in told
+    assert "used up, handed over, lost or left behind" in told
+
+
+def test_a_pictures_sentence_is_kept_whole_to_the_end_of_one_of_its_parts() -> None:
+    """It was cut at 300 characters, with a mark where the rest had been. In the maker's
+    own story seven of thirteen ended in the middle of a clause, and three pictures lost
+    the person their scene was about, whom the sentence had come to last."""
+    state, hero = fresh()
+    res = rolled(state, hero, 15)
+    long = (
+        "A dark lamp room at night, rain on the glass; Mira Voss, grim, holds the lantern up "
+        "to the brass housing, "
+        + "while the keeper's apprentice counts the scratches on the cradle, " * 5
+        + "and at the foot of the stair a drowsy young man slumps against the rail."
+    )
+    assert len(long) > MAX_PICTURE > 300
+    kept = checked(scene(picture=long), state, hero, res).picture
+    assert 300 < len(kept) <= MAX_PICTURE and long.startswith(kept)
+    # It ends where a part of it ends, with no mark of the cut, and so it reads whole.
+    assert long[len(kept)] == "," and not kept.endswith(("…", ",", " "))
+    whole = "Mira Voss holds the lantern up to the glass; the stair below her is dark."
+    assert checked(scene(picture=whole), state, hero, res).picture == whole
+
+
+def test_a_scene_is_told_when_the_clock_has_just_moved() -> None:
+    """The clock runs on with the turns, and the scene was never told when it had moved:
+    in one story two hours fell off it in four turns spent at one spot."""
+    state, hero = fresh()
+    clock = state.clock
+    assert clock is not None and clock.every_turns > 1
+    before = clock.left
+    quiet = advance(state, SPINE, rolled(state, hero, 15))
+    assert clock.left == before and not any("clock" in d for d in quiet.directives)
+    clock.turns_into_step = clock.every_turns - 1
+    moved = advance(state, SPINE, rolled(state, hero, 15, kind="question", stat=None,
+                                         difficulty=None))  # fmt: skip
+    assert clock.left == before and not any(
+        "clock" in d for d in moved.directives
+    )  # asking is free
+    moved = advance(state, SPINE, rolled(state, hero, 15, objective="lamp_faults"))
+    assert clock.left == before - 1
+    assert moved.directives[-1] == (
+        f"The clock has just moved: it reads {clock_text(state)}. {TIME_SHOWN}"
+    )
+    assert "show that much time gone, in a clause" in TIME_SHOWN
 
 
 def test_a_chapter_closes_on_time_even_if_the_player_wanders() -> None:
@@ -2734,7 +2927,10 @@ def test_a_choice_taken_before_its_scene_or_swept_past_by_the_clock_is_handled_p
     advance(state, spine, decide(state, hero, "spared_brine"))
     closed = advance(state, spine, rolled(state, hero, 15, objective="crank"))
     assert closed.mode == "scene" and closed.chapter_closed and state.chapter == 2
-    assert closed.directives[0] == f"This scene closes the chapter: {spine.chapters[1].exit}"
+    assert closed.directives[0] == (
+        f"This scene closes the chapter. The plan's way out of it: {spine.chapters[1].exit} "
+        f"{FROM_HERE}"
+    )
     assert state.settled("spared_brine") and "put:spared_brine" not in state.notes
     assert finale_room(state) == 3
 

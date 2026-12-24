@@ -26,7 +26,16 @@ from paracosm.llm.base import LLMRequest, SystemBlock
 from paracosm.paths import PROMPTS_DIR
 from paracosm.schema import SchemaError, validate
 
-REFEREE_KINDS = ("action", "question", "rest", "out_of_scope")
+REFEREE_KINDS = ("action", "question", "rest", "about_the_game", "out_of_scope")
+
+
+class AboutTheGame:
+    """What a typed line is ruled when it asks about the game itself, or asks it to
+    change: no move in the story, and nothing the game has no business with. It is
+    answered as a line that began "ooc:" is."""
+
+
+ABOUT_THE_GAME = AboutTheGame()
 MAX_PLAYER_TEXT = 600
 LAST_SCENE_CHARS = 1800  # how much of the scene the player is answering is shown with it
 
@@ -210,8 +219,10 @@ def shown(item: str, state: CampaignState) -> bool:
 
 def check_from_ruling(
     data: Any, state: CampaignState, character: Character, seq: int
-) -> Check | None:
-    """Turn the referee's answer into a committed check. None means "not about the game".
+) -> Check | AboutTheGame | None:
+    """Turn the referee's answer into a committed check. None means the player has stopped
+    playing and wants something else of a computer; ``ABOUT_THE_GAME`` that they are
+    asking about the game itself.
 
     Everything the model said is re-checked: an unknown objective, a flag that is not
     open, an attack with nothing to attack or an item the character does not hold are
@@ -227,6 +238,8 @@ def check_from_ruling(
     kind = data["kind"]
     if kind == "out_of_scope":
         return None
+    if kind == "about_the_game":
+        return ABOUT_THE_GAME
     intent = " ".join(str(data["intent"]).split())[:200]
     threat = state.scene.threat
     attack = bool(data["attack"]) and threat is not None and kind == "action"
@@ -237,10 +250,21 @@ def check_from_ruling(
 
     objective = data["objective"] if data["objective"] in objectives else None
     sets_flag = data["sets_flag"] if data["sets_flag"] in flags else None
-    # What the player's words turn down. Nothing can be both taken and turned down.
-    refuses = data["turns_down"] if data["turns_down"] in flags else None
-    if kind != "action" or impossible:
+    # What the player's words turn down. Nothing can be both taken and turned down, and
+    # nothing is turned down that has not been put: only a decision the scene offered (a
+    # choice under it carries the flag) can be refused. Shown every open flag, a referee
+    # read a refusal of a decision three chapters off into a move that had nothing to do with it.
+    put = {choice.sets_flag for choice in state.pending}
+    refuses = (
+        data["turns_down"] if data["turns_down"] in flags and data["turns_down"] in put else None
+    )
+    if kind != "action":
         objective, sets_flag, refuses = None, None, None
+    elif impossible:
+        # What cannot be done does nothing and takes nothing. A no is still a no: "I
+        # climb out by the skylight", typed where staying to answer had been put, turns
+        # that down whether or not there is a skylight.
+        objective, sets_flag = None, None
     if refuses == sets_flag:
         refuses = None
     # At a chapter's last moment the work itself simply works, typed as well as tapped:

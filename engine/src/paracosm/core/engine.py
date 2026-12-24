@@ -113,7 +113,12 @@ from paracosm.game.pacing import (
     update_recap,
 )
 from paracosm.game.planner import MAX_PROMPT, partial_spine
-from paracosm.game.referee import RefereeInvalid, check_from_ruling, referee_request
+from paracosm.game.referee import (
+    AboutTheGame,
+    RefereeInvalid,
+    check_from_ruling,
+    referee_request,
+)
 from paracosm.game.saga import INFINITE, SAGAS, first_frame, goes_on, is_last, next_arc, place
 from paracosm.game.saga import begin as begin_saga
 from paracosm.game.saga import frame as saga_frame
@@ -1554,11 +1559,7 @@ class Engine:
         campaign, state = open_story
         ooc = is_ooc(text)
         if ooc is not None:
-            reply, changed = ooc_reply(state, ooc, self.svc.strings)
-            if changed:
-                self.stories.remember_tastes(action.player_id, state)
-                return TurnOutcome(reply, campaign_id=campaign.id, state=dump_state(state))
-            return TurnOutcome(reply)
+            return self._to_the_game(action, campaign, state, ooc)
         word = text.lower().strip(" .!")
         if word in CODE_VERBS:
             return self._verb(store, action, CODE_VERBS[word])
@@ -1655,6 +1656,9 @@ class Engine:
                     state.tally.fourth_wall += 1
                     reply = fourth_wall_reply(state, strings, state.tally.fourth_wall - 1)
                     return TurnOutcome(reply, campaign_id=campaign.id, state=dump_state(state))
+                if isinstance(ruled, AboutTheGame):
+                    # Asked in plain words, with no "ooc:" before them: answered the same.
+                    return self._to_the_game(action, campaign, state, text or "")
                 check = ruled
             res = resolve(state, character, check, self.dice)
             record = roll_record(res, character.name, turn.seq, story_turn=state.turn + 1)
@@ -1692,6 +1696,7 @@ class Engine:
         # if it is one of the plan's.
         came_to = come_to(state, spine, draft.location)
         state.scene.summary = draft.situation or state.scene.summary
+        state.scene.whereabouts = draft.whereabouts or state.scene.whereabouts
         state.scene.last_narration = draft.narration
         if draft.threat is not None:
             state.scene.threat = draft.threat
@@ -1957,6 +1962,19 @@ class Engine:
             return strings.t("hint.dice")
         return ""
 
+    def _to_the_game(
+        self, action: Action, campaign: CampaignRow, state: CampaignState, said: str
+    ) -> TurnOutcome:
+        """A line to the game itself, in a story of one's own: a setting changed, or a
+        question about how it is played answered. It is no move, and spends no turn."""
+        reply, changed = ooc_reply(
+            state, said, self.svc.strings, hero=state.seats[0].name if state.seats else ""
+        )
+        if changed:
+            self.stories.remember_tastes(action.player_id, state)
+            return TurnOutcome(reply, campaign_id=campaign.id, state=dump_state(state))
+        return TurnOutcome(reply)
+
     def _referee(
         self,
         state: CampaignState,
@@ -1966,8 +1984,9 @@ class Engine:
         turn: TurnRow,
         deadline: Deadline,
         meta: dict[str, Any],
-    ) -> Check | None:
-        """Commit the check for a typed action. Returns None for "not about the game"."""
+    ) -> Check | AboutTheGame | None:
+        """Commit the check for a typed action. Returns None for "nothing to do with the
+        game", and ``ABOUT_THE_GAME`` for a question about the game itself."""
         player = self.svc.identities.get_player(str(meta.get("player_id") or ""))
         tier = self.tier_for(player, "referee", "scene")
         request = referee_request(

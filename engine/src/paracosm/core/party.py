@@ -93,6 +93,7 @@ from paracosm.game.pacing import (
     quest_text,
     update_recap,
 )
+from paracosm.game.referee import AboutTheGame
 from paracosm.game.spine import Spine
 from paracosm.game.text import number_word, shorten
 from paracosm.game.verbs import (
@@ -478,6 +479,11 @@ class Party:
                 state.tally.fourth_wall += 1
                 reply = fourth_wall_reply(None, strings, state.tally.fourth_wall - 1)
                 return TurnOutcome(reply, campaign_id=campaign.id, state=dump_state(state))
+            if isinstance(ruled, AboutTheGame):
+                # A question about the game, asked at a table in plain words: it is
+                # answered. A table's settings are its host's to change, with "ooc:".
+                answer, _ = ooc_reply(state, text, strings, hero=character.name, may_change=False)
+                return TurnOutcome(answer)
             check = ruled
             # What the table is told was declared: the move as a button would put it,
             # the same words the roll will open on.
@@ -1361,6 +1367,7 @@ class Party:
         # if it is one of the plan's.
         came_to = come_to(state, spine, draft.location)
         state.scene.summary = draft.situation or state.scene.summary
+        state.scene.whereabouts = draft.whereabouts or state.scene.whereabouts
         state.scene.last_narration = draft.narration
         state.scene.softened = False
         if draft.threat is not None:

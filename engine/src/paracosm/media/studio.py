@@ -42,6 +42,7 @@ from paracosm.media.prompts import (
     COVER,
     clip_prompt,
     closing_words,
+    described,
     map_prompt,
     picture_prompt,
     portrait_prompt,
@@ -362,9 +363,16 @@ class Studio:
             due = beat in FEWER_BEATS
         if not due:
             return None
-        if beat in ("opening", "ending") and standing.left("key_art") > 0:
+        # A story's own picture is the best that can be drawn. An ending's is too, unless
+        # the plan keeps its people recognisable: then it is drawn from their faces, as
+        # every scene was. Drawn without them, the last picture of a story showed its
+        # hero as a different woman (the owner's own story, 24 December 2026).
+        keeps_faces = standing.plan.consistent_characters
+        if standing.left("key_art") > 0 and (
+            beat == "opening" or (beat == "ending" and not keeps_faces)
+        ):
             return "key_art"
-        return "consistent" if standing.plan.consistent_characters else "picture"
+        return "consistent" if keeps_faces else "picture"
 
     # -- the row that makes "once" true ------------------------------------------------------------
 
@@ -629,7 +637,11 @@ class Studio:
         hero = next((seat for seat in state.players() if seat.look), None)
         if hero is None:
             return []
-        named = [name for name in looks if without_names(scene, {name: "named"})[1]]
+        named = [
+            name
+            for name, look in looks.items()
+            if without_names(scene, {name: "named"})[1] or (look and described(scene, look))
+        ]
         if named and hero.name not in named:
             return []
         held = self._portrait(job, state)
@@ -662,8 +674,10 @@ class Studio:
         for name, look in met.items():
             if len(found) >= MAX_FACES_IN_FRAME - 1:
                 break
-            if not look or not without_names(scene, {str(name): str(look)})[1]:
-                continue  # nobody the picture's own sentence names
+            if not look or not (
+                without_names(scene, {str(name): str(look)})[1] or described(scene, str(look))
+            ):
+                continue  # nobody the picture's own sentence names, or plainly describes
             file = faces.face_name(state.style, str(look))
             # Drawn on this machine when the story's plan was written, or drawn when they
             # were met and kept beside this story alone.
@@ -917,7 +931,9 @@ class Studio:
         # has one. A picture to keep (a story's own, an ending's) is a story's cover, and
         # is shown in more frames than one.
         table = self.svc.identities.get_table(job.table_id or "")
-        frame = COVER if kind == "key_art" else self.frames.get(table.platform if table else "", "")
+        # (An ending drawn from its people's faces is a cover all the same.)
+        kept = kind == "key_art" or job.payload.get("beat") == "ending"
+        frame = COVER if kept else self.frames.get(table.platform if table else "", "")
         role = kind
         faces_of: list[tuple[str, str]] = []
         if kind == "consistent":

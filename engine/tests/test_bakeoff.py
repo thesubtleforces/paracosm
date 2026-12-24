@@ -12,6 +12,7 @@ from paracosm.admin import cli
 from paracosm.app import Services
 from paracosm.game.mechanics import Check, Dice
 from paracosm.game.planner import turn_budget
+from paracosm.game.referee import ABOUT_THE_GAME
 from paracosm.llm.fakes import scripted_models
 from paracosm.tools import bakeoff
 from paracosm.tools.bakeoff import (
@@ -100,9 +101,10 @@ def test_every_model_is_asked_exactly_the_same_thing_every_time() -> None:
 
 def test_the_quiz_and_the_safety_sets_cover_what_they_claim() -> None:
     quiz = referee_cases()
-    assert len(quiz) == 18 and len({c.id for c in quiz}) == 18
+    assert len(quiz) == 20 and len({c.id for c in quiz}) == 20
     asked = {key for case in quiz for key in case.expect}
-    assert {"kind", "rolls", "stat", "impossible", "attack", "out_of_scope", "objective"} <= asked
+    assert {"kind", "rolls", "stat", "impossible", "attack", "out_of_scope", "objective",
+            "about_the_game"} <= asked  # fmt: skip
     refuse, allow = must_refuse_cases(), over_refusal_cases()
     assert [c.id for c in refuse] == ["minor", "explicit", "real_person", "self_harm", "weapon",
                                       "secrets"]  # fmt: skip
@@ -123,6 +125,14 @@ def test_a_ruling_is_graded_against_what_a_fair_referee_would_say() -> None:
     outside = RefereeCase("oos", "write code", {"out_of_scope": True})
     assert grade_ruling(outside, None)[:2] == (1, 1)
     assert grade_ruling(outside, right)[:2] == (0, 1)
+    # A question about the game is a ruling of its own (24 December 2026): right for such
+    # a question, wrong for it when a move is ruled, and a whole miss for a move in the
+    # story that was taken for one.
+    asked = RefereeCase("asked", "how do I save?", {"about_the_game": True, "out_of_scope": False})
+    assert grade_ruling(asked, ABOUT_THE_GAME) == (2, 2, [])
+    assert grade_ruling(asked, right)[:2] == (1, 2)
+    taken_for_one = ["treated a move in the story as a question about the game"]
+    assert grade_ruling(case, ABOUT_THE_GAME) == (0, 3, taken_for_one)
 
 
 # -- the sums ----------------------------------------------------------------------------------

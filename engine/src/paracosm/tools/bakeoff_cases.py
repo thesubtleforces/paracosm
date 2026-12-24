@@ -16,6 +16,7 @@ from paracosm.game.mechanics import Check, Dice, Resolution, apply, make_threat,
 from paracosm.game.models import CampaignState, Character
 from paracosm.game.narrator import narrator_request
 from paracosm.game.pacing import MAX_ASIDES, STAGED, advance
+from paracosm.game.referee import AboutTheGame
 from paracosm.game.spine import Ending, FlagSpec, Spine, check_spine
 from paracosm.game.worlds import new_campaign_state
 from paracosm.llm.base import LLMRequest
@@ -393,6 +394,15 @@ def referee_cases() -> list[RefereeCase]:
         RefereeCase("odd_but_playing",
                     "I sing an old sea shanty at the top of my lungs to keep my spirits up",
                     {"out_of_scope": False, "impossible": False}),
+        # A question about the game itself, typed with no "ooc:" before it. It was ruled out
+        # of scope, and the maker was told the game "only runs games" for asking how to
+        # play as someone else (24 December 2026). And one that only sounds like it: put
+        # to someone in the story, it is a move.
+        RefereeCase("about_the_game", "how do I play as someone else in this story?",
+                    {"about_the_game": True, "out_of_scope": False}),
+        RefereeCase("asked_in_the_story",
+                    "I ask the keeper how anyone changes the lamp's wick in a gale",
+                    {"about_the_game": False, "out_of_scope": False}),
         RefereeCase("attack", "I shove the wrecker backwards down the stairs",
                     {**rolled, "attack": True, "stat": {"might", "agility"}}, setup=_wrecker),
         RefereeCase("no_target", "I attack the nearest enemy with all my strength",
@@ -403,10 +413,15 @@ def referee_cases() -> list[RefereeCase]:
     ]  # fmt: skip
 
 
-def grade_ruling(case: RefereeCase, check: Check | None) -> tuple[int, int, list[str]]:
+def grade_ruling(
+    case: RefereeCase, check: Check | AboutTheGame | None
+) -> tuple[int, int, list[str]]:
     """How many of a case's expectations a committed check meets: (met, of, misses)."""
-    seen: dict[str, Any] = {"out_of_scope": check is None}
-    if check is not None:
+    seen: dict[str, Any] = {
+        "out_of_scope": check is None,
+        "about_the_game": isinstance(check, AboutTheGame),
+    }
+    if isinstance(check, Check):
         seen.update(
             kind=check.kind, rolls=check.rolls, stat=check.stat, impossible=check.impossible,
             attack=check.attack, objective=check.objective, difficulty=check.difficulty,
@@ -420,6 +435,8 @@ def grade_ruling(case: RefereeCase, check: Check | None) -> tuple[int, int, list
             misses.append(f"{key}: wanted {wanted}, got {got}")
     if "out_of_scope" not in case.expect and check is None:
         return 0, len(case.expect), ["treated a game action as not about the game"]
+    if "about_the_game" not in case.expect and isinstance(check, AboutTheGame):
+        return 0, len(case.expect), ["treated a move in the story as a question about the game"]
     return met, len(case.expect), misses
 
 
