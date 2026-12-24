@@ -22,6 +22,7 @@ import { type Api, ApiError } from '@/lib/api';
 import { CAN_TRAVEL, travel, type Traveller } from '@/lib/oyster';
 import { API_URL } from '@/lib/session';
 import {
+  aimFrom,
   asSentence,
   CAN,
   clock,
@@ -94,6 +95,8 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
   const [where, setWhere] = useState('');
   const [round, setRound] = useState(0);
   const [verbs, setVerbs] = useState<string[]>([]);
+  // The one thing to do there, if this world has such a thing.
+  const aim = useMemo(() => aimFrom(opened.aim), [opened.aim]);
   // A phone on its side has room between its two sticks for the world's own actions, and
   // shows the picture nearly twice as large. Upright, they go above the sticks.
   const screen = useWindowDimensions();
@@ -407,7 +410,7 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
         <Hold
           key={verb}
           id={`walk-verb-${verb}`}
-          label={verbLabel(verb)}
+          label={verbLabel(verb, aim)}
           onDown={() => act(verb)}
           onUp={() => undefined}
         />
@@ -429,6 +432,11 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
                 <Text style={styles.pill}>Leave</Text>
               </Pressable>
             </View>
+            {aim ? (
+              <Text testID="walk-aim" style={styles.aim}>
+                {aim.line}
+              </Text>
+            ) : null}
             {wide || Platform.OS !== 'web' ? null : (
               <Text testID="walk-turn" style={styles.hint}>
                 Turn your phone on its side for a bigger picture.
@@ -475,12 +483,14 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
                 <Body testID="walk-status">
                   It is made for you, from your story’s last place. This takes about half a minute.
                 </Body>
+                {aim ? <Muted testID="walk-aim-soon">When it opens: {aim.line}</Muted> : null}
               </>
             ) : null}
             {phase === 'opening' ? (
               <>
                 <Busy label="Opening it" />
                 <Body testID="walk-status">Your world is built. Its picture is on the way.</Body>
+                {aim ? <Muted testID="walk-aim-soon">When it opens: {aim.line}</Muted> : null}
               </>
             ) : null}
             {phase === 'over' ? (
@@ -538,6 +548,19 @@ const styles = StyleSheet.create({
   bottom: { gap: Spacing.three },
   hint: { color: Colors.text, opacity: 0.55, fontFamily: Fonts.sans, fontSize: 13, textAlign: 'center', marginTop: Spacing.three },
   verbs: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two, justifyContent: 'center' },
+  aim: {
+    alignSelf: 'center',
+    marginTop: Spacing.two,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.one,
+    borderRadius: 12,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    color: Colors.text,
+    fontFamily: Fonts.sans,
+    fontSize: 15,
+    textAlign: 'center',
+  },
   // On its side: between the two sticks, along the bottom, level with them.
   between: {
     flex: 1,

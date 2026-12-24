@@ -26,7 +26,7 @@ changes the model, and everything below follows it.
 | --- | --- | --- |
 | Model | HappyOyster Adventure, Alibaba Cloud's, which Reactor resells (`reactor/happy-oyster-adventure`). The maker played every model on offer and chose this one | LingBot World 2 (`reactor/lingbot-world-2`), which the first build ran on |
 | How it is made | Once, from one picture and one paragraph, in about half a minute. Nothing is rewritten afterwards | The picture is animated at once, and the page sends its description again each time the player starts or stops walking |
-| What is written for it | Five parts in the model maker's own order: who is played, how they stand, what is around them, what moves by itself, the light. Code adds the story's art style and the view (`World` in `media/walk_scene.py`, `prompts/walk-world.md`) | A place, how the frame holds its figure, how they stand, how they walk, and a clause for each thing to do (`Scene`, `prompts/walk.md`) |
+| What is written for it | Five parts in the model maker's own order: who is played, how they stand, what is around them, what moves by itself, the light; and the one thing to do there, with what it does when it is done (below). Code adds the story's art style and the view (`World` in `media/walk_scene.py`, `prompts/walk-world.md`) | A place, how the frame holds its figure, how they stand, how they walk, and a clause for each thing to do (`Scene`, `prompts/walk.md`) |
 | How it is steered | A direction to walk in, a direction to look in, and an action, each held for as long as the player holds it. The world says which actions it has | Walking and looking, and up to four things to do that the story gave it |
 | Where the picture comes from | Alibaba Cloud's video network, straight to the browser. Reactor starts and bills the scene and never carries the picture | Reactor |
 | When it counts as playing | When its page holds a picture of real size. The vendor keeps no recording of a world, so there is nothing else to go by | When the vendor's own recording shows it playing |
@@ -49,8 +49,11 @@ promised.
    two minutes and one opening.
 4. The link opens a page in the browser: a line to wait in if every place is taken, then
    "Building your world" for about half a minute, then the moving picture. One thumb
-   walks and the other looks, on two sticks. Jump and Sprint are always there, and the
-   world adds a button for each action it has of its own (a door, a horse). A clock
+   walks and the other looks, on two sticks. A line says the one thing there is to do
+   ("Walk up to the bell tower and ring the bell."), from before the place opens until
+   the minute is up. Jump and Sprint are always there, and the world adds a button for
+   each action it has of its own (a door, a horse); the one for setting a hand to
+   something reads what the thing is ("Ring the bell"). A clock
    counts the minute down, and there is a way to leave. On a keyboard, W A S D walk, the
    arrows look, Space jumps and Shift sprints.
 
@@ -59,6 +62,41 @@ promised.
    to the phone's browser, one that copies it, and "Play it here" for whoever would
    rather try.
 5. Back in the game: "You are back. The story is as you left it."
+
+## One thing to do (24 December 2026)
+
+The owner stepped into a scene at the end of their first story: "I could look and move
+around, but nothing happened and there was no reason to stay." A world was written as a
+place and nothing else. The first kind of scene had up to four things to do that its
+story gave it, and they were lost when the game moved to a world: a world is built once,
+and nothing can be said to it afterwards.
+
+So the one thing is written into the world before it is built.
+
+- **The writer is asked for it** (`prompts/walk-world.md`): the thing the story was about,
+  or what its ending left standing, that answers a hand laid on it. A bell to ring, a
+  gate to open, a lamp to light. It is put at the far end of the way, so that reaching it
+  is a walk. Never a person or an animal, and nothing that is hurt: nobody is fought in a
+  scene.
+- **The model is told what it does** (`World.aim`, in the paragraph, straight after the
+  place): "when she strikes it, it swings wide and rings, and snow slides from the
+  tower's eaves". The model's maker says it does only what is written, reaction included.
+- **The player is told what it is** (`World.to_do`): one line on the scene's page, from
+  before the place opens until the minute is up.
+- **The button says so** (`World.deed`). The model has one action for setting a hand to
+  something, and calls it "attack". Where the world offers it, its button reads what the
+  thing is. The line and the button's words never reach the model.
+- A thing to do that will not do (it speaks of the machinery, or is not one to show) does
+  not spoil the place: the world stands without it, as worlds did. So does a world kept
+  before there was one.
+- The maker's own test place has one: `paracosm walks try` opens a lane with a bell tower
+  at its end, and asks you to ring the bell.
+
+**Not known.** Whether the model does it. Everything up to the picture is checked here
+(the writer's parts, what is sent, the page in a real browser against a stand-in world).
+A world keeps no recording and its picture goes straight from its maker to a phone, so
+this build has never seen one. What a real hero does at a real bell is seen for the first
+time on the owner's phone, and if nothing answers, that is the next thing to find out.
 
 ## The rules, and where each is held
 

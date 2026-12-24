@@ -37,11 +37,28 @@ export type SceneWords = {
 /** A world's own words: the one paragraph it is built from, and the view it is seen in. */
 export type WorldWords = { prompt: string; perspective: string };
 
+/**
+ * The one thing there is to do in a world, taken from how its story ended: a line that
+ * says where to go and what to do there, and what the button for it reads. The owner
+ * stepped into a scene and "could look and move around, but nothing happened and there was
+ * no reason to stay": a world had been a place and nothing else.
+ */
+export type Aim = { line: string; label: string };
+
+/** What the game said there is to do, if it said so in the shape the page shows. */
+export function aimFrom(said: unknown): Aim | null {
+  const given = (said ?? {}) as { line?: unknown; label?: unknown };
+  const line = typeof given.line === 'string' ? given.line.trim() : '';
+  const label = typeof given.label === 'string' ? given.label.trim() : '';
+  if (!line || line.length > 120 || !label || label.length > 32) return null;
+  return { line, label };
+}
+
 type OpenedAny = { token: string; title: string; seconds: number; model: string };
 
 /** What a pass is traded for: the page's own token, and what it needs to show the scene. */
 export type OpenedKeys = OpenedAny & { kind?: 'keys'; scene: SceneWords };
-export type OpenedWorld = OpenedAny & { kind: 'world'; scene: WorldWords };
+export type OpenedWorld = OpenedAny & { kind: 'world'; scene: WorldWords; aim?: unknown };
 export type Opened = OpenedKeys | OpenedWorld;
 
 export function isWorld(opened: Opened): opened is OpenedWorld {
@@ -367,8 +384,14 @@ const VERBS: Record<string, string> = {
 const VERB = /^[A-Za-z][A-Za-z_ ]{1,31}$/;
 export const MOST_VERBS = 5;
 
-/** What a button for one of a world's own actions says: "open_close_door" is "Door". */
-export function verbLabel(verb: string): string {
+/**
+ * What a button for one of a world's own actions says: "open_close_door" is "Door". The
+ * model's word for setting a hand to something is "attack", and nobody is fought in a
+ * scene: where a world has its one thing to do, that button reads what the thing is
+ * ("Ring the bell").
+ */
+export function verbLabel(verb: string, aim: Aim | null = null): string {
+  if (aim && verb.toLowerCase() === 'attack') return aim.label;
   const known = VERBS[verb.toLowerCase()];
   if (known) return known;
   const words = verb.replace(/_/g, ' ').trim().toLowerCase();

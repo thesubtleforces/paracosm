@@ -797,6 +797,8 @@ try {
   check(JSON.parse(play.asked[1][1]).can.includes('world'), 'and says that it can show a world, so that an older page is turned away');
   check(!('in' in JSON.parse(play.asked[1][1])), "in a browser of the phone's own it is asked nothing first, and says nothing of where it is");
   check(/^(1:00|0:5\d)$/.test(await scene.getByTestId('walk-left').innerText()), 'its world is built and opened, and a minute begins to count down');
+  const toDo = await scene.getByTestId('walk-aim').innerText();
+  check(/^Walk .+ and .+\.$/.test(toDo), `and the page says the one thing there is to do there (${toDo})`);
   await until(() => play.asked.some(([step, body]) => step === 'beat' && body.includes('"live":true') && body.includes('"at":"picture"')));
   check(true, 'the game is told at once that a picture is on the page: that is when the minute is counted from');
   check(await scene.evaluate(() => {
@@ -859,11 +861,15 @@ try {
   check(await scene.getByTestId('walk-jump').getAttribute('aria-pressed') === 'true', 'and shows that it is held');
   await touch('touchEnd', [jumpAt]);
   await heard('hold,', 'and let go when the thumb lifts');
-  // A world says which actions it has. The stand-in names three, one of them jumping.
+  // A world says which actions it has. The stand-in names four, one of them jumping and
+  // one the model's own word for setting a hand to something.
   await scene.getByTestId('walk-verb-open_close_door').waitFor();
   check(await scene.getByTestId('walk-verb-dash').isVisible() && await scene.getByTestId('walk-verb-jump').count() === 0,
     'the world names its own actions, and each gets a button: but not a second one for jumping');
   check((await scene.getByTestId('walk-verb-open_close_door').innerText()) === 'Door', 'in plain words');
+  const deed = await scene.getByTestId('walk-verb-attack').innerText();
+  check(deed !== 'Attack' && /^[A-Z][a-z]+ the [a-z]+$/.test(deed),
+    `and the button for the one thing to do reads what that is, where the model's own word is "attack" (${deed})`);
   const doorAt = { ...(await middle('walk-verb-open_close_door')), id: 4 };
   await touch('touchStart', [doorAt]);
   await touch('touchEnd', [doorAt]);
@@ -895,7 +901,7 @@ try {
   await scene.setViewportSize({ width: 844, height: 390 });
   await scene.waitForTimeout(300);
   const boxes = {};
-  for (const id of ['walk-stick', 'look-stick', 'walk-jump', 'walk-sprint', 'walk-left', 'walk-leave', 'walk-verb-dash']) {
+  for (const id of ['walk-stick', 'look-stick', 'walk-jump', 'walk-sprint', 'walk-left', 'walk-leave', 'walk-verb-dash', 'walk-verb-attack', 'walk-aim']) {
     boxes[id] = await scene.getByTestId(id).boundingBox();
   }
   const within = (box) => box && box.x >= 0 && box.y >= 0 && box.x + box.width <= 844 && box.y + box.height <= 390;

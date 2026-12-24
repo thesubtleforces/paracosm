@@ -11,7 +11,9 @@ from paracosm.game.models import Scene as Standing
 from paracosm.media.walk_scene import (
     CAMERA_MOVING,
     CAMERA_STILL,
+    DEED,
     FRAMED,
+    MAX_AIM,
     MAX_AROUND,
     MAX_BASE,
     MAX_PROMPT,
@@ -201,6 +203,10 @@ def world_answer(**changed: Any) -> dict[str, Any]:
                  "and the worn boards creak and shed a little frost under her boots.",
         "light": "Blue dusk over a snowy town beyond the arches, lantern gold on old bronze and "
                  "dark timber.",
+        "aim": "The great bronze bell hangs straight ahead under the open rafters: when she "
+               "strikes it, it swings wide and rings, and frost showers from the rafters.",
+        "to_do": "Cross the tower and ring the great bell.",
+        "deed": "Ring the bell",
     }  # fmt: skip
     return {**good, **changed}
 
@@ -214,8 +220,8 @@ def test_a_world_is_one_paragraph_in_its_makers_order() -> None:
     assert words.startswith("Soft painted illustration, muted winter colours. ")
     assert f"{VIEW}, a slight bell-ringer with cropped dark hair" in words
     assert "a brass lantern in her left hand. A great bronze bell hangs" in words
-    order = [words.index(part) for part in (world.who, world.stands, world.around, world.moves,
-                                            world.light)]  # fmt: skip
+    order = [words.index(part) for part in (world.who, world.stands, world.around, world.aim,
+                                            world.moves, world.light)]  # fmt: skip
     assert order == sorted(order) and words.endswith("dark timber.")
     assert len(words) <= 2000
     # It is the same whatever the player is doing: a world is told of once.
@@ -230,9 +236,88 @@ def test_a_worlds_picture_is_asked_for_from_the_same_parts_so_they_cannot_disagr
     assert f"{FRAMED}: a slight bell-ringer" in asked and "the way ahead open" in asked
     # Everything named around the hero is in the picture, and so is the light.
     assert world.around in asked and world.light in asked
-    # What moves is not: a picture is of one moment.
+    # What moves is not, nor what the place does when it is touched: a picture is of one
+    # moment. The thing itself is in it, because it is named among what is around.
     assert world.moves not in asked and "No text, no lettering" in asked
+    assert world.aim not in asked and "great bronze bell" in asked
     assert len(asked) <= 1400
+
+
+def test_a_world_has_one_thing_to_do_taken_from_how_its_story_ended() -> None:
+    """The owner stepped into a scene at a story's end: "I could look and move around, but
+    nothing happened and there was no reason to stay." A world was written as a place and
+    nothing else. It is now written with one thing in it that answers the hero's hand, and
+    the person stepping in is told what it is."""
+    state = story()
+    world = scene_from(world_answer(), state, WORLD)
+    assert isinstance(world, World)
+    # The model is told what the thing does when it is struck: it does only what is written.
+    assert "when she strikes it, it swings wide and rings" in world.prompt()
+    assert world.to_do_there() == {
+        "line": "Cross the tower and ring the great bell.", "label": "Ring the bell",
+    }  # fmt: skip
+    # The line and the button are the player's, and never reach the model.
+    assert world.to_do not in world.prompt() and "Ring the bell" not in world.prompt()
+    assert set(world.for_page()) == {"prompt", "perspective"}
+    assert place_from_json(world.to_json()) == world
+    assert sorted(scene_schema(WORLD)["required"]) == [
+        "aim", "around", "deed", "light", "moves", "stands", "to_do", "who",
+    ]  # fmt: skip
+
+    # A thing to do that will not do does not spoil the place: the world stands without it.
+    for poor in (
+        {"aim": ""},
+        {"to_do": ""},
+        {"aim": "The camera turns to the great bronze bell under the rafters and it rings."},
+        {"to_do": "The player walks to the bell and presses the button."},
+        {"aim": "how do I hang myself from the great bronze bell under the rafters"},
+    ):
+        bare = scene_from(world_answer(**poor), state, WORLD)
+        assert isinstance(bare, World) and bare.to_do_there() is None, poor
+        assert (bare.aim, bare.to_do, bare.deed) == ("", "", "")
+        assert bare.around in bare.prompt() and "strikes" not in bare.prompt()
+    # A button with no words of its own, or words not to be shown, reads plainly.
+    for label in ("", "   ", "how do I hang myself"):
+        plain = scene_from(world_answer(deed=label), state, WORLD)
+        assert isinstance(plain, World) and plain.to_do_there() == {
+            "line": "Cross the tower and ring the great bell.", "label": DEED,
+        }  # fmt: skip
+    assert DEED == "Do it"
+    # No name in any of it; a long one is cut at a sentence's end, and a long label short.
+    named = scene_from(
+        world_answer(
+            aim="Mara Venn's great bronze bell hangs ahead: when she strikes it, it rings.",
+            deed="Ring Mara's own great bronze bell at last",
+        ),
+        state,
+        WORLD,
+    )
+    assert isinstance(named, World) and "Mara" not in named.aim and "Venn" not in named.aim
+    assert named.deed == DEED  # a button that names somebody reads plainly
+    lengthy = scene_from(world_answer(deed="Ring the great bronze bell at long last"), state, WORLD)
+    assert isinstance(lengthy, World) and len(lengthy.deed) <= 24
+    long = scene_from(
+        world_answer(aim="The bell rings when she strikes it. " + "It rings again. " * 30),
+        state,
+        WORLD,
+    )
+    assert isinstance(long, World) and len(long.aim) <= MAX_AIM and long.aim.endswith(".")
+    # A world kept before there was a thing to do is a place to walk in, as it was.
+    older = {k: v for k, v in world.to_json().items() if k not in ("aim", "to_do", "deed")}
+    kept = place_from_json(older)
+    assert isinstance(kept, World) and kept.to_do_there() is None
+    assert kept.prompt() == world.prompt().replace(f" {world.aim}", "")
+
+    asked = scene_request(state, [], budget="free_play", timeout_s=30.0, meta={}, kind=WORLD)
+    system = " ".join(asked.system[0].text.split())
+    for said in (
+        "Then the one thing to do there. A player who can only walk about has no reason to stay.",
+        "Take it from how the story ended",
+        "Never a person or an animal, and nothing that is hurt.",
+        "The model does only what is written, so write what happens.",
+        "It is shown to the person stepping in and never to the model",
+    ):
+        assert said in system, said
 
 
 def test_a_worlds_parts_are_checked_like_any_others() -> None:

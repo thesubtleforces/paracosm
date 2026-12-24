@@ -240,6 +240,14 @@ _LANE_AROUND = (
     "stone steps, split-rail fences and stacked firewood along the way, and a timber bell "
     "tower stands at the far end below pine-covered hills."
 )
+# The one thing to do there, as a story's own scene has one (``walk_scene.World``).
+_LANE_TO_DO = {
+    "aim": "A bronze bell hangs in the open timber bell tower at the far end of the lane: "
+           "when she strikes it, it swings wide and rings out over the roofs, and snow slides "
+           "from the tower's eaves.",
+    "to_do": "Walk up to the bell tower and ring the bell.",
+    "deed": "Ring the bell",
+}  # fmt: skip
 TRY_PLACES: dict[str, tuple[str, World]] = {
     "": (
         "scene.jpg",
@@ -254,6 +262,7 @@ TRY_PLACES: dict[str, tuple[str, World]] = {
             light="Clear cold late-afternoon light, long blue shadows on the snow, warm lantern "
                   "gold against deep alpine blues.",
             style="Hand-painted storybook gouache illustration with visible brushwork.",
+            **_LANE_TO_DO,
         ),
     ),
     "photo": (
@@ -269,6 +278,7 @@ TRY_PLACES: dict[str, tuple[str, World]] = {
             light="Low winter sun late in the afternoon, long cold shadows across the snow, "
                   "weathered dark timber and warm lantern gold.",
             style="Realistic cinematic game visuals.",
+            **_LANE_TO_DO,
         ),
     ),
 }  # fmt: skip
@@ -754,9 +764,13 @@ class Walks:
             self._log("walk.refused", walk, why="raced")
             raise WalkRefused("pass_used", USED)
         self._log("walk.opened", walk)
-        return {"token": token, "title": title, "seconds": walk.cap_seconds,
-                "model": self.config.model, "kind": scene.kind,
-                "scene": scene.for_page()}  # fmt: skip
+        opened = {"token": token, "title": title, "seconds": walk.cap_seconds,
+                  "model": self.config.model, "kind": scene.kind,
+                  "scene": scene.for_page()}  # fmt: skip
+        # What there is to do there, where the scene has such a thing: the page says so
+        # before the place opens and while it is walked in.
+        to_do = scene.to_do_there() if isinstance(scene, World) else None
+        return {**opened, "aim": to_do} if to_do else opened
 
     def still(self, token: str) -> tuple[bytes, str]:
         """The picture a scene opens on, for the page that holds the scene. A world is

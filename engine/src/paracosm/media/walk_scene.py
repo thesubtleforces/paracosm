@@ -51,6 +51,12 @@ KEYS, WORLD = "keys", "world"  # the two kinds of scene, by the kind of model th
 # A world's parts. Together with the campaign's style they stay inside what the world
 # model reads (2,000 characters) and inside what the picture model is asked (1,400).
 MAX_WHO, MAX_STANDS, MAX_AROUND, MAX_MOVES, MAX_LIGHT = 180, 200, 380, 300, 200
+# The one thing to do in a world: what the model is told of it, the line the player is
+# shown, and what a button for it reads. The owner stepped into a scene and "could look and
+# move around, but nothing happened and there was no reason to stay" (24 December 2026). A
+# world had been written as a place and nothing else: no aim, and nothing that answers.
+MAX_AIM, MAX_TO_DO = 260, 90
+DEED = "Do it"  # what the button reads where the writer's own words for it will not do
 THIRD_PERSON = "third_person"
 # The maker's own opening for a scene whose hero is seen. Its reference example begins
 # "Third-person over-the-shoulder view, a man in a worn dark leather jacket stands ...".
@@ -152,13 +158,22 @@ class World:
     light: str  # the light, the weather, the surfaces
     style: str = ""  # the campaign's own art style, as a sentence
     view: str = THIRD_PERSON
+    # The one thing to do there, from how the story ended. All three, or none: a world
+    # kept before there was one, or whose writer gave none that would do, is a place to
+    # walk in and nothing more, as every world was.
+    aim: str = ""  # the thing, where it is, and how it answers the hero's hand
+    to_do: str = ""  # the line the player is shown: "Walk up to the bell and ring it."
+    deed: str = ""  # what a button for it reads: "Ring the bell"
 
     def prompt(self, moving: bool = False, held: Sequence[int] = ()) -> str:
         """The one paragraph the model builds the place from. It is the same whatever
-        the player is doing: a world is described once."""
+        the player is doing: a world is described once. The model's maker: "whatever
+        reaction you want, write the reaction out too", so the thing to do is told with
+        how it answers, straight after the place it stands in."""
         opening = f"{self.style} " if self.style else ""
         hero = f"{opening}{VIEW}, {self.who} {self.stands}."
-        return fit(f"{hero} {self.around} {self.moves} {self.light}", MAX_PROMPT)
+        told = [hero, self.around, self.aim, self.moves, self.light]
+        return fit(" ".join(part for part in told if part), MAX_PROMPT)
 
     @property
     def still(self) -> str:
@@ -175,6 +190,13 @@ class World:
         itself: the words, and the view they were written for."""
         return {"prompt": self.prompt(), "perspective": self.view}
 
+    def to_do_there(self) -> dict[str, str] | None:
+        """What the page tells the player there is to do, and what its button reads; or
+        nothing, for a world that has no such thing."""
+        if not (self.aim and self.to_do):
+            return None
+        return {"line": self.to_do, "label": self.deed}
+
     def to_json(self) -> dict[str, Any]:
         return {**asdict(self), "kind": WORLD}
 
@@ -183,7 +205,8 @@ class World:
         return cls(
             who=str(raw["who"]), stands=str(raw["stands"]), around=str(raw["around"]),
             moves=str(raw["moves"]), light=str(raw["light"]), style=str(raw.get("style") or ""),
-            view=str(raw.get("view") or THIRD_PERSON),
+            view=str(raw.get("view") or THIRD_PERSON), aim=str(raw.get("aim") or ""),
+            to_do=str(raw.get("to_do") or ""), deed=str(raw.get("deed") or ""),
         )  # fmt: skip
 
 
@@ -201,7 +224,7 @@ def place_from_json(raw: Mapping[str, Any]) -> Place:
 
 def scene_schema(kind: str = KEYS) -> dict[str, Any]:
     if kind == WORLD:
-        parts = ("who", "stands", "around", "moves", "light")
+        parts = ("who", "stands", "around", "moves", "light", "aim", "to_do", "deed")
         return {
             "type": "object",
             "additionalProperties": False,
@@ -351,7 +374,25 @@ def world_from(data: Any, state: CampaignState) -> World:
         moves=_part(data.get("moves"), MAX_MOVES, "movement", looks),
         light=_part(data.get("light"), MAX_LIGHT, "light", looks),
         style=f"{style[0].upper()}{style[1:]}." if style else "",
+        **_to_do(data, looks),
     )
+
+
+def _to_do(data: Mapping[str, Any], looks: Mapping[str, str]) -> dict[str, str]:
+    """The one thing to do in a world, checked as every part is. One that will not do
+    does not spoil the place: the world stands without it, as worlds did before."""
+    try:
+        aim = _part(data.get("aim"), MAX_AIM, "thing to do", looks)
+        to_do = _part(data.get("to_do"), MAX_TO_DO, "line for the player", looks)
+    except SceneInvalid:
+        return {}
+    deed = shorten(clean_prose(str(data.get("deed") or "")), MAX_LABEL).strip(" .")
+    # A button is a few words. One that names somebody is not put right by their look,
+    # which is a sentence: it reads plainly.
+    named = without_names(deed, looks)[0] != deed
+    if not deed or named or classify(deed, "world_prompt") is not None:
+        deed = DEED
+    return {"aim": aim, "to_do": to_do, "deed": deed}
 
 
 def scene_from(data: Any, state: CampaignState, kind: str = KEYS) -> Place:

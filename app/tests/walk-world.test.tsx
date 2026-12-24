@@ -4,6 +4,7 @@ import WalkScreen from '@/app/walk';
 import * as oyster from '@/lib/oyster';
 import * as projector from '@/lib/projector';
 import {
+  aimFrom,
   asSentence,
   BUILT_BY_PAGE,
   CAN,
@@ -193,6 +194,55 @@ test('jumping and sprinting are held, and a world offers only the actions it say
   await fireEvent(screen.getByTestId('walk-sprint'), 'pressOut');
   await fireEvent(screen.getByTestId('walk-verb-open_close_door'), 'pressIn');
   expect(said).toEqual([['hold', 'Jump'], ['hold', ''], ['hold', 'Sprint'], ['hold', ''], ['act', 'open_close_door']]);
+});
+
+test('a world with one thing to do says what it is, before it opens and while it is walked in', async () => {
+  // The owner stepped into a scene and "could look and move around, but nothing happened
+  // and there was no reason to stay". The game now hands the page the one thing to do.
+  const aim = { line: 'Walk up to the bell tower and ring the bell.', label: 'Ring the bell' };
+  const withAim = { status: 200, body: { ...opened.body, aim } };
+  const shown = await building({ 'POST /v1/walk/open': [withAim] });
+  expect(screen.getByTestId('walk-aim-soon').props.children.join('')).toBe(`When it opens: ${aim.line}`);
+  await act(async () => {
+    shown.state.needs?.watch.onStep('built');
+  });
+  expect(screen.getByTestId('walk-aim-soon')).toBeTruthy(); // still said while its picture is on the way
+  await act(async () => {
+    shown.state.needs?.watch.onStep('started');
+    shown.state.opens?.();
+  });
+  await screen.findByTestId('walk-left');
+  expect(screen.getByTestId('walk-aim').props.children).toBe(aim.line);
+  expect(screen.queryByTestId('walk-aim-soon')).toBeNull();
+  // The model's word for setting a hand to something is "attack". Its button reads what
+  // the thing is, and asks the world for what the world itself named.
+  await act(async () => {
+    shown.state.needs?.watch.onVerbs(['attack', 'open_close_door']);
+  });
+  expect(screen.getByLabelText('Ring the bell')).toBeTruthy();
+  expect(screen.queryByLabelText('Attack')).toBeNull();
+  expect(screen.getByLabelText('Door')).toBeTruthy();
+  await fireEvent(screen.getByTestId('walk-verb-attack'), 'pressIn');
+  expect(shown.said).toEqual([['act', 'attack']]);
+});
+
+test('a world with nothing to do is the place it always was', async () => {
+  const { state } = await playing();
+  expect(screen.queryByTestId('walk-aim')).toBeNull();
+  await act(async () => {
+    state.needs?.watch.onVerbs(['attack']);
+  });
+  expect(screen.getByLabelText('Attack')).toBeTruthy();
+  // What the game said there is to do is shown only in the shape the page knows.
+  expect(aimFrom({ line: 'Ring it.', label: 'Ring the bell' })).toEqual({ line: 'Ring it.', label: 'Ring the bell' });
+  expect(aimFrom({ line: '  Ring it. ', label: ' Ring ' })).toEqual({ line: 'Ring it.', label: 'Ring' });
+  for (const poor of [null, undefined, 'ring', 7, {}, { line: 'Ring it.' }, { label: 'Ring' }, { line: '', label: 'Ring' },
+    { line: 7, label: 'Ring' }, { line: 'x'.repeat(121), label: 'Ring' }, { line: 'Ring it.', label: 'x'.repeat(33) }]) {
+    expect(aimFrom(poor)).toBeNull();
+  }
+  expect(verbLabel('attack')).toBe('Attack');
+  expect(verbLabel('Attack', { line: 'Ring it.', label: 'Ring the bell' })).toBe('Ring the bell');
+  expect(verbLabel('open_close_door', { line: 'Ring it.', label: 'Ring the bell' })).toBe('Door');
 });
 
 test('its time runs out by the game\'s clock, and the page lets go and says so', async () => {

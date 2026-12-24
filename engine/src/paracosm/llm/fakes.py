@@ -450,6 +450,12 @@ def fake_world(request: LLMRequest) -> dict[str, Any]:
         "light": (
             "Blue dusk after rain, a last amber band on the horizon, wet stone and dark water."
         ),
+        "aim": (
+            "The iron lamp post stands at the far end of the quay: when the traveller sets "
+            "the lantern to it, the lamp catches and burns gold, and the mist glows around it."
+        ),
+        "to_do": "Walk down the quay and light the lamp.",
+        "deed": "Light the lamp",
     }
 
 

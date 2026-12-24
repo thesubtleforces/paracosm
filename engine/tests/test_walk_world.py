@@ -102,7 +102,9 @@ def test_a_world_is_written_in_its_makers_form_and_never_from_the_hidden_plan(
     stage.ready()
     asked = next(r for r in stage.asked if r.schema_name == "walk_world")
     assert "A world model will build the place once" in asked.system[0].text
-    assert sorted(asked.schema["required"]) == ["around", "light", "moves", "stands", "who"]
+    assert sorted(asked.schema["required"]) == [
+        "aim", "around", "deed", "light", "moves", "stands", "to_do", "who",
+    ]  # fmt: skip
     assert SECRET_IN_THE_PLAN not in asked.user
     kept = stage.table_meta()["scene"]
     assert kept["kind"] == "world" and kept["view"] == "third_person"
@@ -113,6 +115,9 @@ def test_a_world_is_written_in_its_makers_form_and_never_from_the_hidden_plan(
     assert words.index(kept["style"]) == 0 and kept["style"].endswith(".")
     assert f"{VIEW}, a lone traveller" in words and len(words) <= 2000
     assert words.index(kept["around"]) < words.index(kept["moves"]) < words.index(kept["light"])
+    # And the one thing to do there, told to the model with what it does when it is done.
+    assert kept["to_do"] == "Walk down the quay and light the lamp."
+    assert words.index(kept["around"]) < words.index(kept["aim"]) < words.index(kept["moves"])
     # The picture is asked for from the same parts, so the two cannot disagree.
     painted = stage.vendor.prompts()[-1]
     assert "over the shoulder: a lone traveller" in painted and kept["around"] in painted
@@ -123,12 +128,18 @@ def test_a_world_is_told_to_build_itself_as_its_scene_is_started(stage: Travels)
     opened = stage.walks.open(stage.ready())
     assert opened["kind"] == "world" and opened["seconds"] == 60
     assert set(opened["scene"]) == {"prompt", "perspective"}
+    # The page is told what there is to do there, and what its button reads.
+    assert opened["aim"] == {"line": "Walk down the quay and light the lamp.",
+                             "label": "Light the lamp"}  # fmt: skip
     go = stage.walks.enter(opened["token"], CAN)
     assert (go["status"], go["kind"], go["model"]) == ("go", "world", OYSTER)
     told = stage.started()
     assert "state" not in told and [one["command"] for one in told["commands"]] == ["create_world"]
     data = told["commands"][0]["data"]
     assert data["prompt"] == opened["scene"]["prompt"] and data["perspective"] == "third_person"
+    # The model is told what the thing does, in its paragraph, and is sent nothing else new.
+    assert "the lamp catches and burns gold" in data["prompt"]
+    assert set(data) == {"prompt", "perspective", "first_frame_image"}
     # Its picture went up first, and is named to the world by the name the vendor gave it.
     held = stage.video.files[data["first_frame_image"]["upload_id"]]
     assert held["data"] == LANE and held["mime_type"] == "image/jpeg"
@@ -367,6 +378,12 @@ def test_the_test_places_are_ones_a_world_can_open_on_and_their_words_are_in_for
         low = f" {words.lower()} "
         assert not any(f" {word} " in low for word in ("no", "without", "empty", "never"))
     assert TRY_PLACES[""][1].style.startswith("Hand-painted")
+    # The maker's own test place has its one thing to do, as a story's scene has.
+    for _, place in TRY_PLACES.values():
+        assert place.to_do_there() == {
+            "line": "Walk up to the bell tower and ring the bell.", "label": "Ring the bell",
+        }  # fmt: skip
+        assert "when she strikes it, it swings wide and rings" in place.prompt()
     assert TRY_PLACES["photo"][1].style == "Realistic cinematic game visuals."
 
 

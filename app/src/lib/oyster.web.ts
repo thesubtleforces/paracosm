@@ -205,7 +205,7 @@ async function standIn({ video, words, watch }: WorldNeeds): Promise<Traveller> 
   const drawing = setInterval(draw, 100);
   element.srcObject = canvas.captureStream(10);
   void element.play?.().catch(() => undefined);
-  const offered = setTimeout(() => watch.onVerbs(['dash', 'open_close_door', 'jump']), 400);
+  const offered = setTimeout(() => watch.onVerbs(['dash', 'open_close_door', 'jump', 'attack']), 400);
   return {
     steer: (way, gaze) => {
       held = { ...held, way, gaze };
