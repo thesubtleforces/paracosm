@@ -10,6 +10,26 @@ the main changes are listed.
 
 ## 24 December 2026
 
+- `87a3589` A hero who has no face (made while pictures were paused, or before your plan
+  drew faces) is drawn theirs when you next begin a story as them. It used to be drawn only
+  at the moment they were made, or never.
+- `87a3589` Say no pictures (ooc: no pictures) and no face is drawn for a hero you make, and
+  none is sent to your chat. It used to be drawn, counted and sent all the same.
+- `87a3589` A picture counts against your plan when you are given it. A hero's face, the
+  face of someone you meet or a story's map that was drawn and could not be kept is not
+  counted, and neither is a face thrown away because you described someone else while it was
+  drawn.
+- `87a3589` In the app, a face that takes longer than a few seconds still arrives where you
+  are choosing: the app looks six times over eighty seconds. Going back to the shelf while a
+  hero is being made no longer opens the chooser again.
+- `3a405e5` Opening the app for the very first time could show an error where the shelf
+  should be: its first requests collided in a new player's records. They no longer do.
+- `87a3589` For the maker: an independent read of the face's code found nine faults, none of
+  which let anyone see a face that was not theirs. All are fixed
+  (docs/research/2026-12-24-cold-read.md). The worst could leave a forgotten hero's picture
+  on disk if it arrived in the same few milliseconds: `paracosm retention` and the nightly
+  pass now also take away any face no record names. The privacy draft gained one paragraph,
+  yours to approve: a phone or browser may keep its own copy of a picture it has shown.
 - `6eb62d2` Describe a hero of your own on a plan that keeps characters recognisable (a
   pilot player's is one) and they are drawn a face. In the app it arrives in their arch a
   few seconds after they are made, where a hero is chosen and on the Table. In Telegram it
