@@ -10,6 +10,17 @@ the main changes are listed.
 
 ## 25 December 2026
 
+- `a68188e` Pictures and clips: a name with a small word of its own ("Yusuf al-Hakim",
+  "Maria della Torre") is found as the story writes it, and so never reaches whoever draws
+  the picture. Someone whose look explains their name ("Red", for his red hair) is found by
+  it. (Today's fix to names had broken both. An independent reader's second pass found it.)
+- `a68188e` Pictures and clips: someone a picture's sentence speaks of by rank or calling
+  ("a broad-shouldered corporal", for Corporal Hask) is still drawn as themselves. (Today's
+  fix to names had stopped that. Found by running both readings over 876 picture sentences
+  from stories played on real models.)
+- `a68188e` The privacy draft, for your reading: it said the game "takes every name out" of
+  what the video vendor is sent. It now says what the game does: the names of your story's
+  people, your hero's included, are replaced by how each looks.
 - `05f0424` For the maker: an independent reader went through today's scene code and found
   twelve faults. All twelve are fixed, each with a test. None could have reached a player:
   stories do not offer this scene until you turn it on. What they were is in
