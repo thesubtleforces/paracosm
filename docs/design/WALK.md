@@ -169,10 +169,10 @@ once (below); the scene itself was not.
 | What the acts are | The story's own choices, as that turn put them. A button reads the story's words, never the writer's |
 | What the scene is told for each | One sentence by the top writer, checked: it must say who acts, by the words the opening gave the hero; names are given their looks, as in every picture; the hard lines hold |
 | What the game plays | The choice whose button was tapped: handed to the story's own table as a tap under that turn, through the same steps as a tap in the chat. The picture decides nothing |
-| Which answer counts | Whichever comes first, in the chat or in the scene. A move made in the chat counts from the moment its dice are cast, though its telling fails and is to be tried again. A scene whose story was answered meanwhile is not entered, and a tap in it plays nothing: "This moment has been answered in the game" |
-| When the story moves without being answered (a question asked at the decision) | The decision is put again as a new turn, and it is the same decision (it is told by what its choices settle). A moment that is being staged, waiting, or open follows it: nothing is staged twice, and a scene that is open stays open |
+| Which answer counts | Whichever comes first, in the chat or in the scene. A scene whose story was answered meanwhile is not entered, and a tap in it plays nothing: "This moment has been answered in the game". While a move made in the chat waits to be told (its telling failed: "Try again"), the scene takes no tap and a moment is not stepped into: that move is finished first, and is the answer if it was one |
+| When the story moves without being answered (a question asked at the decision) | The decision is put again as a new turn, and it is the same decision: its choices are known by what they settle that the story tracks, and the others by their words (one other choice is the way of refusing, however worded). A moment that is being staged, waiting, or open follows it: nothing is staged twice, a scene that is open stays open, and a button plays the choice it reads, wherever that choice now stands |
 | When the story puts another decision | A moment made for the earlier one is let go, and the moment is staged as it stands when asked for |
-| A story put aside for another at its table, or branched | Its moment is let go, and a scene that is open is ended: a tap is played in the story a table is telling, so a scene waits only on that one. The page is told the story was put aside |
+| A story put aside for another at its table, or branched | Its moment is let go, and a scene that is open is ended: a tap is played in the story a table is telling, so a scene waits only on that one. The page is told the story was put aside. Come back to, the story has "Step inside" under its decision again, and the moment is set from what was written and drawn for it before |
 | A moment its story has gone on from | Let go where the game next asks who has a scene to spend, and at the hourly sweep. It holds its player's scene no longer |
 | How many | One for a story. After a scene has played, the button is not shown again |
 | A scene left open while its story is answered in the chat | Ended at the game's next look (it looks every two seconds): there is nothing left to tap for, and every second is billed. Nothing is said of it |
@@ -267,6 +267,34 @@ story's table is doing, and the tap is handed to that table a moment later. A ta
 in the chat in the instant between the two is played, the scene's tap is then refused as
 old, and the page has shown the other act. It takes two taps within a thousandth of a
 second.
+
+### Read again, the same day
+
+The same reader was then given the fixes and asked whether they held. Ten of the twelve
+did. Two were part done, and the fixes had brought in faults of their own. Each was
+proved with the reader's own tests against the code before it was believed, and each now
+has a test that fails without its fix. Still nothing a player could have met.
+
+| What was found | Now |
+| --- | --- |
+| A telling that fails leaves a mark for the move it was making ("Try again"), and the mark was taken for an answer. It is left even where nothing was rolled, because the referee could not be reached, and where what waits is a question. A moment was let go, and a scene that was open and paid for was ended, with the story not moved at all | A move that waits to be told is neither an answer nor nothing. The scene and the moment are kept. No tap is taken in the scene until the move is told: whatever is done next where the story is told finishes that move, and is not played as itself. A moment is not stepped into meanwhile, and its page says to tap Try again first. A mark with nothing rolled behind it is no move |
+| A decision put again was known by its choices' places and by what they settle. A narrator writes the other choices afresh each time. Put again in another order, the decision kept its scene, and a button played whatever stood at its old place | A choice is known by what it settles that the story tracks. One other choice beside those is the way of refusing, however it is worded. Several others are known only by their words, and must come back word for word. A tap plays the choice its button reads, wherever that choice now stands |
+| A decision that tracks nothing was never the same decision twice, so a question still ended its scene. And the page was then told the story had been answered, where it was still waiting | Known by its words alone, it is the same decision when they come back. Where they do not, the page is told the story has moved |
+| A moment let go because its story was put aside had no way back. Come back to, the story showed its decision with no button, and the game's own words pointed at one | The way in is offered wherever a decision's choices are shown again: a story come back to, a branch of one, LOOK. The moment is set again from what was written and drawn for it, so the writer is not paid twice |
+| Under another decision of a story, while a scene of that story was open, the button was shown whenever the player had another scene to spend. It led nowhere. (The test of it passed on an empty purse) | Not shown |
+| Taps handed on after a stop: only those of scenes still open, and a look that failed was never made again | Every tap held for a decision that still waits, at each of the first five looks after a start, until all have been handed on |
+| A moment was still staged, and announced, for a story put aside in the minute its staging takes. And one let go while it was being staged could be brought back | Neither |
+| Smaller: a tap that stood for the page's live word wiped what the page had last said of itself. A scene was marked as begun before the story was asked whether it still waited, so a tap that was then refused could spend it. A move held at a table was read without asking whose story it belonged to | Each put right |
+
+**Also known, and left.** A question typed where the story is told while its scene is
+open, answered by a narrator that puts two or more of the untracked choices in other
+words, still ends the scene: its buttons no longer read choices that stand. It has then
+been the story's scene, and what was spent on it stays spent. The page says the story
+has moved. Whether such a scene should be given back is the maker's to decide.
+
+And while a move waits to be told, a tap in a scene that is already open is turned down
+without a word: the page puts its buttons back to be tapped again. (The page shows the
+game's own words only when a scene is over.)
 
 ## Two kinds of scene
 

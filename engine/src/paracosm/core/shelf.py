@@ -265,7 +265,7 @@ class Shelf:
         lead = self._t("saves.back", title=state.title)
         if table is not None:
             return self.e.party._where(store, table, lead)
-        reply = look_reply(state, self.svc.strings, lead)
+        reply = self.e.stepping(look_reply(state, self.svc.strings, lead), action, state, row.id)
         return TurnOutcome(Reply(**{**reply.__dict__, "pin": quest_text(state)}))
 
     # -- a second copy, to try another way -----------------------------------------------------
@@ -294,7 +294,8 @@ class Shelf:
         fresh = store.campaign(new_id)
         assert fresh is not None
         state = load_state(fresh.state)
-        reply = look_reply(state, self.svc.strings, self._t("saves.branched", title=state.title))
+        said = look_reply(state, self.svc.strings, self._t("saves.branched", title=state.title))
+        reply = self.e.stepping(said, action, state, new_id)
         return TurnOutcome(Reply(**{**reply.__dict__, "pin": quest_text(state)}))
 
     # -- taking it away ------------------------------------------------------------------------

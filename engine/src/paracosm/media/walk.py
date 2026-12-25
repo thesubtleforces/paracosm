@@ -155,6 +155,14 @@ PAGE_INS = {
 # How often the watcher looks for a run at the vendor that nothing here holds, and how old
 # a cutscene's run must be before it is taken for one: its maker may still be at work.
 ORPHAN_EVERY, CLIP_ORPHAN_AFTER = 20.0, 1800.0
+# Why a scene at a decision was ended with nothing tapped, by how its story stood.
+ENDED_FOR = {
+    "answered": "its story was answered",
+    "aside": "its story was put aside",
+    "moved": "its story moved on",
+}
+HAND_LOOKS = 5  # looks after a start in which a tap held from before it is handed on
+HAND_WITHIN = 7 * 86_400.0  # and how old such a tap may be
 # A rehearsal (the maker's own command, run beside the game) has no scene either. It is
 # taken for a run nothing holds only when it is older than a rehearsal can be: then the
 # command that began it has died, and what it left running is ended and booked here.
@@ -256,29 +264,90 @@ def _job(
 
 
 def put_of(state: CampaignState) -> list[list[str]]:
-    """What a story's waiting choices are, in order: each one's key, and the tracked choice
-    it settles (or nothing). It is what tells a decision put again from another one."""
-    return [[choice.key, choice.sets_flag or ""] for choice in state.pending]
+    """What a story's waiting choices are, in order: each one's key, the tracked choice it
+    settles (or nothing), and its words. It is what tells a decision put again from
+    another one, and one of its choices from another."""
+    return [[choice.key, choice.sets_flag or "", choice.label] for choice in state.pending]
+
+
+def _words(label: str) -> str:
+    return " ".join(label.lower().split())
+
+
+def _told_apart(put: list[list[str]]) -> tuple[list[str], list[str]] | None:
+    """What tells a decision's choices apart: what each settles that the story tracks,
+    and for the rest, their words. Nothing, where that is not written down (a moment
+    staged before the words were kept) or where two choices settle the same thing."""
+    if any(len(row) < 3 for row in put):
+        return None
+    flags = sorted(row[1] for row in put if row[1])
+    if len(set(flags)) != len(flags):
+        return None
+    return flags, sorted(_words(row[2]) for row in put if not row[1])
+
+
+def same_decision(was: list[list[str]], now: list[list[str]]) -> bool:
+    """Whether a decision put again is the one a moment was staged for. A narrator writes
+    a decision's choices afresh each time it puts them. The ones the story tracks are
+    known by what they settle. One other choice beside them is the way of refusing,
+    however it is worded; several others are known only by their words, so they must
+    come back word for word. (Told by keys and tracked choices alone, a decision put
+    again with its other choices in another order kept its scene, whose buttons then
+    played whatever stood at their old places: an independent reader's second pass,
+    25 December 2026.)"""
+    before, after = _told_apart(was), _told_apart(now)
+    if before is None or after is None or before[0] != after[0]:
+        return False
+    if len(before[1]) != len(after[1]):
+        return False
+    return len(before[1]) <= 1 or before[1] == after[1]
+
+
+def stands_for(was: list[list[str]], now: list[list[str]], key: str) -> str | None:
+    """The key, in a decision as it is put now, of the choice a key stood for when its
+    moment was staged: the choice that settles the same thing, the one other choice, or
+    the one with the same words. None where there is no such choice. It is asked of a
+    decision that still ``matches``."""
+    if was == now or not was or _told_apart(was) is None:
+        # Put to the letter as it was; or nothing was kept to tell its choices apart by,
+        # and then only the turn that put it matches. Either way, key for key.
+        return key if any(row[0] == key for row in now) else None
+    row = next((row for row in was if row[0] == key), None)
+    if row is None or not same_decision(was, now):
+        return None
+    if row[1]:
+        found = [other for other in now if other[1] == row[1]]
+    else:
+        plain = [other for other in now if not other[1]]
+        found = plain if len(plain) == 1 else [o for o in plain if _words(o[2]) == _words(row[2])]
+    return found[0][0] if len(found) == 1 else None
+
+
+def _put_down(walk: Walk) -> list[list[str]]:
+    """What a scene's decision put when its moment was staged, as it was written down."""
+    try:
+        was = json.loads(walk.put or "[]")
+    except ValueError:
+        return []
+    good = isinstance(was, list) and all(
+        isinstance(row, list) and len(row) >= 2 and all(isinstance(part, str) for part in row)
+        for row in was
+    )
+    return was if good else []
 
 
 def matches(walk: Walk, state: CampaignState) -> bool:
     """Whether the decision a story is waiting on is the one a scene was staged for: put
-    by the same turn, or put again since, as a new turn, with the same choices in the same
-    order. A question asked at a decision is answered and the decision is put again: the
-    moment staged for it is still the moment. (It used to be let go, in silence, when its
-    player typed anything at all in the minute its staging takes; and a scene that was
-    open, and paid for, was ended by a question. An independent read, 25 December 2026.)
-    Choices none of which settles anything the story tracks are not told apart this way:
-    for those, only the same turn will do."""
+    by the same turn, or put again since as a new turn (``same_decision``). A question
+    asked at a decision is answered and the decision is put again: the moment staged for
+    it is still the moment. (It used to be let go, in silence, when its player typed
+    anything at all in the minute its staging takes; and a scene that was open, and paid
+    for, was ended by a question. An independent read, 25 December 2026.)"""
     if not decision(state):
         return False
     if state.pending_seq == walk.seq:
         return True
-    try:
-        was = json.loads(walk.put or "[]")
-    except ValueError:
-        return False
-    return was == put_of(state) and any(flag for _, flag in was)
+    return same_decision(_put_down(walk), put_of(state))
 
 
 def page_says(at: Any, why: Any) -> dict[str, str]:
@@ -426,7 +495,7 @@ class Walks:
         self.shows = pages_show(pages_folder(self.svc.config.section("api")))
         self._admit = threading.Lock()  # one page at a time is shown to a place
         self._looked = 0.0  # when runs that nothing holds were last looked for
-        self._taps_handed = False  # whether taps held from before this start were handed on
+        self._hand_looks = HAND_LOOKS  # looks left in which taps from before a start are handed on
 
     def install(self) -> Walks:
         self.e.walks = self
@@ -436,6 +505,11 @@ class Walks:
 
     def _t(self, key: str, /, **values: Any) -> str:
         return self.svc.strings.t(key, **values)
+
+    def _no_longer(self, why: str) -> TurnOutcome:
+        """What a moment's card says once the moment is no longer set: where another is
+        to be had. For a story put aside, that is in the story."""
+        return self._notice("walk.act_aside" if why == "aside" else "walk.act_gone")
 
     def _notice(self, key: str, /, **values: Any) -> TurnOutcome:
         return TurnOutcome(Reply(kind="notice", text=self._t(key, **values), extra={"aside": True}))
@@ -646,6 +720,10 @@ class Walks:
         held = self._open_for(table.id, campaign_id)
         if held is not None and matches(held, state):
             return True  # being staged, or waiting, for this very decision
+        if held is not None and held.status in RUNNING:
+            # The story's one scene is open, on a moment it has since gone on from. It is
+            # about to be ended, and will have been the story's scene: nothing leads on.
+            return False
         # One made for another decision of this story is let go when the button is tapped.
         gone = held.id if held is not None else ""
         means = self._means(player_id, state, but=gone)
@@ -827,13 +905,14 @@ class Walks:
                 # waiting still, and is not said to have gone on.
                 return self._notice("walk.act_failed")
             if walk.seq is not None and walk.status != DONE:
-                return self._notice("walk.act_gone")
+                return self._no_longer(self._stands(walk)[1])
             return self._notice("walk.used" if walk.status == DONE else "walk.gone", title=title)
-        if walk.seq is not None and self._waiting(walk) is None:
+        waits, why = self._stands(walk) if walk.seq is not None else (None, "")
+        if walk.seq is not None and waits is None:
             # The story was answered where it is told, or put aside, before the scene
             # was opened.
             self._drop(walk, "its moment passed")
-            return self._notice("walk.act_gone")
+            return self._no_longer(why)
         if not self.on():
             return self._notice("walk.not_open")
         url = self.pass_for(walk)
@@ -880,11 +959,13 @@ class Walks:
             journal = store.journal_tail(row.id, limit=100_000)
             kept = store.meta_get(_kept_under(walk))
         staged = walk.seq is not None
-        if staged and not matches(walk, state):
-            # Answered where the story is told, before its moment was staged: nothing is
-            # made, and nothing is said of it.
-            self._set(walk.id, status=EXPIRED, ended_reason="its moment passed")
-            return
+        if staged:
+            if self._stands(walk)[0] is None:
+                # Answered where the story is told, or put aside there, before its moment
+                # was staged: nothing is made, and nothing is said of it.
+                self._drop(walk, "its moment passed")
+                return
+            walk = self.get(walk.id) or walk  # it follows a decision put again meanwhile
         looks = job.payload.get("looks")
         looks = {str(k): str(v) for k, v in looks.items()} if isinstance(looks, dict) else {}
         scene, still = self._kept(walk, kept)
@@ -918,15 +999,21 @@ class Walks:
                 found = table.campaign(campaign)
                 if found is None or found.status == "deleted":
                     return False
-                if staged and not matches(walk, load_state(found.state)):
+                if staged and self._read(table, walk)[0] is None:
                     return False  # the story moved on while its moment was being staged
                 table.meta_set(_kept_under(walk), words)
             return True
 
         if not self._queue(walk.table_id, keep):
-            self._set(walk.id, status=EXPIRED, ended_reason="its story is gone")
+            self._drop(walk, "its story is gone")
             return
-        self._set(walk.id, status=READY)
+        with self.svc.db.tx() as conn:
+            made = conn.execute(
+                "UPDATE walks SET status = ?, updated_at = ? WHERE id = ? AND status = ?",
+                (READY, self.svc.clock.now(), walk.id, BUILDING),
+            ).rowcount
+        if made != 1:
+            return  # let go while it was being staged: it is not brought back, nor announced
         self._log("walk.ready", walk)
         self.e.system_action(walk.table_id, WALK, key=f"walk:{walk.id}:ready",
                              data={"walk": walk.id, "story": campaign})  # fmt: skip
@@ -1054,47 +1141,67 @@ class Walks:
         return [(held, hero.look), *self.studio._faces_in(part, state, scene.still)]
 
     def _stands(self, walk: Walk) -> tuple[CampaignState | None, str]:
-        """The story's state, if the decision a scene was staged for still waits there
-        for its answer. Otherwise nothing, and why: "aside" where the story has been put
-        aside for another at its table (or a branch of it is being told: the scene's tap
-        would be played in that one, and was), "answered" for everything else. A story
-        is answered once a move is made where it is told, and that is from the moment
-        its dice are cast: a telling that failed and is to be tried again has still
-        answered it (a scene took a tap for another choice then, showed that act, and
-        the story told the first). It is answered, too, when it has ended or is gone.
+        """The story's state, while the decision a scene was staged for still waits there
+        for its answer; otherwise nothing. And a word on how it stands:
 
-        Where the same decision has been put again as a new turn, the scene follows it.
-        (All of this from an independent read, 25 December 2026.)"""
+        - "aside": the story has been put aside for another at its table, or a branch of
+          it is being told. A tap is played in the story a table is telling, so a scene
+          waits only on that one.
+        - "moved": the story waits on another decision, or on this one put again in other
+          words.
+        - "answered": it has gone on from its last decision, or has ended, or is gone.
+        - "busy": the decision waits, and a move made where the story is told is waiting
+          for its scene ("Try again"). Whatever is tapped next there finishes that move
+          and is not played as itself, so a scene's tap is not taken until it is told.
+          The move may be the answer or may be a question: the scene is kept either way.
+          (It was taken for an answer, and a question whose telling failed, or words the
+          referee never got to rule on, ended a scene that was open and paid for. An
+          independent reader's second pass, 25 December 2026.)
+
+        Where the same decision has been put again as a new turn, the scene follows it."""
         home = self.svc.config.home
         if walk.seq is None or not walk.campaign_id or not TableStore.exists(home, walk.table_id):
             return None, "answered"
         with TableStore(home, walk.table_id, self.svc.clock) as store:  # a look: it only reads
-            row = store.campaign(walk.campaign_id)
-            told = store.active_campaign_id() == walk.campaign_id
-            cast = store.meta_get(HELD_ROLL)
-        if row is None or not row.state:
-            return None, "answered"
-        state = load_state(row.state)
-        if cast or not matches(walk, state):
-            return None, "answered"
-        if not told:
-            return None, "aside"
-        if state.pending_seq != walk.seq:
+            state, why = self._read(store, walk)
+        if state is not None and state.pending_seq != walk.seq:
             with self.svc.db.tx() as conn:
                 conn.execute(
                     "UPDATE walks SET seq = ?, updated_at = ? WHERE id = ? AND seq = ?",
                     (state.pending_seq, self.svc.clock.now(), walk.id, walk.seq),
                 )
-        return state, ""
+        return state, why
+
+    def _read(self, store: TableStore, walk: Walk) -> tuple[CampaignState | None, str]:
+        """How a scene's story stands (``_stands``), read through a table that is open."""
+        row = store.campaign(walk.campaign_id)
+        if row is None or not row.state:
+            return None, "answered"
+        if store.active_campaign_id() != walk.campaign_id:
+            return None, "aside"
+        state = load_state(row.state)
+        if not matches(walk, state):
+            return None, "moved" if decision(state) else "answered"
+        # The table's held move is its open story's, which this one is.
+        held = store.meta_get(HELD_ROLL)
+        turn = store.turn_by_seq(int(held)) if held and held.isdigit() else None
+        # (A mark is left even where nothing was rolled, and may be an old one: a move
+        # waits only where its dice were cast against the decision as it now stands.)
+        waits = turn is not None and turn.work.get("pending_seq") == state.pending_seq
+        return state, "busy" if waits else ""
 
     def _waiting(self, walk: Walk) -> CampaignState | None:
         """The story's state while the decision a scene was staged for still waits."""
         return self._stands(walk)[0]
 
-    def _passed(self, walk: Walk) -> str:
+    def _passed(self, walk: Walk, why: str | None = None) -> str:
         """What a page is told of a moment that can no longer be stepped into."""
-        aside = self._stands(walk)[1] == "aside"
-        return self._t("walk.act_aside" if aside else "walk.answered")
+        why = self._stands(walk)[1] if why is None else why
+        # (One let go while its story still waits, as when the story was put aside and
+        # has been come back to, is no longer set: there is a way in under the decision.)
+        said = {"aside": "walk.act_aside", "moved": "walk.act_gone", "": "walk.act_gone",
+                "busy": "walk.act_gone"}  # fmt: skip
+        return self._t(said.get(why, "walk.answered"))
 
     # -- the pass ------------------------------------------------------------------------------
 
@@ -1287,14 +1394,23 @@ class Walks:
                 self._set_if(walk, page_seen=now)
                 return self._go(walk)
             if walk.status != READY:
-                raise WalkRefused("over", "this scene is over", 410)
-            if walk.seq is not None and self._waiting(walk) is None:
+                # A moment that was let go says why, in the game's own words.
+                let_go = walk.seq is not None and walk.deed is None and walk.status == EXPIRED
+                raise WalkRefused(
+                    "over", self._passed(walk) if let_go else "this scene is over", 410
+                )
+            waits, why = self._stands(walk) if walk.seq is not None else (None, "")
+            if walk.seq is not None and waits is None:
                 # Answered where the story is told, or put aside there: there is no moment
                 # left to step into.
-                words = self._passed(walk)
-                self._set(walk.id, status=EXPIRED, ended_reason="its moment passed")
-                self._log("walk.refused", walk, why="answered")
-                raise WalkRefused("answered", words, 410)
+                self._drop(walk, "its moment passed")
+                self._log("walk.refused", walk, why=why)
+                raise WalkRefused("answered", self._passed(walk, why), 410)
+            if why == "busy":
+                # A move made where the story is told is waiting for its scene. Begun
+                # now, this one would take no tap until that is told, at so much a second.
+                self._log("walk.refused", walk, why=why)
+                raise WalkRefused("busy", self._t("walk.act_busy"), 409)
             if not self._still_good(walk):
                 raise WalkRefused("no_means", "there is nothing left to open this scene with")
             missed = 0 if walk.means == "maker" else self.misses_today(walk.player_id)
@@ -1474,17 +1590,30 @@ class Walks:
         deeds = scene.deeds if isinstance(scene, Moment) else ()
         if isinstance(deed, bool) or not isinstance(deed, int) or not 0 <= deed < len(deeds):
             raise WalkRefused("no_such_act", "that is not one of this scene's acts", 400)
+        state: CampaignState | None = None
+        key: str | None = None
+        if walk.seq is not None and walk.deed is None:
+            state, why = self._put(walk)
+            if state is not None:
+                key = stands_for(_put_down(walk), put_of(state), deeds[deed].key)
+            if state is None or key is None:
+                # The story was answered where it is told, a moment before this tap, or
+                # has moved since: nothing is taken, and the scene is not begun for it.
+                self._log("walk.refused", walk, why=why or "moved")
+                raise WalkRefused("answered", self._passed(walk, why or "moved"), 409)
+            if why == "busy":
+                # A move made there is waiting for its scene: this tap would finish that
+                # one and not be played as itself. The acts are put back to be tapped.
+                self._log("walk.refused", walk, why=why)
+                raise WalkRefused("busy", "the story is still telling its last move", 503)
         if walk.page_live is None:
             # Its buttons are shown only once its picture is, so a tap is the page's word
             # that the picture is there. The word itself is sent once, and can be lost or
             # late: a tap that came before it was refused, the page left, and a scene its
-            # player was looking at was closed as one that never began.
-            self.beat(token, live=True, at="picture")
+            # player was looking at was closed as one that never began. (What the page
+            # last said of how far it had got is left as it said it.)
+            self.beat(token, live=True)
             walk = self._by_page(token)
-        if walk.seq is not None and walk.deed is None and not self._put(walk):
-            # The story was answered where it is told, a moment before this tap.
-            self._log("walk.refused", walk, why="answered")
-            raise WalkRefused("answered", self._passed(walk), 409)
         now = self.svc.clock.now()
         marks = ", ".join("?" for _ in RUNNING)
         with self.svc.db.tx() as conn:
@@ -1501,38 +1630,47 @@ class Walks:
             # in the instant after its last-second tap kept the tap and never played it.)
             waited = round(now - (walk.page_live or now), 1)
             self._log("walk.acted", fresh, deed=deed, waited=waited)
-            if fresh.seq is not None:
-                self._play(fresh, deeds[deed].key)
+            if state is not None and key:
+                self._play(fresh, state.pending_seq, key)
         elif fresh.deed is None or fresh.status not in RUNNING:
             raise WalkRefused("over", "this scene is not playing", 410)
         # Told a second time (a second tap, an answer lost on the way): the first stands.
         left = max(0, int((fresh.ends_at or now) - now)) if fresh.status in RUNNING else 0
         return {"status": "live", "deed": fresh.deed, "left": left}
 
-    def _put(self, walk: Walk) -> bool:
-        """Whether the decision a scene was staged for still waits, asked behind whatever
-        the story's table is doing: a move made there a moment ago is seen."""
-        return bool(self._queue(walk.table_id, lambda: self._waiting(walk) is not None))
+    def _put(self, walk: Walk) -> tuple[CampaignState | None, str]:
+        """How a scene's story stands (``_stands``), asked behind whatever the story's
+        table is doing: a move made there a moment ago is seen."""
+        state, why = self._queue(walk.table_id, lambda: self._stands(walk))
+        return state, str(why)
 
-    def _hand_on(self, walk: Walk) -> None:
+    def _hand_on(self, walk: Walk) -> bool:
         """A tap taken before the game stopped, for a story that never got it. A tap is
         written down first and handed to the story's table second, and a table's line is
         kept in memory: a game stopped between the two had shown the act in the scene and
-        left the story waiting for an answer it had been given. So at its first look
+        left the story waiting for an answer it had been given. So at its first looks
         after a start, the game hands on every tap it holds for a decision that still
-        waits. The tap is one action with one name, and a table plays it once however
-        often it is handed over."""
-        if walk.deed is None or self._waiting(walk) is None:
-            return
+        waits, whether or not its scene is still open. The tap is one action with one
+        name, and a table plays it once however often it is handed over. Returns whether
+        there is nothing more to do for this one."""
+        state, why = self._stands(walk)
+        if walk.deed is None or state is None:
+            return True
+        if why == "busy":
+            return False  # a move made there is still to be told: looked at again
         deeds = getattr(self._material(walk)[0], "deeds", ())
-        self._play(self.get(walk.id) or walk, deeds[walk.deed].key)
+        key = stands_for(_put_down(walk), put_of(state), deeds[walk.deed].key)
+        if key is not None:
+            self._play(walk, state.pending_seq, key)
+        return True
 
-    def _play(self, walk: Walk, key: str) -> None:
+    def _play(self, walk: Walk, seq: int, key: str) -> None:
         """Play a tapped act as the choice it stands for: through the story's own table,
         by the same steps as a tap under the scene where the story is told. What the
-        story then says is said there, as ever."""
+        story then says is said there, as ever. ``seq`` and ``key`` are the decision's
+        turn and the choice's key as they stand now, which a decision put again changes."""
         table = self.svc.identities.get_table(walk.table_id)
-        if table is None or table.platform not in self.e.deliverers or walk.seq is None:
+        if table is None or table.platform not in self.e.deliverers:
             return
         self.e.submit(Action(
             id=f"walk:{walk.id}:{walk.tries}:act",
@@ -1540,7 +1678,7 @@ class Walks:
             player_id=walk.player_id,
             table_id=table.id,
             kind="tap",
-            data={"data": make_callback(RULES_VERSION, walk.seq, key)},
+            data={"data": make_callback(RULES_VERSION, seq, key)},
             received_at=self.svc.clock.now(),
             origin=dict(self.e.deliverers[table.platform].origin(table.external_id)),
         ))  # fmt: skip
@@ -1644,10 +1782,13 @@ class Walks:
             why = "its time was up"
         elif now - (walk.page_seen or made) > config.quiet_seconds:
             why = "its page went away"
-        elif walk.seq is not None and walk.deed is None and self._waiting(walk) is None:
-            # The player answered where the story is told, with its scene still open:
-            # there is nothing left to tap for, and every second of it is billed.
-            why = "its story was answered"
+        elif walk.seq is not None and walk.deed is None:
+            # The player answered where the story is told, with its scene still open, or
+            # put the story aside there: there is nothing left to tap for, and every
+            # second of it is billed.
+            waits, how = self._stands(walk)
+            if waits is None:
+                why = ENDED_FOR.get(how, ENDED_FOR["answered"])
         if why:
             # How the vendor had it at that moment says whether a browser ever reached it.
             self._set_if(walk, vendor_state=session.state[:24])
@@ -1864,17 +2005,31 @@ class Walks:
                             seconds=seconds, cost=cost)  # fmt: skip
         return True
 
+    def _hand_all(self) -> bool:
+        """Hand on every tap held for a decision that still waits (``_hand_on``): those of
+        scenes that closed before the game stopped as well as those still open. Returns
+        whether any is still to be looked at again: its story's table could not be read
+        just then, or was telling a move."""
+        since = self.svc.clock.now() - HAND_WITHIN
+        again = False
+        for walk in self._where("seq IS NOT NULL AND deed IS NOT NULL AND deed_at >= ?", (since,)):
+            try:
+                again = not self._hand_on(walk) or again
+            except Exception as failed:  # looked at again at the next look
+                self._log("walk.failed", walk, why=type(failed).__name__, step="hand_on")
+                again = True
+        return again
+
     def tick(self) -> int:
         """One look at every scene held at the vendor. Returns how many were looked at."""
         if self.reactor is None:
             return 0
+        if self._hand_looks > 0:
+            self._hand_looks = self._hand_looks - 1 if self._hand_all() else 0
         marks = ", ".join("?" for _ in RUNNING)
         held = self._where(f"status IN ({marks}) ORDER BY session_made", RUNNING)
-        first, self._taps_handed = not self._taps_handed, True
         for walk in held:
             try:
-                if first:
-                    self._hand_on(walk)
                 self._watch(walk)
             except Exception as failed:  # one scene's trouble is not the others'
                 self._log("walk.failed", walk, why=type(failed).__name__, step="watch")

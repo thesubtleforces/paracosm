@@ -865,6 +865,7 @@ no_decision = "There is no moment to step into just now. A story has one: its la
 answered = "This moment has been answered in the game. The story has gone on from it."
 act_gone = "That moment is no longer set: the story has moved since. Where it still waits on its decision, step inside from under it."
 act_aside = "This moment belongs to a story you have put aside. Open that story again, and step inside from there."
+act_busy = "Your last move in the game is still waiting to be told. Tap Try again there first, then step inside."
 act_offer = "Step into this moment and do it yourself: the act you tap there is your answer. {stars} Stars, once."
 act_failed = "The moment could not be set this time. Nothing was taken for it. The choices above are as they were: answer here."
 act_never_began = "The scene did not start. Nothing was taken for it: open it again from here, or answer above."

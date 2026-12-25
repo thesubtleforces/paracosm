@@ -787,6 +787,23 @@ class Engine:
         state = load_state(campaign.state)
         return None if state.ended else (campaign, state)
 
+    def stepping(
+        self, reply: Reply, action: Action, state: CampaignState, campaign_id: str
+    ) -> Reply:
+        """A story's last decision, to step into and do with their own hands: offered
+        under the choices it puts, which stay as they are, wherever those are shown and
+        the way in leads anywhere. (It was offered on the turn that put the decision and
+        nowhere else, so a story come back to at its decision had no way into the moment
+        its own words pointed at. An independent reader's second pass, 25 December 2026.)"""
+        if self.walks is None or not self.walks.at_hand(
+            action.player_id, action.platform, state, self.table_of(action), campaign_id
+        ):
+            return reply
+        return _with(reply, choices=(
+            *reply.choices,
+            Choice(key=ACT_KEY, label=self._t("walk.button"), emoji=WALK_EMOJI),
+        ))  # fmt: skip
+
     def _where_things_stand(self, store: TableStore, lead: str = "") -> TurnOutcome:
         open_story = self._open_story(store)
         if open_story is None:
@@ -1453,7 +1470,9 @@ class Engine:
         if character is None:
             return TurnOutcome(Reply(kind="notice", text=self._t("system.no_seat")))
         if verb == "look":
-            return TurnOutcome(look_reply(state, strings))
+            return TurnOutcome(
+                self.stepping(look_reply(state, strings), action, state, campaign.id)
+            )
         if verb == "sheet":
             return TurnOutcome(sheet_reply(character, strings))
         if verb == "inventory":
@@ -1817,19 +1836,8 @@ class Engine:
             state, strings, draft.narration, dice=line, hint=hint,
             kind="ending" if ended else "scene", extra=extra,
         )  # fmt: skip
-        if (
-            direction.mode == "finale"
-            and self.walks is not None
-            and self.walks.at_hand(
-                action.player_id, action.platform, state, self.table_of(action), campaign.id
-            )
-        ):
-            # The story's last decision, to step into and do with their own hands: offered
-            # under the choices it puts, which stay as they are.
-            reply = _with(reply, choices=(
-                *reply.choices,
-                Choice(key=ACT_KEY, label=self._t("walk.button"), emoji=WALK_EMOJI),
-            ))  # fmt: skip
+        if direction.mode == "finale":
+            reply = self.stepping(reply, action, state, campaign.id)
         if ended:
             onward = (
                 (Choice(key="continue", label=self._t("ending.continue"), emoji="➡️"),)
