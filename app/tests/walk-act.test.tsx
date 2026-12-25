@@ -384,6 +384,37 @@ test('a moment nobody taps in a story is still the player’s to answer, and say
   );
 });
 
+test('a scene the game ended because its story was answered says so, in the game’s own words', async () => {
+  // It said the moment was "still yours to answer, in the game", to someone who had just answered it there.
+  const answered = 'This moment has been answered in the game. The story has gone on from it.';
+  const over = { status: 200, body: { status: 'over', left: 0, said: answered } };
+  const { said } = await waiting({ 'POST /v1/walk/beat': [live, over, over, over] }, inStory);
+  await waitFor(() => expect(screen.queryByTestId('walk-status')).not.toBeNull(), { timeout: 3000 });
+  expect(screen.getByTestId('walk-status').props.children).toBe(`${answered} You can close this page.`);
+  expect(said).toEqual([]);
+});
+
+test('a directed scene has no keys to walk by, and a page out of sight tells it nothing', async () => {
+  type Heard = Record<string, ((event: unknown) => void)[]>;
+  const page = globalThis as unknown as {
+    addEventListener?: (name: string, handler: (event: unknown) => void) => void;
+    removeEventListener?: (name: string, handler: (event: unknown) => void) => void;
+  };
+  const before = { add: page.addEventListener, remove: page.removeEventListener };
+  const heard: Heard = {};
+  page.addEventListener = (name, handler) => void (heard[name] ??= []).push(handler);
+  page.removeEventListener = () => undefined;
+  try {
+    const { said } = await waiting({ 'POST /v1/walk/beat': [live] });
+    expect(heard.pagehide?.length).toBeGreaterThan(0); // the page does listen for its own going
+    for (const name of ['keydown', 'keyup', 'blur']) expect(heard[name] ?? []).toEqual([]);
+    expect(said).toEqual([]);
+  } finally {
+    page.addEventListener = before.add;
+    page.removeEventListener = before.remove;
+  }
+});
+
 test('the test scene says its moment is passing too, with no story to go back to', async () => {
   const passing = { status: 200, body: { status: 'live', left: 9 } };
   await waiting({ 'POST /v1/walk/beat': [live, ...Array(40).fill(passing)] });

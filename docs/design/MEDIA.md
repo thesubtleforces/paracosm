@@ -445,6 +445,21 @@ then "the same figure". A clip is told the same way, by the same looks. The prom
 passes the game's own hard-line check, and the vendor's safety checker runs on what is
 made.
 
+**What counts as a name** (25 December 2026). Someone is called by a part of their name
+as often as by the whole of it, so each word of a name stood for its person, wherever it
+was and however it was written. A name may hold ordinary words, though. For a hero called
+"Brenna the Bold", every "the" and every "bold" in a picture's sentence was replaced by
+how she looks ("the <her look> old stone bridge"); "Old Marta" went the same way at every
+"old". Found behind a narrower fault an independent reader reported in the scene to step
+into. Now:
+
+| | |
+| --- | --- |
+| A name, or a word of one | Stands for its person only where it is written as a name is, with its capital: "Bold" may be her, "bold" is a word |
+| The small words a name may hold ("the", "of", "van") | Written either way inside the whole name, and nobody by themselves |
+| A word the person's own look uses plainly ("Old ...", "a wiry old woman") | Never them by itself |
+| What this gives up | "the constable", in lower case, is no longer taken for the Constable. It stays in the sentence as it is, which a picture model can read |
+
 ## The same people in every picture (24 December 2026)
 
 The owner's first play-through: "check all the generated images for this run because the

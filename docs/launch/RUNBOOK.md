@@ -366,7 +366,7 @@ paracosm set scenes.at ending       # back to the place to walk in
 | What to look for in the try | Does she wait until you tap? How soon after the tap does she move? Does she do what the button said? Is it her and the same place throughout? `paracosm walks` then says which act was tapped and how many seconds in |
 | What a player waits | About a minute while the moment is set (its words and its opening picture), then half a minute while the scene builds. The story's choices stay in the chat throughout, and answering there is still an answer |
 | What it costs you | About $2.87 a scene: 7 cents to set the moment (nothing is taken from the player for that), and $2.80 at the vendor. A walked scene is about $3.02 in all. The limits above hold for both kinds. A scene left open while its story is answered in the chat is ended at once, so it is not billed to its end |
-| What a player is told | Eight new lines, under `[walk]` in `engine/strings/en.toml`, from `staging` on. They are drafts until you have read them |
+| What a player is told | Ten new lines, under `[walk]` in `engine/strings/en.toml`, from `staging` on. They are drafts until you have read them |
 | What is not built for it | The drill: it still runs scenes of the walked kind only. (`paracosm econ` follows the setting: a scene is counted at $2.87 where stories offer their decision, and at $3.02 otherwise) |
 
 The longer cutscene is a switch of its own, and no gate stands in front of it:

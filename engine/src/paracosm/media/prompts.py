@@ -115,17 +115,34 @@ def at_rest(look: str) -> str:
     return plain if len(plain.split()) > 1 else look.strip()
 
 
-def without_names(scene: str, looks: Mapping[str, str]) -> tuple[str, list[str]]:
-    """The scene with every known name replaced, and the looks of those who were named.
+# The small words a name may hold, which are nobody's name.
+_NOT_NAMES = frozenset({
+    "the", "and", "for", "of", "de", "la", "le", "du", "da", "di", "el", "al", "af", "av",
+    "zu", "van", "von", "der", "den", "del", "dos", "das", "bin", "ibn", "ter", "ten",
+})  # fmt: skip
 
-    The first time someone is named their look stands in for the name; after that a short
-    form of it does ("the slight young woman"). Longer names are replaced first, so a full
-    name goes before its first name does. Someone with no look ("") is "someone", and then
-    "the same figure": their name is taken out all the same.
-    """
-    used: list[str] = []
-    text = scene
-    names: list[tuple[str, str, str]] = []  # what is written, their look, whose name it is
+
+def _written_as(name: str) -> re.Pattern[str]:
+    """Where a name is written: every word of it with its capital, as a name has. "Bold"
+    may be someone, and "bold" is a word; "the Wanderer" is someone, and "the wanderer"
+    is a way of saying what they are. The small words a name may hold are written
+    either way."""
+    small = [word.lower() in _NOT_NAMES for word in name.split()]
+    if all(small):
+        small[0] = False  # a name of nothing but small words is still written as a name
+    words = [
+        f"(?i:{re.escape(word)})" if is_small
+        else f"{re.escape(word[0].upper())}(?i:{re.escape(word[1:])})"
+        for word, is_small in zip(name.split(), small, strict=True)
+    ]  # fmt: skip
+    whole = r"\s+".join(words)
+    return re.compile(rf"(?<![\w]){whole}(?:'s)?(?![\w])")
+
+
+def _called(looks: Mapping[str, str]) -> list[tuple[re.Pattern[str], str, str]]:
+    """What each of these people may be called by, the longest first: how it is written,
+    their look, and whose name it is."""
+    names: list[tuple[str, str, str]] = []
     for name, look in looks.items():
         clean = name.strip()
         if not clean:
@@ -133,12 +150,44 @@ def without_names(scene: str, looks: Mapping[str, str]) -> tuple[str, list[str]]
         look = at_rest(look)  # the look on their face is the scene's to say
         names.append((clean, look, clean))
         # Someone is as often called by one part of their name: "Renn", "the Constable".
+        plain = _NOT_NAMES | set(re.findall(r"[^\W\d_]+", look.lower()))
         for word in clean.split():
-            if word != clean and len(word) > 2:
+            if word != clean and len(word) > 2 and word.lower() not in plain:
                 names.append((word, look, clean))
+    return [
+        (_written_as(name), look, whose)
+        for name, look, whose in sorted(names, key=lambda entry: -len(entry[0]))
+    ]
+
+
+def names_said(scene: str, looks: Mapping[str, str]) -> list[str]:
+    """Each place a scene calls one of these people by their name or by a part of it, as
+    it is written there."""
+    return [match.group(0) for pattern, _, _ in _called(looks) for match in pattern.finditer(scene)]
+
+
+def without_names(scene: str, looks: Mapping[str, str]) -> tuple[str, list[str]]:
+    """The scene with every known name replaced, and the looks of those who were named.
+
+    The first time someone is named their look stands in for the name; after that a short
+    form of it does ("the slight young woman"). Longer names are replaced first, so a full
+    name goes before its first name does. Someone with no look ("") is "someone", and then
+    "the same figure": their name is taken out all the same.
+
+    Someone is called by one part of their name as often as by the whole of it. But a
+    name may hold ordinary words ("Brenna the Bold", "Old Marta", "The Wanderer"), and
+    each of those used to be taken for the person wherever it stood: a picture of
+    "the old stone bridge" was asked for as "the <her whole look> stone bridge", and with
+    a "the" in a name every "the" in the sentence went the same way (found on 25 December
+    2026, behind a narrower fault an independent reader had reported). So a name, and a
+    part of one, stands for its person only where it is written as a name is, with its
+    capital; a part never when it is a small word any name may hold, and never when
+    their own look uses it as a plain word ("a wiry old woman").
+    """
+    used: list[str] = []
+    text = scene
     brought_in: set[str] = set()
-    for name, look, whose in sorted(names, key=lambda entry: -len(entry[0])):
-        pattern = re.compile(rf"(?<![\w]){re.escape(name)}(?:'s)?(?![\w])", re.IGNORECASE)
+    for pattern, look, whose in _called(looks):
         if not pattern.search(text):
             continue
         again = short_look(look) if look else "the same figure"

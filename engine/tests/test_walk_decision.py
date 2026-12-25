@@ -366,22 +366,6 @@ def test_a_tap_that_comes_after_the_story_was_answered_plays_nothing(stage: Fina
     assert len(stage.bench.scenes(ALICE)) == told and stage.walk().deed is None
 
 
-def test_a_tap_in_a_scene_whose_decision_was_put_again_since_plays_nothing(stage: Finale) -> None:
-    stage.to_the_decision()
-    page = stage.waiting()
-    # With the scene open, the player asks something where the story is told: it is
-    # answered there and the decision is put again, as a new turn with the same choices.
-    stage.bench.say(ALICE, ALICE, "What does the harbourman want from me?")
-    state = stage.bench.state(ALICE)
-    assert decision(state) and state.pending_seq != stage.walk().seq
-    told = len(stage.bench.scenes(ALICE))
-    with pytest.raises(WalkRefused) as refused:
-        stage.walks.act(page, 0)
-    assert (refused.value.code, refused.value.status) == ("answered", 409)
-    stage.bench.pump()
-    assert len(stage.bench.scenes(ALICE)) == told and stage.walk().deed is None
-
-
 def test_a_tap_taken_as_the_game_stopped_still_answers_the_story(stage: Finale) -> None:
     """A tap is written down and then handed to the story's table, whose line is kept in
     memory. A game that stops between the two has shown the act and lost the answer."""
@@ -504,7 +488,10 @@ def test_a_ready_moment_the_story_has_moved_on_from_is_said_to_have_passed(stage
     data = next(b["callback_data"] for b in ready.buttons() if b["text"].endswith("inside"))
     stage.bench.tg.user_taps(ALICE, ALICE, ready.message_id, data)
     stage.bench.pump()
-    assert stage.said() == "That moment has passed: the story has gone on from it."
+    assert stage.said() == (
+        "That moment is no longer set: the story has moved since. Where it still waits on "
+        "its decision, step inside from under it."
+    )
     assert stage.walk(EXPIRED).tries == 0
 
 
@@ -545,27 +532,6 @@ def test_a_scene_that_never_began_says_where_else_to_answer(stage: Finale) -> No
         "answer above."
     )
     assert stage.walk(READY).tries == 1 and stage.left(ALICE, "walks") == 2
-
-
-def test_a_moment_staged_before_the_story_moved_is_staged_again_as_it_stands(
-    stage: Finale,
-) -> None:
-    stage.to_the_decision()
-    assert stage.staged().startswith(SET)
-    first = stage.walk(READY)
-    # The player asks something at the decision: it is answered, and the decision put again.
-    stage.bench.say(ALICE, ALICE, "What does the harbourman want from me?")
-    state = stage.bench.state(ALICE)
-    assert state.pending_seq != first.seq and decision(state)
-    again = stage.bench.scenes(ALICE)[-1]
-    assert any("inside" in label for label in stage.labels(again))
-    assert stage.staged().startswith(SET)
-    second = stage.walk(READY)
-    assert second.id != first.id and second.seq == state.pending_seq
-    assert stage.walks.get(first.id).status == EXPIRED
-    assert stage.kept()["seq"] == state.pending_seq
-    # Its words are written again for the decision as it now stands, and not kept over.
-    assert len([r for r in stage.asked if r.schema_name == "walk_moment"]) == 2
 
 
 def test_asked_for_twice_it_is_staged_once(stage: Finale) -> None:
@@ -693,6 +659,6 @@ def test_a_moment_is_staged_only_of_a_decision_with_two_to_four_choices(stage: F
     with pytest.raises(SceneInvalid, match="told by name"):
         moment_from(answer(who=f"a keeper called {hero} in an oilskin and boots"), state,
                     CHOICES, LOOKS)  # fmt: skip
-    first = hero.split()[0].lower()
+    first = hero.split()[0]
     with pytest.raises(SceneInvalid, match="spoken of by name"):
         moment_from(answer(subject=f"the keeper {first}"), state, CHOICES, LOOKS)

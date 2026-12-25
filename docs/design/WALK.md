@@ -169,8 +169,11 @@ once (below); the scene itself was not.
 | What the acts are | The story's own choices, as that turn put them. A button reads the story's words, never the writer's |
 | What the scene is told for each | One sentence by the top writer, checked: it must say who acts, by the words the opening gave the hero; names are given their looks, as in every picture; the hard lines hold |
 | What the game plays | The choice whose button was tapped: handed to the story's own table as a tap under that turn, through the same steps as a tap in the chat. The picture decides nothing |
-| Which answer counts | Whichever comes first, in the chat or in the scene. A scene whose story was answered meanwhile is not entered, and a tap in it plays nothing: "This moment has been answered in the game" |
-| When the story moves without being answered (a question asked at the decision) | The decision is put again as a new turn. A scene staged for the old one is let go, and staged again if asked for |
+| Which answer counts | Whichever comes first, in the chat or in the scene. A move made in the chat counts from the moment its dice are cast, though its telling fails and is to be tried again. A scene whose story was answered meanwhile is not entered, and a tap in it plays nothing: "This moment has been answered in the game" |
+| When the story moves without being answered (a question asked at the decision) | The decision is put again as a new turn, and it is the same decision (it is told by what its choices settle). A moment that is being staged, waiting, or open follows it: nothing is staged twice, and a scene that is open stays open |
+| When the story puts another decision | A moment made for the earlier one is let go, and the moment is staged as it stands when asked for |
+| A story put aside for another at its table, or branched | Its moment is let go, and a scene that is open is ended: a tap is played in the story a table is telling, so a scene waits only on that one. The page is told the story was put aside |
+| A moment its story has gone on from | Let go where the game next asks who has a scene to spend, and at the hourly sweep. It holds its player's scene no longer |
 | How many | One for a story. After a scene has played, the button is not shown again |
 | A scene left open while its story is answered in the chat | Ended at the game's next look (it looks every two seconds): there is nothing left to tap for, and every second is billed. Nothing is said of it |
 | A scene that closes before the story has taken its tap (a busy table) | The tap is played when its turn comes. The scene never says that nothing was chosen |
@@ -215,6 +218,51 @@ read here.
 
 **Not built.** Staging ahead of time, so that the minute's wait is gone. A scene for
 each decision where a finale puts two. Any of this in the drill.
+
+## Read cold, the same day (25 December 2026)
+
+An independent reader was given the day's change and nothing else, and found twelve
+faults in it: nine proved by tests it wrote, three by reading. Each was checked against
+the code before it was believed. All twelve were real, and each now has a test that
+fails without its fix (`tests/test_walk_bound.py`). None of them could have touched a
+player: stories do not offer this scene until the maker turns it on.
+
+They come down to one thing the first build got wrong: **what binds a scene to its
+story's decision.** It was "the same turn of the same story". A scene is now bound to
+the decision itself, in the story its table is telling.
+
+| What was found | Now |
+| --- | --- |
+| A moment staged and then answered in the chat stayed "ready" for a week, and held its player's scene: at their next story's decision the button was not there | A moment its story has gone on from is let go wherever the game next asks who has a scene to spend, and at the hourly sweep |
+| A scene's tap was played in whatever story its table was telling. With the story put aside for another, the scene opened, was paid for, and its tap played nothing; with the story branched, the tap was played in the copy | A scene waits only on the story its table is telling. Put aside, its moment is let go and a scene that is open is ended; the page is told the story was put aside |
+| A question typed in the chat ended a scene that was open and paid for, in silence; and anything typed in the minute a moment takes to stage dropped the staging, in silence | The same decision put again as a new turn is the same decision (told by what its choices settle): a moment being staged, waiting or open follows it |
+| A hero whose name holds an ordinary word ("... the Bold", "Old ...", "The Wanderer") was refused every moment that could be written for them, at two calls to the top writer a try | A name is a name where it is written as one, with its capital. See below: this one went wider |
+| A tap was written down and then handed to the story, and only the first call handed it: a game that stopped between the two had shown the act and lost the answer | At its first look after a start the game hands on every tap it holds for a decision that still waits. A tap taken in a scene's last instant is played though the scene has closed |
+| With a chat tap's dice cast and its telling failed ("Try again"), the scene took a tap for another choice, showed that act, and the story told the first | A move made where the story is told has answered it from the moment its dice are cast |
+| A tap that reached the game before the page's one word that its picture was there was refused as "over": the page left, and a scene its player was looking at was closed as one that never began | The tap is that word |
+| Two ways a scene running at the vendor could be marked as gone, and then never ended and never booked: its story deleted under it with a tap arriving before the watcher's look; and a start landing in the instant a moment was being let go | Only a scene that has not been started is ever marked as gone. One that has is ended by the watcher, and booked |
+| A game that stopped between writing a moment down and finishing the turn that asked for it left a moment nobody was staging: "on its way", at every tap, for an hour | The staging job has a name of its own, and is named again whenever a moment is found being staged: queued once, however often |
+| The page said the decision was "still yours to answer" when the game had ended the scene because it was answered | The page is told why, in the game's own words |
+| A directed scene's page still listened for a walked scene's keys, and sent them to a model that has none | It does not |
+| Smaller: a last try ended by an answer said "would not start, three times over"; a failed moment's card said the story had gone on; a moment for sale was offered as "the last place, to walk around in"; a look at the story that failed kept a scene off the books | Each says what is true, or nothing; the booking no longer waits on the look |
+
+**The one that went wider.** The fault with names was not in the scene's own checks
+alone. The routine that takes names out of the words every picture and every clip is
+asked for by had it too: any word of a name over two letters was taken for the person,
+wherever it stood and however it was written. For a hero called "Brenna the Bold", each
+"the" and each "bold" in a picture's sentence was replaced by how she looks ("the
+<her look> old stone bridge"). A name, and a part of one, now stands for its person only
+where it is written as a name is, with its capital; a part never when it is one of the
+small words a name may hold ("the", "of"), and never when the person's own look uses it
+as a plain word ("Old ...", "a wiry old woman"). What this costs: "the constable", in
+lower case, is no longer taken for the Constable. It was by design, and it is the lesser
+loss.
+
+**Known, and left.** Whether the decision still waits is asked behind whatever the
+story's table is doing, and the tap is handed to that table a moment later. A tap made
+in the chat in the instant between the two is played, the scene's tap is then refused as
+old, and the page has shown the other act. It takes two taps within a thousandth of a
+second.
 
 ## Two kinds of scene
 

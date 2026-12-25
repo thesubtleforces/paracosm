@@ -101,8 +101,8 @@ def test_a_name_never_reaches_the_walk_model() -> None:
     assert LOOK in scene.idle and "Mara" not in scene.still
     with pytest.raises(SceneInvalid):
         scene_from(answer(subject="mara venn"), story())
-    with pytest.raises(SceneInvalid):
-        scene_from(answer(subject="the mara"), story())
+    with pytest.raises(SceneInvalid, match="the subject is a name"):
+        scene_from(answer(subject="the Mara"), story())
 
 
 @pytest.mark.parametrize(
@@ -327,7 +327,7 @@ def test_a_worlds_parts_are_checked_like_any_others() -> None:
                        WORLD)  # fmt: skip
     assert "Mara" not in named.prompt() and "Venn" not in named.prompt()
     with pytest.raises(SceneInvalid, match="told by name"):
-        scene_from(world_answer(who="a bell-ringer called mara in a grey coat"), state, WORLD)
+        scene_from(world_answer(who="a bell-ringer called Mara in a grey coat"), state, WORLD)
     with pytest.raises(SceneInvalid, match="'a ...' or 'an ...'"):
         scene_from(world_answer(who="the slight bell-ringer in a long grey coat"), state, WORLD)
     # The view is the code's to say, and the controls are nobody's.

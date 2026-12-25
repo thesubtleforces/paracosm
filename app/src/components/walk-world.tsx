@@ -348,6 +348,10 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
           didLine(did.current),
         )
         .then((beat) => {
+          // The game's own word on why it is over (its story was answered where it is
+          // told) is what the page then says. Left to itself the page said that nothing
+          // had been chosen, and that the moment was still the player's to answer.
+          if (typeof beat.said === 'string' && beat.said) setTold(asSentence(beat.said, ''));
           if (beat.status === 'live') {
             if (phaseNow.current === 'live') endsAt.current = Date.now() + beat.left * 1000;
           } else if (phaseNow.current === 'live') void leave();
@@ -442,7 +446,10 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
   );
 
   useEffect(() => {
-    if (phase !== 'live') return undefined;
+    // A directed scene is told what happens by its buttons and by nothing else: it has no
+    // keys to walk by, and nothing to let go of when the page is not looked at. (Its page
+    // listened all the same, and sent a world's commands to a model that has none.)
+    if (phase !== 'live' || directed) return undefined;
     sent.current = 'None/None';
     const down = (event: { key: string; repeat?: boolean; preventDefault: () => void }) => {
       const key = keyOf(event.key);
@@ -483,7 +490,7 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
       web.removeEventListener?.('keyup', up as (event: never) => void);
       web.removeEventListener?.('blur', blur as (event: never) => void);
     };
-  }, [hold, phase, steer]);
+  }, [directed, hold, phase, steer]);
 
   // -- what is on the screen ----------------------------------------------------------------------
 

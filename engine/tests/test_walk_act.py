@@ -418,18 +418,34 @@ def test_an_act_is_taken_only_from_a_scene_that_is_playing_and_only_one_of_its_o
 ) -> None:
     page = stage.walks.open(stage.trying())["token"]
     stage.walks.enter(page, CAN)
-    # Its picture has not arrived: there is nothing yet to act in.
-    with pytest.raises(WalkRefused) as early:
-        stage.walks.act(page, 0)
-    assert early.value.code == "over"
-    stage.walks.beat(page, live=True)
     for wrong in (2, -1, "0", None, True, 0.0, [0]):
         with pytest.raises(WalkRefused) as refused:
             stage.walks.act(page, wrong)
         assert (refused.value.code, refused.value.status) == ("no_such_act", 400)
-    assert stage.walk().deed is None
+    # A tap that is none of its acts says nothing of its picture either.
+    assert stage.walk().deed is None and stage.walk().page_live is None
     with pytest.raises(WalkRefused):
         stage.walks.act("not-a-page", 0)
+    # A scene that is over takes none: the test scene here, told by its page to end.
+    stage.walks.leave(page)
+    with pytest.raises(WalkRefused) as late:
+        stage.walks.act(page, 0)
+    assert (late.value.code, late.value.status) == ("over", 410)
+
+
+def test_a_tap_that_comes_before_the_pages_word_on_its_picture_is_that_word(stage: Acts) -> None:
+    """The buttons are shown once the picture is, and the page says once that it is. That
+    one word can be lost, or come after a quick tap: the tap was refused as "over", the
+    page left, and a scene its player was looking at was closed as one that never began
+    (an independent read, 25 December 2026)."""
+    page = stage.walks.open(stage.trying())["token"]
+    stage.walks.enter(page, CAN)
+    stage.clock.advance(30)
+    stage.walks.beat(page, at="built")  # the page is there, and has not yet said "live"
+    assert stage.walk().page_live is None
+    assert stage.walks.act(page, 1) == {"status": "live", "deed": 1, "left": 20}
+    walk = stage.walk(LIVE)
+    assert walk.deed == 1 and walk.page_live == walk.deed_at == walk.live_at
 
 
 def test_a_tap_that_arrives_as_its_scene_is_begun_again_is_written_on_neither(stage: Acts) -> None:

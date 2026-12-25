@@ -38,7 +38,7 @@ from paracosm.game.models import CampaignState
 from paracosm.game.text import clean_prose, plumbing_in, shorten
 from paracosm.llm.base import LLMRequest, SystemBlock
 from paracosm.media.config import DIRECTED, KEYS, WORLD
-from paracosm.media.prompts import picture_prompt, without_names
+from paracosm.media.prompts import names_said, picture_prompt, without_names
 from paracosm.paths import PROMPTS_DIR
 from paracosm.safety.classifier import classify
 
@@ -528,6 +528,17 @@ def written(text: Any, limit: int, what: str, looks: Mapping[str, str]) -> str:
     return cleaned if cleaned[-1] in ".!?" else cleaned + "."
 
 
+def named(text: Any, looks: Mapping[str, str]) -> bool:
+    """Whether a text calls someone by their name, or by a part of it, written as a name
+    is: with its capital. A name may hold ordinary words ("Old ...", "... the Bold"),
+    and may be nothing but ordinary words ("The Wanderer"): in lower case those are a
+    way of saying who someone is, and no name. They were taken for one. A hero so named
+    was refused every scene that could be written for them, since a hero is always told
+    as "the ...", at two calls to the top writer a try (an independent read, 25
+    December 2026)."""
+    return bool(names_said(str(text or ""), looks))
+
+
 def _phrase(text: Any, limit: int, what: str, looks: Mapping[str, str]) -> str:
     """One part that is put inside a sentence of the code's own: checked as any part is,
     then without its capital and its full stop."""
@@ -542,9 +553,7 @@ def world_from(data: Any, state: CampaignState) -> World:
     looks = {seat.name: seat.look for seat in state.seats if seat.name}
     # The hero is told by what they are. A name here is refused, and not swapped for a
     # look as it is elsewhere: "a ringer called <a whole look>" tells the model nothing.
-    # Someone is as often called by one part of their name as by the whole of it.
-    parts = {word.lower() for name in looks for word in name.split() if len(word) > 2}
-    if parts & set(re.findall(r"[a-z']+", str(data.get("who") or "").lower())):
+    if named(data.get("who"), looks):
         raise SceneInvalid("the hero is told by name")
     who = _phrase(data.get("who"), MAX_WHO, "hero", looks)
     if not WHO_RE.match(who):
@@ -580,9 +589,8 @@ def moment_from(
         raise SceneInvalid("not a decision that can be staged")
     people = {**{name: "" for name in state.people}, **looks}
     people.update({seat.name: seat.look for seat in state.seats if seat.name})
-    heroes = {seat.name for seat in state.seats if seat.name}
-    parts = {word.lower() for name in heroes for word in name.split() if len(word) > 2}
-    if parts & set(re.findall(r"[a-z']+", str(data.get("who") or "").lower())):
+    heroes = {seat.name: seat.look for seat in state.seats if seat.name}
+    if named(data.get("who"), heroes):
         raise SceneInvalid("the hero is told by name")
     who = _phrase(data.get("who"), MAX_WHO, "hero", people)
     if not WHO_RE.match(who):
@@ -590,7 +598,7 @@ def moment_from(
     subject = " ".join(clean_prose(str(data.get("subject") or "")).split()).rstrip(".").lower()
     if not SUBJECT_RE.match(subject) or classify(subject, "world_prompt") is not None:
         raise SceneInvalid("the hero is not spoken of as 'the ...', in a few words")
-    if parts & set(re.findall(r"[a-z']+", subject)):
+    if named(data.get("subject"), heroes):
         raise SceneInvalid("the hero is spoken of by name")
     told = data.get("acts")
     if not isinstance(told, list) or len(told) != len(choices):
@@ -647,9 +655,7 @@ def scene_from(data: Any, state: CampaignState, kind: str = KEYS) -> Place:
     subject = " ".join(str(data.get("subject") or "").lower().split())
     if not SUBJECT_RE.match(subject) or classify(subject, "world_prompt") is not None:
         raise SceneInvalid("the subject is not a few plain words beginning with 'the'")
-    # Someone is as often called by one part of their name as by the whole of it.
-    parts = {word.lower() for name in looks for word in name.split() if len(word) > 2}
-    if parts & set(re.findall(r"[a-z']+", subject)):
+    if named(data.get("subject"), looks):
         raise SceneInvalid("the subject is a name")
     base = written(data.get("base"), MAX_BASE, "base", looks)
     style = clean_prose(state.style).rstrip(". ")

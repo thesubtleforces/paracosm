@@ -2254,7 +2254,9 @@ class Engine:
                     str(item["job"]),
                     table_id=action.table_id,
                     payload=dict(item.get("payload") or {}),
-                    job_id=f"{item['job']}:{idem}",
+                    # A job with a name of its own is queued once, whichever turns ask
+                    # for it: a turn told again, or a second tap while it is being done.
+                    job_id=str(item.get("id") or f"{item['job']}:{idem}"),
                     priority=int(item.get("priority", 5)),
                     delay=float(item.get("delay", 0.0)),
                 )

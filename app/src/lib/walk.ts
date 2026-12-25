@@ -132,7 +132,13 @@ export type Entered =
     }
   | { status: 'wait'; ahead: number; again_in: number };
 
-export type Beat = { status: 'live' | 'over' | 'ready'; left: number };
+export type Beat = {
+  status: 'live' | 'over' | 'ready';
+  left: number;
+  /** The game's own words for why a scene is over, where it has any: a story's decision
+   *  that was answered where the story is told, with its scene still open. */
+  said?: string;
+};
 
 /** What the game says of a tapped act: which one stands, and how long it has to play. */
 export type Acted = { status: 'live'; deed: number; left: number };

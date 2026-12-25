@@ -114,9 +114,6 @@ def test_a_page_says_which_act_was_tapped_and_is_told_how_long_it_has_to_play(
     page.token = opened["token"]
     status, go = page.call("POST", "/v1/walk/enter", {"can": ["world", "directed"]})
     assert status == 200 and go["kind"] == "directed"
-    # Before its picture has arrived there is nothing to act in.
-    status, early = page.call("POST", "/v1/walk/act", {"deed": 0})
-    assert (status, early["error"]) == (410, "over")
     status, beat = page.call("POST", "/v1/walk/beat", {"live": True})
     assert (status, beat) == (200, {"status": "live", "left": 45})
     status, wrong = page.call("POST", "/v1/walk/act", {"deed": 7})

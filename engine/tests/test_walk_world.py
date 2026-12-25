@@ -538,3 +538,37 @@ def test_an_engine_ahead_of_its_pages_offers_and_starts_no_scene(stage: Travels)
     # With pages that can, the same game is open.
     stage.walks.shows = frozenset(("keys", "world"))
     assert stage.walks.on() is True
+
+
+def test_a_place_being_built_when_the_game_stopped_is_built_once_it_is_back(stage: Travels) -> None:
+    """A scene's row is written inside the turn that asks for it, and its job is left for
+    when the turn is done. A game that stopped between the two told the turn again, found
+    the row, and said the scene was being built: with no job, for an hour, at every tap
+    (an independent read, 25 December 2026, of the same fault in a newer kind of scene)."""
+
+    class Stopped(BaseException):
+        """The process dies here."""
+
+    stage.finish()
+    engine = stage.bench.engine
+    checkpoint = engine.checkpoint
+
+    def die(step: str) -> None:
+        if step == "played":
+            raise Stopped(step)
+
+    engine.checkpoint = die  # type: ignore[method-assign]
+    card = stage.ending_card()
+    data = next(b["callback_data"] for b in card.buttons() if b["text"].endswith("inside"))
+    stage.bench.tg.user_taps(ALICE, ALICE, card.message_id, data)
+    stage.bench.poller.poll_once(timeout=0)
+    assert stage.svc.queues.join(timeout=20)
+    assert stage.walk("building").seq is None  # written down before it stopped
+    assert not stage.svc.db.query("SELECT id FROM jobs WHERE kind = 'walk'")
+    engine.checkpoint = checkpoint  # type: ignore[method-assign]
+    engine.recover()
+    stage.bench.pump()
+    assert stage.walk("ready").tries == 0
+    # Asked for again while it was being built, it would still have been built once.
+    (job,) = stage.svc.db.query("SELECT id FROM jobs WHERE kind = 'walk'")
+    assert job["id"] == f"walk:{stage.walk().id}"

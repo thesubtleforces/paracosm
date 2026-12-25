@@ -1395,6 +1395,9 @@ def test_a_scene_never_opened_is_let_go_after_a_week(stage: Stage) -> None:
     secret = stage.ready()
     stage.clock.advance(8 * 86_400)
     assert stage.walks.sweep() == 1 and stage.walk().status == "expired"
+    # Its pass and its page's token are let go with it.
+    kept = stage.svc.db.query_one("SELECT pass_hash, page_hash FROM walks")
+    assert (kept["pass_hash"], kept["page_hash"]) == (None, None)
     with pytest.raises(WalkRefused):
         stage.walks.open(secret)
     assert stage.left(ALICE, "walks") == 2
