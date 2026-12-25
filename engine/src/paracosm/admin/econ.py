@@ -91,11 +91,18 @@ class Report:
         }
 
 
-def load_assumptions(path: Path | None = None) -> Assumptions:
+def load_assumptions(path: Path | None = None, *, scenes_at: str = "ending") -> Assumptions:
+    """The assumptions as written down. A scene to step into costs what the scene that
+    stories are given costs: their last place to walk in, or, where the maker has set
+    them to offer it (``scenes.at``), their last decision."""
     with open(path or ECON_PATH, "rb") as fh:
         raw = tomllib.load(fh)
+    unit = {k: float(v) for k, v in raw.get("unit_costs", {}).items()}
+    at_decision = unit.pop("walk_at_decision", None)
+    if scenes_at == "decision" and at_decision is not None:
+        unit["walk"] = at_decision
     return Assumptions(
-        unit={k: float(v) for k, v in raw.get("unit_costs", {}).items()},
+        unit=unit,
         platforms={k: dict(v) for k, v in raw.get("platforms", {}).items()},
         typical={k: {u: float(n) for u, n in v.items()} for k, v in raw.get("typical", {}).items()},
         free={k: float(v) for k, v in raw.get("free", {}).items()},

@@ -220,6 +220,13 @@ sale:
 The single scene at $4.99 is not in doubt: $3.25 reaches the game on Telegram and $4.24
 on iPhone, against $3.02.
 
+Where the maker sets stories to offer their last decision as the scene (built 25 December
+2026, `paracosm set scenes.at decision`), a scene is about **$2.87**: about 80 seconds on
+the vendor's directing model at 3.5 cents a second, and 7 cents to write the moment and
+draw its opening picture. `paracosm econ` counts a scene so where stories are set so,
+which takes 30 cents off Architect's month. It too is an estimate: no such scene has been
+played.
+
 Free play: a newcomer costs about 4.6 cents on a Flash-class model and 11 cents on a
 Haiku-class one, so at 2% paying each Telegram payer carries about $2.30 or $5.60 of other
 people's play.

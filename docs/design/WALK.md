@@ -45,10 +45,11 @@ acts (`paracosm walks try act`), so that how it feels is known before a story is
 it: the last scene was built without anyone seeing one. **That step is built** (25
 December), and is the first section below. Then the story's last decision: **built too**,
 behind a setting that is off, and the second section below. Then money, limits and the
-daily count for the new model: **done as far as the game's own books go** (a scene is
-booked at its own model's price, the daily check is kept for each model, the maker's
-commands speak of the scene stories are given). Left: the drill, and the plans' cost
-tables, which still count a scene as a walked one.
+daily count for the new model: **done** (a scene is booked at its own model's price, the
+daily check is kept for each model, the maker's commands speak of the scene stories are
+given, and `paracosm econ` counts a scene at what that scene costs). Left: the drill,
+which still runs scenes of the walked kind only. It waits for the maker's first real
+try, since what that shows may change how a tap is taken.
 
 **Not known until it is tried on a phone:** whether the moment waits for the tap, how
 soon after a tap the scene shows the act, how closely it follows the sentence, and how
@@ -213,8 +214,7 @@ tapped and how many seconds in. So a scene that went wrong on the maker's machin
 read here.
 
 **Not built.** Staging ahead of time, so that the minute's wait is gone. A scene for
-each decision where a finale puts two. Any of this in the drill, or in the plans' cost
-tables.
+each decision where a finale puts two. Any of this in the drill.
 
 ## Two kinds of scene
 

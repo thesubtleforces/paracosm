@@ -1147,7 +1147,7 @@ def cmd_econ(args: argparse.Namespace, svc: Services) -> int:
     """The pricing tables, from the price list and the assumptions, or from real costs."""
     from paracosm.admin import econ
 
-    assumptions = econ.load_assumptions(args.assumptions)
+    assumptions = econ.load_assumptions(args.assumptions, scenes_at=svc.config.scenes_at)
     measured = None
     if args.measured:
         lines = tuple(args.lines.split(",")) if args.lines else econ.PLAY_LINES

@@ -13,6 +13,7 @@ import pytest
 from paracosm.admin import doctor as doctoring
 from paracosm.admin.cli import main
 from paracosm.admin.econ import (
+    ECON_PATH,
     MEASURED_KEY,
     MIN_TURNS,
     Measured,
@@ -213,6 +214,40 @@ def test_only_a_run_on_real_costs_is_remembered(services: Services, clock: FakeC
 
 
 # -- the maker's commands ------------------------------------------------------------------------
+
+
+def test_a_scene_costs_what_the_scene_stories_are_given_costs(
+    home: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # As shipped, a story's scene is its last place, to walk in.
+    walked = load_assumptions()
+    assert walked.unit["walk"] == pytest.approx(3.02) and "walk_at_decision" not in walked.unit
+    # Where the maker has set stories to offer their last decision, a scene is that one.
+    directed = load_assumptions(scenes_at="decision")
+    assert directed.unit["walk"] == pytest.approx(2.87)
+    assert "walk_at_decision" not in directed.unit  # never a line of its own
+    cheaper = build_report(load_catalogue(), directed).to_json()
+    dearer = build_report(load_catalogue(), walked).to_json()
+    architect = by_plan(cheaper["plans"])["architect"], by_plan(dearer["plans"])["architect"]
+    assert architect[0]["typical_cost"] == pytest.approx(architect[1]["typical_cost"] - 0.30)
+    # A file of assumptions of the maker's own, written before there was such a scene,
+    # still loads: a scene costs what that file says one costs.
+    older = tmp_path / "econ.toml"
+    older.write_text(
+        "".join(
+            line
+            for line in ECON_PATH.read_text().splitlines(keepends=True)
+            if not line.startswith("walk_at_decision")
+        )
+    )
+    assert load_assumptions(older, scenes_at="decision").unit["walk"] == pytest.approx(3.02)
+    # The command goes by the maker's own setting.
+    assert main(["--home", str(home), "econ", "--defaults"]) == 0
+    assert "walk                 $3.02000" in capsys.readouterr().out
+    settings = tmp_path / "paracosm.toml"
+    settings.write_text('[scenes]\nat = "decision"\n')
+    assert main(["--config", str(settings), "--home", str(home), "econ", "--defaults"]) == 0
+    assert "walk                 $2.87000" in capsys.readouterr().out
 
 
 def test_econ_from_the_command_line(home: Path, capsys: pytest.CaptureFixture[str]) -> None:

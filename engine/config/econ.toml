@@ -23,6 +23,12 @@ walk = 3.02               # one step-inside scene on the world model, bought thr
                           # page takes to join and its world to build (2.92 in all, an
                           # estimate until one has been played), with its writing and its
                           # still. Bought from the model's own maker it would be about 1.80
+walk_at_decision = 2.87   # the scene where stories offer their last decision in its place
+                          # (`paracosm set scenes.at decision`): about 80 seconds on the
+                          # directing model at 3.5 cents (2.80), 6 cents for the writing of
+                          # its moment and a cent for its opening picture. An estimate: no
+                          # such scene has been played. It is counted as "walk" where
+                          # stories are set so, and is never a line of its own
 plan_default = 0.005      # writing a build-your-own world's plan: the everyday planner
 plan_premium = 0.05       # ... the premium planner
 plan_top = 0.15           # ... the top planner
