@@ -17,11 +17,11 @@ from paracosm.app import Services, build_services
 from paracosm.clock import FakeClock
 from paracosm.config import ConfigError, load_config
 from paracosm.media.config import ACT_MODEL, DIRECTED, KEYS, WORLD
-from paracosm.media.walk import DONE, EXPIRED, LIVE, READY, WalkRefused, decision
+from paracosm.media.walk import DONE, EXPIRED, LIVE, READY, WalkRefused, Walks, decision
 from paracosm.media.walk_scene import Moment, SceneInvalid, moment_from, place_from_json
 from paracosm.store.tables import TableStore
 from test_media import ALICE, BOB
-from test_walk import SECRET_IN_THE_PLAN
+from test_walk import SECRET_IN_THE_PLAN, SITE
 from test_walk_world import LANE, Travels
 
 CAN = ["world", "directed"]
@@ -380,6 +380,70 @@ def test_a_tap_in_a_scene_whose_decision_was_put_again_since_plays_nothing(stage
     assert (refused.value.code, refused.value.status) == ("answered", 409)
     stage.bench.pump()
     assert len(stage.bench.scenes(ALICE)) == told and stage.walk().deed is None
+
+
+def test_a_tap_taken_as_the_game_stopped_still_answers_the_story(stage: Finale) -> None:
+    """A tap is written down and then handed to the story's table, whose line is kept in
+    memory. A game that stops between the two has shown the act and lost the answer."""
+    stage.to_the_decision()
+    page = stage.waiting()
+    told = len(stage.bench.scenes(ALICE))
+    engine = stage.walks.e
+    handed: list[Any] = []
+    hand_over = engine.submit
+    engine.submit = handed.append  # type: ignore[method-assign, assignment]
+    try:  # the game stops with the tap written down and not yet handed over
+        assert stage.walks.act(page, 0)["deed"] == 0
+    finally:
+        engine.submit = hand_over  # type: ignore[method-assign]
+    stage.bench.pump()
+    assert len(handed) == 1 and len(stage.bench.scenes(ALICE)) == told
+    assert stage.walk(LIVE).deed == 0  # the scene is showing the act
+
+    def counting(action: Any, on_done: Any = None) -> Any:
+        handed.append(action)
+        return hand_over(action, on_done)
+
+    def taps() -> list[Any]:
+        """The taps handed to the story's table (it hands itself other things too)."""
+        return [one for one in handed if one.kind == "tap"]
+
+    # It starts again. At its first look it hands the story the tap it holds, and only
+    # at its first: a story that is slow to take it is not handed it over and over.
+    engine.submit = counting  # type: ignore[method-assign]
+    try:
+        again = Walks(stage.studio, stage.reactor, site=SITE)
+        again.tick()
+        again.tick()
+        assert [one.id for one in taps()] == [handed[0].id] * 2
+        stage.bench.pump()
+        assert len(stage.bench.scenes(ALICE)) == told + 1
+        answered = stage.bench.state_or_none(ALICE)
+        assert answered is None or answered.pending_seq != stage.walk().seq
+        # A start that finds the story has its answer hands nothing over.
+        said = stage.said()
+        Walks(stage.studio, stage.reactor, site=SITE).tick()
+        stage.bench.pump()
+        assert len(taps()) == 2 and stage.said() == said
+    finally:
+        engine.submit = hand_over  # type: ignore[method-assign]
+
+
+def test_a_start_hands_a_story_nothing_for_a_scene_nobody_has_tapped_in(stage: Finale) -> None:
+    stage.to_the_decision()
+    stage.waiting()
+    told = len(stage.bench.scenes(ALICE))
+    handed: list[Any] = []
+    engine = stage.walks.e
+    hand_over = engine.submit
+    engine.submit = handed.append  # type: ignore[method-assign, assignment]
+    try:
+        Walks(stage.studio, stage.reactor, site=SITE).tick()
+    finally:
+        engine.submit = hand_over  # type: ignore[method-assign]
+    stage.bench.pump()
+    assert handed == [] and len(stage.bench.scenes(ALICE)) == told
+    assert stage.walk(LIVE).deed is None and decision(stage.bench.state(ALICE))
 
 
 def test_a_scene_over_before_its_story_has_taken_the_tap_is_not_called_unanswered(

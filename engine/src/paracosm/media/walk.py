@@ -387,6 +387,7 @@ class Walks:
         self.shows = pages_show(pages_folder(self.svc.config.section("api")))
         self._admit = threading.Lock()  # one page at a time is shown to a place
         self._looked = 0.0  # when runs that nothing holds were last looked for
+        self._taps_handed = False  # whether taps held from before this start were handed on
 
     def install(self) -> Walks:
         self.e.walks = self
@@ -1354,6 +1355,19 @@ class Walks:
         the story's table is doing: a move made there a moment ago is seen."""
         return bool(self._queue(walk.table_id, lambda: self._still_put(walk)))
 
+    def _hand_on(self, walk: Walk) -> None:
+        """A tap taken before the game stopped, for a story that never got it. A tap is
+        written down first and handed to the story's table second, and a table's line is
+        kept in memory: a game stopped between the two had shown the act in the scene and
+        left the story waiting for an answer it had been given. So at its first look
+        after a start, the game hands on every tap it holds for a decision that still
+        waits. The tap is one action with one name, and a table plays it once however
+        often it is handed over."""
+        if walk.deed is None or not self._still_put(walk):
+            return
+        deeds = getattr(self._material(walk)[0], "deeds", ())
+        self._play(walk, deeds[walk.deed].key)
+
     def _play(self, walk: Walk, key: str) -> None:
         """Play a tapped act as the choice it stands for: through the story's own table,
         by the same steps as a tap under the scene where the story is told. What the
@@ -1688,8 +1702,11 @@ class Walks:
             return 0
         marks = ", ".join("?" for _ in RUNNING)
         held = self._where(f"status IN ({marks}) ORDER BY session_made", RUNNING)
+        first, self._taps_handed = not self._taps_handed, True
         for walk in held:
             try:
+                if first:
+                    self._hand_on(walk)
                 self._watch(walk)
             except Exception as failed:  # one scene's trouble is not the others'
                 self._log("walk.failed", walk, why=type(failed).__name__, step="watch")
