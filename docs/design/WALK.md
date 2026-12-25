@@ -44,8 +44,11 @@ What that changes:
 acts (`paracosm walks try act`), so that how it feels is known before a story is built on
 it: the last scene was built without anyone seeing one. **That step is built** (25
 December), and is the first section below. Then the story's last decision: **built too**,
-behind a setting that is off, and the second section below. Then what is left of money,
-limits and the daily count for the new model (the drill, and the plans' cost tables).
+behind a setting that is off, and the second section below. Then money, limits and the
+daily count for the new model: **done as far as the game's own books go** (a scene is
+booked at its own model's price, the daily check is kept for each model, the maker's
+commands speak of the scene stories are given). Left: the drill, and the plans' cost
+tables, which still count a scene as a walked one.
 
 **Not known until it is tried on a phone:** whether the moment waits for the tap, how
 soon after a tap the scene shows the act, how closely it follows the sentence, and how
@@ -168,6 +171,8 @@ once (below); the scene itself was not.
 | Which answer counts | Whichever comes first, in the chat or in the scene. A scene whose story was answered meanwhile is not entered, and a tap in it plays nothing: "This moment has been answered in the game" |
 | When the story moves without being answered (a question asked at the decision) | The decision is put again as a new turn. A scene staged for the old one is let go, and staged again if asked for |
 | How many | One for a story. After a scene has played, the button is not shown again |
+| A scene left open while its story is answered in the chat | Ended at the game's next look (it looks every two seconds): there is nothing left to tap for, and every second is billed. Nothing is said of it |
+| A scene that closes before the story has taken its tap (a busy table) | The tap is played when its turn comes. The scene never says that nothing was chosen |
 
 **Staging.** Asked for, the game has the top writer turn what the player read into a
 moment (`prompts/walk-act.md`): the hero, how they stand, who is there and where, what
@@ -201,6 +206,11 @@ wrong.
 and nothing is taken for it. The scene is about $2.80, as above. A player's scene is
 spent when its picture arrives, as any scene's is: so a moment that is opened and never
 tapped has been spent, and the decision still waits in the chat.
+
+**For the builder.** `paracosm story pack` carries a staged moment in `walk.json`, beside
+what became of each try: its opening shot, the sentence for each choice, which act was
+tapped and how many seconds in. So a scene that went wrong on the maker's machine can be
+read here.
 
 **Not built.** Staging ahead of time, so that the minute's wait is gone. A scene for
 each decision where a finale puts two. Any of this in the drill, or in the plans' cost

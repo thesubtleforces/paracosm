@@ -68,6 +68,10 @@ class Finale(Travels):
         self.walk(LIVE)
         return page
 
+    def texts(self, user: int = ALICE) -> list[str]:
+        """Everything said in the player's chat, in order."""
+        return [message.text for message in self.bench.tg.bot_messages(user)]
+
     def kept(self, user: int = ALICE) -> dict[str, Any]:
         walk = self.walk()
         with TableStore(self.svc.config.home, walk.table_id, self.svc.clock) as store:
@@ -321,10 +325,14 @@ def test_an_act_tapped_in_the_scene_is_the_answer_and_the_story_goes_on_where_it
     assert stage.walks.act(page, 0)["deed"] == at
     stage.bench.pump()
     assert len(stage.bench.scenes(ALICE)) == told_before + 1
+    # The scene is left to show the act, though its story has gone on: it is not ended
+    # as one whose story was answered somewhere else.
+    said = stage.said()
+    stage.pass_time(10, page=page)
+    assert stage.walk(LIVE).deed == at
     # When the act has played the scene ends, and nothing is said of it: the story has
     # said what came of the choice.
-    said = stage.said()
-    stage.pass_time(22, page=page)
+    stage.pass_time(12, page=page)
     assert stage.walk(DONE).deed == at
     assert stage.said() == said and "You are back" not in said
     assert stage.left(ALICE, "walks") == 1
@@ -372,6 +380,56 @@ def test_a_tap_in_a_scene_whose_decision_was_put_again_since_plays_nothing(stage
     assert (refused.value.code, refused.value.status) == ("answered", 409)
     stage.bench.pump()
     assert len(stage.bench.scenes(ALICE)) == told and stage.walk().deed is None
+
+
+def test_a_scene_over_before_its_story_has_taken_the_tap_is_not_called_unanswered(
+    stage: Finale,
+) -> None:
+    stage.to_the_decision()
+    page = stage.waiting()
+    told = len(stage.bench.scenes(ALICE))
+    assert stage.walks.act(page, 0)["deed"] == 0
+    # The story's table is busy with something else: the act plays and the scene closes
+    # before the story has taken the tap. (Here the table's line is run when time has passed.)
+    stage.pass_time(22, page=page)
+    assert stage.walk(DONE).deed == 0
+    # The tap is played when its turn comes, and the scene never says nothing was chosen.
+    assert len(stage.bench.scenes(ALICE)) == told + 1
+    assert not any("nothing was chosen" in text for text in stage.texts())
+
+
+def test_a_scene_left_open_while_its_story_is_answered_is_ended_and_says_nothing(
+    stage: Finale,
+) -> None:
+    stage.to_the_decision()
+    page = stage.waiting()
+    session = stage.walk().session_id
+    stage.pass_time(6, page=page)
+    assert stage.walk().status == LIVE
+    stage.move()  # answered where the story is told, with the scene still open
+    said = stage.said()
+    stage.pass_time(3, page=page)
+    # It is ended at once, and not left to its wait: every second of it is billed.
+    # (A moment waits 45 seconds for its answer: this one was let go well before.)
+    done = stage.walk(DONE)
+    assert done.deed is None and done.seconds < 30
+    ended = stage.video.sessions[session]
+    assert ended["state"] == "CLOSED" and ended["ended"]["message"] == "its story was answered"
+    # And nothing is said of a moment still being the player's: the story has gone on.
+    assert stage.said() == said and "nothing was chosen" not in said
+
+
+def test_a_scene_that_never_began_for_a_story_since_answered_says_nothing(stage: Finale) -> None:
+    stage.to_the_decision()
+    assert stage.staged().startswith(SET)
+    page = stage.walks.open(stage.secret())["token"]
+    go = stage.walks.enter(page, CAN)
+    stage.move()
+    said = stage.said()
+    stage.video.close(go["session"], "ERROR", "the machine went away")
+    stage.walks.tick()
+    stage.bench.pump()
+    assert stage.said() == said and "did not start" not in said
 
 
 def test_a_ready_moment_the_story_has_moved_on_from_is_said_to_have_passed(stage: Finale) -> None:

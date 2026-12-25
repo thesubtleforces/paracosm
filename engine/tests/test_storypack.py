@@ -409,9 +409,40 @@ def test_a_scene_stepped_into_is_packed_without_its_pass_or_its_token(
          # What its page said of itself: how far it got, where it was opened, and what
          # its buttons did.
          "page_step": "picture", "page_why": None, "page_in": "telegram",
-         "page_did": "dash,attack|Attack=3|"}
+         "page_did": "dash,attack|Attack=3|",
+         # And, for a scene at a story's last decision, which act was tapped and when.
+         "model": None, "seq": None, "deed": None, "deed_at": None}
     ]  # fmt: skip
+    assert walk["moment"] is None  # this story had a place to walk in, and no staged decision
     assert b"not-to-carry" not in b"".join(unpacked(pack).values())
+    # A story's last decision, staged, is in the pack as it was written: its opening shot,
+    # and the sentence the scene is told for each choice.
+    moment = {
+        "kind": "directed",
+        "subject": "the keeper in the oilskin",
+        "who": "a keeper",
+        "asks": "Light it, or leave it dark?",
+        "deeds": [
+            {"label": "Light the lamp", "does": "The keeper lights it.", "key": "1"},
+            {"label": "Leave it dark", "does": "The keeper turns away.", "key": "2"},
+        ],
+    }
+    table.bench.store(ALICE).meta_set(
+        f"act:{story.row.id}",
+        json.dumps({"scene": moment, "still": "https://v3b.fal.media/files/m.jpg", "seq": 7}),
+    )
+    with svc.db.tx() as conn:
+        conn.execute(
+            "UPDATE walks SET model = 'reactor/happy-oyster-director', seq = 7, deed = 1, "
+            "deed_at = 1800000030 WHERE id = 'wk_1'"
+        )
+    staged = json.loads(unpacked(storypack.build(svc, story))["walk.json"])
+    assert staged["moment"] == moment and staged["world"] == walk["world"]
+    assert (staged["tries"][0]["model"], staged["tries"][0]["seq"]) == (
+        "reactor/happy-oyster-director", 7,
+    )  # fmt: skip
+    assert (staged["tries"][0]["deed"], staged["tries"][0]["deed_at"]) == (1, 1800000030.0)
+    assert b"fal.media" not in b"".join(unpacked(storypack.build(svc, story)).values())
     # A world that cannot be read back loses nothing else: what became of each try stands.
     table.bench.store(ALICE).meta_set(f"walk:{story.row.id}", "not what was written")
     walk = json.loads(unpacked(storypack.build(svc, story))["walk.json"])

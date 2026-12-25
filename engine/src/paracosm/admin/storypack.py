@@ -344,27 +344,34 @@ def _beside(
 
 
 def _scene_stepped_into(svc: Services, story: Story, store: TableStore) -> dict[str, Any] | None:
-    """The scene to step into, if the story had one: the world as it was written, and
-    what became of each try, with what its page said of itself (how far it got, the
-    vendor's short code, where it was opened, what its buttons did). Never a pass, a
-    token, or the vendor's name for a run."""
+    """The scene to step into, if the story had one: the world as it was written, or
+    the moment as it was staged for the story's last decision (its opening shot, and
+    the sentence for each choice), and what became of each try, with what its page said
+    of itself (how far it got, the vendor's short code, where it was opened, what its
+    buttons did, which act was tapped). Never a pass, a token, or the vendor's name for
+    a run."""
     tries = [
         dict(row)
         for row in svc.db.query(
             "SELECT means, status, cap_seconds, tries, seconds, cost_usd, ended_reason, "
-            "created_at, live_at, updated_at, page_step, page_why, page_in, page_did "
+            "created_at, live_at, updated_at, page_step, page_why, page_in, page_did, "
+            "model, seq, deed, deed_at "
             "FROM walks WHERE campaign_id = ? ORDER BY created_at",
             (story.row.id,),
         )
     ]
     kept = store.meta_get(f"walk:{story.row.id}")
-    if not tries and not kept:
+    staged = store.meta_get(f"act:{story.row.id}")
+    if not tries and not kept:  # a staged moment is never without the try that asked for it
         return None
-    try:
-        world = json.loads(kept).get("scene") if kept else None
-    except ValueError:  # not what the game wrote: the tries are still worth having
-        world = None
-    return {"world": world, "tries": tries}
+
+    def written(words: str | None) -> Any:
+        try:
+            return json.loads(words).get("scene") if words else None
+        except ValueError:  # not what the game wrote: the tries are still worth having
+            return None
+
+    return {"world": written(kept), "moment": written(staged), "tries": tries}
 
 
 def _fitted(files: dict[str, bytes], room: int) -> tuple[dict[str, bytes], list[str]]:
@@ -401,7 +408,7 @@ def _about(story: Story, pack: Pack, now: float) -> str:
         "faces/ map.*   the faces of the story's people and its map, as its player saw them",
         "kept/          the pictures kept beside the story",
         "events.jsonl   what the game noted while it was played",
-        "walk.json      the scene to step into, if it had one",
+        "walk.json      the scene to step into, if it had one: a place, or its last decision",
     ]
     if pack.missing:
         lines += ["", "Could not be fetched back:"] + [f"  {each}" for each in pack.missing]

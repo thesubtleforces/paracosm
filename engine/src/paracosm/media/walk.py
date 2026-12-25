@@ -1471,6 +1471,10 @@ class Walks:
             why = "its time was up"
         elif now - (walk.page_seen or made) > config.quiet_seconds:
             why = "its page went away"
+        elif walk.seq is not None and walk.deed is None and not self._still_put(walk):
+            # The player answered where the story is told, with its scene still open:
+            # there is nothing left to tap for, and every second of it is billed.
+            why = "its story was answered"
         if why:
             # How the vendor had it at that moment says whether a browser ever reached it.
             self._set_if(walk, vendor_state=session.state[:24])
@@ -1516,6 +1520,9 @@ class Walks:
         held = walk.session_id
         if not held:
             return
+        # Whether its story still waits on the decision it was staged for: looked at
+        # before anything is written, and said to nobody if it does not.
+        waits = walk.seq is not None and self._still_put(walk)
         with self.svc.db.tx() as conn:
             row = conn.execute("SELECT * FROM walks WHERE id = ?", (walk.id,)).fetchone()
             if row is None or row["session_id"] != held:
@@ -1569,9 +1576,11 @@ class Walks:
         if walk.seq is not None:
             # A scene at a decision: when an act was tapped the story itself has gone on,
             # and says so. When none was, the decision still waits where it is told.
+            # One whose story was answered where it is told, meanwhile, has nothing
+            # left to say either.
             say = {
-                "walk.done": "" if walk.deed is not None else "walk.unanswered",
-                "walk.never_began": "walk.act_never_began",
+                "walk.done": "walk.unanswered" if waits and walk.deed is None else "",
+                "walk.never_began": "walk.act_never_began" if waits else "",
             }.get(say, say)
         if walk.means != "maker" and walk.table_id and say:
             self.e.system_action(walk.table_id, SAY, key=f"walk:{walk.id}:{walk.tries}:over",

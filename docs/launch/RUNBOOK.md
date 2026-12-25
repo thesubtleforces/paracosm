@@ -347,6 +347,28 @@ know as its maker:
   its page were rebuilt for it. **Nothing of that model has been run for real yet**: the
   first scene opened with `paracosm walks try` is the first.
 
+**The scene at a story's last decision (built 25 December; nobody has seen one play).**
+The first real scene a player walked in had nothing to do in it, was hard to steer, and
+ended before anything happened. So a second kind of scene was built: a story's last
+decision, opened as a scene whose buttons are the story's own choices. The scene shows
+the hero doing the one that is tapped, and the tap is the player's answer. It runs on
+another model of the same vendor (HappyOyster Directing), with the key the game already
+has. In order:
+
+```sh
+paracosm walks try act              # one test scene, yours alone: about $2.80, $3.85 at most
+paracosm set scenes.at decision     # stories offer it, in place of the place to walk in
+paracosm set scenes.at ending       # back to the place to walk in
+```
+
+| | |
+| --- | --- |
+| What to look for in the try | Does she wait until you tap? How soon after the tap does she move? Does she do what the button said? Is it her and the same place throughout? `paracosm walks` then says which act was tapped and how many seconds in |
+| What a player waits | About a minute while the moment is set (its words and its opening picture), then half a minute while the scene builds. The story's choices stay in the chat throughout, and answering there is still an answer |
+| What it costs you | About $2.87 a scene: 7 cents to set the moment (nothing is taken from the player for that), and $2.80 at the vendor. A walked scene is about $3.02 in all. The limits above hold for both kinds. A scene left open while its story is answered in the chat is ended at once, so it is not billed to its end |
+| What a player is told | Eight new lines, under `[walk]` in `engine/strings/en.toml`, from `staging` on. They are drafts until you have read them |
+| What is not built for it | The drill, and the plans' cost tables: both still count a scene as a walked one, which costs about 15 cents more |
+
 The longer cutscene is a switch of its own, and no gate stands in front of it:
 
 ```sh
@@ -411,7 +433,7 @@ asked "How long a story?" with all five lengths. To step back:
 | `apple_payments` | Plans can be bought in the iPhone app, through Apple | You, at the iPhone beta, once `paracosm purchases on` has set the keys and `paracosm purchases` says a test notice was heard |
 | `app_notifications` | Phones that asked are told when you answer a note, when a chronicle is ready, and when a story waits. Never any of a story's words | You, at the iPhone beta |
 | `founders_pick`, `world_jam` | Founders choose what comes next; players put forward worlds | You, when about thirty players are active |
-| `walks` | A finished story's last place can be stepped into | `paracosm walks on`, at step 8. The game turns it off if the video vendor's count for a day runs past its own |
+| `walks` | A story of a player's own has a scene to step into: its last place, once it has ended, or its last decision where you have set `paracosm set scenes.at decision` | `paracosm walks on`, at step 8. The game turns it off if the video vendor's count for a day runs past its own |
 | `steered_clips` | In a chat, a cutscene is tried first as the longer kind, made at the video vendor | You, once the vendor's key is in place |
 | `long_stories` | Epic and Without end are offered to the plans that have them. Off, nobody is offered either, and a saga already begun still goes on | You, at step 9 |
 | `oneoffs_on_inspired` | One-off purchases are sold on stories built on a named property | Leave off |
@@ -680,3 +702,11 @@ real scene is the maker's own: `paracosm walks try`, opened in the phone's own b
 What is known of the model comes from its maker's reference, the vendor's own example
 app, and the stand-ins built from them. The longer cutscene has been made for real and plays in a browser; that
 Telegram shows its file as a video has not been tried.
+
+The scene at a story's last decision (25 December) has **not been run at the vendor at
+all**, by anyone. What has run for real is its staging, once: one story played on the
+real models to its last decision, and that decision turned into a moment by the real
+writer and drawn by the real painter. Its page has run in a browser at a phone's size
+against a stand-in for the vendor. Whether the model holds the moment still until it is
+told what happens, and how closely it then shows the act, is known only from its maker's
+own pages. `paracosm walks try act` is the first time it will be seen.
