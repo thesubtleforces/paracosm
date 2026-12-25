@@ -10,6 +10,23 @@ the main changes are listed.
 
 ## 25 December 2026
 
+- `05f0424` For the maker: an independent reader went through today's scene code and found
+  twelve faults. All twelve are fixed, each with a test. None could have reached a player:
+  stories do not offer this scene until you turn it on. What they were is in
+  docs/design/WALK.md, under "Read cold".
+- `05f0424` Pictures and clips: a word in someone's name is no longer swapped for how they
+  look wherever it stands. (For a hero called Brenna the Bold, every "the" and every "bold"
+  in a picture's words was.) A name counts where it is written as one, with its capital.
+- `05f0424` In a scene at a story's last decision: a question typed in the chat no longer
+  ends the scene, or drops a moment being set. A moment you answered in the chat no longer
+  keeps your scene from your next story. A story put aside lets its moment go, and the page
+  says so. A tap made before the page had said its picture was there is taken.
+- `05f0424` For the maker: a scene can no longer be left running at the video vendor and off
+  the books by a story deleted under it, or by being started in the instant it was let go. A
+  scene being built when the game stopped is built once it is back.
+- `05f0424` New words to players, for your reading: three more lines under [walk] in
+  strings/en.toml (act_gone reworded, act_aside, act_offer). And the privacy draft now says
+  what the video vendor is sent for a scene at a story's last decision.
 - `2954c49` A tap in a scene taken in the instant the game stopped (a crash, an update)
   still answers the story once the game is back. (The scene had shown the act, and the story
   went on waiting.)
