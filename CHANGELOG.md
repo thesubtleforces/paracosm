@@ -8,6 +8,14 @@ list, and `paracosm update` says what is new since the version that machine had.
 The private test began on 12 December 2026. Before the first line with today's date, only
 the main changes are listed.
 
+## 25 December 2026
+
+- `5b7c191` For the maker: the scene you step into is being rebuilt to your answers of 25
+  December. It will open at a story's last decision, on the directing kind of scene: each
+  side of the choice is a button, the scene shows your hero doing it, and the tap is your
+  answer. Nothing has changed in the game yet: the design note says what will, in what steps
+  (docs/design/WALK.md).
+
 ## 24 December 2026
 
 - `b2a2d3a` A hero of your own who preys on people (a killer, a stalker, a kidnapper) is for
