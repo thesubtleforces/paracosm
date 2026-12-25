@@ -10,6 +10,17 @@ the main changes are listed.
 
 ## 25 December 2026
 
+- `bfb1ca3` For the maker: the independent reader went through this morning's fixes to the
+  scene code. Ten of twelve held. The other two, and four faults the fixes had brought in,
+  are fixed with a test each. Still nothing a player could have met: stories do not offer
+  this scene until you turn it on. What they were is in docs/design/WALK.md, under "Read
+  again".
+- `bfb1ca3` In a scene at a story's last decision: a button plays the choice it reads,
+  wherever the story has since put that choice. A move waiting on Try again keeps the scene
+  open and holds its taps until it is told. A story you come back to at its decision has
+  Step inside under it again.
+- `bfb1ca3` New words to players, for your reading: one more line under [walk] in
+  strings/en.toml (act_busy).
 - `a68188e` Pictures and clips: a name with a small word of its own ("Yusuf al-Hakim",
   "Maria della Torre") is found as the story writes it, and so never reaches whoever draws
   the picture. Someone whose look explains their name ("Red", for his red hair) is found by
