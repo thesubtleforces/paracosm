@@ -10,6 +10,12 @@ the main changes are listed.
 
 ## 25 December 2026
 
+- `7a5a244` When events close a task before you do it, the line under the scene reads
+  "Overtaken by events". (It read "Out of your hands", which was wrong when events had just
+  brought you to the very place the task named.) New words to players, for your reading.
+- `7a5a244` The Game Master is reminded each turn that what a story's clock counts down to
+  has not happened yet. (In one test story it was told two hours early, and the line under
+  the scene went on counting down to it.)
 - `b0489b9` For the maker: paracosm econ counts a scene at what the scene your stories offer
   costs: about $2.87 where you have set them to offer their last decision, $3.02 otherwise.
 - `d02d595` A scene left open while you answer the decision in the chat is closed at once
