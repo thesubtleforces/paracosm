@@ -48,7 +48,11 @@ walks = 0
 chronicles = 0
 table_size = 4
 saves = 10                # stories in progress to move between, and to branch
-backstop_usd_per_day = 1.00   # above every allowance; only an error reaches it
+# The daily backstop of each plan: twice what every allowance of the plan costs to serve
+# (`paracosm econ`, "all used"), scenes aside, which it does not count. A month's
+# allowances may all be used in one day, and a renewal may fall in that day, so nothing
+# under that is an error. tests/test_plans.py holds the three amounts to this.
+backstop_usd_per_day = 4.00   # above every allowance; only an error reaches it
 
 [plans.worldbuilder]
 name = "Worldbuilder"
@@ -73,7 +77,7 @@ walks = 0
 chronicles = 1
 table_size = 6
 saves = 20
-backstop_usd_per_day = 3.00   # above every allowance; only an error reaches it
+backstop_usd_per_day = 13.00  # above every allowance; only an error reaches it
 
 [plans.architect]
 name = "Architect"
@@ -99,7 +103,7 @@ walks = 2
 chronicles = 2
 table_size = 6
 saves = 20
-backstop_usd_per_day = 6.00   # above every allowance; only an error reaches it
+backstop_usd_per_day = 25.00  # above every allowance; only an error reaches it
 
 # One-off purchases. Each gives a credit that is spent when the thing is made.
 [products.chronicle]

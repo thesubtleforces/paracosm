@@ -100,6 +100,26 @@ or the player. It happened once, on 15 Dec 2026: the list of words that must nev
 held "the engine", so a story with a ship in it lost every scene that spoke of the
 engine. Send the log lines to whoever builds the game.
 
+## A player is told play is paused until tomorrow
+
+"Something is not right on my side: this account has used far more today than any plan
+allows" is the daily backstop of one account. It is set at twice what every allowance of
+the player's plan costs to serve, so ordinary play cannot reach it, however much of it
+there is in a day.
+
+```sh
+paracosm player show <id>
+```
+
+The last line says what the account has cost in the last day, scenes aside, and the
+amount at which play pauses. Nothing has to be lifted: the count is of the last 24 hours,
+so play comes back by itself as the day's costs pass out of it.
+
+| What you see | Do |
+| --- | --- |
+| One account far above the others, and nothing in the story to explain it | `paracosm logs -p warning` around that time, and send `paracosm report` to whoever builds the game: something is being made or asked for over and over |
+| It was you | It cannot be, from 25 December 2026: your own account is never paused by it. Before that it was, by one story and one scene in a day. `paracosm update` |
+
 ## The game is spending too much
 
 ```sh

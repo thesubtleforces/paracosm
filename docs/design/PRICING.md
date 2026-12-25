@@ -40,9 +40,15 @@ the single purchase opens when its product is switched on.
 4. **A story already begun is never stopped** by a weekly limit, a used-up allowance, a
    lapsed plan or a spent free-play budget. Only the next story waits.
 5. **A table plays on its host's plan.** A round is one turn of the host's allowance.
-6. **Above the allowances is a daily cost backstop** per account (10 cents for a Visitor,
-   $1 to $6 for a plan). Only an error can reach it; when one does, play pauses until the
-   next day and the maker is told.
+6. **Above the allowances is a daily cost backstop** per account: 10 cents for a Visitor,
+   and for a plan twice what every one of its allowances costs to serve ($4, $13 and $25
+   on the price list of 25 December 2026). A month's allowances may all be used in one
+   day, and a renewal may fall in that day, so nothing under that is an error. It does
+   not count scenes to step into, which have limits of their own, and it never pauses the
+   maker's own account. Only an error can reach it; when one does, play pauses until the
+   next day and the maker is told. (Until 25 December 2026 the amounts were $1, $3 and
+   $6, set by what an ordinary day costs. One scene costs about $3: the maker's own
+   account was paused "until tomorrow" by a story and a scene played on the same day.)
 7. **While the doors are closed, everyone let in plays on the pilot's plan** (Worldbuilder
    unless `[access] pilot_plan` says otherwise), paid for from the seed budget's pilot line.
 8. **Every story is kept; a plan decides how many are open at once.** `saves` in the price

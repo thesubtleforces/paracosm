@@ -10,7 +10,9 @@ The rules, all of them:
 - A plan gives longer stories and a month's allowances. The allowances are the limits.
 - When a plan's turns are used up, the player is a Visitor until the plan renews.
 - A story already begun is never stopped by any of this. Only the next one waits.
-- Above the allowances sits a daily cost backstop that only an error can reach.
+- Above the allowances sits a daily cost backstop that only an error can reach. It is set
+  above what every allowance of the plan costs, it does not count scenes, and it never
+  pauses the maker's own account.
 """
 
 from __future__ import annotations
@@ -28,7 +30,7 @@ from paracosm.clock import Clock
 from paracosm.config import Config
 from paracosm.events import EventLog
 from paracosm.llm.costs import Ledger
-from paracosm.store.identities import Player
+from paracosm.store.identities import Identities, Player
 
 if TYPE_CHECKING:
     from paracosm.core.engine import Engine
@@ -37,6 +39,13 @@ WEEK_SECONDS = 7 * 86_400.0
 DAY_SECONDS = 86_400.0
 PLAY_AS_DAYS = 7.0  # how long the maker's test of a plan runs before it ends by itself
 PAID_SOURCES = ("stars", "apple", "google")
+# What the daily backstop does not count. A scene to step into is allowed or bought one at
+# a time and has limits of its own: a credit each, three in a day that come to nothing,
+# and the vendor's own count beside the game's every day. One costs about three dollars,
+# which was a plan's whole day: a story and a scene in the same day paused the maker's own
+# account "until tomorrow" (25 December 2026).
+UNCOUNTED = ("walk",)
+OWNER_PLATFORM = "telegram"  # where the maker's own account is known by (``[access]``)
 PAID_LINE = "paid_play"  # what paying players' stories cost: covered by what they paid
 COMP_LINE = "comp_play"  # plans given away: the maker's own gift
 LOW_SHARE = 0.1  # a heads-up when this share of a plan's turns is left
@@ -130,8 +139,10 @@ class Entitlements:
         ledger: Ledger,
         config: Config,
         clock: Clock,
-        events: EventLog | None = None,
+        events: EventLog | None,
+        identities: Identities,
     ) -> None:
+        self.identities = identities
         self.catalogue = catalogue
         self.grants = grants
         self.allowances = allowances
@@ -145,6 +156,22 @@ class Entitlements:
     @property
     def free(self) -> FreeTier:
         return self.catalogue.free
+
+    def is_maker(self, player: Player) -> bool:
+        """Whether this is the maker's own account. The daily backstop is there to catch
+        an error in a stranger's account, and it says "while the maker looks": to the
+        maker it said that of themselves, and locked them out of their own testing for a
+        day. Their play is held by the budget line it is booked to, as it always was."""
+        owner = str(self.config.owner_telegram_id)  # with none set, nobody is known by it
+        found = self.identities.find_player(OWNER_PLATFORM, owner)
+        return found is not None and found.id == player.id
+
+    def day_cost(self, player: Player, plan: Plan | None) -> tuple[float, float]:
+        """What the daily backstop counts for a player over the last day, and the amount
+        at which it pauses them: their plan's, or a Visitor's."""
+        cap = plan.backstop_usd_per_day if plan else self.free.daily_cost_cap_usd
+        since = self.clock.now() - DAY_SECONDS
+        return self.ledger.spent_by_player(player.id, since, without=UNCOUNTED), cap
 
     def playing_as(self, player_id: str, at: float | None = None) -> Grant | None:
         """The test the maker has set for this player, if one is running."""
@@ -333,11 +360,8 @@ class Entitlements:
         standing = self.standing(player)
         plan = standing.plan
         if what == "turn":
-            cap = plan.backstop_usd_per_day if plan else self.free.daily_cost_cap_usd
-            if cap <= 0:
-                return None
-            spent = self.ledger.spent_by_player(player.id, self.clock.now() - DAY_SECONDS)
-            if spent < cap:
+            spent, cap = self.day_cost(player, plan)
+            if cap <= 0 or spent < cap or self.is_maker(player):
                 return None
             if plan is not None:
                 return Refusal("allowance.backstop", "backstop", {"spent": round(spent, 4)})

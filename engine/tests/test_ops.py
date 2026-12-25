@@ -601,9 +601,15 @@ def test_an_account_is_paused_reopened_and_deleted_from_the_command_line(
     home = str(services.config.home)
     player = services.identities.find_player("telegram", ALICE)
     assert player is not None
+    for kind, usd in (("walk", 3.02), ("manual", 0.04)):
+        services.ledger.record(budget="free_play", kind=kind, cost_usd=usd, player_id=player.id)
     assert main(["--home", home, "player", "show", str(ALICE)]) == 0
     shown = capsys.readouterr().out
     assert player.id in shown and "status active" in shown and "18+ confirmed: yes" in shown
+    # What "play is paused until tomorrow" goes by, for the maker who is asked to look:
+    # the day's count without its scene, beside the amount of the plan they stand on.
+    stop = services.catalogue.plans["worldbuilder"].backstop_usd_per_day
+    assert f"in the last day $0.04, scenes aside; play pauses for a day at ${stop:.2f}\n" in shown
 
     assert main(["--home", home, "player", "restrict", player.id, "--reason", "a report"]) == 0
     assert "restricted for: a report" in capsys.readouterr().out

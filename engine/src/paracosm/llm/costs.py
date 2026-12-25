@@ -8,7 +8,7 @@ lines; free play is a ninth with a rolling 30-day window.
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from paracosm.clock import Clock, SystemClock
@@ -150,12 +150,15 @@ class Ledger:
             window_days=None,
         )
 
-    def spent_by_player(self, player_id: str, since: float) -> float:
+    def spent_by_player(self, player_id: str, since: float, without: Sequence[str] = ()) -> float:
+        """What has been booked to one player since a moment, leaving out the kinds of
+        cost named."""
+        skipped = f" AND kind NOT IN ({', '.join('?' for _ in without)})" if without else ""
         return float(
             self.db.scalar(
                 "SELECT COALESCE(SUM(cost_usd), 0) FROM usage_ledger "
-                "WHERE player_id = ? AND ts >= ?",
-                (player_id, since),
+                f"WHERE player_id = ? AND ts >= ?{skipped}",
+                (player_id, since, *without),
             )
             or 0.0
         )

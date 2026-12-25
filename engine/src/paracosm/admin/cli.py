@@ -1098,6 +1098,13 @@ def cmd_player(args: argparse.Namespace, svc: Services) -> int:
           f"stories finished {player.stories_finished}")  # fmt: skip
     print(f"  cost so far ${float(spent or 0):.4f}; tables of their own: "
           f"{len(svc.identities.private_tables_of(player_id))}")  # fmt: skip
+    # What "play is paused until tomorrow" goes by, for the maker who has been asked to look.
+    rules = svc.entitlements
+    day, stop = rules.day_cost(player, rules.standing(player).plan)
+    never = " (the maker's own account: never paused by it)" if rules.is_maker(player) else ""
+    print(
+        f"  in the last day ${day:.2f}, scenes aside; play pauses for a day at ${stop:.2f}{never}"
+    )
     why = svc.flags.get(player_id, "restricted_for")
     if why:
         print(f"  restricted for: {why}")

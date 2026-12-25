@@ -139,6 +139,8 @@ def build_services(config: Config, clock: Clock | None = None) -> Services:
         queues=TableQueues(workers=config.workers),
         catalogue=catalogue,
         allowances=allowances,
-        entitlements=Entitlements(catalogue, grants, allowances, ledger, config, clk, events),
+        entitlements=Entitlements(
+            catalogue, grants, allowances, ledger, config, clk, events, identities
+        ),
         sales=sales,
     )

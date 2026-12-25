@@ -11,8 +11,16 @@ import pytest
 
 from helpers import Bench, make_bench, make_router
 from paracosm.admin.cli import main
+from paracosm.admin.econ import cost_of_use, full_use, load_assumptions
 from paracosm.app import OPENED_KEY, Services, build_services
-from paracosm.billing.entitlements import COMP_LINE, PAID_LINE, PLAY_AS_DAYS, day_of, in_words
+from paracosm.billing.entitlements import (
+    COMP_LINE,
+    PAID_LINE,
+    PLAY_AS_DAYS,
+    UNCOUNTED,
+    day_of,
+    in_words,
+)
 from paracosm.billing.plans import CatalogueError, load_catalogue
 from paracosm.clock import FakeClock
 from paracosm.config import Config, load_config
@@ -745,12 +753,74 @@ def test_a_plan_has_a_backstop_far_above_its_allowances(bench: Bench) -> None:
     svc = bench.services
     give(bench, ALICE, "resident", source="stars")
     start_story(bench)
-    spend(svc, 0.99, line=PAID_LINE, who=player(bench).id)
+    stop = svc.catalogue.plans["resident"].backstop_usd_per_day
+    spend(svc, stop - 0.01, line=PAID_LINE, who=player(bench).id)
     bench.tap(ALICE, ALICE, 0)
-    assert bench.state(ALICE).turn == 1  # a hundred times a Visitor's cap is still fine
+    assert bench.state(ALICE).turn == 1  # many times a Visitor's cap is still fine
     spend(svc, 0.02, line=PAID_LINE, who=player(bench).id)
     bench.tap(ALICE, ALICE, 0)
     assert "Something is not right on my side" in bench.last(ALICE).text
+    # A plan with no amount set has no backstop: it is not one that is reached at nothing.
+    plans = svc.catalogue.plans
+    plans["resident"] = replace(plans["resident"], backstop_usd_per_day=0.0)
+    bench.tap(ALICE, ALICE, 0)
+    assert bench.state(ALICE).turn == 2
+
+
+def test_a_plans_backstop_is_twice_what_all_its_allowances_cost_and_counts_no_scene(
+    bench: Bench,
+) -> None:
+    """The backstop is there for errors, and allowances are the only limits a plan has.
+    Set by the day's ordinary cost, it stood below what a plan's own allowances come to:
+    a story and one scene (about three dollars, which was the pilot plan's whole day)
+    paused the maker's own account "until tomorrow" (25 December 2026)."""
+    svc = bench.services
+    unit = load_assumptions().unit
+    for plan in svc.catalogue.plans.values():
+        use = {**full_use(plan), "walks": 0.0}  # scenes are not counted by it
+        full = cost_of_use(use, unit, planner=plan.planner, consistent=plan.consistent_characters)
+        # A month's allowances in one day, and a renewal within that day: not an error.
+        assert plan.backstop_usd_per_day >= 2 * full, (plan.key, full)
+        assert plan.backstop_usd_per_day <= 2 * full + 1.0, (plan.key, full)  # nor far above
+    # A scene is booked to its player and left out of the day's count: it has its own limits.
+    give(bench, ALICE, "resident", source="stars")
+    start_story(bench)
+    me = player(bench).id
+    for n in range(3):
+        svc.ledger.record(budget=PAID_LINE, kind="walk", cost_usd=3.02, player_id=me, idem=f"w{n}")
+    assert svc.ledger.spent_by_player(me, 0.0) == pytest.approx(9.06)
+    assert svc.ledger.spent_by_player(me, 0.0, without=UNCOUNTED) == 0.0
+    bench.tap(ALICE, ALICE, 0)
+    assert bench.state(ALICE).turn == 1
+
+
+def test_the_makers_own_account_is_never_paused_by_a_backstop(
+    pilot: Bench, tmp_path: Path, home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """ "Play is paused until tomorrow while the maker looks" was said to the maker, of
+    their own account, and their own testing stopped for a day."""
+    svc = pilot.services
+    stop = svc.catalogue.plans["worldbuilder"].backstop_usd_per_day
+    for user in (MAKER, ALICE):
+        start_story(pilot, user)
+        spend(svc, stop + 1.0, line="pilot_play", who=player(pilot, user).id)
+        pilot.tap(user, user, 0)
+    assert pilot.state(MAKER).turn == 1
+    assert "Something is not right on my side" not in pilot.last(MAKER).text
+    # A friend let in is held as anyone is: this stop is for accounts the maker cannot see.
+    assert pilot.state(ALICE).turn == 0
+    assert "Something is not right on my side" in pilot.last(ALICE).text
+    # As a Visitor too, where the stop is the free tier's own.
+    assert svc.entitlements.play_as(player(pilot, MAKER).id, "visitor") is not None
+    pilot.tap(MAKER, MAKER, 0)
+    assert pilot.state(MAKER).turn == 2
+    # And the command that looks at an account says so.
+    where = ["--config", str(tmp_path / "paracosm.toml"), "--home", str(home)]
+    assert main([*where, "player", "show", str(MAKER)]) == 0
+    assert "(the maker's own account: never paused by it)\n" in capsys.readouterr().out
+    assert main([*where, "player", "show", str(ALICE)]) == 0
+    shown = capsys.readouterr().out
+    assert f"play pauses for a day at ${stop:.2f}\n" in shown and "never paused" not in shown
 
 
 # -- what is shown -----------------------------------------------------------------------------
