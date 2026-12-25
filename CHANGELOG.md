@@ -10,6 +10,32 @@ the main changes are listed.
 
 ## 25 December 2026
 
+- `fe479bd` "Surprise me", and any story built from a description: the story now opens under
+  its name with two sentences that say who you are, where, and what has happened, before the
+  first scene. Until now a surprise began in the middle of events you had never been told
+  of, with a goal about them. The goal is asked for in words the hero would use as the story
+  opens. In the app the same two sentences stand under the story's name.
+- `fe479bd` The button the game adds when a scene offers no way toward the goal now names
+  the step that comes next. It used to name the first step whatever had been done, so it
+  could stand under a scene in which you had just done that very thing. It also leaves out
+  anything you have already tried in that chapter, and so does the "Try typing" line of a
+  first story. A story planned before this update, the eight on the shelf included, has one
+  such action: it is offered until the first step is done, and the plain "Follow the trail"
+  after that.
+- `fe479bd` A note or a sign that a scene shows in capitals is no longer parted in the
+  middle by a paragraph break.
+- `fe479bd` "Surprise me" has sixteen ideas to draw from where it had eight, and gives a
+  chat one it has not had before until it has had them all.
+- `fe479bd` A story's pack (`paracosm story`) now holds the whole first message in the order
+  it was read: the story's name and premise, the place, the scene, who you are, the goal,
+  the choices and the line under them.
+- `fe479bd` For your reading: eight new ideas for "Surprise me", at the end of the list
+  under [build] seeds in engine/strings/en.toml. No player is shown them; each one is what a
+  surprise story is built from.
+- `fe479bd` For the maker: what your "surprise me" run showed, what was measured over 910
+  scenes of earlier play and what fourteen real stories showed after the change are in
+  docs/design/STORY-STRUCTURE.md, under "A story built from an idea its player never saw".
+  The seed budget's statement in the runbook is brought up to $55.67 of $100.
 - `5cd4c45` If you were told "this account has used far more today than any plan allows.
   Play is paused until tomorrow": nothing had gone wrong. That is the game's daily stop on
   one account, which is there to catch errors, and it was set too low: a story and one scene
