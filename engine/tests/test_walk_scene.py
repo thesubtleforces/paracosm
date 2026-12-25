@@ -243,6 +243,28 @@ def test_a_worlds_picture_is_asked_for_from_the_same_parts_so_they_cannot_disagr
     assert len(asked) <= 1400
 
 
+def test_a_hero_is_not_told_by_a_name_that_opens_small() -> None:
+    """A name is found as the story itself writes it: "d'Aubrac" is no less a name for its
+    small first letter, and was passed to the video vendor as written."""
+    state = story()
+    state.seats[0].name = "Odile d'Aubrac"
+    told = "a young woman called d'Aubrac in plain grey armour and worn boots"
+    with pytest.raises(SceneInvalid, match="told by name"):
+        scene_from(world_answer(who=told), state, WORLD)
+
+
+def test_a_worlds_button_may_say_what_someone_is_and_never_their_name() -> None:
+    """A button that names somebody reads plainly, their look being a sentence. What
+    their name says they are is not their name, and in a writer's own words for a scene
+    it is left as written."""
+    state = story()
+    state.seats[0].name = "Corporal Venn"
+    world = scene_from(world_answer(deed="Follow the corporal"), state, WORLD)
+    assert isinstance(world, World) and world.to_do_there()["label"] == "Follow the corporal"
+    world = scene_from(world_answer(deed="Follow Venn"), state, WORLD)
+    assert isinstance(world, World) and world.to_do_there()["label"] == DEED
+
+
 def test_a_world_has_one_thing_to_do_taken_from_how_its_story_ended() -> None:
     """The owner stepped into a scene at a story's end: "I could look and move around, but
     nothing happened and there was no reason to stay." A world was written as a place and

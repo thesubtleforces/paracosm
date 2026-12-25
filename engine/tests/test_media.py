@@ -818,6 +818,22 @@ def test_a_face_drawn_when_someone_was_met_is_one_a_scene_is_drawn_from(table: T
     assert table.studio._faces_in(job, state, "Orla Finch waits at the door.") == [(held, look)]
 
 
+def test_someone_a_picture_calls_by_their_rank_is_drawn_from_their_face(table: Table) -> None:
+    """A narrator writes "a broad-shouldered corporal" of someone the story names Corporal
+    Hask. Who a picture shows is asked of everyone the story has met at once: of two
+    corporals, "a corporal" is neither, and neither's face is handed over on a guess."""
+    table.begin(ALICE)
+    state = table.bench.state(ALICE)
+    brine, nell = demo_spine().people
+    held = "data:image/jpeg;base64," + base64.b64encode(STARTER_BYTES).decode("ascii")
+    scene = "A corporal bars the stair."
+    assert not described(scene, brine.look) and not described(scene, nell.look)
+    one = {"Corporal Brine": brine.look, nell.name: nell.look}
+    assert table.studio._faces_in(a_picture_job(table, one), state, scene) == [(held, brine.look)]
+    two = {"Corporal Brine": brine.look, "Corporal Harrow": nell.look}
+    assert table.studio._faces_in(a_picture_job(table, two), state, scene) == []
+
+
 def test_the_heros_face_is_handed_over_only_where_the_hero_is_in_the_picture(
     table: Table, tmp_path: Path
 ) -> None:
@@ -843,6 +859,14 @@ def test_the_heros_face_is_handed_over_only_where_the_hero_is_in_the_picture(
     assert table.studio._hero_in(job, state, nobody, looks) == [(mine, hero.look)]
     # Someone else, and not the hero: the hero is who is looking.
     assert table.studio._hero_in(job, state, "Aldous Brine sits alone at his bench.", looks) == []
+    # Someone the sentence calls by what their name says they are is someone else too.
+    ranked = {hero.name: hero.look, "Corporal Brine": brine.look}
+    alone = "A corporal sits alone at a bench."
+    assert not described(alone, brine.look)
+    assert table.studio._hero_in(job, state, alone, ranked) == []
+    # Of two corporals it is one or the other, and either way it is not the hero.
+    ranked["Corporal Harrow"] = demo_spine().people[1].look
+    assert table.studio._hero_in(job, state, alone, ranked) == []
     # A hero whose face cannot be had is drawn from words, and the picture is told of no
     # face: it is not handed an empty one.
     had = table.studio._portrait

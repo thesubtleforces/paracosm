@@ -21,7 +21,13 @@ from paracosm.clock import FakeClock
 from paracosm.game.models import load_state
 from paracosm.llm.base import LLMError
 from paracosm.media.config import DIRECTED, KEYS, WORLD
-from paracosm.media.prompts import names_said, without_names
+from paracosm.media.prompts import (
+    clip_prompt,
+    names_said,
+    picture_prompt,
+    spoken_of,
+    without_names,
+)
 from paracosm.media.walk import (
     CREDIT,
     DONE,
@@ -614,12 +620,113 @@ def test_an_ordinary_word_in_a_name_is_not_taken_for_the_person_in_a_pictures_wo
     # name that is nothing but a small word is a name only with its capital.
     assert names_said("Brenna the Bold is here.", {"Brenna the Bold": look})[0] == "Brenna the Bold"
     assert names_said("A van waits by the wall. Van steps out.", {"Van": look}) == ["Van"]
-    # A word their own look uses plainly is never them by itself, with a capital or without.
-    assert names_said("Old stones line the old road.", {"Old Marta": look}) == []
+    # With its capital a word of a name is the name, and a sentence that opens on one is
+    # read that way: what is given up, for a name being found wherever it is written.
+    assert names_said("Old stones line the old road.", {"Old Marta": look}) == ["Old"]
     # Someone of one name is that name with its capital, and a word without it.
     ash = {"Ash": "a grey-eyed girl in a patched coat"}
     assert names_said("Ash kneels and sweeps the ash from the hearth.", ash) == ["Ash"]
     assert names_said("ash drifts past ASH and Ash's door", {"ash": ""}) == ["ASH", "Ash's"]
+
+
+def test_a_name_is_found_as_the_story_itself_writes_it() -> None:
+    """Read by capitals, a name with a small word of its own was not found as the story
+    holds it: "al-Hakim" stayed in a picture's words and passed the scenes' own check,
+    and "Maria della Torre" was described twice over (an independent reader's second
+    pass, 25 December 2026). A name never reaches whoever draws the picture."""
+    grave, tall = "a grave man in a white robe", "a tall woman in a red cloak"
+    yusuf = {"Yusuf al-Hakim": grave}
+    scene = "Yusuf al-Hakim lifts the lamp above the well."
+    assert without_names(scene, yusuf) == (f"{grave} lifts the lamp above the well.", [grave])
+    assert "Hakim" not in picture_prompt("ink and wash", scene, yusuf)
+    assert "Hakim" not in clip_prompt(scene, yusuf, then="you follow al-Hakim down the stair")
+    # By the part alone, as the name writes it and with its capital.
+    assert names_said("Later al-Hakim leaves, and Al-Hakim's son.", yusuf) == [
+        "al-Hakim", "Al-Hakim's",
+    ]  # fmt: skip
+    assert without_names("d'Aubrac draws.", {"d'Aubrac": "a lean man"})[0] == "a lean man draws."
+    odile = {"Odile d'Aubrac": "a young woman in armour"}
+    assert without_names("Odile d'Aubrac rides.", odile)[0] == "a young woman in armour rides."
+    assert names_said("Then d'Aubrac turns.", odile) == ["d'Aubrac"]
+    # A word the name itself writes small is written either way inside it, and is nobody
+    # alone: she is described once.
+    for name in ("Maria della Torre", "Gwen ap Rhys"):
+        told = f"{name} lifts the lamp."
+        assert without_names(told, {name: tall}) == (f"{tall} lifts the lamp.", [tall]), name
+    torre = {"Maria della Torre": tall}
+    assert set(names_said("Maria Della Torre, and Della alone.", torre)) == {
+        "Maria Della Torre", "Maria", "Torre",
+    }  # fmt: skip
+    # A name written without a capital anywhere says nothing of which of its words are small.
+    assert set(names_said("Brenna nods; the Bold one waits.", {"brenna the bold": tall})) == {
+        "Brenna", "Bold",
+    }  # fmt: skip
+    # A small word of family names is somebody only where it opens a name, with its capital.
+    late = "A van waits; Van is late. Del is later."
+    assert names_said(late, {"Van Ostrand": tall, "Del Harlan": grave}) == ["Van", "Del"]
+    assert names_said(late, {"Jan Van Dorn": tall, "Maria del Mar": grave}) == []
+    assert names_said(late, {"van Ostrand": tall}) == []
+    # A word in a script without capitals is not written small.
+    assert names_said("철수야 waits.", {"Kim 철수야": tall}) == ["철수야"]
+    # What their look says does not come into it. He is Red for his red hair, and Tom
+    # Black wears a black coat: each was nobody by that name.
+    red = {"Red": "a wiry man with red hair", "Tom Black": "a lean man in a black coat"}
+    told, used = without_names("Red grins under a red sky, and Black nods.", red)
+    assert told == f"{red['Red']} grins under a red sky, and {red['Tom Black']} nods."
+    assert names_said("Rose smiles.", {"Rose Hale": "a girl with a rose tattoo"}) == ["Rose"]
+
+
+def test_what_a_name_says_someone_is_stands_for_them_however_it_is_written() -> None:
+    """Read by capitals alone, a name's rank went the way of its ordinary words. But a
+    narrator writes "a broad-shouldered corporal" of Corporal Hask, and each such sentence
+    was then a picture of some corporal or other: 26 of the 876 picture sentences of 38
+    stories played on real models, measured the day the capitals came in."""
+    look = "a broad woman in a mud-grey greatcoat"
+    cast = {"Corporal Hask": look, "Old Marta": "a wiry old woman in an oilskin cape"}
+    scene = "A broad-shouldered corporal blocks the old bridge road."
+    assert without_names(scene, cast, ranks=True) == (
+        f"A broad-shouldered {look} blocks the old bridge road.", [look],
+    )  # fmt: skip
+    assert spoken_of(scene, cast) == {"Corporal Hask"}
+    hers = "The corporal's lantern gutters."
+    assert without_names(hers, cast, ranks=True)[0] == f"The {look}'s lantern gutters."
+    assert f"A broad-shouldered {look} blocks the old bridge road" in picture_prompt(
+        "ink and wash", scene, cast
+    )
+    assert look in clip_prompt("Rain on the bridge road.", cast, then="The corporal turns away.")
+    # In a writer's own words for a scene to step into, it is how someone is told there.
+    assert without_names(scene, cast) == (scene, [])
+    # It is not a name: a moment may say it of her, and so may a button.
+    assert names_said(scene, cast) == []
+    # Of two corporals it is neither, and more than one of them is not her.
+    two = {**cast, "Corporal Venn": "a thin man with a scarred lip"}
+    assert without_names(scene, two, ranks=True) == (scene, [])
+    assert spoken_of(scene, two) == set()
+    assert spoken_of("Two corporals wait at the gate.", cast) == set()
+    pell = {"Deacon Pell": "a narrow man in a black cassock"}
+    assert spoken_of("The archdeacon nods to the deacon.", pell) == {"Deacon Pell"}
+    assert spoken_of("The archdeacon nods.", pell) == set()
+    # It stands before the name proper, wherever, or after the name's "the".
+    others = {
+        "Tam the Ferryman": "a stooped man in oilskins",
+        "Old Pilot Brandt": "a bearded man in a pea coat",
+    }
+    assert spoken_of("The ferryman poles on past a bearded old pilot.", others) == set(others)
+    # A name's last word is the name itself: Anna Marshal is not a marshal. A name that
+    # is nothing else is what its person is.
+    assert spoken_of("The marshal rides in.", {"Anna Marshal": "a tall woman in grey"}) == set()
+    assert spoken_of("The matron counts the beds.", {"Matron": "a stout woman in white"}) == {
+        "Matron"
+    }
+    # A name that is also a word is not what anybody is.
+    assert spoken_of("A rose lies on the sill.", {"Rose Hale": "a girl in a red coat"}) == set()
+    # A word their own look says of them is not them by itself, here as anywhere: put in
+    # its place, the look would be found again inside itself.
+    rune = {"Captain Rune": "a weathered captain in a salt-stiff coat"}
+    told = "The captain grips the rail."
+    assert without_names(told, rune, ranks=True) == (told, []) and spoken_of(told, rune) == set()
+    # And an ordinary word standing in the same place in a name is still nobody.
+    assert spoken_of("An old soldier crosses the old bridge.", cast) == set()
 
 
 # -- what is said, and what is offered ----------------------------------------------------------

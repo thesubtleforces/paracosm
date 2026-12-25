@@ -252,11 +252,15 @@ asked for by had it too: any word of a name over two letters was taken for the p
 wherever it stood and however it was written. For a hero called "Brenna the Bold", each
 "the" and each "bold" in a picture's sentence was replaced by how she looks ("the
 <her look> old stone bridge"). A name, and a part of one, now stands for its person only
-where it is written as a name is, with its capital; a part never when it is one of the
-small words a name may hold ("the", "of"), and never when the person's own look uses it
-as a plain word ("Old ...", "a wiry old woman"). What this costs: "the constable", in
-lower case, is no longer taken for the Constable. It was by design, and it is the lesser
-loss.
+where it is written as a name is: as the story itself writes it, or with its capital. A
+part never when it is one of the small words a name may hold ("the", "of").
+
+One thing is kept as it was. What a name says its person is (a rank, an office, a
+calling) stands for them in a picture's words however it is written: "a broad-shouldered
+corporal" is Corporal Hask. The first form of the fix read by capitals alone and lost
+that; measured the same day over 876 real picture sentences, 26 spoke of someone that way
+and no other. The measure and the rule are in `docs/design/MEDIA.md`. In a moment's own
+words a rank is not a name, and is left as written: it is how the hero is told there.
 
 **Known, and left.** Whether the decision still waits is asked behind whatever the
 story's table is doing, and the tap is handed to that table a moment later. A tap made

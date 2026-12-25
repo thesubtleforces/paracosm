@@ -115,27 +115,96 @@ def at_rest(look: str) -> str:
     return plain if len(plain.split()) > 1 else look.strip()
 
 
-# The small words a name may hold, which are nobody's name.
-_NOT_NAMES = frozenset({
-    "the", "and", "for", "of", "de", "la", "le", "du", "da", "di", "el", "al", "af", "av",
-    "zu", "van", "von", "der", "den", "del", "dos", "das", "bin", "ibn", "ter", "ten",
+# The words a name may hold that are never anybody by themselves.
+_NEVER_ALONE = frozenset({"the", "and", "for", "of"})
+# The small words of family names. Inside a name they are written either way ("Jan van
+# Dorn", "Jan Van Dorn"); one is somebody only where it opens a name ("Van", "Del").
+_PARTICLES = frozenset({
+    "de", "la", "le", "du", "da", "di", "el", "al", "af", "av", "zu", "van", "von", "der",
+    "den", "del", "dos", "das", "bin", "ibn", "ter", "ten",
+})  # fmt: skip
+_NOT_NAMES = _NEVER_ALONE | _PARTICLES
+
+
+def _writes_small(word: str) -> bool:
+    """Whether a word is written without a capital that it could have. (A word in a
+    script that has no capitals is not written small.)"""
+    return word == word.lower() and word != word.upper()
+
+
+def _small_words(name: str) -> list[bool]:
+    """Which words of a name are its small ones: the small words any name may hold, and
+    those this name itself writes small beside its capitals ("Maria della Torre", "Gwen
+    ap Rhys"). A name written without a capital anywhere says nothing of which they are."""
+    words = name.split()
+    tells = not all(_writes_small(word) for word in words)
+    return [word.lower() in _NOT_NAMES or (tells and _writes_small(word)) for word in words]
+
+
+# What someone is, where their name says it: a rank, an office, a calling. A sentence says
+# "a broad-shouldered corporal" of Corporal Hask as readily as it says her name, and in
+# 876 picture sentences from 38 stories played on real models, 26 spoke of someone that
+# way and no other. Only words that are seldom anything else are here. "The major road",
+# "the general store", "count the coins" and "a stranger at the bar" are not these people;
+# a "Sister", a "Father" or a "Lady" may be anybody's; and where a market is full of
+# merchants, "a merchant" is not the one the story named. A word that is missing costs
+# its person their look in the sentences that call them by it, which is the safe way to
+# be wrong: an ordinary word taken for someone puts them in every picture it is used in.
+_TITLES = frozenset({
+    "corporal", "sergeant", "lieutenant", "captain", "colonel", "commander", "commodore",
+    "admiral", "marshal", "constable", "sheriff", "deputy", "inspector", "detective",
+    "warden", "quartermaster", "bosun", "boatswain", "skipper", "pilot", "navigator",
+    "helmsman", "purser", "steward", "medic", "mayor", "governor", "magistrate",
+    "chancellor", "minister", "ambassador", "consul", "senator", "councillor",
+    "councilor", "alderman", "reeve", "bailiff", "king", "queen", "prince", "princess",
+    "duke", "duchess", "countess", "baron", "baroness", "earl", "emperor", "empress",
+    "regent", "chieftain", "abbot", "abbess", "prioress", "bishop", "archbishop",
+    "priest", "priestess", "reverend", "pastor", "deacon", "vicar", "chaplain", "rabbi",
+    "imam", "friar", "doctor", "professor", "nurse", "matron", "surgeon", "alchemist",
+    "archivist", "librarian", "magister", "dean", "ferryman", "innkeeper", "landlord",
+    "landlady", "blacksmith", "miller", "weaver", "tinker", "huntsman", "shepherd",
+    "butler", "keeper", "conductor", "foreman", "overseer", "harbourmaster",
+    "harbormaster", "stationmaster", "postmaster", "headmaster", "headmistress",
+    "schoolmaster", "wizard", "witch", "sorcerer", "sorceress", "oracle", "seer",
+    "druid", "squire", "bard", "healer", "midwife", "herbalist", "scribe", "notary",
+    "curator", "wanderer", "hermit", "widow",
 })  # fmt: skip
 
 
+def _titles(name: str) -> list[str]:
+    """What a name says its person is: such a word standing before the name proper
+    ("Corporal Hask", "Old Pilot Brandt"), or after its "the" ("Tam the Ferryman", "The
+    Wanderer"), or as the whole of it ("Matron"). The last word of a longer name is the
+    name itself: Anna Marshal is not a marshal."""
+    words = [word.lower() for word in name.split()]
+    alone = len(words) == 1
+    return [
+        word
+        for n, word in enumerate(words)
+        if word in _TITLES and (alone or n < len(words) - 1 or words[n - 1] == "the")
+    ]
+
+
 def _written_as(name: str) -> re.Pattern[str]:
-    """Where a name is written: every word of it with its capital, as a name has. "Bold"
-    may be someone, and "bold" is a word; "the Wanderer" is someone, and "the wanderer"
-    is a way of saying what they are. The small words a name may hold are written
+    """Where a name is written: every word of it as the name itself writes it, or with
+    its capital. "Bold" may be someone, and "bold" is a word; "the Wanderer" is someone,
+    and "the wanderer" is a way of saying what they are. A word the name writes small
+    ("Maria della Torre", "Brenna the Bold") and the small words of family names are
+    written either way; a word that only opens small ("al-Hakim", "d'Aubrac") opens
     either way."""
-    small = [word.lower() in _NOT_NAMES for word in name.split()]
+    small = _small_words(name)
     if all(small):
         small[0] = False  # a name of nothing but small words is still written as a name
-    words = [
-        f"(?i:{re.escape(word)})" if is_small
-        else f"{re.escape(word[0].upper())}(?i:{re.escape(word[1:])})"
-        for word, is_small in zip(name.split(), small, strict=True)
-    ]  # fmt: skip
-    whole = r"\s+".join(words)
+    told = []
+    for word, is_small in zip(name.split(), small, strict=True):
+        first, rest = re.escape(word[0]), f"(?i:{re.escape(word[1:])})"
+        if is_small:
+            told.append(f"(?i:{re.escape(word)})")
+        elif word[0] != word[0].upper() and not _writes_small(word):
+            told.append(f"(?:{first}|{re.escape(word[0].upper())}){rest}")
+        else:
+            told.append(f"{re.escape(word[0].upper())}{rest}")
+    whole = r"\s+".join(told)
     return re.compile(rf"(?<![\w]){whole}(?:'s)?(?![\w])")
 
 
@@ -150,23 +219,56 @@ def _called(looks: Mapping[str, str]) -> list[tuple[re.Pattern[str], str, str]]:
         look = at_rest(look)  # the look on their face is the scene's to say
         names.append((clean, look, clean))
         # Someone is as often called by one part of their name: "Renn", "the Constable".
-        plain = _NOT_NAMES | set(re.findall(r"[^\W\d_]+", look.lower()))
-        for word in clean.split():
-            if word != clean and len(word) > 2 and word.lower() not in plain:
-                names.append((word, look, clean))
+        small = _small_words(clean)
+        for n, word in enumerate(clean.split()):
+            if word == clean or len(word) <= 2:
+                continue
+            # "Jan Van Dorn" is not "Van", though "Van Ostrand" may be.
+            opens = n == 0 and word.lower() in _PARTICLES and not _writes_small(word)
+            if small[n] and not opens:
+                continue  # "the", and a word the name itself writes small: "della"
+            names.append((word, look, clean))
     return [
         (_written_as(name), look, whose)
         for name, look, whose in sorted(names, key=lambda entry: -len(entry[0]))
     ]
 
 
+def _spoken_of(looks: Mapping[str, str]) -> list[tuple[re.Pattern[str], str, str]]:
+    """Every way a sentence may speak of one of these people: by their name, by a part of
+    it, and by what their name says they are, written as any word is ("a broad-shouldered
+    corporal"), where one of them is a corporal and no other is."""
+    called = _called(looks)
+    held: dict[str, list[tuple[str, str, bool]]] = {}
+    for whose, look in {whose: look for _, look, whose in called}.items():
+        own = set(re.findall(r"[^\W\d_]+", look.lower()))
+        for title in _titles(whose):
+            # Their own look may say it of them plainly, and then it is not them by itself.
+            held.setdefault(title, []).append((look, whose, title not in own))
+    by_title = [
+        (re.compile(rf"(?<![\w]){re.escape(title)}(?![\w])"), who[0][0], who[0][1])
+        for title, who in held.items()
+        if len(who) == 1 and who[0][2]  # of two corporals, "the corporal" is neither
+    ]
+    return called + by_title
+
+
 def names_said(scene: str, looks: Mapping[str, str]) -> list[str]:
     """Each place a scene calls one of these people by their name or by a part of it, as
-    it is written there."""
+    it is written there. What a name says they are is not a name: "the corporal" tells
+    nobody who she is, and may be said to anyone."""
     return [match.group(0) for pattern, _, _ in _called(looks) for match in pattern.finditer(scene)]
 
 
-def without_names(scene: str, looks: Mapping[str, str]) -> tuple[str, list[str]]:
+def spoken_of(scene: str, looks: Mapping[str, str]) -> set[str]:
+    """Whom of these people a sentence speaks of, by name: called by their name or a part
+    of it, or by what their name says they are ("a broad-shouldered corporal")."""
+    return {whose for pattern, _, whose in _spoken_of(looks) if pattern.search(scene)}
+
+
+def without_names(
+    scene: str, looks: Mapping[str, str], *, ranks: bool = False
+) -> tuple[str, list[str]]:
     """The scene with every known name replaced, and the looks of those who were named.
 
     The first time someone is named their look stands in for the name; after that a short
@@ -181,13 +283,22 @@ def without_names(scene: str, looks: Mapping[str, str]) -> tuple[str, list[str]]
     a "the" in a name every "the" in the sentence went the same way (found on 25 December
     2026, behind a narrower fault an independent reader had reported). So a name, and a
     part of one, stands for its person only where it is written as a name is, with its
-    capital; a part never when it is a small word any name may hold, and never when
-    their own look uses it as a plain word ("a wiry old woman").
+    capital (or as the name itself writes it: "al-Hakim"); a part never when it is a
+    small word any name may hold, or one the name itself writes small. What their look
+    says does not come into it: he is "Red" for his red hair, and Tom Black wears a black
+    coat.
+
+    With ``ranks``, one thing more stands for someone, without its capital: what their
+    name says they are (``_TITLES``). A narrator writes "a broad-shouldered corporal" of
+    Corporal Hask, and read by capitals alone that was a picture of some corporal or
+    other. It is for a picture's words and a clip's. Where the words are a writer's own
+    for a scene to step into, "the wanderer in the cloak" is how the hero is told there,
+    and is left as it is written.
     """
     used: list[str] = []
     text = scene
     brought_in: set[str] = set()
-    for pattern, look, whose in _called(looks):
+    for pattern, look, whose in _spoken_of(looks) if ranks else _called(looks):
         if not pattern.search(text):
             continue
         again = short_look(look) if look else "the same figure"
@@ -314,7 +425,7 @@ def picture_prompt(
     may not be in the picture."""
     looks = {name: at_rest(look) for name, look in (looks or {}).items()}
     faces = [at_rest(look) for look in faces]
-    scene_text, shown = without_names(scene, looks)
+    scene_text, shown = without_names(scene, looks, ranks=True)
     extra = [looks[name] for name in present if looks.get(name) and looks[name] not in shown]
     told = [_sentence(style), _sentence(scene_text)]
     figures = extra[: max(0, MAX_LOOKS - len(shown))]
@@ -422,7 +533,7 @@ def clip_prompt(scene: str, looks: Mapping[str, str] | None = None, then: str = 
     # Read as one text, so that someone both parts name is described once and is "the
     # tall woman" after that: a look said twice left little room for what happens.
     both = " ".join(scene.split()) + "\n" + in_third_person(" ".join(then.split()))
-    seen, _, after = without_names(both, dict(looks or {}))[0].partition("\n")
+    seen, _, after = without_names(both, dict(looks or {}), ranks=True)[0].partition("\n")
     told = [_sentence(seen)[:MAX_CLIP_SCENE]]
     if after.strip():
         told.append(_sentence(after)[:MAX_CLIP_THEN])

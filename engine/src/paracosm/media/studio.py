@@ -46,7 +46,7 @@ from paracosm.media.prompts import (
     map_prompt,
     picture_prompt,
     portrait_prompt,
-    without_names,
+    spoken_of,
 )
 from paracosm.media.sequence import MAX_TOLD, ShotList, shot_list_from, shot_list_request
 from paracosm.media.walk_scene import SceneInvalid
@@ -637,10 +637,11 @@ class Studio:
         hero = next((seat for seat in state.players() if seat.look), None)
         if hero is None:
             return []
+        # Each asked alone: of two corporals, "a corporal" is somebody, whichever it is.
         named = [
             name
             for name, look in looks.items()
-            if without_names(scene, {name: "named"})[1] or (look and described(scene, look))
+            if spoken_of(scene, {name: look}) or (look and described(scene, look))
         ]
         if named and hero.name not in named:
             return []
@@ -671,12 +672,11 @@ class Studio:
         home, table_id = self.svc.config.home, job.table_id or ""
         campaign = str(job.payload.get("campaign") or "")
         found: list[tuple[str, str]] = []
+        said = spoken_of(scene, {str(name): str(look) for name, look in met.items()})
         for name, look in met.items():
             if len(found) >= MAX_FACES_IN_FRAME - 1:
                 break
-            if not look or not (
-                without_names(scene, {str(name): str(look)})[1] or described(scene, str(look))
-            ):
+            if not look or not (str(name) in said or described(scene, str(look))):
                 continue  # nobody the picture's own sentence names, or plainly describes
             file = faces.face_name(state.style, str(look))
             # Drawn on this machine when the story's plan was written, or drawn when they

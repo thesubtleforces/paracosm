@@ -450,15 +450,51 @@ as often as by the whole of it, so each word of a name stood for its person, whe
 was and however it was written. A name may hold ordinary words, though. For a hero called
 "Brenna the Bold", every "the" and every "bold" in a picture's sentence was replaced by
 how she looks ("the <her look> old stone bridge"); "Old Marta" went the same way at every
-"old". Found behind a narrower fault an independent reader reported in the scene to step
-into. Now:
+"old", and her face was handed to every picture whose sentence had the word. Found behind
+a narrower fault an independent reader reported in the scene to step into. Now:
 
 | | |
 | --- | --- |
-| A name, or a word of one | Stands for its person only where it is written as a name is, with its capital: "Bold" may be her, "bold" is a word |
-| The small words a name may hold ("the", "of", "van") | Written either way inside the whole name, and nobody by themselves |
-| A word the person's own look uses plainly ("Old ...", "a wiry old woman") | Never them by itself |
-| What this gives up | "the constable", in lower case, is no longer taken for the Constable. It stays in the sentence as it is, which a picture model can read |
+| A name, or a word of one | Stands for its person where it is written as a name is: as the story itself writes it, or with its capital. "Bold" may be her, "bold" is a word; "al-Hakim" is found as it stands |
+| The small words a name may hold ("the", "of"), and a word the name itself writes small ("Maria della Torre", "Gwen ap Rhys") | Written either way inside the whole name, and nobody by themselves |
+| The small words of family names ("van", "del") | The same, but one that opens a name with its capital may be its person: "Van Ostrand" is "Van", "Jan Van Dorn" is not |
+| What their name says they are: a rank, an office, a calling ("Corporal Hask", "Tam the Ferryman", "The Wanderer") | Stands for them in a picture's words, and a clip's, however it is written, as it always did: "a broad-shouldered corporal". Only where one of the story's people carries it and no other does, only words from a fixed list of ranks and callings, and never one their own look says of them |
+| What their look says | Does not come into it otherwise. He is "Red" for his red hair, and Tom Black wears a black coat |
+| What is given up | A word of a name that opens a sentence has its capital whatever it means there: "Old nets hang from the rafters" is read as Old Marta, and "Black smoke" as Tom Black. A rank the list does not hold is left as it is written, and its person is then drawn from the sentence's own words |
+
+**Measured, and read again, the same day.** The first form of this fix read by capitals
+alone, and two things went with the ordinary words. Both were found before the day was
+out, one by measuring and one by the independent reader's second pass.
+
+A rank went the way of the ordinary words. The first form was run beside the old reading
+over the 876 picture sentences of 38 stories played on real models:
+
+| Over 876 real picture sentences | The old reading | Capitals alone | As it stands |
+| --- | --- | --- | --- |
+| An ordinary word of a name taken for its person ("old") | 9 | 0 | 0 |
+| Someone spoken of by rank and by nothing else ("a broad-shouldered corporal"), put in by their own look | 26 | 0 | 26 |
+
+Two of the 26 were not the person the story names (an apprentice, written as a "pilot"
+beside the story's own pilot): the old reading took them too. In the owner's own three
+runs neither reading changed a picture's sentence; one story has someone whose last name
+is an ordinary word, which its telling used twice, and no picture was made of those lines.
+
+And a name was no longer found as the story itself writes it where the name holds a
+small word of its own: "Yusuf al-Hakim" left "al-Hakim" in the picture's words, and
+"Maria della Torre" was described twice over. A first name that is also a small word of
+family names ("Del") was nobody, and so was anyone whose look explains their name. None
+of the 185 people in those 38 stories has such a name, which is why the measure did not
+show it and a reader did.
+
+Who is *in* a picture is asked the same way, and by it each person's face is handed to
+the picture model or kept back. For the faces, everyone the story has met is asked about
+at once: of two corporals, "a corporal" is not known to be either, and neither face is
+handed over on a guess. For the hero's own face each is asked alone: of two corporals it
+is still somebody, and so not a picture of the hero.
+
+In a writer's own words for a scene to step into, a rank is left as it is written: "the
+wanderer in the cloak" is how the hero is told there, and a rank is not a name
+(`docs/design/WALK.md`).
 
 ## The same people in every picture (24 December 2026)
 
