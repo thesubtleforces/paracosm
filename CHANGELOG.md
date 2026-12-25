@@ -10,6 +10,17 @@ the main changes are listed.
 
 ## 25 December 2026
 
+- `d05a49f` For the maker: a story's last decision can be stepped into, once you turn it on
+  with paracosm set scenes.at decision (try one first: paracosm walks try act). Its choices
+  are buttons in the scene, the scene shows your hero doing the one you tap, and the tap is
+  your answer. Until you turn it on, stories offer their last place to walk in, as before.
+  Nobody has seen one play yet.
+- `d05a49f` For the maker: paracosm walks says where stories offer their scene and how to
+  change it, and speaks of the price and cost of the scene they are given. New words to
+  players wait for your reading: the eight lines under [walk] in strings/en.toml that begin
+  at staging.
+- `d05a49f` A scene's opening picture is asked for with every figure full length in the
+  frame: drawn from a hero's face, it had put that face close and cut the hero at the knee.
 - `f1e87f8` For the maker: paracosm walks try act opens the first directed scene: a woman at
   a bell rope, and two acts to tap. The scene should show her doing the one you tap. Nobody
   has seen one play yet. It costs about $2.80 at the vendor ($3.85 at most). Stories keep
