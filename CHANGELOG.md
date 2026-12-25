@@ -10,6 +10,12 @@ the main changes are listed.
 
 ## 25 December 2026
 
+- `d02d595` A scene left open while you answer the decision in the chat is closed at once
+  and says nothing: the story has gone on. (It was left to run out its wait, and every
+  second of a scene is paid for.)
+- `d02d595` For the maker: paracosm story pack carries a story's staged moment (its opening
+  shot, the sentence for each choice, which act was tapped), and the runbook's step 8 says
+  how to try the new scene and turn it on.
 - `d05a49f` For the maker: a story's last decision can be stepped into, once you turn it on
   with paracosm set scenes.at decision (try one first: paracosm walks try act). Its choices
   are buttons in the scene, the scene shows your hero doing the one you tap, and the tap is
