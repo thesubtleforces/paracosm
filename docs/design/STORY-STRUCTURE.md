@@ -1785,6 +1785,21 @@ something the hero had not yet done.
 - These were scripted players who tap. Nobody has played a surprise through as a person
   since the change.
 
+**Review 12, the same day.** Three things this run showed were the maker's to decide.
+
+- **A keepsake goes into every new story, as before.** The newest one is put in the new
+  hero's pack whatever the world, and the line under the first scene says which story it
+  came from.
+- **A slow turn is left to finish.** In the maker's three long packed stories, 4 turns of
+  77 took 24 to 28 seconds where 7 to 8 is usual, each on a slow host of the premium
+  narrator. The 20-second limit is a limit on waiting for the next of an answer, not on
+  the whole of it, so a call that is still arriving is not cut off. Racing a second
+  narrator, or stopping at 20 seconds, were both turned down.
+- **The grue is to give way to a creature of the game's own.** It is a creature from
+  another game, kept by the classic edition's Game Master, and it turned up in a real
+  scene. Three first drafts were turned down: they had nothing of the brand in them. It
+  stays where it is until a draft is approved.
+
 ## Not built
 
 - **A map for a story whose picture failed.** A story asks for its own map once. If the
