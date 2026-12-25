@@ -10,6 +10,8 @@ the main changes are listed.
 
 ## 25 December 2026
 
+- `b0489b9` For the maker: paracosm econ counts a scene at what the scene your stories offer
+  costs: about $2.87 where you have set them to offer their last decision, $3.02 otherwise.
 - `d02d595` A scene left open while you answer the decision in the chat is closed at once
   and says nothing: the story has gone on. (It was left to run out its wait, and every
   second of a scene is paid for.)
