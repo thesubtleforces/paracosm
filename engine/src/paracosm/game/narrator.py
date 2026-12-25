@@ -33,6 +33,7 @@ from paracosm.game.models import (
     THREAT_TIERS,
     CampaignState,
     Character,
+    Clock,
     Met,
     PendingChoice,
     Threat,
@@ -438,6 +439,23 @@ NO_STEP = (
     "player sees will follow. Never add such a thing to help the story along. Call "
     "nothing the first, second or third of what is counted: the count is the engine's."
 )
+
+
+# What a clock counts down to is not told before the clock says so. In a chapter that
+# its plan had named for the event, a gavel fell in the telling with two hours on the
+# clock; the player said so in their next move, and the line under the scene went on
+# counting down to it for eight scenes more (a story read cold, 24 December 2026). A
+# standing rule against it changed nothing: put to the narrator again, that scene told
+# it early in two tellings of four with the rule and in two of four without. Said here,
+# on the clock's own line, it was told early in none of six (25 December 2026).
+NOT_YET = "That has not happened: nothing in this scene shows it happen, or says that it has."
+
+
+def clock_line(clock: Clock) -> str:
+    """What the narrator is told the clock reads. While any time is left, what it counts
+    down to is still to come."""
+    line = f"CLOCK: {clock.left} {clock.unit} to {clock.until}"
+    return f"{line}. {NOT_YET}" if clock.left > 0 else line
 
 
 def progress_line(label: str, done: int, total: int, by: str = "") -> str:
@@ -903,7 +921,7 @@ def narrator_request(
     if not objectives:
         parts.append("- none")
     if state.clock is not None:
-        parts.append(f"CLOCK: {state.clock.left} {state.clock.unit} to {state.clock.until}")
+        parts.append(clock_line(state.clock))
     parts.extend(flag_lines(state, spine, mode, "the hero", decisions))
     parts.extend(["", "STORY SO FAR", state.recap or "The story is just beginning."])
     known = people_lines(state, spine)
@@ -1089,7 +1107,7 @@ def party_request(
     if not objectives:
         parts.append("- none")
     if state.clock is not None:
-        parts.append(f"CLOCK: {state.clock.left} {state.clock.unit} to {state.clock.until}")
+        parts.append(clock_line(state.clock))
     parts.extend(flag_lines(state, spine, mode, "the party", decisions))
     parts.extend(["", "STORY SO FAR", state.recap or "The story is just beginning."])
     known = people_lines(state, spine)

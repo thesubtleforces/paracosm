@@ -1692,6 +1692,18 @@ A mark beside the way of refusing, in the list of choices the referee is shown, 
 tried and made it worse (right three times in six and no answer the other three, where
 it had been right six in six), and is not used.
 
+**What the two readers' lists left, looked at one by one (25 December 2026).** Each was
+put back to the real models before anything was changed, on the very scene it was found
+in (11 cents in all). Two fixes that looked right were built, tried, and taken out again.
+
+| Left over | What trying it showed | Now |
+| --- | --- | --- |
+| "Out of your hands" under a scene in the place the task named, after a last chance the reader took to have been used | The task was to get into a place. The move handed something to a companion and told them to go in first: it did not say the hero went in. Put to both referees again, each ruled it as none of the chapter's work: the second six times in six, the first four in six. With today's wording both count a move that plainly goes in every time, and never a move that does something else. The referees were not wrong, and they agree | Nothing of the ruling is changed. The line was the fault: it now reads **"Overtaken by events: ..."**, which says what closed the task and nothing of how it came out |
+| The same, tried two ways | A second referee to read a last-chance move the first saw nothing in: it would not have counted this one (0 of 6). A looser rule at a last moment ("or plainly sets about it"): the cheaper referee then counted a move in which the hero says they stay outside (2 of 4), which would have put them inside against their own words | Neither is in the game |
+| The thing a clock counts down to, told two hours early (a gavel fell in a chapter its plan had named for it; the line under the scene counted down to it for eight scenes more) | A standing rule in the narrator's instructions changed nothing: told early in 2 tellings of 4 with it and 2 of 4 without. Said on the clock's own line in each turn's question ("That has not happened: nothing in this scene shows it happen, or says that it has"), it was told early in none of 6 | On the clock's line, while any time is left (`clock_line` in `game/narrator.py`). The standing rule is not kept |
+| "(last chance)" beside a count of 1 of 2, under a scene in which the hero held both | One move had found both things, and a move earns one step | Not changed. Letting a scene's own telling raise the count by more than one is the door the count once ran ahead through |
+| A thread of nine scenes that came to nothing; one line in the wrong mouth at a climax | Each once, in 43 moves | Not changed: nothing in them points at a rule |
+
 **Not changed, and why.**
 
 - **A scene still closes one chapter and opens the next in a single telling.** It has the

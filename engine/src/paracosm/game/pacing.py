@@ -110,7 +110,7 @@ LAST_CALL = (
 )
 LAST_ASIDE = " It cannot be put off again."
 LAST_CHANCE = " (last chance)"  # in the line under a scene, after the work not done
-OVERTAKEN = "Out of your hands"  # in the same line, before a task that events closed
+OVERTAKEN = "Overtaken by events"  # in the same line, before a task that events closed
 EARNED = (
     "The hero did what the moment asked of them, and the chapter closes on that act: show "
     "what it did, in full. Anything else of the chapter's work that was still undone stays "
@@ -195,10 +195,11 @@ def last_moment(state: CampaignState) -> bool:
 
 def objective_text(objective: Objective) -> str:
     """A counted objective reads "1 of 3 bell clues"; a single task reads "Next: ...". One
-    that events closed keeps its own count, or reads "Out of your hands: ...": never
-    "Done". (It read "Missed", under a scene in which events had just brought the hero to
-    the very place the task named: what events close is not always lost, and is never
-    the player's doing. A story read cold, 24 December 2026.)"""
+    that events closed keeps its own count, or reads "Overtaken by events: ...": never
+    "Done". It says what closed the task and nothing of how it came out, because that is
+    all the game knows. (It read "Missed", and then "Out of your hands", under scenes in
+    which events had just brought the hero to the very place the task named: what events
+    close is not always lost. Two stories read cold, 24 December 2026.)"""
     if objective.total > 1 or objective.counted:
         return f"{objective.done} of {objective.total} {objective.label}"
     if objective.lost:

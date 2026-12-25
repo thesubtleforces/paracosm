@@ -34,6 +34,7 @@ from paracosm.game.narrator import (
     FINALE_PART_WORDS,
     FINALE_WORDS_MAX,
     FINALE_WORDS_MIN,
+    NOT_YET,
     OVERTAKEN_PART_WORDS,
     OVERTAKEN_TURN_WORDS,
     SCENE_TOKENS,
@@ -740,14 +741,18 @@ def test_work_that_events_closed_is_never_shown_as_done() -> None:
     assert [(o.id, o.done, o.lost) for o in last.objectives] == [
         ("lamp_lit", 0, True), ("oil", 1, True), ("door", 1, False),
     ]  # fmt: skip
-    # A single task is said to be out of the player's hands, and a counted one keeps the
-    # count it had: never "Done". ("Missed" was not true of a thing events had just done.)
-    assert objective_text(lamp) == "Out of your hands: relight the lamp"
+    # A single task is said to have been overtaken by events, and a counted one keeps the
+    # count it had: never "Done". The words say what closed it and nothing of how it came
+    # out: "Missed" and "Out of your hands" each stood under a scene in which events had
+    # just brought the hero to the place the task named.
+    assert objective_text(lamp) == "Overtaken by events: relight the lamp"
     assert objective_text(last.objectives[1]) == "1 of 2 cans of oil carried up"
     assert objective_text(last.objectives[2]) == "Done: bar the door"
     assert objective_text(Objective(id="x", label="relight the lamp")) == "Next: relight the lamp"
     # The line under the scene says what was missed, before anything that was done.
-    assert status_line(state).startswith("Chapter 3 of 3 · Out of your hands: relight the lamp · ")
+    assert status_line(state).startswith(
+        "Chapter 3 of 3 · Overtaken by events: relight the lamp · "
+    )
     assert "(last chance)" not in status_line(state)
     # It is kept so in a saved story.
     kept = load_state(dump_state(state)).chapters[2].objectives
@@ -811,6 +816,35 @@ def test_a_player_is_told_when_a_chapters_work_has_one_move_left() -> None:
     for objective in state.chapters[0].objectives:
         objective.done = objective.total
     assert not last_moment(state)
+
+
+def test_what_a_clock_counts_down_to_is_said_to_be_still_to_come() -> None:
+    """In a chapter that its plan had named for the event, a gavel fell in the telling
+    with two hours on the clock, the player said so in their next move, and the line
+    under the scene went on counting down to it for eight scenes more (a story read cold,
+    24 December 2026). A standing rule against it changed nothing: put to the narrator
+    again, that scene told it early in two tellings of four with the rule and in two of
+    four without. Said on the clock's own line it was told early in none of six."""
+    state, hero, res = begun()
+    assert state.clock is not None and state.clock.left == 3
+
+    def clock_said(told: str) -> str:
+        (line,) = [one for one in told.splitlines() if one.startswith("CLOCK: ")]
+        return line
+
+    still_to_come = (
+        f"CLOCK: 3 hours to {state.clock.until}. That has not happened: nothing in this "
+        "scene shows it happen, or says that it has."
+    )
+    assert clock_said(asked(state, hero, res)) == still_to_come
+    # A table of several is told the same.
+    table = party_request(state, SPINE, [(hero, res)], [], budget="pilot", timeout_s=10, meta={})
+    assert clock_said(table.user) == still_to_come
+    # With none left it is due, and nothing says otherwise.
+    state.clock.left = 0
+    assert clock_said(asked(state, hero, res)) == f"CLOCK: 0 hours to {state.clock.until}"
+    # It is not a standing rule: said every turn, beside what the clock reads.
+    assert NOT_YET not in (PROMPTS_DIR / "narrator.md").read_text(encoding="utf-8")
 
 
 def test_the_referee_is_shown_what_the_scene_offered() -> None:
