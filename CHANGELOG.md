@@ -10,6 +10,9 @@ the main changes are listed.
 
 ## 25 December 2026
 
+- `2954c49` A tap in a scene taken in the instant the game stopped (a crash, an update)
+  still answers the story once the game is back. (The scene had shown the act, and the story
+  went on waiting.)
 - `7a5a244` When events close a task before you do it, the line under the scene reads
   "Overtaken by events". (It read "Out of your hands", which was wrong when events had just
   brought you to the very place the task named.) New words to players, for your reading.
