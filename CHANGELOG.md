@@ -10,6 +10,14 @@ the main changes are listed.
 
 ## 25 December 2026
 
+- `f1e87f8` For the maker: paracosm walks try act opens the first directed scene: a woman at
+  a bell rope, and two acts to tap. The scene should show her doing the one you tap. Nobody
+  has seen one play yet. It costs about $2.80 at the vendor ($3.85 at most). Stories keep
+  the scene they have.
+- `f1e87f8` The committed pages carry the content policy's draft words of 24 December (they
+  had not been rebuilt since).
+- `f1e87f8` The vendor's listed price is kept for each scene model apart, and a scene is
+  booked at the price of the model it ran on.
 - `5b7c191` For the maker: the scene you step into is being rebuilt to your answers of 25
   December. It will open at a story's last decision, on the directing kind of scene: each
   side of the choice is a button, the scene shows your hero doing it, and the tap is your
