@@ -37,6 +37,7 @@ from paracosm.game.chronicle import story_lines
 from paracosm.game.models import CampaignState
 from paracosm.game.text import clean_prose, plumbing_in, shorten
 from paracosm.llm.base import LLMRequest, SystemBlock
+from paracosm.media.config import DIRECTED, KEYS, WORLD
 from paracosm.media.prompts import picture_prompt, without_names
 from paracosm.paths import PROMPTS_DIR
 from paracosm.safety.classifier import classify
@@ -47,7 +48,26 @@ MAX_BASE, MAX_MOVE, MAX_CLAUSE, MAX_LABEL, MAX_STILL = 600, 300, 300, 24, 320
 MAX_PROMPT = 1900  # the vendor's model stops reading at about 2,000 characters
 MIN_ACTIONS, MAX_ACTIONS = 2, 4
 MAX_RECORD_LINES = 60
-KEYS, WORLD = "keys", "world"  # the two kinds of scene, by the kind of model that runs them
+# A directed scene (the story's last act). Its moment is told in the same five parts as a
+# world, and each act it offers is a button's words and one sentence for the model. The
+# model's maker: "one actor, one action, one intended outcome per instruction".
+MAX_SUBJECT, MAX_DEED_LABEL, MAX_DOES, MAX_ASKS = 60, 60, 260, 140
+MIN_DEEDS, MAX_DEEDS = 2, 4
+# What keeps a moment waiting for its player. A directing model turns whatever it is told
+# into a story of several acts and plays it by itself; its maker's guide says that to keep
+# the authorship the script is written into the prompt, with the seconds it covers ("from
+# 0 to 15 seconds, the messenger climbs through the fog"). So the wait is the script. The
+# three minutes are the longest the model plays: the wait covers every length a scene has.
+WAITING = (
+    "From 0 to 180 seconds, {subject} stays in place, waiting, and everyone else stays "
+    "where they are, watching."
+)
+# The guide again: a prompt that closes on a fixed frame is read as the steady camera the
+# scene is asked for (``layout``, in the settings), and one that closes otherwise argues
+# with it.
+FRAME_HELD = "The camera holds one fixed, steady frame with everyone whole in it."
+# The same frame, said to a painter: the picture is the scene's first frame as it stands.
+FRAMED_WHOLE = "A steady, level view from a few steps back, everyone whole in a wide frame"
 # A world's parts. Together with the campaign's style they stay inside what the world
 # model reads (2,000 characters) and inside what the picture model is asked (1,400).
 MAX_WHO, MAX_STANDS, MAX_AROUND, MAX_MOVES, MAX_LIGHT = 180, 200, 380, 300, 200
@@ -210,12 +230,88 @@ class World:
         )  # fmt: skip
 
 
-Place = Scene | World
+@dataclass(frozen=True)
+class Deed:
+    """One act a directed scene's player may tap: what its button reads, and the one
+    sentence the scene is told when it is tapped."""
+
+    label: str  # the story's own words for it: "Ring the bell"
+    does: str  # who does what, and what comes of it, with everyone named by their look
+    # Which of a decision's choices this is, for the game alone. It is never shown, and
+    # never sent to the vendor.
+    key: str = ""
+
+
+@dataclass(frozen=True)
+class Moment:
+    """A moment to act in, as a directing model is told of it: an opening shot that waits,
+    and the acts its player may tap. The model builds the shot from one paragraph and one
+    picture, which is its first frame as it stands, and after that takes one sentence at
+    a time for what happens next."""
+
+    kind: ClassVar[str] = DIRECTED
+
+    subject: str  # how the hero is spoken of in every act: "the woman in the grey coat"
+    who: str  # the hero, by their look: "a young woman in a long grey wool coat"
+    stands: str  # how they stand as the moment opens, and what is in their hands
+    around: str  # who and what is with them: everyone an act speaks of is here
+    waits: str  # what moves by itself while the moment waits: small things only
+    light: str  # the light, the weather, the surfaces
+    style: str = ""  # the campaign's own art style, as a sentence
+    asks: str = ""  # the line above the buttons: the decision, as the story put it
+    deeds: tuple[Deed, ...] = ()
+
+    def prompt(self, moving: bool = False, held: Sequence[int] = ()) -> str:
+        """The one paragraph the model builds the opening shot from. It is the same
+        whatever is tapped: what is tapped is told to the model as it plays."""
+        opening = f"{self.style} " if self.style else ""
+        hero = f"{opening}{self.who[:1].upper()}{self.who[1:]} {self.stands}."
+        script = WAITING.format(subject=self.subject)
+        told = [hero, self.around, self.waits, script, self.light, FRAME_HELD]
+        return fit(" ".join(part for part in told if part), MAX_PROMPT)
+
+    @property
+    def still(self) -> str:
+        """What a painter is asked for: the moment as it opens, from the same parts and
+        in the frame the model will hold."""
+        return f"{FRAMED_WHOLE}: {self.who} {self.stands}. {self.around} {self.light}"
+
+    def for_page(self) -> dict[str, Any]:
+        """What the page is handed, for the one case in which it has to build the place
+        itself: the words. How the model is asked for it is the settings' to say."""
+        return {"prompt": self.prompt()}
+
+    def to_tap(self) -> dict[str, Any]:
+        """What the page shows to be tapped, and the sentence it sends for each: the
+        scene's picture goes from its maker straight to the page, so its page is the
+        only one that can tell it anything."""
+        deeds = [{"label": deed.label, "does": deed.does} for deed in self.deeds]
+        return {"asks": self.asks, "deeds": deeds}
+
+    def to_json(self) -> dict[str, Any]:
+        return {**asdict(self), "deeds": [asdict(deed) for deed in self.deeds], "kind": DIRECTED}
+
+    @classmethod
+    def from_json(cls, raw: Mapping[str, Any]) -> Moment:
+        deeds = tuple(
+            Deed(str(deed["label"]), str(deed["does"]), str(deed.get("key") or ""))
+            for deed in raw.get("deeds") or []
+        )
+        return cls(
+            subject=str(raw["subject"]), who=str(raw["who"]), stands=str(raw["stands"]),
+            around=str(raw["around"]), waits=str(raw["waits"]), light=str(raw["light"]),
+            style=str(raw.get("style") or ""), asks=str(raw.get("asks") or ""), deeds=deeds,
+        )  # fmt: skip
+
+
+Place = Scene | World | Moment
 
 
 def place_from_json(raw: Mapping[str, Any]) -> Place:
     """A place as it was kept beside its story, whichever kind it is. One kept before
-    there were two kinds is of the first."""
+    there were kinds is of the first."""
+    if raw.get("kind") == DIRECTED:
+        return Moment.from_json(raw)
     return World.from_json(raw) if raw.get("kind") == WORLD else Scene.from_json(raw)
 
 

@@ -151,7 +151,7 @@ test('inside Telegram’s browser the page stops before its pass is traded, and 
   // where the page was opened, so that its maker can see where scenes play.
   await fireEvent.press(screen.getByTestId('walk-here'));
   await waitFor(() => expect(made.calls.map((c) => c.url.replace('http://game', ''))).toEqual(['/v1/walk/open', '/v1/walk/enter']));
-  expect(made.calls[1].body).toEqual({ token: 'page-token', can: ['keys', 'world'], in: 'telegram' });
+  expect(made.calls[1].body).toEqual({ token: 'page-token', can: ['keys', 'world', 'directed'], in: 'telegram' });
 });
 
 test('in the phone’s own browser nothing is asked first, and nothing is said of where', async () => {
@@ -159,7 +159,7 @@ test('in the phone’s own browser nothing is asked first, and nothing is said o
   await render(<WalkScreen api={made.api} pass={PASS} wait={() => new Promise(() => undefined)} seen={seen(SAFARI)} />);
   await waitFor(() => expect(made.calls.length).toBe(2));
   expect(screen.queryByTestId('walk-out')).toBeNull();
-  expect(made.calls[1].body).toEqual({ token: 'page-token', can: ['keys', 'world'] });
+  expect(made.calls[1].body).toEqual({ token: 'page-token', can: ['keys', 'world', 'directed'] });
 });
 
 test('a browser that cannot receive live video is told so, and is not offered to play', async () => {

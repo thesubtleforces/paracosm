@@ -616,10 +616,19 @@ _V20 = """
 ALTER TABLE walks ADD COLUMN page_did TEXT;
 """
 
+# A scene knows which model it was made for (none: the one the game runs scenes on), so
+# that the maker can try the other kind while stories keep theirs. And a directed scene
+# keeps which of its acts was tapped, and when: the first one told is the one that stands.
+_V21 = """
+ALTER TABLE walks ADD COLUMN model TEXT;
+ALTER TABLE walks ADD COLUMN deed INTEGER;
+ALTER TABLE walks ADD COLUMN deed_at REAL;
+"""
+
 MIGRATIONS: list[tuple[int, str]] = [
     (1, _V1), (2, _V2), (3, _V3), (4, _V4), (5, _V5), (6, _V6), (7, _V7), (8, _V8), (9, _V9),
     (10, _V10), (11, _V11), (12, _V12), (13, _V13), (14, _V14), (15, _V15), (16, _V16),
-    (17, _V17), (18, _V18), (19, _V19), (20, _V20),
+    (17, _V17), (18, _V18), (19, _V19), (20, _V20), (21, _V21),
 ]  # fmt: skip
 
 

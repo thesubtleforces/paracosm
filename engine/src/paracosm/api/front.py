@@ -554,10 +554,11 @@ class AppFrontend:
     # -- the page of a scene being stepped into ------------------------------------------------
 
     def walk(self, step: str, body: Mapping[str, Any], bearer: str = "") -> dict[str, Any]:
-        """One of the four things a scene's page asks: to trade its pass, to begin, to say
-        it is still there, to say it has left. The page is nobody's session. What it
-        holds is a pass, then the token the pass was traded for; a page that is leaving
-        cannot set a header, so the token may also come in the body."""
+        """One of the five things a scene's page asks: to trade its pass, to begin, to say
+        it is still there, to say which act of a directed scene was tapped, to say it has
+        left. The page is nobody's session. What it holds is a pass, then the token the
+        pass was traded for; a page that is leaving cannot set a header, so the token may
+        also come in the body."""
         walks = self.engine.walks
         if walks is None:
             raise Refused(404, "not_found", "there is nothing at that address")
@@ -582,6 +583,10 @@ class AppFrontend:
                     body.get("did"),
                 )  # fmt: skip
                 return beating
+            if step == "act":
+                # ``deed``: which of the scene's acts, by its place in the list it was given.
+                acted: dict[str, Any] = walks.act(token, body.get("deed"))
+                return acted
             left: dict[str, Any] = walks.leave(
                 token, body.get("at"), body.get("why"), body.get("did")
             )

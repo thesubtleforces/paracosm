@@ -37,11 +37,11 @@ import {
   clock,
   codeOf,
   compose,
+  isBuilt,
   isPicture,
-  isWorld,
   type ModelSays,
+  type OpenedBuilt,
   type OpenedKeys,
-  type OpenedWorld,
   passFrom,
   readModel,
   SAYS_NOTHING,
@@ -145,8 +145,9 @@ export default function WalkScreen(props: WalkProps) {
   const [again, setAgain] = useState(false);
   const [where, setWhere] = useState('');
   const [round, setRound] = useState(0);
-  // A world has a screen of its own: once the pass is traded for one, that screen has it.
-  const [world, setWorld] = useState<OpenedWorld | null>(null);
+  // A place built at the model's maker (a world, a directed scene) has a screen of its
+  // own: once the pass is traded for one, that screen has it.
+  const [world, setWorld] = useState<OpenedBuilt | null>(null);
   // Asked first, inside another app's browser: nothing is traded or started while it is up.
   const [door, setDoor] = useState<Door | null>(null);
   const [copied, setCopied] = useState<'' | 'yes' | 'no'>('');
@@ -290,7 +291,7 @@ export default function WalkScreen(props: WalkProps) {
         }
         try {
           const traded = await api.walkOpen(secret);
-          if (isWorld(traded)) {
+          if (isBuilt(traded)) {
             if (here) setWorld(traded);
             return;
           }

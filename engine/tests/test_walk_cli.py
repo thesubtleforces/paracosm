@@ -15,7 +15,7 @@ from paracosm.clock import FakeClock
 from paracosm.config import load_config
 from paracosm.media.fal import KEY_ENV as FAL_KEY_ENV
 from paracosm.media.reactor import KEY_ENV, Reactor
-from paracosm.media.reactor_standin import KEY, Vendor
+from paracosm.media.reactor_standin import DIRECTOR, KEY, Vendor
 from paracosm.media.walk import READY, _hash
 from test_appstore import Asked
 
@@ -47,8 +47,9 @@ class Terminal:
         monkeypatch.delenv(KEY_ENV, raising=False)
 
     def run(
-        self, action: str = "status", *answers: str, again: bool = False, count: int | None = None
-    ) -> tuple[int, str]:
+        self, action: str = "status", *answers: str, again: bool = False,
+        count: int | str | None = None,
+    ) -> tuple[int, str]:  # fmt: skip
         self.person = Asked(*answers)
         asked = argparse.Namespace(action=action, again=again, count=count)
         code = self.cli.cmd_walks(asked, self.svc)
@@ -74,7 +75,7 @@ def terminal(
     pages = tmp_path / "pages"
     pages.mkdir(exist_ok=True)
     (pages / "index.html").write_text("<html></html>")
-    (pages / "can.json").write_text('{"walk": ["keys", "world"]}')
+    (pages / "can.json").write_text('{"walk": ["keys", "world", "directed"]}')
     address = f'site = "{site}"\n' if site else ""
     path.write_text(f'[access]\n{access}\n[api]\npages = "{pages}"\n{address}')
     monkeypatch.delenv(FAL_KEY_ENV, raising=False)
@@ -197,6 +198,78 @@ def test_the_maker_is_given_one_link_to_tap(desk: Terminal) -> None:
     assert "Open it in your phone's own browser" in whole and "half a minute to build" in whole
     assert "the page stops there, before anything is started" in whole
     assert "`paracosm walks try photo` opens the same place like a photograph" in whole
+
+
+def test_the_maker_may_try_the_directed_scene_while_stories_keep_theirs(desk: Terminal) -> None:
+    desk.run("on", KEY)
+    desk.restart()
+    desk.vendor.prices[DIRECTOR] = "0.0400"
+    code, said = desk.run("try", count="act")
+    assert code == 0, said
+    whole = " ".join(said.split())
+    # Its own half is run first, on its own model, and booked at that model's own price,
+    # which was read from the vendor's list as the command began.
+    assert "  yes  the scene was told to build its world" in said
+    started = next(body for body in desk.vendor.sent if "extra_configs" in body)
+    told = json.loads(started["extra_configs"]["starting_input"])["commands"][0]["data"]
+    assert told["layout"] == "Stable" and "perspective" not in told
+    assert "From 0 to 180 seconds, the woman in the grey coat stays in place" in told["prompt"]
+    run: Any = desk.svc.db.query_one("SELECT * FROM vendor_runs")
+    assert run["model"] == DIRECTOR and run["what"] == "rehearsal"
+    assert run["cost_usd"] == pytest.approx(run["seconds"] * 0.04)
+    assert desk.svc.db.kv_get(f"walk.price:{DIRECTOR}").startswith("0.04|")
+    # The link opens a scene made for that model, and the words say what to look for.
+    row: Any = desk.svc.db.query_one("SELECT * FROM walks")
+    assert (row["model"], row["means"], row["cap_seconds"]) == (DIRECTOR, "maker", 65)
+    assert "a woman at a bell rope, and two acts to choose between" in whole
+    assert (
+        "The moment waits 45 seconds for your tap, and the act is left 20 seconds to play" in whole
+    )
+    assert "about $3.20 at the vendor, and $4.40 at most" in whole
+    assert "Nobody has seen one of these play yet, so say what you saw" in whole
+    assert "like a photograph" not in whole and "It plays for" not in whole
+    # The scene stories are given is as it was, and so is trying it.
+    code, plain = desk.run("try")
+    assert code == 0 and "about $2.92 at the vendor" in " ".join(plain.split())
+    newest: Any = desk.svc.db.query_one("SELECT * FROM walks ORDER BY created_at DESC, rowid DESC")
+    assert newest["model"] == "reactor/happy-oyster-adventure"
+
+
+def test_opening_scenes_keeps_the_vendors_price_for_the_model_scenes_run_on(desk: Terminal) -> None:
+    from paracosm.media.config import load_media
+    from paracosm.media.walk import standing
+
+    desk.vendor.prices["reactor/happy-oyster-adventure"] = "0.0300"
+    code, said = desk.run("on", KEY)
+    assert code == 0 and "a second of a scene at $0.0300" in " ".join(said.split())
+    media = load_media()
+    assert standing(desk.svc.db, desk.svc.clock, media.walk)["price"] == 0.03
+    # It is that model's price and no other's: the directed scene keeps its own figure.
+    assert standing(desk.svc.db, desk.svc.clock, media.act)["price"] == 0.035
+
+
+def test_the_command_takes_a_number_for_the_pilot_and_two_words_for_a_try() -> None:
+    from paracosm.admin.cli import _walks_extra
+
+    assert _walks_extra("act") == "act" and _walks_extra("photo") == "photo"
+    assert _walks_extra("2") == 2
+    with pytest.raises(ValueError):
+        _walks_extra("acts")
+
+
+def test_a_directed_scene_is_not_tried_on_pages_that_cannot_show_one(
+    tmp_path: Path, home: Path, clock: FakeClock, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    desk, svc = terminal(tmp_path, home, clock, monkeypatch, capsys, SITE)
+    (tmp_path / "pages" / "can.json").write_text('{"walk": ["keys", "world"]}')
+    desk.run("on", KEY)
+    desk.restart()
+    code, said = desk.run("try", count="act")
+    assert code == 1 and "No scene to try yet" in said and "Nothing was started" in said
+    assert not desk.vendor.sessions and svc.db.query("SELECT 1 FROM walks") == []
+    assert desk.run("try")[0] == 0  # the scene those pages can show is tried as ever
+    svc.close()
 
 
 def test_trying_a_scene_runs_the_games_own_half_first_and_books_it(desk: Terminal) -> None:

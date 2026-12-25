@@ -1,6 +1,11 @@
 /**
- * A world being stepped into: the last place of a finished story, built once by a world
- * model and then walked, looked about and acted in for a minute.
+ * A place being stepped into, built once at the model's maker. There are two kinds.
+ *
+ * A *world* is the last place of a finished story, walked, looked about and acted in for a
+ * minute. A *directed* scene is a moment that waits: it shows the acts its player may
+ * choose between, and a tap shows the scene doing the one that was tapped. The game is
+ * told of the tap first, and it is the game's answer that the scene is then told. Nothing
+ * is steered there, and no clock is shown: the moment waits as long as the game lets it.
  *
  * The page it is on has already traded its pass (src/app/walk.tsx). Here it waits its
  * turn if every place is taken, joins the scene the game has started, waits the half
@@ -9,7 +14,8 @@
  * decide: when the scene begins to count, when it ends, and whether anything is taken for
  * it. The page shows the picture, steers it, and says that it is still here.
  *
- * Nothing seen here changes the story.
+ * Nothing seen here changes the story: where a tap matters to one, it is the tap the game
+ * was told of that does, and never the picture.
  */
 
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -34,18 +40,20 @@ import {
   gazeFrom,
   gazeOfKeys,
   isLookKey,
+  isDirected,
   isMoveKey,
   isPicture,
   JUMP,
   keyOf,
   listedFrom,
   nothingDone,
-  type OpenedWorld,
+  type OpenedBuilt,
   sentAs,
   SPRINT,
   type Step,
   STEPS,
   stoppedAt,
+  tapFrom,
   verbLabel,
   verbsFrom,
   type Way,
@@ -70,10 +78,11 @@ const TIMING: WorldTiming = {
 const MOST_WAITS = 150; // about ten minutes in the line
 
 const DID_NOT_START = 'The scene did not start. Nothing was taken for it.';
+const NO_ACTS = 'This scene cannot be played on this page. Nothing was started, and nothing was taken for it.';
 const NOT_HERE = 'This page opens from the game. Tap “Step inside” there, and it brings you back here.';
 
 export type WalkWorldProps = {
-  opened: OpenedWorld;
+  opened: OpenedBuilt;
   api: Api;
   wait: (ms: number) => Promise<void>;
   timing?: Partial<WorldTiming>;
@@ -102,7 +111,14 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
   const [round, setRound] = useState(0);
   const [verbs, setVerbs] = useState<string[]>([]);
   // The one thing to do there, if this world has such a thing.
-  const aim = useMemo(() => aimFrom(opened.aim), [opened.aim]);
+  const aim = useMemo(() => (isDirected(opened) ? null : aimFrom(opened.aim)), [opened]);
+  // A directed scene: what it puts to its player, the act that stands once one is tapped,
+  // and whether the scene took the sentence for it.
+  const directed = isDirected(opened);
+  const tap = useMemo(() => (isDirected(opened) ? tapFrom(opened.tap) : null), [opened]);
+  const [chosen, setChosen] = useState<number | null>(null);
+  const [shown, setShown] = useState<'' | 'yes' | 'no'>('');
+  const choice = useRef<number | null>(null);
   // A phone on its side has room between its two sticks for the world's own actions, and
   // shows the picture nearly twice as large. Upright, they go above the sticks.
   const screen = useWindowDimensions();
@@ -175,6 +191,34 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
       .catch(() => undefined);
   }, [api, go, opened.seconds, opened.token, reach]);
 
+  /**
+   * One of a directed scene's acts was tapped. The game is told first, and the act it
+   * answers with is the one that stands: only then is the scene told, in that act's own
+   * sentence. The scene is then left as long as the game says the act has to play.
+   */
+  const choose = useCallback(
+    async (index: number) => {
+      if (!tap || choice.current !== null) return;
+      choice.current = index;
+      setChosen(index);
+      try {
+        const answer = await api.walkAct(opened.token, index);
+        choice.current = answer.deed;
+        setChosen(answer.deed);
+        endsAt.current = Date.now() + answer.left * 1000;
+        const took = await traveller.current?.direct(tap.deeds[answer.deed].does);
+        setShown(took === false ? 'no' : 'yes');
+      } catch (error) {
+        // The game did not take it, so nothing was chosen. A scene that is over says so;
+        // any other trouble puts the acts back to be tapped again.
+        choice.current = null;
+        setChosen(null);
+        if (error instanceof ApiError && error.status === 410) void leave();
+      }
+    },
+    [api, leave, opened.token, tap],
+  );
+
   // -- waiting for a place, joining the scene, its world being built ------------------------------
 
   useEffect(() => {
@@ -182,6 +226,11 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
     (async () => {
       if (!CAN_TRAVEL && !tested) {
         stop('A scene opens in your browser, from the link the game gives you.');
+        return;
+      }
+      if (directed && !tap) {
+        // Said before anything is asked for: a scene with nothing to tap is not begun.
+        stop(NO_ACTS);
         return;
       }
       try {
@@ -263,7 +312,7 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
     return () => {
       here = false;
     };
-  }, [api, becameLive, go, inside, leave, opened, reach, round, stop, tested, wait]);
+  }, [api, becameLive, directed, go, inside, leave, opened, reach, round, stop, tap, tested, wait]);
 
   // -- still here, and how long is left -----------------------------------------------------------
 
@@ -455,10 +504,59 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
     </View>
   ) : null;
 
+  // A directed scene's own face: what it asks, its acts to tap, and then the act that
+  // stands. There are no sticks and no clock.
+  const deed = tap && chosen !== null ? tap.deeds[chosen] : null;
+  const moment = tap ? (
+    <View style={styles.hud} pointerEvents="box-none">
+      <View pointerEvents="box-none">
+        <View style={[styles.top, styles.topEnd]} pointerEvents="box-none">
+          <Pressable testID="walk-leave" accessibilityRole="button" onPress={() => void leave()}>
+            <Text style={styles.pill}>Leave</Text>
+          </Pressable>
+        </View>
+        {wide || Platform.OS !== 'web' ? null : (
+          <Text testID="walk-turn" style={styles.hint}>
+            Turn your phone on its side for a bigger picture.
+          </Text>
+        )}
+      </View>
+      <View style={styles.deeds} pointerEvents="box-none">
+        {deed ? (
+          <Text testID="walk-chosen" style={styles.aim}>
+            {shown === 'no' ? `${deed.label}. The scene could not show it.` : deed.label}
+          </Text>
+        ) : (
+          <>
+            {tap.asks ? (
+              <Text testID="walk-asks" style={styles.aim}>
+                {tap.asks}
+              </Text>
+            ) : null}
+            <View style={wide ? styles.deedsWide : styles.deedsTall} pointerEvents="box-none">
+              {tap.deeds.map((one, index) => (
+                <Pressable
+                  key={one.label}
+                  testID={`walk-deed-${index}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={one.label}
+                  onPress={() => void choose(index)}
+                  style={({ pressed }) => [styles.deed, pressed && styles.deedDown]}>
+                  <Text style={styles.deedWords}>{one.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </>
+        )}
+      </View>
+    </View>
+  ) : null;
+
   return (
     <View style={styles.stage}>
       {picture}
-      {phase === 'live' ? (
+      {phase === 'live' && moment ? moment : null}
+      {phase === 'live' && !moment ? (
         <View style={styles.hud} pointerEvents="box-none">
           <View pointerEvents="box-none">
             <View style={styles.top} pointerEvents="box-none">
@@ -516,21 +614,37 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
             {phase === 'connecting' ? <Busy label="Finding the place" /> : null}
             {phase === 'building' ? (
               <>
-                <Busy label="Building your world" />
+                <Busy label={directed ? 'Setting the scene' : 'Building your world'} />
                 <Body testID="walk-status">
-                  It is made for you, from your story’s last place. This takes about half a minute.
+                  {directed
+                    ? 'The moment is being made for you. This takes about half a minute.'
+                    : 'It is made for you, from your story’s last place. This takes about half a minute.'}
                 </Body>
                 {aim ? <Muted testID="walk-aim-soon">When it opens: {aim.line}</Muted> : null}
+                {tap?.asks ? <Muted testID="walk-asks-soon">When it opens: {tap.asks}</Muted> : null}
               </>
             ) : null}
             {phase === 'opening' ? (
               <>
                 <Busy label="Opening it" />
-                <Body testID="walk-status">Your world is built. Its picture is on the way.</Body>
+                <Body testID="walk-status">
+                  {directed ? 'The scene is set. Its picture is on the way.' : 'Your world is built. Its picture is on the way.'}
+                </Body>
                 {aim ? <Muted testID="walk-aim-soon">When it opens: {aim.line}</Muted> : null}
+                {tap?.asks ? <Muted testID="walk-asks-soon">When it opens: {tap.asks}</Muted> : null}
               </>
             ) : null}
-            {phase === 'over' ? (
+            {phase === 'over' && directed ? (
+              <>
+                <Title>You are back</Title>
+                <Body testID="walk-status">
+                  {deed
+                    ? `You chose: ${deed.label}. You can close this page.`
+                    : 'The moment went by, and nothing was chosen. You can close this page.'}
+                </Body>
+              </>
+            ) : null}
+            {phase === 'over' && !directed ? (
               <>
                 <Title>You are back</Title>
                 <Body testID="walk-status">
@@ -571,6 +685,26 @@ const styles = StyleSheet.create({
   stage: { flex: 1, backgroundColor: '#000' },
   hud: { ...FILL, justifyContent: 'space-between', padding: Spacing.three },
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  topEnd: { justifyContent: 'flex-end' },
+  // A directed scene's acts: stacked under the picture's middle on an upright phone, and
+  // side by side along the bottom of one on its side. Each is large enough for a thumb.
+  deeds: { gap: Spacing.three, alignItems: 'center' },
+  deedsTall: { alignSelf: 'stretch', gap: Spacing.two },
+  deedsWide: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.three, justifyContent: 'center' },
+  deed: {
+    minHeight: 56,
+    minWidth: 160,
+    paddingVertical: Spacing.three,
+    paddingHorizontal: Spacing.four,
+    borderRadius: 16,
+    backgroundColor: 'rgba(18,20,27,0.82)',
+    borderWidth: 1,
+    borderColor: Colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deedDown: { backgroundColor: 'rgba(18,20,27,0.96)' },
+  deedWords: { color: Colors.text, fontFamily: Fonts.sansBold, fontSize: 18, textAlign: 'center' },
   pill: {
     color: Colors.text,
     backgroundColor: 'rgba(18,20,27,0.72)',

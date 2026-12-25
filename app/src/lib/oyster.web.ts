@@ -15,6 +15,10 @@
  * joins, the page builds it itself, the way the vendor's example does. It says which
  * happened, so that the game's maker can see it.
  *
+ * A directed scene (the same maker's other kind) is joined the same way, in the kit's
+ * directing mode. It is not steered: it plays its opening shot, and is told what happens
+ * next one sentence at a time, when its player taps an act.
+ *
  * Leaving closes this page's connection only. Ending the scene is the engine's to do.
  *
  * The kit is imported here in the ordinary way, and not asked for only when it is needed.
@@ -27,7 +31,7 @@
 import { HappyOysterModel } from '@reactor-models/happy-oyster';
 
 import type { Traveller, WorldNeeds } from './oyster';
-import { BUILT_BY_PAGE, refusalCode } from './walk';
+import { BUILT_BY_PAGE, type MomentWords, refusalCode, type WorldWords } from './walk';
 
 export type { Traveller, WorldGo, WorldNeeds, WorldWatch } from './oyster';
 
@@ -51,11 +55,22 @@ function codeIn(trouble: unknown): string {
   return typeof found === 'string' || typeof found === 'number' ? String(found) : '';
 }
 
+/** Whether these are a directed scene's words: it is asked for how it is filmed. */
+function isMoment(words: WorldWords | MomentWords): words is MomentWords {
+  return 'layout' in words;
+}
+
+/** One of the words the model's maker knows, or none: nothing else is ever sent. */
+function oneOf<T extends string>(said: string, known: readonly T[]): T | undefined {
+  return known.find((one) => one === said);
+}
+
 export async function travel(needs: WorldNeeds): Promise<Traveller> {
   if (needs.go.standin) return standIn(needs);
   const { go, words, watch } = needs;
+  const directed = isMoment(words);
   const model = new HappyOysterModel({
-    mode: 'adventure',
+    mode: directed ? 'directing' : 'adventure',
     videoElement: needs.video as HTMLVideoElement,
     logLevel: 'off',
   });
@@ -94,11 +109,21 @@ export async function travel(needs: WorldNeeds): Promise<Traveller> {
     // The model knows of no world: the word the engine sent with the scene was not taken.
     watch.onTrouble(BUILT_BY_PAGE);
     const picture = await needs.still();
-    await model.createWorld({
-      prompt: words.prompt,
-      perspective: words.perspective === 'first_person' ? 'first_person' : 'third_person',
-      firstFrameImage: picture,
-    });
+    // Each kind is asked for in its own way, as the engine asks (media/walk.py, asked_of).
+    const asked = isMoment(words)
+      ? {
+          prompt: words.prompt,
+          layout: oneOf(words.layout, ['Stable', 'Fast'] as const),
+          narrative: oneOf(words.narrative, ['Calm', 'Dramatic', 'Normal'] as const),
+          resolution: oneOf(words.resolution, ['480p', '720p'] as const),
+          firstFrameImage: picture,
+        }
+      : {
+          prompt: words.prompt,
+          perspective: words.perspective === 'first_person' ? ('first_person' as const) : ('third_person' as const),
+          firstFrameImage: picture,
+        };
+    await model.createWorld(asked as Parameters<typeof model.createWorld>[0]);
   } else if (world.phase !== 'ready' && world.phase !== 'traveling') {
     await built(model);
   }
@@ -124,6 +149,18 @@ export async function travel(needs: WorldNeeds): Promise<Traveller> {
       }, ACT_FOR);
     },
     rest: () => void model.stop().catch(() => undefined),
+    direct: async (sentence) => {
+      // The scene takes a sentence or it does not, and says so. One it will not take is
+      // said with its own short code, as a press that does nothing is.
+      try {
+        const taken = await model.instruct(sentence);
+        if (!taken.accepted) watch.onRefused(refusalCode('NOT_ACCEPTED'));
+        return taken.accepted;
+      } catch (refused) {
+        watch.onRefused(refusalCode(codeIn(refused)));
+        return false;
+      }
+    },
     leave: async () => {
       over = true;
       if (acting) clearTimeout(acting);
@@ -190,6 +227,7 @@ async function standIn({ video, words, watch }: WorldNeeds): Promise<Traveller> 
   canvas.height = 360;
   const pen = canvas.getContext('2d');
   let held = { way: 'None', gaze: 'None', action: 'None' };
+  let told = '';
   let frame = 0;
   const draw = () => {
     if (!pen) return;
@@ -203,14 +241,18 @@ async function standIn({ video, words, watch }: WorldNeeds): Promise<Traveller> 
     pen.fillText('A stand-in world', 24, 40);
     pen.font = '14px sans-serif';
     pen.fillText(words.prompt.slice(0, 70), 24, 70);
-    pen.fillText(`walk ${held.way} · look ${held.gaze} · ${held.action}`, 24, 100);
+    if (isMoment(words)) pen.fillText(told ? `told: ${told.slice(0, 64)}` : 'waiting to be told', 24, 100);
+    else pen.fillText(`walk ${held.way} · look ${held.gaze} · ${held.action}`, 24, 100);
   };
   draw();
   const drawing = setInterval(draw, 100);
   element.srcObject = canvas.captureStream(10);
   void element.play?.().catch(() => undefined);
-  // What a real world lists, in the spelling it lists it in.
-  const offered = setTimeout(() => watch.onVerbs(['dash', 'jump', 'crouch', 'attack', 'open_close_door']), 400);
+  // What a real world lists, in the spelling it lists it in. A directed scene lists nothing.
+  const offered = setTimeout(
+    () => watch.onVerbs(isMoment(words) ? [] : ['dash', 'jump', 'crouch', 'attack', 'open_close_door']),
+    400,
+  );
   return {
     steer: (way, gaze) => {
       held = { ...held, way, gaze };
@@ -224,6 +266,11 @@ async function standIn({ video, words, watch }: WorldNeeds): Promise<Traveller> 
     rest: () => {
       held = { way: 'None', gaze: 'None', action: 'None' };
       said.push(['rest']);
+    },
+    direct: async (sentence) => {
+      told = sentence;
+      said.push(['direct', sentence]);
+      return true;
     },
     leave: async () => {
       clearInterval(drawing);

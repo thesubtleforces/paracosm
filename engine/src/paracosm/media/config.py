@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import tomllib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -44,6 +44,20 @@ class Piece:
         }
 
 
+KEYS, WORLD, DIRECTED = "keys", "world", "directed"  # the kinds of scene, by their model
+BUILT = (WORLD, DIRECTED)
+# The directed scene's model, and what a second of it is booked at when the vendor's own
+# list cannot be read: HappyOyster Directing, as the vendor listed it on 25 Dec 2026.
+ACT_MODEL, ACT_USD = "reactor/happy-oyster-director", 0.035
+
+
+def kind_of(model: str) -> str:
+    """What kind of scene a model runs, from its name."""
+    if "happy-oyster-director" in model:
+        return DIRECTED
+    return WORLD if "happy-oyster" in model else KEYS
+
+
 @dataclass(frozen=True)
 class WalkConfig:
     """A scene a player steps into: which model runs it, for how long, and what bounds it."""
@@ -62,6 +76,14 @@ class WalkConfig:
     usd_per_second: float = 0.0278  # booked when the vendor's own list cannot be read
     daily_usd: float = 30.0  # more than this on scenes in a day rests them until tomorrow
     keep_days: int = 7  # a scene made ready and never opened is let go after this long
+    # A directed scene alone (the story's last act). Its moment waits this long for one of
+    # its acts to be tapped, and an act tapped is left this long to play: ``seconds`` is
+    # the two together. And how its world is asked for, in the model maker's own words.
+    wait_seconds: int = 45
+    act_seconds: int = 20
+    layout: str = "Stable"  # how the camera moves: Stable | Fast
+    narrative: str = "Normal"  # how the telling is pitched: Calm | Normal | Dramatic
+    resolution: str = "720p"  # 480p | 720p
 
     @property
     def longest(self) -> int:
@@ -70,17 +92,31 @@ class WalkConfig:
 
     @property
     def kind(self) -> str:
-        """Which kind of model runs scenes: "world" for one that builds a place once and
-        lets it be travelled (HappyOyster), "keys" for one that keeps a picture moving by
-        its words (LingBot). The two are told of a place differently, started differently
-        and steered differently, and everything that differs asks this."""
-        return "world" if "happy-oyster" in self.model else "keys"
+        """Which kind of model runs scenes: "directed" for one that plays a moment and
+        is steered by sentences (HappyOyster Directing), "world" for one that builds a
+        place once and lets it be travelled (HappyOyster Adventure), "keys" for one that
+        keeps a picture moving by its words (LingBot). They are told of a place
+        differently, started differently and steered differently, and everything that
+        differs asks this."""
+        return kind_of(self.model)
+
+    @property
+    def built(self) -> bool:
+        """Whether the model builds its place once, from one paragraph and one picture,
+        before anything plays (a world, a directed scene). Its picture then goes from the
+        model's maker straight to the page, the vendor keeps no recording of it, and the
+        half minute of building is on the vendor's clock."""
+        return self.kind in BUILT
 
     @property
     def usual(self) -> int:
         """About how long a scene that plays is held at the vendor, for saying what one
-        costs. A world is built on the vendor's clock, after its page has joined."""
-        return self.seconds + (self.build_seconds if self.kind == "world" else 15)
+        costs. A place that is built is built on the vendor's clock, after its page has
+        joined. A directed scene is over once its act has played: its player is taken to
+        choose in about a third of the time the moment would wait."""
+        if self.kind == DIRECTED:
+            return self.build_seconds + self.wait_seconds // 3 + self.act_seconds
+        return self.seconds + (self.build_seconds if self.built else 15)
 
 
 @dataclass(frozen=True)
@@ -109,7 +145,15 @@ class MediaConfig:
     # Where a made file may be fetched from to be kept: the vendor's own file hosts.
     keep_from: tuple[str, ...] = ("fal.media",)
     walk: WalkConfig = field(default_factory=WalkConfig)
+    act: WalkConfig = field(default_factory=lambda: _walk({"model": ACT_MODEL}))
     steered: SteeredConfig = field(default_factory=SteeredConfig)
+
+    def walk_on(self, model: str | None) -> WalkConfig:
+        """The settings a scene runs under: the game's own, unless it was made for the
+        directed scene's model, or for some other model the game ran scenes on once."""
+        if not model or model == self.walk.model:
+            return self.walk
+        return self.act if model == self.act.model else replace(self.walk, model=model)
 
     def piece(self, name: str) -> Piece | None:
         return self.images.get(name) or self.clips.get(name) or self.voices.get(name)
@@ -147,6 +191,8 @@ def load_media(path: Path | None = None) -> MediaConfig:
             )
         return found
 
+    walk = dict(raw.get("walk") or {})
+    act = dict(walk.get("act") or {})
     return MediaConfig(
         images=pieces("images"),
         clips=pieces("clips"),
@@ -155,7 +201,11 @@ def load_media(path: Path | None = None) -> MediaConfig:
         expire_seconds=int(defaults.get("expire_seconds", 86_400)),
         daily_usd=float(defaults.get("daily_usd", 5.0)),
         keep_from=tuple(str(host).lower() for host in defaults.get("keep_from", ["fal.media"])),
-        walk=_walk(dict(raw.get("walk") or {})),
+        walk=_walk(walk),
+        # The directed scene's own settings: the scene's, with whatever ``[walk.act]``
+        # says in their place. It runs on its own model, so that the maker can try one
+        # while stories keep the scene they have.
+        act=_walk({**walk, "model": ACT_MODEL, "usd_per_second": ACT_USD, **act}),
         steered=_steered(dict(raw.get("steered") or {})),
     )
 
@@ -183,12 +233,26 @@ def _walk(raw: dict[str, Any]) -> WalkConfig:
     def whole(name: str, least: int, most: int) -> int:
         return max(least, min(most, int(raw.get(name, getattr(base, name)))))
 
+    def one_of(name: str, known: tuple[str, ...]) -> str:
+        said = str(raw.get(name, getattr(base, name)))
+        return said if said in known else str(getattr(base, name))
+
     model = str(raw.get("model", base.model))
-    world = "happy-oyster" in model
+    kind = kind_of(model)
+    # A directed scene is as long as its moment may wait and its act may play, and no
+    # other length is set for it. Its maker lets one run three minutes at most.
+    wait, act = whole("wait_seconds", 10, 120), whole("act_seconds", 8, 60)
     return WalkConfig(
         model=model,
         # A world's maker lets one be travelled for two minutes at most.
-        seconds=whole("seconds", 30, 120 if world else 180),
+        seconds=wait + act
+        if kind == DIRECTED
+        else whole("seconds", 30, 120 if kind == WORLD else 180),
+        wait_seconds=wait,
+        act_seconds=act,
+        layout=one_of("layout", ("Stable", "Fast")),
+        narrative=one_of("narrative", ("Calm", "Normal", "Dramatic")),
+        resolution=one_of("resolution", ("480p", "720p")),
         attach_seconds=whole("attach_seconds", 15, 240),
         record_seconds=whole("record_seconds", 0, 60),
         grace_seconds=whole("grace_seconds", 10, 120),

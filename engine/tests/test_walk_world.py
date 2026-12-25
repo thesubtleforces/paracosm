@@ -518,7 +518,7 @@ def test_the_web_build_says_which_kinds_of_scene_its_page_can_show(tmp_path: Pat
         (tmp_path / "can.json").write_text(junk)
         assert pages_show(tmp_path) == {"keys"}
     # A game that serves no pages of its own cannot look: nothing is held back.
-    assert pages_show(None) == both
+    assert pages_show(None) == both | {"directed"}
     assert pages_folder({"pages": ""}) is None and pages_folder({"pages": "  "}) is None
     assert pages_folder({"pages": str(tmp_path)}) == tmp_path
     assert pages_folder({}) is not None  # the build that ships with the game

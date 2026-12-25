@@ -40,13 +40,102 @@ What that changes:
 | What decides the story | Nothing in the scene | The button that was tapped, which the page tells the game: never what the picture showed, which the game cannot see. A scene that drops mid-act has still been answered; one that never opened has decided nothing |
 | How it ends | When its minute is up | A few seconds after the act has played |
 
-**Steps.** A directed scene the maker can try by itself, with a ready-made place and two
-acts (`paracosm walks try`), so that how it feels is known before a story is built on
-it: the last scene was built without anyone seeing one. Then the story's last decision.
-Then money, limits and the daily count for the new model.
+**Steps.** A directed scene the maker can try by itself, with a ready-made moment and two
+acts (`paracosm walks try act`), so that how it feels is known before a story is built on
+it: the last scene was built without anyone seeing one. **That step is built** (25
+December), and is the section below. Then the story's last decision. Then money, limits
+and the daily count for the new model.
 
-**Not known until it is tried on a phone:** how soon after a tap the scene shows the
-act, how closely it follows the sentence, and how long an act should be left to play.
+**Not known until it is tried on a phone:** whether the moment waits for the tap, how
+soon after a tap the scene shows the act, how closely it follows the sentence, and how
+long an act should be left to play.
+
+## A directed scene, for the maker to try (25 December 2026)
+
+`paracosm walks try act` opens one. Stories keep the scene they have: the directed scene
+runs on its own model (`[walk.act]` in `config/media.toml`), and a scene knows which
+model it was made for. **Nothing of it has been seen to play.** It was built from the
+vendor's own pages and its published list of commands, and everything below was run
+against stand-ins.
+
+**What the model is.** HappyOyster Directing builds a place once, from one paragraph and
+one picture, as the world model does. The picture is the scene's first frame as it
+stands. Then it plays by itself, and takes a sentence at a time for what happens next.
+Its maker says it turns whatever it is told into a story of several acts, and that to
+keep the authorship the script is written into the paragraph, with the seconds it covers.
+
+**What it is told** (`Moment` in `media/walk_scene.py`):
+
+| Part | Who writes it | The test moment's |
+| --- | --- | --- |
+| The style, the hero by their look, how they stand | The place's own words | "A young woman … in a long grey wool coat … stands on the plank floor of an open timber bell tower with both hands closed on the thick bell rope" |
+| Who and what is with them: everything an act speaks of | The place's own words | The bell above her, the crowd in the square |
+| What moves by itself while it waits: small things only | The place's own words | Chimney smoke, drops from the bell's rim, her breath |
+| **The wait** | Code, in the maker's own form | "From 0 to 180 seconds, the woman in the grey coat stays in place, waiting, and everyone else stays where they are, watching." |
+| The light | The place's own words | |
+| **The camera** | Code | "The camera holds one fixed, steady frame with everyone whole in it." |
+
+It is asked for with a steady camera (`layout = "Stable"`), an ordinary telling
+(`narrative = "Normal"`) and at 720p. The test moment's picture was drawn for it by the
+game's own painter, and its words say what that picture shows and nothing it does not.
+
+**An act** is a button's words and one sentence, in the maker's rule of one actor, one
+action and one outcome: "Ring the bell" sends "The woman in the grey coat hauls down hard
+on the rope with both hands: the great bronze bell swings wide and rings, and the
+meltwater along its rim flies off in a bright spray." The hero is named in every act as
+the opening paragraph named them.
+
+**What the player sees.** The page is the world's page, with no sticks and no clock. Once
+the picture is open it shows what the moment asks ("The rope is in your hands. Ring the
+bell, or leave it silent?") and a large button for each act. After a tap the buttons go,
+the chosen act is named, and the scene is left to play it. Then: "You chose: Ring the
+bell."
+
+**A tap, in order.**
+
+1. The page tells the game which act was tapped (`POST /v1/walk/act`, by its place in the
+   list). The first one told is the one that stands; a second is answered with the first.
+2. The game writes it down and gives the scene as long as an act takes to play.
+3. Only then does the page tell the scene, in the sentence of the act that stands. The
+   picture goes from the model's maker straight to the page, so the page is the only one
+   that can tell the scene anything.
+
+So what the game goes by is the tap, and never the picture. A page that was tampered
+with could send the scene other words under its own token, which reaches that one scene:
+the vendor's own checker stands behind that, and nothing shown there is taken for
+anything.
+
+**Time.** All of it is the game's to decide, and all of it is a first guess.
+
+| | Seconds | |
+| --- | --- | --- |
+| Building | about 30 to 45 | On the vendor's clock, and billed |
+| The moment waits for a tap | 45 at most (`wait_seconds`) | Then it ends with nothing chosen |
+| An act plays | 20 (`act_seconds`) | From the tap. The model takes a sentence in at its next four seconds of picture |
+
+**Money.** The directing model is listed at $0.035 a second (the world model: $0.0278).
+The vendor's listed price is read for each model and kept apart, and a scene is booked at
+the price of the model it ran on. A try costs about $2.80 if an act is tapped after a
+quarter of a minute, and $3.85 at most. The day's limit lets one in only if its longest
+possible run fits.
+
+**What the maker reads afterwards** (`paracosm walks`): "played. 62 seconds at the
+vendor, $2.17. Act 1 was tapped, 9 seconds in." A sentence the scene would not take is
+said with the vendor's own code for why.
+
+**Not built yet.** Any of this in a story: a game set to run directed scenes throughout
+offers nobody one. Being paid for by a player. A writer that stages a moment from a
+story.
+
+**What to look for in a try.**
+
+- Does she wait? If she rings the bell, or walks off, before a tap, the wait is not held
+  by its words, and the scene should be paused on its first frame until a tap (the model
+  has a pause).
+- How long after the tap does she move? If it is more than a few seconds, the act needs
+  longer than twenty to play.
+- Does she do what the button said, and only that?
+- Is it her, and the place in the picture, all the way through?
 
 ## Two kinds of scene
 
@@ -352,6 +441,7 @@ would be about $1.80; the maker chose the reseller for now.
 | Give the game the vendor's key and open scenes | `paracosm walks on` |
 | Open one yourself, on your phone, with no story behind it | `paracosm walks try` |
 | The same place as a photograph and not a painting, to see how the model takes each | `paracosm walks try photo` |
+| The directed scene: a moment that waits, and two acts to tap | `paracosm walks try act` |
 | See how they stand, what became of the last few, and the vendor's own count | `paracosm walks` |
 | Close them | `paracosm walks off` |
 | Offer everyone you have let in so many a month, while the doors are closed | `paracosm walks pilot 2` (0 for none) |

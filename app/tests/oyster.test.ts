@@ -9,6 +9,11 @@ import { travel } from '@/lib/oyster.web';
 
 const mockHeld: Record<string, string>[] = [];
 const mockRefusals: unknown[] = [];
+// What the kit was made with, what it was told to build, and what it was told to show.
+const mockMade: Record<string, unknown>[] = [];
+const mockBuilt: Record<string, unknown>[] = [];
+const mockTold: string[] = [];
+const mockKit: { phase: string; accepts: boolean } = { phase: 'ready', accepts: true };
 
 // The kit is packed for a browser's bundler and has no form this test runner can load:
 // it is stood in for by name.
@@ -16,7 +21,22 @@ jest.mock(
   '@reactor-models/happy-oyster',
   () => ({
     HappyOysterModel: class {
-      worldState = { phase: 'ready' };
+      worldState = { phase: mockKit.phase };
+      constructor(options: Record<string, unknown>) {
+        mockMade.push(options);
+      }
+      async requestState() {
+        return this.worldState;
+      }
+      async createWorld(asked: Record<string, unknown>) {
+        mockBuilt.push(asked);
+      }
+      async instruct(content: string) {
+        mockTold.push(content);
+        const refusal = mockRefusals.shift();
+        if (refusal) throw refusal;
+        return { accepted: mockKit.accepts };
+      }
       on() {}
       onActionError() {}
       onTravelError() {}
@@ -51,9 +71,33 @@ async function aWorld() {
   return { world, watch };
 }
 
+const MOMENT = {
+  prompt: 'A woman stands at a bell rope, waiting.',
+  layout: 'Stable',
+  narrative: 'Normal',
+  resolution: '720p',
+};
+
+async function aMoment(words: Record<string, string> = MOMENT) {
+  const watch = { onStep: jest.fn(), onTrouble: jest.fn(), onVerbs: jest.fn(), onRefused: jest.fn(), onOver: jest.fn() };
+  const scene = await travel({
+    go: { jwt: 'a.token.for-one-scene', session: 'sess-1' },
+    words: words as typeof MOMENT,
+    video: {},
+    still: async () => new Blob(),
+    watch,
+  });
+  return { scene, watch };
+}
+
 beforeEach(() => {
   mockHeld.length = 0;
   mockRefusals.length = 0;
+  mockMade.length = 0;
+  mockBuilt.length = 0;
+  mockTold.length = 0;
+  mockKit.phase = 'ready';
+  mockKit.accepts = true;
 });
 
 afterEach(() => {
@@ -104,4 +148,53 @@ test("a press the model will not take is said, with the vendor's own code for wh
   expect(mockHeld.slice(-2)).toEqual([{ translation: 'Front', rotation: 'None' }, { interaction: 'None' }]);
   expect(watch.onRefused).toHaveBeenCalledTimes(2);
   await world.leave();
+});
+
+// -- a directed scene ------------------------------------------------------------------------------
+
+test('a directed scene is joined in the directing way, and a world in the way it always was', async () => {
+  await aMoment();
+  expect(mockMade.at(-1)?.mode).toBe('directing');
+  await aWorld();
+  expect(mockMade.at(-1)?.mode).toBe('adventure');
+});
+
+test('a tapped act is told to the scene as its one sentence, and the page hears whether it was taken', async () => {
+  const { scene, watch } = await aMoment();
+  await expect(scene.direct('The woman in the grey coat hauls down on the rope.')).resolves.toBe(true);
+  expect(mockTold).toEqual(['The woman in the grey coat hauls down on the rope.']);
+  expect(mockHeld).toEqual([]); // nothing is steered there
+  expect(watch.onRefused).not.toHaveBeenCalled();
+  // A sentence the scene does not accept, and one it throws back, are both said.
+  mockKit.accepts = false;
+  await expect(scene.direct('She lets go.')).resolves.toBe(false);
+  expect(watch.onRefused.mock.calls).toEqual([['NOT_ACCEPTED']]);
+  mockRefusals.push(Object.assign(new Error('the instruction failed'), { code: 10020601 }));
+  await expect(scene.direct('She lets go.')).resolves.toBe(false);
+  expect(watch.onRefused.mock.calls).toEqual([['NOT_ACCEPTED'], ['10020601']]);
+});
+
+test('a page that has to build a directed scene itself asks for it as the game would', async () => {
+  jest.useFakeTimers({ doNotFake: ['setImmediate'] });
+  mockKit.phase = 'no_world';
+  const making = aMoment();
+  await jest.advanceTimersByTimeAsync(5000);
+  const { watch } = await making;
+  expect(watch.onTrouble.mock.calls).toEqual([['built_by_page']]);
+  expect(Object.keys(mockBuilt[0]).sort()).toEqual(['firstFrameImage', 'layout', 'narrative', 'prompt', 'resolution']);
+  expect(mockBuilt[0]).toMatchObject(MOMENT);
+  // A word the model's maker does not know is not sent on.
+  mockBuilt.length = 0;
+  const odd = aMoment({ ...MOMENT, layout: 'Sideways', resolution: '4k' });
+  await jest.advanceTimersByTimeAsync(5000);
+  await odd;
+  expect(mockBuilt[0].layout).toBeUndefined();
+  expect(mockBuilt[0].resolution).toBeUndefined();
+  expect(mockBuilt[0].narrative).toBe('Normal');
+  // And a world is still asked for with its view, and none of a directed scene's words.
+  mockBuilt.length = 0;
+  const walked = aWorld();
+  await jest.advanceTimersByTimeAsync(5000);
+  await walked;
+  expect(Object.keys(mockBuilt[0]).sort()).toEqual(['firstFrameImage', 'perspective', 'prompt']);
 });

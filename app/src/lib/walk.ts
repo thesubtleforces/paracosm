@@ -1,12 +1,16 @@
 /**
  * A scene to step into: the parts of its page that are plain arithmetic and words.
  *
- * There are two kinds of scene, by the kind of model that runs them, and the game says
+ * There are three kinds of scene, by the kind of model that runs them, and the game says
  * which a scene is when its pass is traded.
  *
- * A *world* (HappyOyster) is built once, from one paragraph and one picture, and then
- * walked, looked about and acted in. The page sends it a direction to walk in, a
+ * A *world* (HappyOyster Adventure) is built once, from one paragraph and one picture, and
+ * then walked, looked about and acted in. The page sends it a direction to walk in, a
  * direction to look in and an action, and nothing is rewritten as the player moves.
+ *
+ * A *directed* scene (HappyOyster Directing) is built the same way, and is not steered: it
+ * is a moment that waits, and the acts its player may tap. A tap is told to the game, and
+ * then the page sends the scene one sentence for it, and the scene shows it done.
  *
  * A picture *kept moving by its words* (the first model) is built by the engine in layers
  * (who stands where, how the frame holds them, how they stand, how they walk, and a
@@ -22,7 +26,7 @@
  * by scripts/site.sh). A page from before a kind existed is turned away by the game
  * before anything is started.
  */
-export const CAN = ['keys', 'world'] as const;
+export const CAN = ['keys', 'world', 'directed'] as const;
 
 export type Act = { label: string; clause: string };
 
@@ -36,6 +40,40 @@ export type SceneWords = {
 
 /** A world's own words: the one paragraph it is built from, and the view it is seen in. */
 export type WorldWords = { prompt: string; perspective: string };
+
+/**
+ * A directed scene's own words: the one paragraph its opening shot is built from, and how
+ * the game's settings have it filmed, in the model maker's own words.
+ */
+export type MomentWords = { prompt: string; layout: string; narrative: string; resolution: string };
+
+/** One act a directed scene's player may tap: its button's words, and the sentence sent. */
+export type Deed = { label: string; does: string };
+
+/** What a directed scene puts to its player: what it asks, and the acts to choose between. */
+export type Tap = { asks: string; deeds: Deed[] };
+
+export const MOST_DEEDS = 4;
+
+/**
+ * What the game said may be tapped, if it said so in the shape the page shows: two to
+ * four acts, each with words for its button and a sentence for the scene. Anything else
+ * is no acts at all, and the page then says the scene cannot be played.
+ */
+export function tapFrom(said: unknown): Tap | null {
+  const given = (said ?? {}) as { asks?: unknown; deeds?: unknown };
+  const listed = Array.isArray(given.deeds) ? given.deeds : [];
+  const deeds: Deed[] = [];
+  for (const one of listed as { label?: unknown; does?: unknown }[]) {
+    const label = typeof one?.label === 'string' ? one.label.trim() : '';
+    const does = typeof one?.does === 'string' ? one.does.trim() : '';
+    if (!label || label.length > 80 || !does || does.length > 400) return null;
+    deeds.push({ label, does });
+  }
+  if (deeds.length < 2 || deeds.length > MOST_DEEDS) return null;
+  const asks = typeof given.asks === 'string' ? given.asks.trim().slice(0, 200) : '';
+  return { asks, deeds };
+}
 
 /**
  * The one thing there is to do in a world, taken from how its story ended: a line that
@@ -59,10 +97,21 @@ type OpenedAny = { token: string; title: string; seconds: number; model: string 
 /** What a pass is traded for: the page's own token, and what it needs to show the scene. */
 export type OpenedKeys = OpenedAny & { kind?: 'keys'; scene: SceneWords };
 export type OpenedWorld = OpenedAny & { kind: 'world'; scene: WorldWords; aim?: unknown };
-export type Opened = OpenedKeys | OpenedWorld;
+export type OpenedDirected = OpenedAny & { kind: 'directed'; scene: MomentWords; tap?: unknown };
+/** A scene whose place is built once at the model's maker: walked, or directed. */
+export type OpenedBuilt = OpenedWorld | OpenedDirected;
+export type Opened = OpenedKeys | OpenedBuilt;
 
 export function isWorld(opened: Opened): opened is OpenedWorld {
   return opened.kind === 'world';
+}
+
+export function isDirected(opened: Opened): opened is OpenedDirected {
+  return opened.kind === 'directed';
+}
+
+export function isBuilt(opened: Opened): opened is OpenedBuilt {
+  return isWorld(opened) || isDirected(opened);
 }
 
 export type Entered =
@@ -80,6 +129,9 @@ export type Entered =
   | { status: 'wait'; ahead: number; again_in: number };
 
 export type Beat = { status: 'live' | 'over' | 'ready'; left: number };
+
+/** What the game says of a tapped act: which one stands, and how long it has to play. */
+export type Acted = { status: 'live'; deed: number; left: number };
 
 /**
  * How far a scene's page has got, in the order it gets there: it is joining the scene at

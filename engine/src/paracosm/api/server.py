@@ -50,7 +50,7 @@ KNOWN = (
     "session", "home", "table", "feed", "turns", "link", "plans", "store", "push", "kept", "walk",
     "passport", "hero",
 )  # fmt: skip
-WALK_STEPS = ("open", "enter", "beat", "leave")
+WALK_STEPS = ("open", "enter", "beat", "act", "leave")
 # A picture kept for one player is theirs alone: no cache between the game and their app
 # may hold it. Its name is made from its contents, so their own app never asks twice.
 PRIVATE_FOREVER = "private, max-age=31536000, immutable"

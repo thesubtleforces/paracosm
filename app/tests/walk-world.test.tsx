@@ -83,6 +83,10 @@ function standIn() {
             hold: (action) => void said.push(['hold', action]),
             act: (verb) => void said.push(['act', verb]),
             rest: () => void said.push(['rest']),
+            direct: async (sentence) => {
+              said.push(['direct', sentence]);
+              return true;
+            },
             leave: async () => {
               state.left += 1;
             },
@@ -145,7 +149,7 @@ test('a world is joined with the scene the game started, and never by the first 
   const { state, calls } = await building();
   expect(first.project).not.toHaveBeenCalled();
   // It says which kinds of scene it can show, and joins with what it was handed.
-  expect(sent(calls, '/v1/walk/enter')[0]).toEqual({ token: 'page-token', can: ['keys', 'world'] });
+  expect(sent(calls, '/v1/walk/enter')[0]).toEqual({ token: 'page-token', can: ['keys', 'world', 'directed'] });
   expect(state.needs?.go).toEqual({ jwt: 'jwt.for.one.scene', session: 'sess-1', standin: false });
   expect(state.needs?.words).toEqual({ prompt: PROMPT, perspective: 'third_person' });
   // While its world is built it says so, and no clock runs.
@@ -511,7 +515,7 @@ test('a world\'s own words for its actions become plain labels', () => {
 });
 
 test('the page knows which kind a scene is, and says where a world stopped', () => {
-  expect(CAN).toEqual(['keys', 'world']);
+  expect(CAN).toEqual(['keys', 'world', 'directed']);
   expect(isWorld(opened.body as never)).toBe(true);
   expect(isWorld({ token: 't', title: '', seconds: 90, model: 'm', scene: {} } as never)).toBe(false);
   expect(stoppedAt('built', '')).toBe('The world was built, and its picture was never opened.');

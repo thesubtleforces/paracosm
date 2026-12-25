@@ -27,9 +27,21 @@ PRICES = {
     "reactor/lingbot-world-2": "0.0070",
     "reactor/helios": "0.0017",
     "reactor/happy-oyster-adventure": "0.0278",
+    "reactor/happy-oyster-director": "0.0350",
 }
-# A world is not recorded: its picture goes from its maker straight to the page.
-UNRECORDED = ("reactor/happy-oyster-adventure",)
+DIRECTOR = "reactor/happy-oyster-director"
+# A world is not recorded, and neither is a directed scene: the picture goes from its maker
+# straight to the page.
+UNRECORDED = ("reactor/happy-oyster-adventure", DIRECTOR)
+# What each of the two is asked for besides its words and its picture, as the vendor's own
+# list of commands has it (read 25 December 2026): a world is told the view, and a directed
+# scene how it is filmed. Neither takes the other's.
+WORLD_VIEWS = {"perspective": ("first_person", "third_person")}
+DIRECTED_WAYS = {
+    "layout": ("Stable", "Fast"),
+    "narrative": ("Calm", "Dramatic", "Normal"),
+    "resolution": ("480p", "720p"),
+}
 WORLD_WORDS = 2000  # the longest description a world's maker reads
 PIECE_SECONDS = 4.0
 STEP_SECONDS = 1.8  # how long one step of a run takes, and how much recording it leaves
@@ -277,8 +289,12 @@ class Vendor:
             data = command.get("data") or {}
             words = data.get("prompt")
             frame = (data.get("first_frame_image") or {}).get("upload_id")
+            asked, others = (
+                (DIRECTED_WAYS, WORLD_VIEWS) if model == DIRECTOR else (WORLD_VIEWS, DIRECTED_WAYS)
+            )
             if (not isinstance(words, str) or not 0 < len(words) <= WORLD_WORDS
-                    or data.get("perspective") not in ("first_person", "third_person")
+                    or any(data.get(name) not in known for name, known in asked.items())
+                    or any(name in data for name in others)
                     or frame not in files):  # fmt: skip
                 raise HttpError(400, '{"error": "invalid_request", "message": "create_world"}')
         session_id = str(uuid.uuid4())

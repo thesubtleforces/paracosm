@@ -6,7 +6,7 @@
  */
 
 import type { FrontWords } from './words';
-import type { Beat, Entered, Opened } from './walk';
+import type { Acted, Beat, Entered, Opened } from './walk';
 
 /**
  * A story's own colours, as the game sends them: each already checked against the others
@@ -632,6 +632,15 @@ export class Api {
   async walkBeat(token: string, live: boolean, at = '', why = '', did = ''): Promise<Beat> {
     const said = { token, live, ...placed(at, why), ...(did ? { did } : {}) };
     return (await this.call<Beat>('POST', '/v1/walk/beat', said)).body;
+  }
+
+  /**
+   * One of a directed scene's acts was tapped: which, by its place in the list the page
+   * was given. The game answers with the act that stands (the first one it was told) and
+   * how long that act has to play. The page tells the game before it tells the scene.
+   */
+  async walkAct(token: string, deed: number): Promise<Acted> {
+    return (await this.call<Acted>('POST', '/v1/walk/act', { token, deed })).body;
   }
 
   /** The page is leaving, or has given up. It says where it had got to, and what its

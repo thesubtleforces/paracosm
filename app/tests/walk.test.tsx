@@ -126,7 +126,7 @@ test('a pass is traded once, the scene is joined, and its first frame starts the
   expect(calls.map((c) => [c.url.replace('http://game', ''), c.body])).toEqual([
     ['/v1/walk/open', { pass: PASS }],
     // It says which kinds of scene it can show: a page from before a kind is turned away.
-    ['/v1/walk/enter', { token: 'page-token', can: ['keys', 'world'] }],
+    ['/v1/walk/enter', { token: 'page-token', can: ['keys', 'world', 'directed'] }],
     // With its first frame it also says how far it has got: a picture is on the page.
     ['/v1/walk/beat', { token: 'page-token', live: true, at: 'picture' }],
   ]);

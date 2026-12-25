@@ -125,3 +125,25 @@ daily_usd = 30.00        # more than this on scenes in a day rests them until to
                          # scene is let in only if its longest possible run still fits, so
                          # this is about eight scenes, the maker's own tests among them
 keep_days = 7            # a scene made ready and never opened is let go after this long
+
+# The story's last act: a scene of the directing kind, where the player taps one of the
+# story's own acts and the scene shows their hero doing it (docs/design/WALK.md, "Being
+# rebuilt"). The maker asked for it on 25 Dec 2026. For now it is the maker's own to try
+# (`paracosm walks try act`), while stories keep the scene above.
+#
+# The model is HappyOyster Directing, the same maker's other kind, through the same vendor:
+# a world built once from one picture and one paragraph, which then plays, and takes a
+# sentence at a time for what happens next. Whatever is not said here is as above.
+#
+# Nothing here has been seen to play. The three timings below are a first guess, to be set
+# by what the maker sees on a phone.
+[walk.act]
+model = "reactor/happy-oyster-director"
+wait_seconds = 45        # how long the moment waits for an act to be tapped. Every second
+                         # of it is billed, so it is not left to wait without end
+act_seconds = 20         # how long an act is left to play once it is tapped: the model
+                         # takes a sentence in at its next four seconds of picture
+layout = "Stable"        # the camera holds its frame (the other is "Fast")
+narrative = "Normal"     # how the telling is pitched: "Calm", "Normal" or "Dramatic"
+resolution = "720p"      # or "480p"
+usd_per_second = 0.035   # booked when the vendor's own list cannot be read

@@ -1,4 +1,4 @@
-"""The page of a scene being stepped into, over HTTP: four requests, and nobody's session."""
+"""The page of a scene being stepped into, over HTTP: five requests, and nobody's session."""
 
 from __future__ import annotations
 
@@ -12,10 +12,11 @@ from paracosm.api.server import ApiServer
 from paracosm.app import Services, build_services
 from paracosm.clock import FakeClock
 from paracosm.config import load_config
-from paracosm.media.walk import DONE, LIVE
+from paracosm.media.config import load_media
+from paracosm.media.walk import DONE, LIVE, try_link
 from test_api import Client
 from test_media import ALICE
-from test_walk import Stage
+from test_walk import SITE, Stage
 
 
 @pytest.fixture
@@ -99,7 +100,41 @@ def test_a_page_says_how_far_it_got_as_it_says_it_is_there_and_as_it_leaves(
     assert walk.page_did == "attack|Attack=3|"
 
 
-def test_the_pages_routes_are_those_four_and_nothing_else(stage: Stage, page: Client) -> None:
+def test_a_page_says_which_act_was_tapped_and_is_told_how_long_it_has_to_play(
+    stage: Stage, page: Client
+) -> None:
+    stage.walks.shows = frozenset(("keys", "world", "directed"))
+    link = try_link(stage.svc.db, stage.svc.clock, load_media().act, SITE)
+    status, opened = page.call("POST", "/v1/walk/open", {"pass": link.split("#", 1)[1]})
+    assert status == 200 and opened["kind"] == "directed"
+    assert [deed["label"] for deed in opened["tap"]["deeds"]] == [
+        "Ring the bell",
+        "Leave it silent",
+    ]
+    page.token = opened["token"]
+    status, go = page.call("POST", "/v1/walk/enter", {"can": ["world", "directed"]})
+    assert status == 200 and go["kind"] == "directed"
+    # Before its picture has arrived there is nothing to act in.
+    status, early = page.call("POST", "/v1/walk/act", {"deed": 0})
+    assert (status, early["error"]) == (410, "over")
+    status, beat = page.call("POST", "/v1/walk/beat", {"live": True})
+    assert (status, beat) == (200, {"status": "live", "left": 45})
+    status, wrong = page.call("POST", "/v1/walk/act", {"deed": 7})
+    assert (status, wrong["error"]) == (400, "no_such_act")
+    status, wrong = page.call("POST", "/v1/walk/act", {})
+    assert (status, wrong["error"]) == (400, "no_such_act")
+    status, acted = page.call("POST", "/v1/walk/act", {"deed": 1})
+    assert (status, acted) == (200, {"status": "live", "deed": 1, "left": 20})
+    assert stage.walk(LIVE).deed == 1
+    # Without the page's token nobody may say what was tapped.
+    page.token = ""
+    status, nobody = page.call("POST", "/v1/walk/act", {"deed": 0})
+    assert (status, nobody["error"]) == (401, "signed_out")
+    status, same = page.call("POST", "/v1/walk/act", {"deed": 0, "token": opened["token"]})
+    assert status == 200 and same["deed"] == 1
+
+
+def test_the_pages_routes_are_those_five_and_nothing_else(stage: Stage, page: Client) -> None:
     for method, path in (("GET", "/v1/walk/open"), ("POST", "/v1/walk"),
                          ("POST", "/v1/walk/open/extra"), ("POST", "/v1/walk/delete")):  # fmt: skip
         status, body = page.call(method, path, {} if method == "POST" else None)

@@ -50,7 +50,7 @@ from paracosm.ids import WALK as WALK_ID
 from paracosm.ids import is_id, new_id
 from paracosm.llm.base import LLMError
 from paracosm.llm.costs import BudgetExceeded
-from paracosm.media.config import WalkConfig, load_media
+from paracosm.media.config import BUILT, DIRECTED, WalkConfig, kind_of, load_media
 from paracosm.media.fal import KEY_ENV as FAL_KEY_ENV
 from paracosm.media.fal import MediaError
 from paracosm.media.funds import RAN_DRY, ran_dry, refused_for_funds
@@ -71,6 +71,8 @@ from paracosm.media.walk_scene import (
     KEYS,
     WORLD,
     Act,
+    Deed,
+    Moment,
     Place,
     Scene,
     SceneInvalid,
@@ -189,6 +191,9 @@ class Walk:
     vendor_state: str | None = None
     page_in: str | None = None
     page_did: str | None = None
+    model: str | None = None  # the model it was made for, when not the game's own
+    deed: int | None = None  # a directed scene: which of its acts was tapped
+    deed_at: float | None = None
 
 
 def _hash(secret: str) -> str:
@@ -207,7 +212,7 @@ def _walk(row: Any) -> Walk:
         cost_usd=float(row["cost_usd"]), ended_reason=row["ended_reason"],
         created_at=float(row["created_at"]), page_step=row["page_step"],
         page_why=row["page_why"], vendor_state=row["vendor_state"], page_in=row["page_in"],
-        page_did=row["page_did"],
+        page_did=row["page_did"], model=row["model"], deed=row["deed"], deed_at=row["deed_at"],
     )  # fmt: skip
 
 
@@ -269,6 +274,43 @@ _LANE_TO_DO = {
     "to_do": "Walk up to the bell tower and ring the bell.",
     "deed": "Ring the bell",
 }  # fmt: skip
+# And for a directed scene: one moment at the bell of that village, with a decision of two
+# acts. Its picture was drawn for it and is the scene's first frame as it stands, so its
+# words say what the picture shows and nothing it does not: the model's maker has an act
+# play with whatever is in the scene, and with nothing else.
+TRY_MOMENT_ART = "moment.jpg"
+_RINGER = "The woman in the grey coat"
+TRY_MOMENT = Moment(
+    subject="the woman in the grey coat",
+    who="a young woman with shoulder-length brown hair in a long grey wool coat and brown "
+        "leather boots",
+    stands="stands on the plank floor of an open timber bell tower with both hands closed "
+           "on the thick bell rope, looking up at the bell",
+    around="A great bronze bell hangs still in the timber frame above her, meltwater "
+           "dripping from its rim. Behind her, through the open sides of the tower, a small "
+           "crowd in winter coats stands in the snowy village square looking up, with "
+           "timber houses and snow-covered mountains beyond.",
+    waits="Smoke rises from the chimneys, drops fall from the bell's rim, the rope sways a "
+          "little in her hands, and her breath shows in the cold.",
+    light="Clear cold daylight, blue shadows on the snow, warm lamps lit along the square.",
+    style="Hand-painted storybook gouache illustration with visible brushwork.",
+    asks="The rope is in your hands. Ring the bell, or leave it silent?",
+    deeds=(
+        Deed(
+            "Ring the bell",
+            f"{_RINGER} hauls down hard on the rope with both hands: the great bronze bell "
+            "swings wide and rings, and the meltwater along its rim flies off in a bright "
+            "spray.",
+            "ring",
+        ),
+        Deed(
+            "Leave it silent",
+            f"{_RINGER} lets go of the rope and walks out of the tower into the snowy "
+            "square: the bell hangs still behind her.",
+            "leave",
+        ),
+    ),
+)  # fmt: skip
 TRY_PLACES: dict[str, tuple[str, World]] = {
     "": (
         "scene.jpg",
@@ -384,6 +426,13 @@ class Walks:
             (player_id, *OPEN),
         )
 
+    def _runs(self, walk: Walk) -> WalkConfig:
+        """The settings a scene runs under: the game's own, unless it was made for
+        another model (the maker's own try of the other kind of scene)."""
+        if not walk.model or walk.model == self.config.model:
+            return self.config
+        return self.studio.config.walk_on(walk.model)
+
     # -- may one be made? ----------------------------------------------------------------------
 
     def on(self) -> bool:
@@ -399,9 +448,12 @@ class Walks:
         )
 
     def can_make(self, platform: str) -> bool:
+        """Whether a story's scene can be made here. A directed scene is not yet made
+        from a story: until it is, a game set to run that kind offers nobody one."""
         studio = self.studio
         return (
             self.on()
+            and self.config.kind != DIRECTED
             and studio.fal is not None
             and platform in studio.shows
             and studio.config.piece("walk_still") is not None
@@ -741,7 +793,7 @@ class Walks:
         """A scene's words, its still, the still's kind, and the title to show."""
         home = self.svc.config.home
         if walk.means == "maker" and not walk.campaign_id:
-            place, art = try_place(self.svc.db, self.config, walk.id, self.worlds_dir)
+            place, art = try_place(self.svc.db, self._runs(walk), walk.id, self.worlds_dir)
             if not art.is_file():
                 raise WalkRefused("gone", "the test scene's picture is not here", 404)
             return place, art.read_bytes(), "image/jpeg", "A test scene"
@@ -785,9 +837,13 @@ class Walks:
             self._log("walk.refused", walk, why="raced")
             raise WalkRefused("pass_used", USED)
         self._log("walk.opened", walk)
+        runs = self._runs(walk)
         opened = {"token": token, "title": title, "seconds": walk.cap_seconds,
-                  "model": self.config.model, "kind": scene.kind,
-                  "scene": scene.for_page()}  # fmt: skip
+                  "model": runs.model, "kind": scene.kind,
+                  "scene": asked_of(scene, runs)}  # fmt: skip
+        if isinstance(scene, Moment):
+            # What it asks, and the acts to tap. How long it waits is said as it plays.
+            return {**opened, "tap": scene.to_tap()}
         # What there is to do there, where the scene has such a thing: the page says so
         # before the place opens and while it is walked in.
         to_do = scene.to_do_there() if isinstance(scene, World) else None
@@ -813,14 +869,14 @@ class Walks:
         return price_booked(self.svc.db, self.config)
 
     def refresh(self, force: bool = False) -> None:
-        """Read the vendor's own word on price and places, a few times a day."""
+        """Read the vendor's own word on price and places, a few times a day: the price
+        of the model scenes run on, and of the directed scene's, which is dearer."""
         reactor = self.reactor
         if reactor is None:
             return
         now = self.svc.clock.now()
-        asks = ((PRICE_KEY, lambda: reactor.price(self.config.model)),
-                (PLACES_KEY, reactor.places))  # fmt: skip
-        for key, read in asks:
+        models = dict.fromkeys((self.config.model, self.studio.config.act.model))
+        for key, model in (*((price_key(model), model) for model in models), (PLACES_KEY, "")):
             known = self.svc.db.kv_get(key)
             try:
                 read_at = float(known.split("|")[1]) if known else 0.0
@@ -829,7 +885,7 @@ class Walks:
             if not force and now - read_at < FRESH_SECONDS:
                 continue
             try:
-                value = read()
+                value = reactor.price(model) if model else reactor.places()
             except VendorError:
                 continue
             if value:
@@ -875,7 +931,8 @@ class Walks:
         if not self.on():
             raise WalkRefused("not_open", "scenes are not open just now", 404)
         shows = can if isinstance(can, list | tuple) else ()
-        if self.config.kind == WORLD and WORLD not in shows:
+        kind = self._runs(walk).kind
+        if kind != KEYS and kind not in shows:
             self._log("walk.refused", walk, why="old_page")
             raise WalkRefused(
                 "old_page",
@@ -931,10 +988,10 @@ class Walks:
         ``page`` is the hash of the token of the page it is started for, and ``where``
         is what that page said of the browser it was opened in."""
         assert self.reactor is not None
-        config, now = self.config, self.svc.clock.now()
+        config, now = self._runs(walk), self.svc.clock.now()
         scene, still, kind, _ = self._material(walk)
         line = self._line(walk)
-        worst = config.longest * self.price()
+        worst = config.longest * self._price_of(config.model)
         try:
             self.svc.ledger.check(line, worst)
             if self.spent_today() + worst > config.daily_usd:
@@ -942,7 +999,7 @@ class Walks:
         except BudgetExceeded:
             self._log("walk.refused", walk, why="budget")
             raise WalkRefused("resting", self._t("walk.resting"), 503) from None
-        if scene.kind == WORLD and opening_trouble(still):
+        if scene.kind in BUILT and opening_trouble(still):
             # Never so for a picture the game drew or ships: those are checked when made.
             self._log("walk.failed", walk, why="still", step="start")
             raise WalkRefused(
@@ -954,7 +1011,7 @@ class Walks:
                 config.model, lasts=config.longest + 300, session_seconds=config.longest
             )
             session = self.reactor.create_session(
-                config.model, token=token, files=[file_id], **starting(scene, file_id)
+                config.model, token=token, files=[file_id], **starting(scene, file_id, config)
             )
         except VendorBusy as busy:
             return {"status": "wait", "ahead": 0, "again_in": int(busy.retry_after or 6)}
@@ -978,7 +1035,7 @@ class Walks:
                 "UPDATE walks SET status = ?, tries = ?, session_id = ?, session_made = ?, "
                 "token = ?, waiting_since = NULL, live_at = NULL, page_live = NULL, "
                 "page_step = NULL, page_why = NULL, page_did = NULL, vendor_state = NULL, "
-                "page_in = ?, "
+                "deed = NULL, deed_at = NULL, page_in = ?, "
                 "page_seen = ?, ends_at = ?, updated_at = ? "
                 "WHERE id = ? AND status = ? AND page_hash = ?",
                 (ENTERED, walk.tries + 1, session.id, now, token.jwt, where, now,
@@ -997,9 +1054,9 @@ class Walks:
         return self._go(fresh)
 
     def _go(self, walk: Walk) -> dict[str, Any]:
-        now = self.svc.clock.now()
+        now, runs = self.svc.clock.now(), self._runs(walk)
         go = {"status": "go", "jwt": walk.token, "session": walk.session_id,
-              "model": self.config.model, "kind": self.config.kind,
+              "model": runs.model, "kind": runs.kind,
               "seconds": walk.cap_seconds,
               "left": max(0, int((walk.ends_at or now) - now))}  # fmt: skip
         if getattr(self.reactor, "standin", False):
@@ -1021,10 +1078,13 @@ class Walks:
         fields: dict[str, Any] = {"page_seen": now, **page_says(at, why), **page_did(did)}
         ends = walk.ends_at or now
         first = live and walk.page_live is None
+        runs = self._runs(walk)
         if first:
             # The scene's time is counted from when its player saw it move, and never from
-            # later than the engine itself would have allowed.
-            ends = min(ends, now + walk.cap_seconds)
+            # later than the engine itself would have allowed. A directed scene's moment
+            # waits for an act to be tapped, and no longer than it is set to.
+            waits = runs.wait_seconds if runs.kind == DIRECTED else walk.cap_seconds
+            ends = min(ends, now + waits)
             fields.update(page_live=now, ends_at=ends)
         if not self._set_if(walk, **fields):
             # It was closed, or begun again, while this was being answered: say how it
@@ -1033,13 +1093,52 @@ class Walks:
             if walk.status not in RUNNING:
                 return {"status": "over" if walk.status != READY else "ready", "left": 0}
             ends = walk.ends_at or now
-        elif first and self.config.kind == WORLD:
+        elif first and runs.built:
             # A world is playing on its page's word, which is all there is to go by. So
             # it is marked as playing, and paid for, now, and not when the watcher next
             # comes round: a player who leaves in the seconds between has still stepped
             # inside, and the scene they saw is not one that "never began".
             self._watch(walk)
         return {"status": "live", "left": max(0, int(ends - now))}
+
+    def act(self, token: str, deed: Any) -> dict[str, Any]:
+        """A directed scene's player has tapped one of its acts. The first one told is the
+        one that stands. It is written down, and the scene is given as long as an act
+        takes to play, and no longer.
+
+        The page tells the scene itself what to show: the picture goes from its maker
+        straight to the page, and nothing here can reach it. So which act was tapped is
+        all the game goes by, and never what the picture showed. A page is asked to tell
+        the game first and the scene after, so that nothing is shown that was not taken.
+        """
+        walk = self._by_page(token)
+        runs = self._runs(walk)
+        if runs.kind != DIRECTED:
+            raise WalkRefused("no_acts", "this scene has no acts to tap", 409)
+        if walk.page_live is None:
+            raise WalkRefused("over", "this scene is not playing", 410)
+        scene = self._material(walk)[0]
+        deeds = scene.deeds if isinstance(scene, Moment) else ()
+        if isinstance(deed, bool) or not isinstance(deed, int) or not 0 <= deed < len(deeds):
+            raise WalkRefused("no_such_act", "that is not one of this scene's acts", 400)
+        now = self.svc.clock.now()
+        marks = ", ".join("?" for _ in RUNNING)
+        with self.svc.db.tx() as conn:
+            took = conn.execute(
+                f"UPDATE walks SET deed = ?, deed_at = ?, ends_at = ?, page_seen = ?, "
+                f"updated_at = ? WHERE id = ? AND session_id = ? AND deed IS NULL "
+                f"AND status IN ({marks})",
+                (deed, now, now + runs.act_seconds, now, now, walk.id, walk.session_id, *RUNNING),
+            ).rowcount
+        # Read again, as it stands now: closed meanwhile, or told of an act before this one.
+        fresh = self._by_page(token)
+        if fresh.deed is None or fresh.status not in RUNNING:
+            raise WalkRefused("over", "this scene is not playing", 410)
+        if took == 1:
+            self._log("walk.acted", fresh, deed=deed, waited=round(now - walk.page_live, 1))
+        # Told a second time (a second tap, an answer lost on the way): the first stands.
+        left = max(0, int((fresh.ends_at or now) - now))
+        return {"status": "live", "deed": fresh.deed, "left": left}
 
     def leave(self, token: str, at: Any = "", why: Any = "", did: Any = "") -> dict[str, Any]:
         """The player has left, or the page has given up: the scene is ended now. A page
@@ -1070,7 +1169,7 @@ class Walks:
         whose picture goes from its maker straight to the page and never through the
         vendor."""
         assert self.reactor is not None and walk.session_id
-        if self.config.kind == WORLD:
+        if self._runs(walk).built:
             return walk.page_live is not None
         try:
             listed, _ = self.reactor.playlist(walk.session_id)
@@ -1087,7 +1186,7 @@ class Walks:
             return
         walk = fresh
         assert self.reactor is not None
-        config, now = self.config, self.svc.clock.now()
+        config, now = self._runs(walk), self.svc.clock.now()
         made = walk.session_made or now
         try:
             session = self.reactor.session(walk.session_id or "")
@@ -1181,7 +1280,7 @@ class Walks:
         closed and says no more. The page keeps its token: all it can still be told is
         that the scene is over.
         """
-        config, now = self.config, self.svc.clock.now()
+        config, now = self._runs(walk), self.svc.clock.now()
         held = walk.session_id
         if not held:
             return
@@ -1193,7 +1292,7 @@ class Walks:
             made = walk.session_made or now
             seconds = session.seconds if session is not None and session.seconds > 0 else now - made
             seconds = round(max(0.0, min(seconds, config.longest + 300.0)), 1)
-            cost = round(seconds * self.price(), 6)
+            cost = round(seconds * self._price_of(config.model), 6)
             played = walk.live_at is not None
             reason = (session.ended_reason if session is not None else "") or "unknown"
             self.svc.ledger.record(
@@ -1244,6 +1343,8 @@ class Walks:
     def _price_of(self, model: str) -> float:
         if model == self.config.model:
             return self.price()
+        if model == self.studio.config.act.model:
+            return price_booked(self.svc.db, self.studio.config.act)
         steered = self.studio.steered
         if steered is not None and model == steered.config.model:
             return float(steered.price())
@@ -1628,10 +1729,17 @@ def places_held(db: MainDB, config: WalkConfig) -> int:
     return limit
 
 
+def price_key(model: str) -> str:
+    """Where the vendor's listed price for a model is kept. Each model has its own: the
+    two kinds of scene are priced apart, and a price read for one model is never booked
+    against another."""
+    return f"{PRICE_KEY}:{model}"
+
+
 def price_booked(db: MainDB, config: WalkConfig) -> float:
     """What a second of a scene costs: the vendor's own list when it has been read, the
     settings' figure until then."""
-    known = db.kv_get(PRICE_KEY)
+    known = db.kv_get(price_key(config.model))
     try:
         listed = float(known.split("|")[0]) if known else 0.0
     except ValueError:
@@ -1666,25 +1774,38 @@ def pages_show(folder: Path | None) -> frozenset[str]:
     serves no pages itself there is nothing to read: its pages are someone else's to
     keep in step, and nothing is held back."""
     if folder is None:
-        return frozenset((KEYS, WORLD))
+        return frozenset((KEYS, WORLD, DIRECTED))
     try:
         raw = json.loads((folder / PAGES_CAN).read_text(encoding="utf-8")[:4000])
     except (OSError, ValueError):
         return frozenset((KEYS,))
     kinds = raw.get("walk") if isinstance(raw, dict) else None
-    known = [kind for kind in kinds if kind in (KEYS, WORLD)] if isinstance(kinds, list) else []
+    every = (KEYS, WORLD, DIRECTED)
+    known = [kind for kind in kinds if kind in every] if isinstance(kinds, list) else []
     return frozenset(known) or frozenset((KEYS,))
 
 
-def starting(scene: Place, file_id: str) -> dict[str, Any]:
+def asked_of(scene: Place, config: WalkConfig) -> dict[str, Any]:
+    """What a scene's model is asked for besides its picture: the place's own words, and
+    for a directed scene how the settings have it filmed. The page is handed the same,
+    for the one case in which it has to build the place itself."""
+    if isinstance(scene, Moment):
+        return {**scene.for_page(), "layout": config.layout, "narrative": config.narrative,
+                "resolution": config.resolution}  # fmt: skip
+    return scene.for_page()
+
+
+def starting(scene: Place, file_id: str, config: WalkConfig) -> dict[str, Any]:
     """What a scene is started with at the vendor, before any page has joined it.
 
-    A world is told to build itself, from its paragraph and its picture. Its building is
-    on the vendor's clock, so it begins the moment the scene is made and not when its
-    page has found its way in. A picture kept moving by its words is given both, and
-    waits for its page to tell it to begin."""
-    if scene.kind == WORLD:
-        data = {**scene.for_page(), "first_frame_image": {"upload_id": file_id}}
+    A world is told to build itself, from its paragraph and its picture, and so is a
+    directed scene, whose picture is its first frame as it stands. The building is on the
+    vendor's clock, so it begins the moment the scene is made and not when its page has
+    found its way in. A picture kept moving by its words is given both, and waits for its
+    page to tell it to begin."""
+    if scene.kind in BUILT:
+        asked = asked_of(scene, config)
+        data = {**asked, "first_frame_image": {"upload_id": file_id}}
         return {"commands": [{"command": "create_world", "data": data}]}
     return {
         "state": {"prompt": scene.prompt()},
@@ -1696,6 +1817,8 @@ def try_place(
     db: MainDB, config: WalkConfig, walk_id: str, worlds_dir: Path = WORLDS_DIR
 ) -> tuple[Place, Path]:
     """The maker's test scene: its words, and where its picture is kept."""
+    if config.kind == DIRECTED:
+        return TRY_MOMENT, worlds_dir / TRY_WORLD / TRY_MOMENT_ART
     if config.kind == WORLD:
         look = db.kv_get(f"{TRY_KEY}{walk_id}") if walk_id else ""
         name, place = TRY_PLACES.get(look or "", TRY_PLACES[""])
@@ -1711,10 +1834,11 @@ def try_link(db: MainDB, clock: Clock, config: WalkConfig, site: str, look: str 
     with db.tx() as conn:
         conn.execute(
             "INSERT INTO walks (id, player_id, table_id, campaign_id, means, status, "
-            "cap_seconds, pass_hash, pass_expires, created_at, updated_at) "
-            "VALUES (?, '', '', '', 'maker', ?, ?, ?, ?, ?, ?)",
-            (walk_id, READY, config.seconds, _hash(secret), now + TRY_SECONDS, now, now),
-        )
+            "cap_seconds, pass_hash, pass_expires, created_at, updated_at, model) "
+            "VALUES (?, '', '', '', 'maker', ?, ?, ?, ?, ?, ?, ?)",
+            (walk_id, READY, config.seconds, _hash(secret), now + TRY_SECONDS, now, now,
+             config.model),
+        )  # fmt: skip
     if look and look in TRY_PLACES:
         db.kv_set(f"{TRY_KEY}{walk_id}", look)
     return f"{site.rstrip('/')}/walk#{secret}"
@@ -1783,6 +1907,25 @@ def _buttons(row: Any) -> str:
     return " " + "; ".join(parts) + "."
 
 
+def _tapped(row: Any) -> str:
+    """Which of a directed scene's acts was tapped, and how long its moment had waited:
+    the act's number and nothing of its words. Nothing, for a scene of another kind."""
+    if kind_of(str(row["model"] or "")) != DIRECTED:
+        return ""
+    if row["deed"] is None:
+        return " No act was tapped."
+    waited = float(row["deed_at"] or 0.0) - float(row["page_live"] or row["deed_at"] or 0.0)
+    told = f" Act {int(row['deed']) + 1} was tapped, {max(0, round(waited))} seconds in."
+    # Its page counts one thing only: a sentence the scene would not take, by the vendor's
+    # own short code for why.
+    said = str(row["page_did"] or "")
+    refused = said.split("|")[2] if DID_RE.fullmatch(said) else ""
+    if refused:
+        codes = ", ".join(one.split("=")[0] for one in refused.split(","))
+        told += f" The scene would not take the sentence for it ({codes})."
+    return told
+
+
 def _page_code(row: Any) -> tuple[bool, str]:
     """Whether a scene's page built its world itself, and the vendor's code it gave."""
     why = str(row["page_why"] or "")
@@ -1812,11 +1955,13 @@ def fate(row: Any) -> str:
     opened_in = PAGE_INS.get(str(row["page_in"] or ""), "")
     if opened_in:
         own = f"{own} {opened_in}"
+    # A directed scene has acts and no buttons of a world's kind: one or the other is said.
+    did = _tapped(row) or _buttons(row)
     if status == DONE:
-        return f"{head}: played. {spent}.{own}{_buttons(row)}"
+        return f"{head}: played. {spent}.{own}{did}"
     if row["live_at"] is not None:
         return (f"{head}: played, and the vendor's own checker stopped it. {spent}.{own}"
-                f"{_buttons(row)}")  # fmt: skip
+                f"{did}")  # fmt: skip
     if tries == 0:
         return f"{head}: built, and not opened yet."
     if tries == 1:
@@ -1897,7 +2042,7 @@ def rehearse(
     """
     done: list[str] = []
     doubts: list[str] = []
-    world = config.kind == WORLD
+    world = config.built
     place, art = try_place(db, config, "", worlds_dir)
     if not art.is_file():
         return Rehearsal((), "find the test scene's picture on this machine", art.name)
@@ -1912,7 +2057,7 @@ def rehearse(
         token = reactor.mint_token(config.model, lasts=600, session_seconds=60)
         done.append("a token was made")
         step = "start a scene with that token"
-        begin = starting(place, file_id)
+        begin = starting(place, file_id, config)
         if not world:
             begin["commands"] = [*begin["commands"], {"command": "start", "data": {}}]
         session = reactor.create_session(

@@ -4,7 +4,7 @@
  * The site build and the iPhone check both hold it to that.
  */
 
-import type { Gaze, Way, WorldWords } from './walk';
+import type { Gaze, MomentWords, Way, WorldWords } from './walk';
 
 /** What the game hands a page to join the scene it has started. */
 export type WorldGo = { jwt: string; session: string; standin?: boolean };
@@ -38,12 +38,18 @@ export type Traveller = {
   act: (verb: string) => void;
   /** Let everything go: nothing is walked towards, looked at or done. */
   rest: () => void;
+  /**
+   * A directed scene: tell it, in one sentence, what happens next. True when the scene
+   * took the sentence. It is asked only of a scene that is directed.
+   */
+  direct: (sentence: string) => Promise<boolean>;
   leave: () => Promise<void>;
 };
 
 export type WorldNeeds = {
   go: WorldGo;
-  words: WorldWords;
+  /** A world's words, or a directed scene's: which it is says how the scene is joined. */
+  words: WorldWords | MomentWords;
   /** The browser's video element the picture is shown in. */
   video: unknown;
   /** The picture the world opens on, for the case in which the page has to hand it over. */

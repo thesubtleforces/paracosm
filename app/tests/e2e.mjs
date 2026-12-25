@@ -1044,6 +1044,85 @@ try {
   check(true, 'a made-up pass is refused, and the page with no pass says where it opens from');
   await shut.context.close();
 
+  // -- a directed scene: a moment that waits, and the act its player taps ---------------------------
+  // The other kind of scene, on its own model, which the maker may try while stories keep
+  // the scene they have. Nothing is steered: the page shows what the moment asks and an act
+  // to each button, tells the game which was tapped, and only then tells the scene, in that
+  // act's one sentence. The game gives the act its time to play and then ends the scene.
+  check(can.walk.includes('directed'), 'the pages say they can show a directed scene too');
+  const triedAct = maker('walks', 'try', 'act');
+  check(triedAct.includes('yes  the scene was told to build its world')
+    && /two acts to choose between/.test(triedAct.replace(/\s+/g, ' ')),
+    "trying a directed scene runs the game's own half first too, and says what there will be to tap");
+  const actLink = linkIn(triedAct);
+  const act = await visit('203.0.113.12', { hasTouch: true });
+  const moment = act.page;
+  moment.on('pageerror', (error) => failures.push(`moment page error: ${error.message}`));
+  moment.on('console', (message) => message.type() === 'error' && failures.push(`moment console: ${message.text()}`));
+  await moment.goto(actLink);
+  await moment.getByTestId('walk-deed-0').waitFor();
+  check(JSON.parse(act.asked.find(([step]) => step === 'enter')[1]).can.includes('directed'),
+    'the page says it can show a directed scene, so that an older page is turned away');
+  const asks = await moment.getByTestId('walk-asks').innerText();
+  check(asks.endsWith('?'), `the moment says what it asks (${asks})`);
+  const labels = [await moment.getByTestId('walk-deed-0').innerText(), await moment.getByTestId('walk-deed-1').innerText()];
+  check(labels[0] === 'Ring the bell' && labels[1] === 'Leave it silent' && await moment.getByTestId('walk-deed-2').count() === 0,
+    `and there is a button for each of its acts, in the act's own words (${labels.join(' / ')})`);
+  check(await moment.getByTestId('walk-stick').count() === 0 && await moment.getByTestId('look-stick').count() === 0
+    && await moment.getByTestId('walk-jump').count() === 0 && await moment.getByTestId('walk-left').count() === 0,
+    'there is nothing to steer with, and no clock runs on the screen');
+  check(await moment.evaluate(() => {
+    const video = document.querySelector('video');
+    return Boolean(video) && video.videoWidth >= 64 && !video.paused;
+  }), 'its picture is playing while it waits');
+  const momentSaid = () => moment.evaluate(() => globalThis.__sceneSaid || []);
+  check((await momentSaid()).length === 0 && act.times('act') === 0, 'until an act is tapped the scene is told nothing, and so is the game');
+  const upright = {};
+  for (const id of ['walk-asks', 'walk-deed-0', 'walk-deed-1', 'walk-leave']) upright[id] = await moment.getByTestId(id).boundingBox();
+  const onScreen = (box, wide, high) => box && box.x >= 0 && box.y >= 0 && box.x + box.width <= wide && box.y + box.height <= high;
+  const clear = (a, b) => a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+  const names = Object.keys(upright);
+  const over = (boxes) => names.flatMap((a, i) => names.slice(i + 1).filter((b) => !clear(boxes[a], boxes[b])).map((b) => `${a}/${b}`));
+  check(Object.values(upright).every((box) => onScreen(box, 390, 844)) && over(upright).length === 0,
+    `held upright, what it asks and its acts are on the screen and none lies over another (${over(upright).join(', ') || 'none'})`);
+  check(upright['walk-deed-0'].height >= 48 && upright['walk-deed-1'].height >= 48, 'and each act is large enough for a thumb');
+  await shot(moment, '15-moment-waits');
+  await moment.setViewportSize({ width: 844, height: 390 });
+  await moment.waitForTimeout(300);
+  const sideways = {};
+  for (const id of names) sideways[id] = await moment.getByTestId(id).boundingBox();
+  check(Object.values(sideways).every((box) => onScreen(box, 844, 390)) && over(sideways).length === 0,
+    `and on its side too (${over(sideways).join(', ') || 'none'})`);
+  await shot(moment, '16-moment-on-its-side');
+  await moment.setViewportSize({ width: 390, height: 844 });
+  await moment.waitForTimeout(300);
+
+  await moment.getByTestId('walk-deed-0').tap();
+  await moment.getByTestId('walk-chosen').waitFor();
+  await moment.waitForFunction(() => (globalThis.__sceneSaid || []).length === 1, null, { timeout: 5000 });
+  const toldScene = (await momentSaid())[0];
+  check(toldScene[0] === 'direct' && /^The woman in the grey coat hauls down hard on the rope/.test(toldScene[1]),
+    `a tap tells the scene the act's own sentence (${toldScene[1].slice(0, 48)}…)`);
+  const steps = act.asked.map(([step]) => step);
+  check(act.times('act') === 1 && JSON.parse(act.asked[steps.indexOf('act')][1]).deed === 0,
+    'and the game was told which act was tapped: once, by its place in the list');
+  check(await moment.getByTestId('walk-chosen').innerText() === 'Ring the bell'
+    && await moment.getByTestId('walk-deed-0').count() === 0 && await moment.getByTestId('walk-asks').count() === 0,
+    'the acts are gone from the screen, and the one that was chosen is named');
+  await shot(moment, '17-moment-chosen');
+  // The act is left its time to play, which is the game's to say: twenty seconds.
+  const tappedAt = Date.now();
+  await moment.getByText('You chose: Ring the bell.', { exact: false }).waitFor({ timeout: 45000 });
+  const played = Math.round((Date.now() - tappedAt) / 1000);
+  check(played >= 15 && played <= 30, `the scene ends by itself once its act has had its time to play (${played} seconds)`);
+  await until(() => act.times('leave') >= 1);
+  await moment.waitForFunction(() => ((globalThis.__sceneSaid || []).at(-1) || [])[0] === 'leave', null, { timeout: 5000 });
+  check(true, 'and the game is told, and the picture let go');
+  stood = await scenesStand(/your test scene: played\. \d+ seconds at the vendor, \$[\d.]+\. Act 1 was tapped, \d+ seconds in\./);
+  check(stood.includes('Held at the vendor now: 0 of'), 'the maker can read which act was tapped and when, and nothing was left running');
+  await shot(moment, '18-moment-over');
+  await act.context.close();
+
   // -- the face of a hero of their own ------------------------------------------------------------
   // On a plan that keeps characters recognisable, a hero made of a sentence is drawn a
   // face behind the Game Master's answer. The app is told it is coming, and looks at the

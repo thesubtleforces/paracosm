@@ -1881,8 +1881,8 @@ def _send_scene_link(svc: Services, link: str, seconds: int) -> bool:
     owner, token = svc.config.owner_telegram_id, svc.config.bot_token
     if owner is None or not token:
         return False
-    words = (f"Your test scene is ready. It plays for {seconds} seconds, and the button "
-             "works once, within ten minutes.")  # fmt: skip
+    words = (f"Your test scene is ready. It plays for {seconds} seconds at most, and the "
+             "button works once, within ten minutes.")  # fmt: skip
     try:
         Bot(BotAPI(token, svc.config.telegram_api_base)).send_message(
             int(owner), words, parse_mode=None,
@@ -1902,8 +1902,9 @@ def _newer() -> str:
 
 
 def _walks_extra(text: str) -> int | str:
-    """What may follow `walks pilot` (a number) or `walks try` (the word "photo")."""
-    return text if text == "photo" else int(text)
+    """What may follow `walks pilot` (a number) or `walks try` (the word "photo", for the
+    test place like a photograph, or "act", for the directed scene)."""
+    return text if text in ("photo", "act") else int(text)
 
 
 def cmd_look(args: argparse.Namespace, svc: Services) -> int:
@@ -1934,6 +1935,7 @@ def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
         offered,
         pages_folder,
         pages_show,
+        price_key,
         recent,
         rehearse,
         standing,
@@ -1941,7 +1943,13 @@ def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
         unanswered,
     )
 
-    config = load_media().walk
+    media = load_media()
+    config = media.walk
+    # `paracosm walks try act`: the directed scene, on its own model, whatever kind of
+    # scene stories are given.
+    acted = args.action == "try" and args.count == "act"
+    if acted:
+        config = media.act
     site = str(svc.config.section("api").get("site") or "").rstrip("/")
     key = os.environ.get(VIDEO_KEY_ENV, "")
     if args.action in ("status", "try"):
@@ -2005,7 +2013,7 @@ def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
         if places:
             svc.db.kv_set("walk.places", f"{places}|{now:.0f}")
         if price:
-            svc.db.kv_set("walk.price", f"{price}|{now:.0f}")
+            svc.db.kv_set(price_key(config.model), f"{price}|{now:.0f}")
         held = standing(svc.db, svc.clock, config)["places"]
         print(f"Its account may run {places or '?'} scenes at once; the game will hold {held} "
               "at most, and the rest wait in line.")  # fmt: skip
@@ -2101,8 +2109,18 @@ def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
         def book(**row: Any) -> None:
             svc.ledger.record(budget=line, **row)
 
+        vendor = _video_vendor(svc, key)
+        if acted:
+            # The directed scene's model has a price of its own. It is read now, so that
+            # what is said below and what is booked are the vendor's own figure.
+            try:
+                listed = vendor.price(config.model)
+            except VendorError:
+                listed = None
+            if listed:
+                svc.db.kv_set(price_key(config.model), f"{listed}|{svc.clock.now():.0f}")
         price = standing(svc.db, svc.clock, config)["price"]
-        if config.kind == "world":
+        if config.built:
             print("First the game's own half of a scene, with nobody watching (about "
                   f"{max(1, round(price * 5 * 100))} cents; it")  # fmt: skip
             print("takes a few seconds):")
@@ -2110,7 +2128,7 @@ def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
             print("First the game's own half of a scene, with nobody watching (about two "
                   "cents; it")  # fmt: skip
             print("can take up to a minute):")
-        shown = rehearse(svc.db, svc.clock, config, _video_vendor(svc, key), book)
+        shown = rehearse(svc.db, svc.clock, config, vendor, book)
         for step in shown.done:
             print(f"  yes  {step}")
         for doubt in shown.doubts:
@@ -2138,6 +2156,20 @@ def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
         print()
         print(f"  {link}")
         print()
+        if acted:
+            most = price * (config.build_seconds + config.seconds)
+            print("It is a ready-made moment with no story behind it: a woman at a bell rope,")
+            print("and two acts to choose between. Tap one, and the scene should show her doing")
+            print(f"it. The moment waits {config.wait_seconds} seconds for your tap, and the act "
+                  f"is left {config.act_seconds} seconds to play.")  # fmt: skip
+            print(f"The game must be running. It costs you about ${price * config.usual:.2f} at "
+                  f"the vendor, and ${most:.2f} at most.")  # fmt: skip
+            print("Nobody has seen one of these play yet, so say what you saw: whether she")
+            print("waited for you, how soon after your tap she moved, and whether she did what")
+            print("the button said. `paracosm walks` says which act was tapped, and when.")
+            print("Open it in your phone's own browser (Safari or Chrome), as for any scene. Its")
+            print("world takes about half a minute to build, and that half minute is billed.")
+            return 0
         print(f"It is a ready-made place with no story behind it, and plays for {config.seconds}")
         print(f"seconds. The game must be running. It costs you about ${price * config.usual:.2f} "
               "at the vendor.")  # fmt: skip
@@ -2823,7 +2855,8 @@ def build_parser() -> argparse.ArgumentParser:
     walks_cmd.add_argument(
         "count", nargs="?", type=_walks_extra, default=None,
         help="with pilot: scenes a month for each player let in while the doors are closed. "
-             "With try: `photo`, to open the test place like a photograph",
+             "With try: `photo`, to open the test place like a photograph, or `act`, to try "
+             "the scene in which you tap an act and watch it done",
     )  # fmt: skip
     walks_cmd.add_argument(
         "--again", action="store_true", help="ask for the key again, in place of the one held"
