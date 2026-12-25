@@ -10,6 +10,16 @@ the main changes are listed.
 
 ## 25 December 2026
 
+- `5cd4c45` If you were told "this account has used far more today than any plan allows.
+  Play is paused until tomorrow": nothing had gone wrong. That is the game's daily stop on
+  one account, which is there to catch errors, and it was set too low: a story and one scene
+  to step into on the same day reached it. It now stands at twice what all of a plan's
+  allowances cost to serve ($4, $13 and $25 a day), does not count scenes, and never pauses
+  the maker's own account.
+- `5cd4c45` For the maker: `paracosm player show <id>` now says what an account has cost in
+  the last day, scenes aside, beside the amount at which play pauses.
+  docs/launch/INCIDENTS.md has a new entry for it, "A player is told play is paused until
+  tomorrow".
 - `bfb1ca3` For the maker: the independent reader went through this morning's fixes to the
   scene code. Ten of twelve held. The other two, and four faults the fixes had brought in,
   are fixed with a test each. Still nothing a player could have met: stories do not offer
