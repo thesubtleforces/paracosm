@@ -1817,10 +1817,20 @@ def _keep_left(svc: Services, check: KeyCheck) -> None:
 def _say_who_is_offered(svc: Services, env: Mapping[str, str], offered: Any) -> None:
     """Who is offered a scene when a story ends, or what it would take, in a few lines."""
     who, missing = offered(svc, env)
+    at_decision = svc.config.scenes_at == "decision"
     if who and not missing:
-        print("Offered when a story of their own ends, to:")
+        if at_decision:
+            print("Offered at the last decision of a story of their own, to:")
+        else:
+            print("Offered when a story of their own ends, to:")
         for line in who:
             print(f"  {line}")
+        if at_decision:
+            print("The act they tap in it is their answer. To offer a story's last place to walk")
+            print("in once it is over, as before: paracosm set scenes.at ending")
+        else:
+            print("To offer a story's last decision to step into and act in, in its place (try")
+            print("one first with `paracosm walks try act`): paracosm set scenes.at decision")
         return
     if who:
         print("Nobody is offered one yet. It would be offered to:")
@@ -1944,12 +1954,13 @@ def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
     )
 
     media = load_media()
-    config = media.walk
-    # `paracosm walks try act`: the directed scene, on its own model, whatever kind of
-    # scene stories are given.
-    acted = args.action == "try" and args.count == "act"
-    if acted:
-        config = media.act
+    # The scene stories are given: their last place to walk in, or, where they are set to
+    # offer their last decision, the directed scene, on its own model and at its own
+    # price. `paracosm walks try act` tries the directed scene whichever they are given.
+    at_decision = svc.config.scenes_at == "decision"
+    asked_for_act = args.action == "try" and args.count == "act"
+    config = media.act if at_decision or asked_for_act else media.walk
+    acted = args.action == "try" and config.kind == "directed"
     site = str(svc.config.section("api").get("site") or "").rstrip("/")
     key = os.environ.get(VIDEO_KEY_ENV, "")
     if args.action in ("status", "try"):

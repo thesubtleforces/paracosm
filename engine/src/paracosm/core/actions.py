@@ -17,6 +17,8 @@ ACTION_KINDS = ("start", "tap", "typed", "command", "system")
 # The sign on anything that opens a scene to step into. Never a door: "step inside" is
 # not set beside doors anywhere in the game (docs/design/BRAND.md says why).
 WALK_EMOJI = "🌄"
+# The button under a story's last decision: step inside, and do it with your own hands.
+ACT_KEY = "wk:act"
 
 
 @dataclass(frozen=True)

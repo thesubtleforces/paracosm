@@ -520,6 +520,37 @@ def test_in_a_pilot_it_says_how_to_offer_scenes_and_then_who_is_offered_one(
         assert "Scenes: open." in said
         assert "Offered when a story of their own ends, to:" in said
         assert "everyone you have let in while the doors are closed: 2 a month each" in said
+        # And how to offer the other scene in its place, in one line.
+        whole = " ".join(said.split())
+        assert (
+            "try one first with `paracosm walks try act`): paracosm set scenes.at decision" in whole
+        )
+        settings.apply(tmp_path / "fresh.toml", "scenes.at", "decision")
+        assert settings.read(tmp_path / "fresh.toml", "scenes.at") == "decision"
+        later = build_services(load_config(tmp_path / "fresh.toml", home=home), clock)
+        try:
+            desk = Terminal(later, tmp_path, monkeypatch, capsys)
+            monkeypatch.setenv(KEY_ENV, KEY)
+            code, said = desk.run()
+            whole = " ".join(said.split())
+            assert "Offered at the last decision of a story of their own, to:" in whole
+            assert "The act they tap in it is their answer." in whole
+            assert "as before: paracosm set scenes.at ending" in whole
+            # Its pages must be able to show a directed scene, and these can.
+            assert "cannot show the kind of scene" not in whole
+            # What is said of money is the directed scene's own: its price, and what one
+            # usually comes to.
+            assert "(at $0.0350 a second" in whole
+            code, said = desk.run("pilot")
+            assert "A scene costs you about $2.80 at the vendor" in " ".join(said.split())
+            # And trying one, with no word after it, tries the scene stories are given.
+            code, said = desk.run("try")
+            assert code == 0 and "two acts to choose between" in " ".join(said.split())
+            tried: Any = later.db.query_one("SELECT model FROM walks ORDER BY rowid DESC")
+            assert tried["model"] == DIRECTOR
+        finally:
+            later.close()
+            settings.apply(tmp_path / "fresh.toml", "scenes.at", "ending")
         code, said = made.run("pilot")
         assert "may step into 2 scenes a month while the doors are closed" in said
         checks = doctoring.Doctor(svc, None, env={KEY_ENV: KEY, FAL_KEY_ENV: "k"}).run()

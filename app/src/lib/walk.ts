@@ -50,8 +50,12 @@ export type MomentWords = { prompt: string; layout: string; narrative: string; r
 /** One act a directed scene's player may tap: its button's words, and the sentence sent. */
 export type Deed = { label: string; does: string };
 
-/** What a directed scene puts to its player: what it asks, and the acts to choose between. */
-export type Tap = { asks: string; deeds: Deed[] };
+/**
+ * What a directed scene puts to its player: what it asks, and the acts to choose between.
+ * ``story`` says the scene is a story's last decision: the act tapped there is the player's
+ * answer, and the story goes on from it where it is told.
+ */
+export type Tap = { asks: string; deeds: Deed[]; story: boolean };
 
 export const MOST_DEEDS = 4;
 
@@ -61,7 +65,7 @@ export const MOST_DEEDS = 4;
  * is no acts at all, and the page then says the scene cannot be played.
  */
 export function tapFrom(said: unknown): Tap | null {
-  const given = (said ?? {}) as { asks?: unknown; deeds?: unknown };
+  const given = (said ?? {}) as { asks?: unknown; deeds?: unknown; story?: unknown };
   const listed = Array.isArray(given.deeds) ? given.deeds : [];
   const deeds: Deed[] = [];
   for (const one of listed as { label?: unknown; does?: unknown }[]) {
@@ -72,7 +76,7 @@ export function tapFrom(said: unknown): Tap | null {
   }
   if (deeds.length < 2 || deeds.length > MOST_DEEDS) return null;
   const asks = typeof given.asks === 'string' ? given.asks.trim().slice(0, 200) : '';
-  return { asks, deeds };
+  return { asks, deeds, story: given.story === true };
 }
 
 /**

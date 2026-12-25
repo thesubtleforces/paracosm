@@ -175,7 +175,7 @@ def test_the_test_moment_opens_on_its_own_picture_and_waits_in_its_words() -> No
     assert not any(f" {word} " in low for word in ("no", "without", "nobody", "never", "not"))
     # A painter is asked for the same moment, in the frame the scene will hold.
     assert TRY_MOMENT.who in TRY_MOMENT.still and TRY_MOMENT.around in TRY_MOMENT.still
-    assert TRY_MOMENT.still.startswith("A steady, level view")
+    assert TRY_MOMENT.still.startswith("A wide shot from well back, at eye level: every figure")
 
 
 def test_each_act_is_a_buttons_words_and_one_sentence_about_the_hero() -> None:
@@ -286,7 +286,7 @@ def test_the_page_is_handed_what_the_moment_asks_and_its_acts(stage: Acts) -> No
         "resolution": "720p",
     }  # fmt: skip
     tap = opened["tap"]
-    assert sorted(tap) == ["asks", "deeds"]
+    assert sorted(tap) == ["asks", "deeds", "story"] and tap["story"] is False
     assert tap["asks"] == "The rope is in your hands. Ring the bell, or leave it silent?"
     assert tap["deeds"] == [{"label": deed.label, "does": deed.does} for deed in TRY_MOMENT.deeds]
     # Which choice an act stands for is the game's own, and no page is told it.

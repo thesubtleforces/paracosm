@@ -26,6 +26,7 @@ from paracosm.billing.sales import BILL_TELL_JOB
 from paracosm.community import legal
 from paracosm.community.desk import DESK_DELIVER_JOB
 from paracosm.core.actions import (
+    ACT_KEY,
     WALK_EMOJI,
     Action,
     Choice,
@@ -1487,6 +1488,18 @@ class Engine:
         )
         if asked is not None:
             return asked
+        if key == ACT_KEY and self.walks is not None:
+            # "Step inside", under a story's last decision. The scene's writer is handed
+            # how those the story has met look, and nothing else of the plan behind it.
+            open_story = self._open_story(store)
+            if open_story is None:
+                return self._where_things_stand(store)
+            campaign, state = open_story
+            spine = Spine.from_json(campaign.spine) if campaign.spine else None
+            staged: TurnOutcome = self.walks.stage(
+                action, campaign, state, looks_of_met(state.people, spine)
+            )
+            return staged
         if key.startswith("start:") or key in ("build", "surprise", DAILY, *BEGINS):
             # These buttons sit under the line that says who may play: tapping one is the
             # player's confirmation that they are 18 or over and accept the terms.
@@ -1804,6 +1817,19 @@ class Engine:
             state, strings, draft.narration, dice=line, hint=hint,
             kind="ending" if ended else "scene", extra=extra,
         )  # fmt: skip
+        if (
+            direction.mode == "finale"
+            and self.walks is not None
+            and self.walks.at_hand(
+                action.player_id, action.platform, state, self.table_of(action), campaign.id
+            )
+        ):
+            # The story's last decision, to step into and do with their own hands: offered
+            # under the choices it puts, which stay as they are.
+            reply = _with(reply, choices=(
+                *reply.choices,
+                Choice(key=ACT_KEY, label=self._t("walk.button"), emoji=WALK_EMOJI),
+            ))  # fmt: skip
         if ended:
             onward = (
                 (Choice(key="continue", label=self._t("ending.continue"), emoji="➡️"),)

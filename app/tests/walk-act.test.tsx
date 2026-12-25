@@ -138,10 +138,14 @@ test('the page says it can show a directed scene, and knows one when it is hande
 });
 
 test('what may be tapped is shown only in the shape the page can show', () => {
-  expect(tapFrom(TAP)).toEqual(TAP);
+  expect(tapFrom(TAP)).toEqual({ ...TAP, story: false });
+  // A scene that is a story's last decision says so, and nothing else is taken for it.
+  expect(tapFrom({ ...TAP, story: true })?.story).toBe(true);
+  expect(tapFrom({ ...TAP, story: 'yes' })?.story).toBe(false);
   // Words are trimmed, and a scene that asks nothing still has its acts.
   expect(tapFrom({ deeds: [{ label: ' A ', does: ' x. ' }, { label: 'B', does: 'y.' }], more: 1 })).toEqual({
     asks: '',
+    story: false,
     deeds: [
       { label: 'A', does: 'x.' },
       { label: 'B', does: 'y.' },
@@ -332,4 +336,57 @@ test('a scene the game sent with nothing to tap is not begun at all', async () =
   expect(world.travel).not.toHaveBeenCalled();
   expect(sent(made.calls, '/v1/walk/enter')).toEqual([]);
   expect(screen.queryByTestId('walk-again')).toBeNull();
+});
+
+// -- a story's last decision -----------------------------------------------------------------------
+
+const inStory = { ...opened.body, title: 'The Silent Bell', tap: { ...TAP, story: true } };
+
+test('in a story, the act that was tapped is the answer, and the page says where the story goes on', async () => {
+  await waiting({ 'POST /v1/walk/act': [acted(1, 0)] }, inStory);
+  await fireEvent.press(screen.getByTestId('walk-deed-1'));
+  await waitFor(() => expect(screen.queryByTestId('walk-status')).not.toBeNull(), { timeout: 3000 });
+  expect(screen.getByTestId('walk-status').props.children).toBe(
+    'You chose: Leave it silent. The story goes on in the game. You can close this page.',
+  );
+});
+
+test('a story answered where it is told, a moment before the tap, is said in the game’s own words', async () => {
+  const { said, state } = await waiting(
+    {
+      'POST /v1/walk/act': [
+        { status: 409, body: { error: 'answered', message: 'This moment has been answered in the game. The story has gone on from it.' } },
+      ],
+    },
+    inStory,
+  );
+  await fireEvent.press(screen.getByTestId('walk-deed-0'));
+  await waitFor(() => expect(screen.queryByTestId('walk-status')).not.toBeNull());
+  expect(screen.getByTestId('walk-status').props.children).toBe(
+    'This moment has been answered in the game. The story has gone on from it. You can close this page.',
+  );
+  expect(said).toEqual([]); // the scene was shown nothing
+  expect(state.left).toBe(1);
+});
+
+test('a moment nobody taps in a story is still the player’s to answer, and says so as it passes', async () => {
+  const passing = { status: 200, body: { status: 'live', left: 8 } };
+  const over = { status: 200, body: { status: 'over', left: 0 } };
+  await waiting({ 'POST /v1/walk/beat': [live, passing, passing, passing, over, over, over] }, inStory);
+  expect(screen.queryByTestId('walk-passing')).toBeNull(); // not while there is time
+  await waitFor(() => expect(screen.queryByTestId('walk-passing')).not.toBeNull(), { timeout: 3000 });
+  expect(screen.getByTestId('walk-passing').props.children).toBe(
+    'The moment is passing. Choose now, or answer in the game.',
+  );
+  await waitFor(() => expect(screen.queryByTestId('walk-status')).not.toBeNull(), { timeout: 3000 });
+  expect(screen.getByTestId('walk-status').props.children).toBe(
+    'The moment went by, and nothing was chosen. It is still yours to answer, in the game. You can close this page.',
+  );
+});
+
+test('the test scene says its moment is passing too, with no story to go back to', async () => {
+  const passing = { status: 200, body: { status: 'live', left: 9 } };
+  await waiting({ 'POST /v1/walk/beat': [live, ...Array(40).fill(passing)] });
+  await waitFor(() => expect(screen.queryByTestId('walk-passing')).not.toBeNull(), { timeout: 3000 });
+  expect(screen.getByTestId('walk-passing').props.children).toBe('The moment is passing.');
 });

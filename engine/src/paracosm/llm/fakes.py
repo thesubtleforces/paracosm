@@ -473,11 +473,42 @@ def fake_world(request: LLMRequest) -> dict[str, Any]:
     }
 
 
+def fake_moment(request: LLMRequest) -> dict[str, Any]:
+    """A story's last decision, staged: the same traveller on the same quay, held still,
+    and one act for each choice that was put, in their order."""
+    put = [line for line in request.user.split("in order:")[-1].splitlines() if line.strip()]
+    return {
+        "subject": "the lone traveller",
+        "who": "a lone traveller with cropped grey hair in a weathered oilskin coat and sea boots",
+        "stands": "stands on a stone quay at dusk with an unlit lantern held in one hand",
+        "around": (
+            "An iron lamp post rises beside the traveller, a rowing boat is moored to the "
+            "left, and a grey-bearded harbourman waits by the crab pots to the right."
+        ),
+        "waits": "Low mist slides over the dark water and the rowing boat rocks at its mooring.",
+        "light": (
+            "Blue dusk after rain, a last amber band on the horizon, wet stone and dark water."
+        ),
+        "asks": "The lantern is in your hand. What do you do with it?",
+        "acts": [
+            {"does": f"The lone traveller turns to the iron lamp post: {_put(line)}."}
+            for line in put
+        ],
+    }
+
+
+def _put(line: str) -> str:
+    """A choice as it was listed ("2. Force the issue"), in the words of an act."""
+    return line.split(". ", 1)[-1].strip().rstrip(".").lower()
+
+
 def fake_planner(request: LLMRequest) -> dict[str, Any]:
     kind = request.meta.get("context", {}).get("kind")
     if kind == "chronicle":
         return fake_retelling(request)
     if kind == "walk":
+        if request.schema_name == "walk_moment":
+            return fake_moment(request)
         world = request.schema_name == "walk_world"
         return fake_world(request) if world else fake_walk_scene(request)
     if kind == "factions":

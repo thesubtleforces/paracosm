@@ -70,7 +70,7 @@ const BY_KEY: readonly (readonly [RegExp, IconName])[] = [
   [/^build$/, 'pen'],
   [/^(surprise|retry:)/, 'roll'],
   [/^sv:i:/, 'read'],
-  [/^(sv:w:|wk:go:|open$)/, 'story'],
+  [/^(sv:w:|wk:go:|wk:act$|open$)/, 'story'],
   [/^(sv:d:|delete)/, 'trouble'],
   [/^cast/, 'hero'],
 ];

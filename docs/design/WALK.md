@@ -43,8 +43,9 @@ What that changes:
 **Steps.** A directed scene the maker can try by itself, with a ready-made moment and two
 acts (`paracosm walks try act`), so that how it feels is known before a story is built on
 it: the last scene was built without anyone seeing one. **That step is built** (25
-December), and is the section below. Then the story's last decision. Then money, limits
-and the daily count for the new model.
+December), and is the first section below. Then the story's last decision: **built too**,
+behind a setting that is off, and the second section below. Then what is left of money,
+limits and the daily count for the new model (the drill, and the plans' cost tables).
 
 **Not known until it is tried on a phone:** whether the moment waits for the tap, how
 soon after a tap the scene shows the act, how closely it follows the sentence, and how
@@ -136,6 +137,74 @@ story.
   longer than twenty to play.
 - Does she do what the button said, and only that?
 - Is it her, and the place in the picture, all the way through?
+
+## At a story's last decision (25 December 2026)
+
+Built, and switched off: `paracosm set scenes.at decision` turns it on, and
+`paracosm set scenes.at ending` goes back. It is for after the maker has tried a directed
+scene and likes it. **It has not been seen to play either.** Its staging was run for real
+once (below); the scene itself was not.
+
+**What a player meets.**
+
+1. A story comes to its last decision, and puts its choices as ever. Under them, for a
+   player who has a scene to spend, in a story of their own: **Step inside**.
+2. "The moment is being set for you to step into: about a minute." The choices stay
+   where they are, and answering there is still an answer.
+3. "The moment is set. Step inside and do it yourself: it opens once, in your browser,
+   and the act you tap there is your answer."
+4. The page builds the scene (half a minute), and then shows what the story asks and a
+   button for each of its choices, in the story's own words.
+5. The tap is the answer. The scene shows the hero doing it, and the story goes on in
+   the chat or the app, where the ending is told as ever.
+
+**Who decides what.**
+
+| | |
+| --- | --- |
+| What the acts are | The story's own choices, as that turn put them. A button reads the story's words, never the writer's |
+| What the scene is told for each | One sentence by the top writer, checked: it must say who acts, by the words the opening gave the hero; names are given their looks, as in every picture; the hard lines hold |
+| What the game plays | The choice whose button was tapped: handed to the story's own table as a tap under that turn, through the same steps as a tap in the chat. The picture decides nothing |
+| Which answer counts | Whichever comes first, in the chat or in the scene. A scene whose story was answered meanwhile is not entered, and a tap in it plays nothing: "This moment has been answered in the game" |
+| When the story moves without being answered (a question asked at the decision) | The decision is put again as a new turn. A scene staged for the old one is let go, and staged again if asked for |
+| How many | One for a story. After a scene has played, the button is not shown again |
+
+**Staging.** Asked for, the game has the top writer turn what the player read into a
+moment (`prompts/walk-act.md`): the hero, how they stand, who is there and where, what
+moves while everyone waits, the light, the question as the story put it, and one sentence
+for each choice. The writer is handed the story's record, the moment as it was told, the
+choices, and how those the story has met look. It is never handed the plan behind the
+story. The opening picture is drawn at the shape the model takes, from the story's own
+faces where the player's plan keeps them (the hero's always, and the face of whoever
+else its words plainly describe), and from words alone otherwise.
+
+**Run for real, once** (25 December, 27 cents). One starter story was played on the real
+models to its last decision, in 21 moves, and that decision was staged by the real
+writer and the real painter. The writer's first answer passed every check. It placed
+four people by their looks, each where the moment had them, put what each choice needs
+in the hero's hands, and wrote one sentence for each choice: the hero, by the words the
+opening gave her, one thing done, and what is seen of it. (Its words are not kept here:
+they tell how that story ends.) The picture was drawn three ways:
+
+| Drawn | What came |
+| --- | --- |
+| From words (5 cents) | Everyone whole in the frame. The hero was somebody else: a different face, coat and cap than the woman of the story's pictures |
+| From the hero's face, asked for "everyone whole in a wide frame" (1 cent) | Unmistakably her, and close: cut at the knee, as her portrait has her |
+| From her face, asked for "every figure … full length, head to feet, small in the frame" (1 cent) | Her, and every figure full length. This is how it is asked now |
+
+In that last picture two things were not as written: one of the people was drawn a
+generation younger than told, and the light was afternoon where dusk was asked. A
+scene's first frame is the picture, so what the picture gets wrong the scene begins
+wrong.
+
+**What it costs.** Staging is about 7 cents (the writer about 6, the picture 1 to 5),
+and nothing is taken for it. The scene is about $2.80, as above. A player's scene is
+spent when its picture arrives, as any scene's is: so a moment that is opened and never
+tapped has been spent, and the decision still waits in the chat.
+
+**Not built.** Staging ahead of time, so that the minute's wait is gone. A scene for
+each decision where a finale puts two. Any of this in the drill, or in the plans' cost
+tables.
 
 ## Two kinds of scene
 

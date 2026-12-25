@@ -149,6 +149,7 @@ test('a choice carries a drawn icon for its kind, and one of the game\u2019s own
   expect(choiceIcon({ ...climb, kind: 'other' })).toBe('other'); // the plain mark
   expect(choiceIcon(again)).toBe('shelf');
   expect(choiceIcon({ ...again, key: 'sv:w:c_1' })).toBe('story'); // a scene to step into: the arch
+  expect(choiceIcon({ ...again, key: 'wk:act' })).toBe('story'); // and the one under a story's last decision
   await render(<ReplyView reply={reply({ text: 'Rain.', choices: [kinded, climb, again] })} onChoose={() => undefined} />);
   expect(screen.getByTestId('icon-climb')).toBeTruthy();
   expect(screen.getByTestId('icon-shelf')).toBeTruthy();

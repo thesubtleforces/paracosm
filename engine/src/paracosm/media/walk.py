@@ -39,13 +39,15 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from paracosm import RULES_VERSION
 from paracosm.clock import Clock
-from paracosm.core.actions import WALK_EMOJI, Action, Choice, Reply
+from paracosm.core.actions import WALK_EMOJI, Action, Choice, Reply, make_callback
 from paracosm.core.commons import SAY, WALK
 from paracosm.core.deadline import Deadline
 from paracosm.core.jobs import Job
 from paracosm.core.outcome import TurnOutcome
 from paracosm.game.models import CampaignState, load_state
+from paracosm.game.pacing import finale_open
 from paracosm.ids import WALK as WALK_ID
 from paracosm.ids import is_id, new_id
 from paracosm.llm.base import LLMError
@@ -55,6 +57,7 @@ from paracosm.media.fal import KEY_ENV as FAL_KEY_ENV
 from paracosm.media.fal import MediaError
 from paracosm.media.funds import RAN_DRY, ran_dry, refused_for_funds
 from paracosm.media.keepsake import ONEOFFS_ON_INSPIRED
+from paracosm.media.prompts import COVER, picture_prompt
 from paracosm.media.reactor import KEY_ENV as REACTOR_KEY_ENV
 from paracosm.media.reactor import (
     Ran,
@@ -69,6 +72,8 @@ from paracosm.media.shape import opening_trouble
 from paracosm.media.studio import Studio, _named
 from paracosm.media.walk_scene import (
     KEYS,
+    MAX_DEEDS,
+    MIN_DEEDS,
     WORLD,
     Act,
     Deed,
@@ -77,6 +82,8 @@ from paracosm.media.walk_scene import (
     Scene,
     SceneInvalid,
     World,
+    moment_from,
+    moment_request,
     place_from_json,
     scene_from,
     scene_request,
@@ -194,6 +201,7 @@ class Walk:
     model: str | None = None  # the model it was made for, when not the game's own
     deed: int | None = None  # a directed scene: which of its acts was tapped
     deed_at: float | None = None
+    seq: int | None = None  # a scene at a story's last decision: the turn that put it
 
 
 def _hash(secret: str) -> str:
@@ -213,7 +221,25 @@ def _walk(row: Any) -> Walk:
         created_at=float(row["created_at"]), page_step=row["page_step"],
         page_why=row["page_why"], vendor_state=row["vendor_state"], page_in=row["page_in"],
         page_did=row["page_did"], model=row["model"], deed=row["deed"], deed_at=row["deed_at"],
+        seq=row["seq"],
     )  # fmt: skip
+
+
+def _kept_under(walk: Walk) -> str:
+    """Where a scene's words and its picture are kept beside its story: a place to walk
+    in under one name, a staged decision under another."""
+    return f"{'act' if walk.seq is not None else 'walk'}:{walk.campaign_id}"
+
+
+def decision(state: CampaignState) -> list[tuple[str, str]]:
+    """The choices of a story's last decision as it stands, each one's key and its words.
+    None where there is no decision a scene can be made of: the story's finale has not
+    been put or has been answered, or it put fewer choices than two, or more than a
+    scene has buttons for."""
+    if state.ended or state.form == "daily" or not finale_open(state):
+        return []
+    put = [(choice.key, choice.label) for choice in state.pending]
+    return put if MIN_DEEDS <= len(put) <= MAX_DEEDS else []
 
 
 def page_says(at: Any, why: Any) -> dict[str, str]:
@@ -435,29 +461,50 @@ class Walks:
 
     # -- may one be made? ----------------------------------------------------------------------
 
+    @property
+    def at_decision(self) -> bool:
+        """Whether a story offers its scene at its last decision, where the act that is
+        tapped is its player's answer, and not once the story has ended (``scenes.at``
+        in the maker's settings)."""
+        return self.svc.config.scenes_at == "decision"
+
+    def _open(self) -> bool:
+        """The switch, the vendor's key, and an address for the page that shows a scene."""
+        return bool(self.reactor is not None and self.site and self.svc.switches.get(SWITCH))
+
     def on(self) -> bool:
         """Whether scenes are open at all: the switch, the vendor's key, an address for
         the page that shows them, and a page that can show the kind of scene the game
         runs. An engine brought up to date ahead of its pages offers nobody a scene that
         the page they would open could not play."""
-        return bool(
-            self.reactor is not None
-            and self.site
-            and self.svc.switches.get(SWITCH)
-            and self.config.kind in self.shows
-        )
+        return self._open() and self.config.kind in self.shows
 
-    def can_make(self, platform: str) -> bool:
-        """Whether a story's scene can be made here. A directed scene is not yet made
-        from a story: until it is, a game set to run that kind offers nobody one."""
+    def _painter(self, platform: str) -> bool:
+        """Whether a scene's opening picture can be drawn, and shown, for this platform."""
         studio = self.studio
         return (
-            self.on()
-            and self.config.kind != DIRECTED
-            and studio.fal is not None
+            studio.fal is not None
             and platform in studio.shows
             and studio.config.piece("walk_still") is not None
             and not self.svc.switches.get("media_paused")
+        )
+
+    def can_make(self, platform: str) -> bool:
+        """Whether a scene can be made of a story that has ended. A directed scene is
+        made at a story's last decision and nowhere else: a game set to run that kind
+        throughout, or to offer its scenes there, makes none of an ended story."""
+        return (
+            self.on()
+            and self.config.kind != DIRECTED
+            and not self.at_decision
+            and self._painter(platform)
+        )
+
+    def can_stage(self, platform: str) -> bool:
+        """Whether a story's last decision can be staged here: stories are set to offer
+        it, scenes are open, and the game's pages can show a directed scene."""
+        return (
+            self.at_decision and self._open() and DIRECTED in self.shows and self._painter(platform)
         )
 
     def _sold_on(self, state: CampaignState) -> bool:
@@ -517,7 +564,78 @@ class Walks:
             return True
         return bool(self._means(player_id, state)) or self._on_sale(player_id, platform, state)
 
+    def at_hand(
+        self, player_id: str, platform: str, state: CampaignState, table: TableRef | None,
+        campaign_id: str,
+    ) -> bool:  # fmt: skip
+        """Would "Step inside" under a story's last decision lead anywhere: to the moment
+        being staged, to one that is waiting, or to one that can be bought? A story has
+        one such scene: once it has been stepped into, the button is not shown again."""
+        if not decision(state) or not self.can_stage(platform):
+            return False
+        if table is None or table.kind == "group":
+            return False
+        if self._open_for(table.id, campaign_id) is not None:
+            return True
+        if self._stepped_into(table.id, campaign_id):
+            return False
+        return bool(self._means(player_id, state)) or self._on_sale(player_id, platform, state)
+
+    def _stepped_into(self, table_id: str, campaign_id: str) -> bool:
+        """Whether this story's last decision has had its scene: one that played."""
+        return bool(self._where(
+            "table_id = ? AND campaign_id = ? AND seq IS NOT NULL AND status = ? LIMIT 1",
+            (table_id, campaign_id, DONE),
+        ))  # fmt: skip
+
     # -- asking for one ------------------------------------------------------------------------
+
+    def stage(
+        self, action: Action, row: CampaignRow, state: CampaignState, looks: Mapping[str, str]
+    ) -> TurnOutcome:
+        """A player has asked to step into their story's last decision. The moment is
+        staged behind the story, which goes on waiting for its answer: the choices under
+        it stay where they are, and whichever is answered first, there or in the scene,
+        is the answer. ``looks`` is how those the story has met look, by name."""
+        table = self.e.table_of(action)
+        if table is None or table.kind == "group":
+            return self._notice("walk.private_only")
+        if not decision(state):
+            return self._notice("walk.no_decision")
+        if not self.can_stage(action.platform):
+            return self._notice("walk.not_open")
+        held = self._open_for(table.id, row.id)
+        if held is not None and (held.seq == state.pending_seq or held.status in RUNNING):
+            return self._standing(held, state.title)
+        if held is not None:
+            # Made for the decision as it stood before the story moved: it is let go, and
+            # the moment is staged as it stands now.
+            self._set(held.id, status=EXPIRED, ended_reason="its moment passed")
+        if self._stepped_into(table.id, row.id):
+            return self._notice("walk.used", title=state.title)
+        means = self._means(action.player_id, state)
+        if not means:
+            return self._offer(action, state)
+        if self.misses_today(action.player_id) >= self.config.misses_a_day:
+            return self._notice("walk.not_today")
+        runs = self.studio.config.act
+        walk_id, now = new_id(WALK_ID), self.svc.clock.now()
+        with self.svc.db.tx() as conn:
+            conn.execute(
+                "INSERT INTO walks (id, player_id, table_id, campaign_id, means, status, "
+                "cap_seconds, created_at, updated_at, model, seq) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (walk_id, action.player_id, table.id, row.id, means, BUILDING, runs.seconds,
+                 now, now, runs.model, state.pending_seq),
+            )  # fmt: skip
+        self.svc.events.log("walk.asked", player_id=action.player_id, table_id=table.id,
+                            walk=walk_id, means=means, at="decision")  # fmt: skip
+        return TurnOutcome(
+            Reply(kind="notice", text=self._t("walk.staging"), extra={"aside": True}),
+            outbox=[{"kind": "job", "job": WALK_JOB, "priority": 6,
+                     "payload": {"walk": walk_id, "campaign": row.id,
+                                 "player": action.player_id, "looks": dict(looks)}}],
+        )  # fmt: skip
 
     def ask(
         self, store: TableStore, action: Action, row: CampaignRow, state: CampaignState
@@ -573,7 +691,11 @@ class Walks:
 
     def _ready_card(self, walk: Walk, title: str) -> TurnOutcome:
         go = Choice(key=f"wk:go:{walk.id}", label=self._t("walk.button"), emoji=WALK_EMOJI)
-        text = self._t("walk.ready", title=title, seconds=walk.cap_seconds)
+        text = (
+            self._t("walk.act_ready")
+            if walk.seq is not None
+            else self._t("walk.ready", title=title, seconds=walk.cap_seconds)
+        )
         return TurnOutcome(Reply(kind="card", text=text, choices=(go,), extra={"aside": True}))
 
     def _offer(self, action: Action, state: CampaignState) -> TurnOutcome:
@@ -615,7 +737,13 @@ class Walks:
         if walk.status != READY:
             if walk.status in (BUILDING, *RUNNING):
                 return self._standing(walk, title)
+            if walk.seq is not None and walk.status != DONE:
+                return self._notice("walk.act_gone")
             return self._notice("walk.used" if walk.status == DONE else "walk.gone", title=title)
+        if walk.seq is not None and not self._still_put(walk):
+            # The story was answered where it is told, before the scene was opened.
+            self._set(walk.id, status=EXPIRED, ended_reason="its moment passed")
+            return self._notice("walk.act_gone")
         if not self.on():
             return self._notice("walk.not_open")
         url = self.pass_for(walk)
@@ -660,21 +788,34 @@ class Walks:
                 return
             state = load_state(row.state)
             journal = store.journal_tail(row.id, limit=100_000)
-            kept = store.meta_get(f"walk:{row.id}")
+            kept = store.meta_get(_kept_under(walk))
+        staged = walk.seq is not None
+        if staged and (state.pending_seq != walk.seq or not decision(state)):
+            # Answered where the story is told, before its moment was staged: nothing is
+            # made, and nothing is said of it.
+            self._set(walk.id, status=EXPIRED, ended_reason="its moment passed")
+            return
+        looks = job.payload.get("looks")
+        looks = {str(k): str(v) for k, v in looks.items()} if isinstance(looks, dict) else {}
         scene, still = self._kept(walk, kept)
         try:
             if scene is None:
-                scene = self._write(job, walk, state, journal)
+                scene = self._write(job, walk, state, journal, looks)
             if still is None:
-                still = self._draw(job, walk, state, scene)
+                still = self._draw(job, walk, state, scene, looks)
         except (LLMError, SceneInvalid, MediaError, BudgetExceeded) as failed:
             self._set(walk.id, status=FAILED, ended_reason=type(failed).__name__)
             self._log("walk.failed", walk, why=type(failed).__name__, step="build")
             self.e.system_action(
-                walk.table_id, SAY, key=f"say:{job.id}", data={"say": "walk.failed"}
+                walk.table_id,
+                SAY,
+                key=f"say:{job.id}",
+                data={"say": "walk.act_failed" if staged else "walk.failed"},
             )
             return
-        words = json.dumps({"scene": scene.to_json(), "still": still}, ensure_ascii=False)
+        words = json.dumps(
+            {"scene": scene.to_json(), "still": still, "seq": walk.seq}, ensure_ascii=False
+        )
         campaign = walk.campaign_id
 
         def keep() -> bool:
@@ -684,7 +825,9 @@ class Walks:
                 found = table.campaign(campaign)
                 if found is None or found.status == "deleted":
                     return False
-                table.meta_set(f"walk:{campaign}", words)
+                if staged and load_state(found.state).pending_seq != walk.seq:
+                    return False  # the story moved on while its moment was being staged
+                table.meta_set(_kept_under(walk), words)
             return True
 
         if not self._queue(walk.table_id, keep):
@@ -707,7 +850,9 @@ class Walks:
             scene = place_from_json(raw["scene"])
         except (ValueError, KeyError, TypeError):
             return None, None
-        if scene.kind != self.config.kind:
+        if scene.kind != self._runs(walk).kind or raw.get("seq") != walk.seq:
+            # Written for the other kind of model, or for a decision the story has since
+            # moved on from: its words and its picture are made again.
             return None, None
         name = str(raw.get("still") or "")
         home = self.svc.config.home
@@ -715,17 +860,24 @@ class Walks:
         return scene, name if there else None
 
     def _write(
-        self, job: Job, walk: Walk, state: CampaignState, journal: list[dict[str, Any]]
-    ) -> Place:
-        """Have the top writer turn the story's own record into a scene's parts."""
+        self, job: Job, walk: Walk, state: CampaignState, journal: list[dict[str, Any]],
+        looks: Mapping[str, str],
+    ) -> Place:  # fmt: skip
+        """Have the top writer turn the story's own record into a scene's parts: a place
+        to walk in, or, for a scene at the story's last decision, the moment and an act
+        for each of its choices."""
         player = self.svc.identities.get_player(walk.player_id)
         deadline = Deadline(self.svc.clock, WRITER_SECONDS)
-        request = scene_request(
-            state, journal, budget=self.e.line_for(player),
-            timeout_s=deadline.allow(WRITER_SECONDS, reserve=1.0),
-            meta={"player_id": walk.player_id, "table_id": walk.table_id, "turn_id": job.id},
-            kind=self.config.kind,
-        )  # fmt: skip
+        asked: dict[str, Any] = {
+            "budget": self.e.line_for(player),
+            "timeout_s": deadline.allow(WRITER_SECONDS, reserve=1.0),
+            "meta": {"player_id": walk.player_id, "table_id": walk.table_id, "turn_id": job.id},
+        }
+        choices = decision(state) if walk.seq is not None else []
+        if choices:
+            request = moment_request(state, journal, choices, looks, **asked)
+        else:
+            request = scene_request(state, journal, kind=self.config.kind, **asked)
         last: Exception = SceneInvalid("no answer")
         for skip in (0, 1):
             result = self.e.models.call("planner", request, tier="top", deadline=deadline,
@@ -733,39 +885,84 @@ class Walks:
             if result.refused:
                 raise SceneInvalid("the writer declined")
             try:
+                if choices:
+                    return moment_from(result.data, state, choices, looks)
                 return scene_from(result.data, state, self.config.kind)
             except SceneInvalid as bad:
                 last = bad
                 self.svc.events.log("turn.invalid_output", role="walk", why=str(bad)[:200])
         raise last
 
-    def _draw(self, job: Job, walk: Walk, state: CampaignState, scene: Place) -> str:
+    def _draw(
+        self, job: Job, walk: Walk, state: CampaignState, scene: Place,
+        looks: Mapping[str, str],
+    ) -> str:  # fmt: skip
         """Draw the wide still the scene opens on, and keep it beside its story. Returns
         the name it is kept under. A world's maker takes a picture only of a certain
         shape and size, so one that is not is refused here, where nothing is yet held at
-        the vendor."""
+        the vendor.
+
+        A moment is the story itself, with its people in it, and its picture is the
+        scene's first frame as it stands. So where the player's plan keeps its people
+        recognisable it is drawn from their faces, as every picture of that story was:
+        the hero's, and the face of whoever else its words plainly describe."""
         studio = self.studio
         part = _named(Job(id=f"walk:{walk.id}", kind=WALK_JOB, table_id=walk.table_id,
-                          payload={"campaign": walk.campaign_id, "player": walk.player_id},
+                          payload={"campaign": walk.campaign_id, "player": walk.player_id,
+                                   "looks": dict(looks)},
                           priority=job.priority, attempts=job.attempts), "still")  # fmt: skip
         done = studio._row(part.id)
         url = str(done["url"]) if done is not None and done["url"] else ""
         if not url:
-            piece = studio.config.piece("walk_still")
-            assert piece is not None
-            asked = studio._image_payload(piece, still_prompt(state, scene))
-            made = studio._make(part, "walk_still", asked)
+            faces_of = self._faces(part, walk, state, scene)
+            if faces_of:
+                piece, role = studio.config.piece("consistent"), "consistent"
+                assert piece is not None
+                prompt = picture_prompt(
+                    state.style, scene.still, rating=state.settings.rating, frame=COVER,
+                    faces=[look for _, look in faces_of],
+                )  # fmt: skip
+                asked = studio._image_payload(piece, prompt, [held for held, _ in faces_of], COVER)
+            else:
+                piece, role = studio.config.piece("walk_still"), "walk_still"
+                assert piece is not None
+                asked = studio._image_payload(piece, still_prompt(state, scene))
+            made = studio._make(part, role, asked)
             url = made.url
             studio._write(part, "walk", "made", url=url, cost=made.cost)
         name = studio._copy(part, url)
         if not name:
             raise MediaError("the still could not be kept")
-        if scene.kind == WORLD:
+        if scene.kind in BUILT:
             found = mediastore.read(self.svc.config.home, walk.table_id, walk.campaign_id, name)
             trouble = opening_trouble(found[0] if found else b"")
             if trouble:
                 raise MediaError(trouble)
         return name
+
+    def _faces(
+        self, part: Job, walk: Walk, state: CampaignState, scene: Place
+    ) -> list[tuple[str, str]]:
+        """The faces a moment's picture is drawn from, each with how its person looks:
+        the hero's, who is always in it, and those of whoever else it shows. None for a
+        place to walk in, or where the player's plan does not keep faces."""
+        if not isinstance(scene, Moment):
+            return []
+        player = self.svc.identities.get_player(walk.player_id)
+        plan = self.svc.entitlements.standing(player).plan if player is not None else None
+        if plan is None or not plan.consistent_characters:
+            return []
+        hero = next((seat for seat in state.players() if seat.look), None)
+        held = self.studio._portrait(part, state) if hero is not None else ""
+        if not held or hero is None:
+            return []
+        return [(held, hero.look), *self.studio._faces_in(part, state, scene.still)]
+
+    def _still_put(self, walk: Walk) -> bool:
+        """Whether the decision a scene was staged for is still the one its story waits
+        on. Answered where the story is told, the story has moved on to another turn."""
+        state = self._state(walk)
+        return state is not None and state.pending_seq == walk.seq
 
     # -- the pass ------------------------------------------------------------------------------
 
@@ -799,7 +996,7 @@ class Walks:
             return place, art.read_bytes(), "image/jpeg", "A test scene"
         if TableStore.exists(home, walk.table_id):
             with TableStore(home, walk.table_id, self.svc.clock) as store:  # only reads
-                kept = store.meta_get(f"walk:{walk.campaign_id}")
+                kept = store.meta_get(_kept_under(walk))
                 row = store.campaign(walk.campaign_id)
             scene, name = self._kept(walk, kept)
             found = mediastore.read(home, walk.table_id, walk.campaign_id, name) if name else None
@@ -843,7 +1040,8 @@ class Walks:
                   "scene": asked_of(scene, runs)}  # fmt: skip
         if isinstance(scene, Moment):
             # What it asks, and the acts to tap. How long it waits is said as it plays.
-            return {**opened, "tap": scene.to_tap()}
+            # ``story`` says a tap there is an answer to a story, which then goes on.
+            return {**opened, "tap": {**scene.to_tap(), "story": walk.seq is not None}}
         # What there is to do there, where the scene has such a thing: the page says so
         # before the place opens and while it is walked in.
         to_do = scene.to_do_there() if isinstance(scene, World) else None
@@ -956,6 +1154,11 @@ class Walks:
                 return self._go(walk)
             if walk.status != READY:
                 raise WalkRefused("over", "this scene is over", 410)
+            if walk.seq is not None and not self._still_put(walk):
+                # Answered where the story is told: there is no moment left to step into.
+                self._set(walk.id, status=EXPIRED, ended_reason="its moment passed")
+                self._log("walk.refused", walk, why="answered")
+                raise WalkRefused("answered", self._t("walk.answered"), 410)
             if not self._still_good(walk):
                 raise WalkRefused("no_means", "there is nothing left to open this scene with")
             missed = 0 if walk.means == "maker" else self.misses_today(walk.player_id)
@@ -1121,6 +1324,10 @@ class Walks:
         deeds = scene.deeds if isinstance(scene, Moment) else ()
         if isinstance(deed, bool) or not isinstance(deed, int) or not 0 <= deed < len(deeds):
             raise WalkRefused("no_such_act", "that is not one of this scene's acts", 400)
+        if walk.seq is not None and walk.deed is None and not self._put(walk):
+            # The story was answered where it is told, a moment before this tap.
+            self._log("walk.refused", walk, why="answered")
+            raise WalkRefused("answered", self._t("walk.answered"), 409)
         now = self.svc.clock.now()
         marks = ", ".join("?" for _ in RUNNING)
         with self.svc.db.tx() as conn:
@@ -1136,9 +1343,34 @@ class Walks:
             raise WalkRefused("over", "this scene is not playing", 410)
         if took == 1:
             self._log("walk.acted", fresh, deed=deed, waited=round(now - walk.page_live, 1))
+            if fresh.seq is not None:
+                self._play(fresh, deeds[deed].key)
         # Told a second time (a second tap, an answer lost on the way): the first stands.
         left = max(0, int((fresh.ends_at or now) - now))
         return {"status": "live", "deed": fresh.deed, "left": left}
+
+    def _put(self, walk: Walk) -> bool:
+        """Whether the decision a scene was staged for still waits, asked behind whatever
+        the story's table is doing: a move made there a moment ago is seen."""
+        return bool(self._queue(walk.table_id, lambda: self._still_put(walk)))
+
+    def _play(self, walk: Walk, key: str) -> None:
+        """Play a tapped act as the choice it stands for: through the story's own table,
+        by the same steps as a tap under the scene where the story is told. What the
+        story then says is said there, as ever."""
+        table = self.svc.identities.get_table(walk.table_id)
+        if table is None or table.platform not in self.e.deliverers or walk.seq is None:
+            return
+        self.e.submit(Action(
+            id=f"walk:{walk.id}:{walk.tries}:act",
+            platform=table.platform,
+            player_id=walk.player_id,
+            table_id=table.id,
+            kind="tap",
+            data={"data": make_callback(RULES_VERSION, walk.seq, key)},
+            received_at=self.svc.clock.now(),
+            origin=dict(self.e.deliverers[table.platform].origin(table.external_id)),
+        ))  # fmt: skip
 
     def leave(self, token: str, at: Any = "", why: Any = "", did: Any = "") -> dict[str, Any]:
         """The player has left, or the page has given up: the scene is ended now. A page
@@ -1334,7 +1566,14 @@ class Walks:
             self._log("walk.failed", walk, seconds=seconds, reason=reason, cost=cost,
                       page=walk.page_step or "", why=walk.page_why or "",
                       vendor=walk.vendor_state or "")  # fmt: skip
-        if walk.means != "maker" and walk.table_id:
+        if walk.seq is not None:
+            # A scene at a decision: when an act was tapped the story itself has gone on,
+            # and says so. When none was, the decision still waits where it is told.
+            say = {
+                "walk.done": "" if walk.deed is not None else "walk.unanswered",
+                "walk.never_began": "walk.act_never_began",
+            }.get(say, say)
+        if walk.means != "maker" and walk.table_id and say:
             self.e.system_action(walk.table_id, SAY, key=f"walk:{walk.id}:{walk.tries}:over",
                                  data={"say": say})  # fmt: skip
 
@@ -2219,7 +2458,9 @@ def offered(svc: Services, env: Mapping[str, str]) -> tuple[list[str], list[str]
         who.append(f"anyone else, for {product.stars} Stars a scene")
 
     missing: list[str] = []
-    if load_media().walk.kind not in pages_show(pages_folder(config.section("api"))):
+    # A scene at a story's last decision is a directed one, whatever a walk is run on.
+    kind = DIRECTED if config.scenes_at == "decision" else load_media().walk.kind
+    if kind not in pages_show(pages_folder(config.section("api"))):
         missing.append(PAGES_BEHIND)
     if not svc.switches.get(SWITCH):
         missing.append("scenes are closed: `paracosm walks on` opens them")

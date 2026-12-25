@@ -78,6 +78,19 @@ const TIMING: WorldTiming = {
 const MOST_WAITS = 150; // about ten minutes in the line
 
 const DID_NOT_START = 'The scene did not start. Nothing was taken for it.';
+/** With this many seconds of its wait left, a directed scene says its moment is passing. */
+const PASSING = 10;
+
+/**
+ * What a directed scene says when it is over: what was chosen, and where a story goes on
+ * from it. ``told`` is the game's own word, when it would not take the tap.
+ */
+function afterwards(chose: string, story: boolean, told: string): string {
+  if (told) return `${told} You can close this page.`;
+  if (chose) return `You chose: ${chose}. ${story ? 'The story goes on in the game. ' : ''}You can close this page.`;
+  const still = story ? ' It is still yours to answer, in the game.' : '';
+  return `The moment went by, and nothing was chosen.${still} You can close this page.`;
+}
 const NO_ACTS = 'This scene cannot be played on this page. Nothing was started, and nothing was taken for it.';
 const NOT_HERE = 'This page opens from the game. Tap “Step inside” there, and it brings you back here.';
 
@@ -118,6 +131,8 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
   const tap = useMemo(() => (isDirected(opened) ? tapFrom(opened.tap) : null), [opened]);
   const [chosen, setChosen] = useState<number | null>(null);
   const [shown, setShown] = useState<'' | 'yes' | 'no'>('');
+  // What the game said when it would not take a tap: the story was answered elsewhere.
+  const [told, setTold] = useState('');
   const choice = useRef<number | null>(null);
   // A phone on its side has room between its two sticks for the world's own actions, and
   // shows the picture nearly twice as large. Upright, they go above the sticks.
@@ -209,11 +224,16 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
         const took = await traveller.current?.direct(tap.deeds[answer.deed].does);
         setShown(took === false ? 'no' : 'yes');
       } catch (error) {
-        // The game did not take it, so nothing was chosen. A scene that is over says so;
-        // any other trouble puts the acts back to be tapped again.
+        // The game did not take it, so nothing was chosen. A scene that is over says so,
+        // and so does a story that was answered where it is told, a moment before: the
+        // game's own words for that are shown. Any other trouble puts the acts back to be
+        // tapped again.
         choice.current = null;
         setChosen(null);
-        if (error instanceof ApiError && error.status === 410) void leave();
+        if (error instanceof ApiError && (error.status === 410 || error.status === 409)) {
+          if (error.status === 409) setTold(asSentence(error.message, ''));
+          void leave();
+        }
       }
     },
     [api, leave, opened.token, tap],
@@ -533,6 +553,11 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
                 {tap.asks}
               </Text>
             ) : null}
+            {left <= PASSING ? (
+              <Text testID="walk-passing" style={styles.hint}>
+                {tap.story ? 'The moment is passing. Choose now, or answer in the game.' : 'The moment is passing.'}
+              </Text>
+            ) : null}
             <View style={wide ? styles.deedsWide : styles.deedsTall} pointerEvents="box-none">
               {tap.deeds.map((one, index) => (
                 <Pressable
@@ -637,11 +662,7 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
             {phase === 'over' && directed ? (
               <>
                 <Title>You are back</Title>
-                <Body testID="walk-status">
-                  {deed
-                    ? `You chose: ${deed.label}. You can close this page.`
-                    : 'The moment went by, and nothing was chosen. You can close this page.'}
-                </Body>
+                <Body testID="walk-status">{afterwards(deed?.label ?? '', tap?.story === true, told)}</Body>
               </>
             ) : null}
             {phase === 'over' && !directed ? (
