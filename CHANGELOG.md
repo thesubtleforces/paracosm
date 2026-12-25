@@ -10,6 +10,10 @@ the main changes are listed.
 
 ## 25 December 2026
 
+- `cb4dfea` For the maker: your Review 12 answers are written down in
+  docs/design/STORY-STRUCTURE.md. A keepsake still goes into every new story. A slow turn is
+  still left to finish. The grue stays until you approve a creature of the game's own to
+  stand in its place.
 - `fe479bd` "Surprise me", and any story built from a description: the story now opens under
   its name with two sentences that say who you are, where, and what has happened, before the
   first scene. Until now a surprise began in the middle of events you had never been told
