@@ -192,16 +192,27 @@ def as_read(turns: list[TurnRow]) -> str:
         if reply.get("dice_line"):
             block.append(str(reply["dice_line"]))
         block.append("")
+        extra = reply.get("extra") or {}
+        # In the order a chat shows them: a built story's name and what it says first,
+        # where the scene is, the scene, and under it who they are and what they are after.
+        if extra.get("premise"):
+            block.extend([str(extra.get("title") or "").strip(), str(extra["premise"]), ""])
+        if extra.get("place"):
+            block.append(f"📍 {extra['place']}")
         block.append(str(reply.get("text") or "").strip())
+        for line in (extra.get("hero_line"), extra.get("goal_line")):
+            if line:
+                block.extend(["", str(line)])
         if reply.get("status_line"):
             block.extend(["", f"[{reply['status_line']}]"])
-        extra = reply.get("extra") or {}
         if extra.get("risk_line"):
             block.append(str(extra["risk_line"]))
         for choice in reply.get("choices") or []:
             chance = f" · {choice['chance']}%" if choice.get("chance") is not None else ""
             risk = f" · risks {choice['risk']}" if choice.get("risk") else ""
             block.append(f"  {choice.get('emoji') or '-'} {choice.get('label')}{chance}{risk}")
+        if reply.get("hint"):
+            block.extend(["", str(reply["hint"])])
         parts.append("\n".join(block))
     return str(scrubbed("\n\n".join(parts) + "\n"))
 

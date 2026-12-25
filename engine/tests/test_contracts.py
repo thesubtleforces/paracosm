@@ -15,9 +15,17 @@ from paracosm.admin.cli import main
 from paracosm.core.actions import Reply
 from paracosm.game.demo import demo_spine, demo_world
 from paracosm.game.mechanics import Check, Resolution, apply, make_threat, resolve
-from paracosm.game.models import CampaignState, Character, dump_state, load_state
+from paracosm.game.models import (
+    TRIED_KEPT,
+    CampaignState,
+    Character,
+    been_at,
+    dump_state,
+    load_state,
+)
 from paracosm.game.narrator import (
     FINALE_WORDS_MAX,
+    LEAD_LABEL,
     MAX_PICTURE,
     MAX_WHEREABOUTS,
     MAX_WHO,
@@ -72,7 +80,15 @@ from paracosm.game.referee import (
     referee_request,
     referee_system,
 )
-from paracosm.game.spine import Ending, FlagSpec, Spine, SpineError, SpinePerson, check_spine
+from paracosm.game.spine import (
+    Ending,
+    FlagSpec,
+    Spine,
+    SpineError,
+    SpineObjective,
+    SpinePerson,
+    check_spine,
+)
 from paracosm.game.text import (
     MAX_PARAGRAPHS,
     clean_prose,
@@ -554,6 +570,181 @@ def test_the_plans_own_way_on_is_marked_where_it_is_offered_and_never_offered_tw
     # It keeps the test the narrator committed it to: only the mark is the game's.
     assert draft.choices[1].stat == data["choices"][1]["stat"]
     assert "goal_choice_marked" in draft.repairs and "goal_choice_added" not in draft.repairs
+
+
+def test_the_way_on_that_is_added_is_for_the_step_that_comes_next() -> None:
+    """A plan gave an objective of several steps one way on, and code offered it whatever
+    had been done: it stood on a button under a scene in which the hero had just done that
+    very thing (the owner's own story, 25 December 2026). Over 910 scenes played on real
+    models, code added a way on in 46, and in 32 of those a step of that objective had
+    already been taken."""
+    state, hero = fresh()
+    res = rolled(state, hero, 15)
+    data = scene()
+    for choice in data["choices"]:
+        choice["objective"] = "none"
+    plan = SPINE.objective("lamp_faults")
+    assert plan is not None and plan.leads == [plan.lead, "Check the lens and its gear"]
+    reached = state.objective("lamp_faults")
+    assert reached is not None
+    reached.done = 1
+    added = checked(data, state, hero, res).choices[-1]
+    assert (added.label, added.objective) == ("Check the lens and its gear", "lamp_faults")
+    # A plan written before each step had a way on of its own has one lead, which is for
+    # its first step. After that the plain way on is offered, never the thing just done.
+    older = demo_spine()
+    older_plan = older.objective("lamp_faults")
+    assert older_plan is not None
+    older_plan.leads = []
+    draft = validate_scene(data, state=state, spine=older, character=hero, res=res)
+    assert (draft.choices[-1].label, draft.choices[-1].objective) == (LEAD_LABEL, "lamp_faults")
+    reached.done = 0
+    draft = validate_scene(data, state=state, spine=older, character=hero, res=res)
+    assert draft.choices[-1].label == older_plan.lead
+    # A step this very scene shows done is counted when the scene is taken, and the way
+    # on is for the one after it. (Played on real models, a scene that showed the last
+    # step done had the lead for it put under it: the thing it had just shown.)
+    data["earned"] = "lamp_faults"
+    draft = checked(data, state, hero, res)
+    assert (draft.earned, draft.choices[-1].label) == ("lamp_faults", "Check the lens and its gear")
+    reached.done = 1  # and where that step is the objective's last, nothing of it is left
+    draft = checked(data, state, hero, res)
+    assert draft.earned == "lamp_faults" and "goal_choice_added" not in draft.repairs
+    assert not any(choice.objective for choice in draft.choices)
+    # Only where the scene's telling is what counts it: a move that failed earned nothing.
+    failed = rolled(state, hero, 2)
+    assert not failed.success
+    draft = checked({**data, "outcome_echo": "failure"}, state, hero, failed)
+    assert draft.choices[-1].label == "Check the lens and its gear"
+    # Nor a question, nor something that could not be done.
+    asked = rolled(state, hero, 15, kind="question", stat=None, difficulty=None)
+    never = rolled(state, hero, 15, impossible=True)
+    for other in (asked, never):
+        draft = checked({**data, "outcome_echo": other.outcome}, state, hero, other)
+        assert draft.choices[-1].label == "Check the lens and its gear", other.check
+    # Nor a step counted beforehand, by the mark on the choice that was tapped: the scene
+    # shows that same step, and it is not counted twice.
+    reached.done = 0
+    marked = rolled(state, hero, 15, objective="lamp_faults")
+    assert marked.progressed == "lamp_faults" and reached.done == 1
+    assert checked(data, state, hero, marked).choices[-1].label == "Check the lens and its gear"
+
+    # Where a chapter has two objectives and this scene shows the first one finished, the
+    # way on is toward the other.
+    two = demo_spine()
+    two.chapters[0].objectives.append(
+        SpineObjective(id="keeper_found", label="find the keeper", lead="Search the quarters")
+    )
+    state = new_campaign_state(demo_world(), two, player_id="pl_test")
+    hero = state.seats[0]
+    opened = state.objective("lamp_faults")
+    assert opened is not None and state.objective("keeper_found") is not None
+    opened.done = opened.total - 1
+    draft = validate_scene(
+        data, state=state, spine=two, character=hero, res=rolled(state, hero, 15)
+    )
+    added = draft.choices[-1]
+    assert (draft.earned, added.label, added.objective) == (
+        "lamp_faults",
+        "Search the quarters",
+        "keeper_found",
+    )
+
+
+def test_a_way_on_is_not_one_the_hero_has_already_been_at() -> None:
+    """A chapter's steps are counted and not told apart, and a player takes them in any
+    order. Played on real models (25 December 2026): a player who took the second step
+    first was told, as the thing to try next, to do what they had just done; and a book
+    just studied in vain was put back on a button as the way on."""
+    for way, move, same in (
+        ("Check the loose stair tread", "Check the loose stair tread behind you", True),
+        ("Read the keeper's logbook", "Study the keeper's logbook", True),
+        ("Search the store cupboards", "Look in the oil store cupboard", True),  # one or several
+        ("Search the keeper's quarters", "Slip into the keeper’s quarters", True),
+        ("Examine the lamp and its wick", "Hold the lamp to the window to see the wick", True),
+        ("Examine the lens and gear", "Examine the cracked lens", False),  # half of it
+        # One word is too little to tell a thing by, unless the verb is the same too.
+        ("Open the hatch", "Find the hatch key", False),
+        ("Question the keeper", "Follow the keeper quietly", False),
+        ("Open the hatch", "Open the hatch with the boat hook", True),
+        ("Wait", "Wait", False),  # an action at nothing has not been anywhere
+    ):
+        assert been_at(way, [move]) is same, (way, move)
+    assert been_at("Check the lens and its gear", ["Look around", "Check the gear, then the lens"])
+    assert not been_at("Check the lens and its gear", [])
+
+    steps = SpineObjective(
+        id="faults", label="lamp faults found", total=3, lead="Examine the lamp",
+        leads=["Examine the lamp", "Check the loose stair tread", "Inspect the lens and gear"],
+    )  # fmt: skip
+    assert steps.way_on(1) == "Check the loose stair tread"
+    behind = ["Check the loose stair tread behind you"]
+    assert steps.way_on(1, behind) == "Inspect the lens and gear"  # the next step's
+    # Past the last of them, round to the earlier ones, which were passed over.
+    assert steps.way_on(2, ["Inspect the cracked lens and its gear"]) == "Examine the lamp"
+    # Tried and not yet done (the move failed): another way is offered before that one again.
+    assert steps.way_on(0, ["Examine the lamp"]) == "Check the loose stair tread"
+    # Where they have been at every one of them, the step's own stands.
+    all_of_them = ["Examine the lamp", *behind, "Inspect the lens and gear"]
+    assert steps.way_on(1, all_of_them) == "Check the loose stair tread"
+    # A plan with one lead has nothing else to offer, whatever has been tried.
+    one = SpineObjective(id="x", label="x", total=2, lead="Examine the lamp")
+    assert (one.way_on(0, ["Examine the lamp"]), one.way_on(1, ["Examine the lamp"])) == (
+        "Examine the lamp",
+        "",
+    )
+
+    # A story remembers what its hero tries, in the words each move was shown in ...
+    state, hero = fresh()
+    rolled(state, hero, 15, intent="Check the lens and its gear for damage")
+    rolled(state, hero, 2, intent="Search the keeper's quarters")  # ... that failed, too
+    rolled(state, hero, 15, kind="question", stat=None, intent="What can I see from here?")
+    rolled(state, hero, 15, impossible=True, intent="Fly up to the lamp room")
+    rolled(state, hero, 15)  # a move with no words of its own
+    assert state.tried == ["Check the lens and its gear for damage", "Search the keeper's quarters"]
+    # ... so the way on that code adds is for a step they have not been at.
+    res = rolled(state, hero, 15, intent="Look out over the harbour")
+    data = scene()
+    for choice in data["choices"]:
+        choice["objective"] = "none"
+    reached = state.objective("lamp_faults")
+    assert reached is not None
+    reached.done = 1
+    assert SPINE.objective("lamp_faults").leads[1] == "Check the lens and its gear"  # type: ignore[union-attr]
+    assert checked(data, state, hero, res).choices[-1].label == "Examine the lamp mechanism"
+    # Only the newest are kept, and they are forgotten with the chapter they were tried in.
+    for n in range(TRIED_KEPT + 3):
+        rolled(state, hero, 15, intent=f"Try door {n}")
+    assert len(state.tried) == TRIED_KEPT and state.tried[-1] == f"Try door {TRIED_KEPT + 2}"
+    assert state.tried[0] == "Try door 3"
+    reached.done = reached.total
+    assert advance(state, SPINE, rolled(state, hero, 15, intent="Try the last door")).chapter_closed
+    assert state.chapter == 1 and state.tried == []
+
+
+def test_words_in_capitals_are_one_piece_of_writing_and_are_not_parted() -> None:
+    """A scene showed a note of two sentences, and the paragraph was broken between them:
+    its second half stood alone, shouting (the owner's own story, 25 December 2026)."""
+    note = (
+        "The slate by the lamp room door was wiped clean at dusk, and you wiped it yourself, "
+        "with your own sleeve. Now chalk stands on it in a hand you do not know, the strokes "
+        "still dusty: SHE WILL NOT BURN TONIGHT. ASK WHO HOLDS THE CRANK. The door is bolted "
+        "from your side. The stair below you is empty. Then, from the gallery outside the "
+        "glass, comes the slow knock of something patient against the rail, and it stops."
+    )
+    first, second = paragraphed(note).split("\n\n")
+    assert first.endswith("SHE WILL NOT BURN TONIGHT. ASK WHO HOLDS THE CRANK.")
+    assert second.startswith("The door is bolted from your side.")
+    # Only capitals straight after capitals are one piece of writing. A sign read out in
+    # the middle of the telling may still begin a paragraph, where the middle falls there:
+    # and the one capital of "I" before it is a word, not writing.
+    sign = " ".join(["The road goes on below as it has all night."] * 3)
+    sign += " Nobody knows it better than I. KEEP OUT OF THE QUARRY. "
+    sign += " ".join(["Nothing moves on the road tonight."] * 6)
+    first, second = paragraphed(sign).split("\n\n")
+    assert first.endswith("better than I.") and second.startswith("KEEP OUT OF THE QUARRY.")
+    for text in (note, sign):
+        assert paragraphed(text).replace("\n\n", " ") == text  # not a word changed
 
 
 def test_a_goal_advancing_choice_is_added_when_the_narrator_offers_none() -> None:
@@ -2703,8 +2894,9 @@ def test_a_story_already_out_of_time_is_swept_to_its_last_chapter_and_still_gets
     state, hero = fresh()
     assert state.clock is not None
     state.clock.left = 0
-    swept = advance(state, SPINE, rolled(state, hero, 15), clock_before=0)
+    swept = advance(state, SPINE, rolled(state, hero, 15, intent="Try the door"), clock_before=0)
     assert swept.mode == "scene" and swept.chapter_closed and state.chapter == 2
+    assert state.tried == []  # what was tried was tried in a chapter the story has left
     assert [c.closed for c in state.chapters] == [True, True, False]
     (told,) = swept.directives
     assert "Time has run out: the ship reaches the reef is upon them" in told

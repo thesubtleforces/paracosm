@@ -59,6 +59,7 @@ MAX_COMPANIONS = 5
 STANDARD_ARRAY = (2, 1, 1, 0, -1)
 MAX_PROMPT = 600
 OPENING_WORDS_MIN = 45
+PREMISE_WORDS_MAX = 60  # what a player is told before the first scene: two sentences
 MAX_HIDDEN = 900  # room for the two or three steps of a counted objective
 _ID_RE = re.compile(r"[^a-z0-9_]+")
 
@@ -147,11 +148,12 @@ def _opening_schema(text: dict[str, Any], hero: dict[str, Any]) -> dict[str, Any
     return {
         "type": "object",
         "additionalProperties": False,
-        "required": ["title", "pitch", "tone", "house", "style", "colours", "inspired_by",
-                     "goal", "stakes", "clock", "hero", "chapter", "scene"],  # fmt: skip
+        "required": ["title", "pitch", "premise", "tone", "house", "style", "colours",
+                     "inspired_by", "goal", "stakes", "clock", "hero", "chapter",
+                     "scene"],  # fmt: skip
         "properties": {
-            "title": text, "pitch": text, "tone": text, "style": text, "inspired_by": text,
-            "goal": text, "stakes": text,
+            "title": text, "pitch": text, "premise": text, "tone": text, "style": text,
+            "inspired_by": text, "goal": text, "stakes": text,
             # How the story's pictures are drawn: one of the five house styles
             # (media/styles.py). "style" beside it is the story's own colours and light.
             "house": {"type": "string", "enum": list(styles.HOUSE)},
@@ -293,6 +295,8 @@ def world_from_opening(
     the story is inspired by."""
     look: dict[str, str] = {}
     if isinstance(data, dict):
+        # An opening written before a premise was asked for is an opening all the same.
+        data.setdefault("premise", "")
         if isinstance(data.get("scene"), dict):
             settle(data["scene"].get("choices"))  # a kind off the list is never worth a second try
         # Nor are its colours. Two words off their lists, or none: the quiet look.
@@ -314,7 +318,8 @@ def world_from_opening(
     if count_words(narration) < OPENING_WORDS_MIN:
         # A first scene has to set the scene: a thin one is worth a second try.
         raise PlanInvalid(f"opening: the first scene is only {count_words(narration)} words")
-    for text in (title, goal, narration, data["pitch"], data["stakes"]):
+    premise, _ = truncate_words(clean_prose(data["premise"]), PREMISE_WORDS_MAX)
+    for text in (title, goal, narration, data["pitch"], data["stakes"], premise):
         if plumbing_in(str(text)):
             raise PlanInvalid("opening: machinery in the text")
 
@@ -372,6 +377,7 @@ def world_from_opening(
         title=title,
         emoji=OWN_EMOJI,
         pitch=shorten(clean_prose(data["pitch"]), 160),
+        premise=premise,
         goal=goal,
         stakes=shorten(clean_prose(data["stakes"]), 160),
         tone=shorten(clean_prose(data["tone"]), 80),
@@ -408,6 +414,9 @@ def plan_schema(asked: bool = True) -> dict[str, Any]:
     without a map, or with every choice in its finale."""
     text = {"type": "string"}
     newer = ["chapter", "taken", "refused"] if asked else []
+    # A way on for each step. Asked for as a list; in a plan that has been written,
+    # whatever stands there is read for what it is worth and never sends the plan back.
+    leads: dict[str, Any] = {"type": "array", "items": text} if asked else {}
     return {
         "type": "object",
         "additionalProperties": False,
@@ -446,10 +455,12 @@ def plan_schema(asked: bool = True) -> dict[str, Any]:
                             "type": "array",
                             "items": {
                                 "type": "object", "additionalProperties": False,
-                                "required": ["id", "label", "total", "lead", "hidden"],
+                                "required": ["id", "label", "total", "lead", "hidden",
+                                             *(["leads"] if asked else [])],
                                 "properties": {"id": text, "label": text,
                                                "total": {"type": "integer"},
-                                               "lead": text, "hidden": text},
+                                               "lead": text, "hidden": text,
+                                               "leads": leads},
                             },
                         },
                     },
@@ -663,6 +674,17 @@ def plan_request(
     )
 
 
+def _leads(raw: Mapping[str, Any], total: int) -> list[str]:
+    """An action toward each step of an objective of several, as a plan gives them: one
+    for every step, or none. (Fewer than its steps, and which belongs to which step is
+    anybody's guess.)"""
+    given = raw.get("leads")
+    if total < 2 or not isinstance(given, list):
+        return []
+    leads = [shorten(clean_prose(str(lead)), 60).strip(" .") for lead in given]
+    return leads if len(leads) == total and all(leads) else []
+
+
 def first_chapter(world: World) -> SpineChapter:
     return SpineChapter(
         title=world.first_chapter_title or "Chapter One",
@@ -774,6 +796,7 @@ def spine_from_plan(data: Any, world: World, form: str, shape: str = "") -> Spin
                 if source:
                     objective.hidden = shorten(clean_prose(source["hidden"]), MAX_HIDDEN)
                     objective.lead = objective.lead or shorten(clean_prose(source["lead"]), 60)
+                    objective.leads = _leads(source, objective.total)
             chapter = fixed
         else:
             objectives: list[SpineObjective] = []
@@ -785,11 +808,13 @@ def spine_from_plan(data: Any, world: World, form: str, shape: str = "") -> Spin
                 label = shorten(clean_prose(o["label"]), 48)
                 if not label:
                     continue
+                total = max(1, min(3, int(o["total"])))
                 objectives.append(
                     SpineObjective(
-                        id=oid, label=label, total=max(1, min(3, int(o["total"]))),
+                        id=oid, label=label, total=total,
                         lead=shorten(clean_prose(o["lead"]), 60),
                         hidden=shorten(clean_prose(o["hidden"]), MAX_HIDDEN),
+                        leads=_leads(o, total),
                     )
                 )  # fmt: skip
             if not objectives:

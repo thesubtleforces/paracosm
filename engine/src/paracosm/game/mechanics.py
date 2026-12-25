@@ -28,6 +28,7 @@ from paracosm.game.models import (
     STATS,
     SUCCESSES,
     THREAT_TIERS,
+    TRIED_KEPT,
     CampaignState,
     Character,
     PendingChoice,
@@ -407,6 +408,8 @@ def _apply_story(state: CampaignState, resolutions: Sequence[Resolution]) -> Non
     """
     stepped: set[str] = set()
     for res in resolutions:
+        if res.check.kind == "action" and not res.check.impossible and res.check.intent:
+            state.tried = [*state.tried, res.check.intent][-TRIED_KEPT:]
         if res.progressed and res.progressed not in stepped:
             objective = state.objective(res.progressed)
             if objective is not None:

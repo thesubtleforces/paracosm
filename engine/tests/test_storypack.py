@@ -127,7 +127,20 @@ def test_a_story_is_packed_as_it_was_read_with_what_stood_behind_each_scene(
 
     # As it was read: the move, the roll's line, the scene, the line under it, the choices.
     read = files["story.txt"].decode()
-    assert read.startswith("== 1 " + "=" * 60 + "\n> tapped a button\n\nRain comes sideways")
+    # In the order a chat shows them: where the scene is, the scene, and under it who the
+    # player is and what they are after. (These were left out, and the pack then read as
+    # if nobody had been told who they were.)
+    opened = (
+        "== 1 "
+        + "=" * 60
+        + "\n> tapped a button\n\n📍 The foot of the lighthouse stair\nRain comes"
+    )
+    assert read.startswith(opened)
+    assert "\n\n🎭 You are Mira Voss, the keeper's apprentice. " in read
+    assert (
+        "\n\n🎯 Goal: Relight the lamp before the supply ship reaches the reef.\n\n[Chapter 1"
+        in read
+    )
     assert "\n> tapped: Climb to the lamp room\n🎲 Climb to the lamp room: needed " in read
     assert f"\n> typed: {TYPED}\n🎲 " in read
     assert "\n[Chapter 1 of 3 · 0 of 2 lamp faults found · 3 hours until the ship reaches" in read
@@ -260,6 +273,35 @@ def test_every_kind_of_move_is_said_as_what_it_was() -> None:
         "== 1 " + "=" * 60 + "\n> command: /sheet\n\nYour sheet.\n\n"
         "== 2 " + "=" * 60 + "\n> a move\n\nA scene.\n  - Go on\n\n"
         "== 3 " + "=" * 60 + "\n> typed\n\nSee <an address at example.com> here.\n"
+    )
+
+
+def test_a_built_storys_first_message_is_packed_in_the_order_it_was_read() -> None:
+    """The first message of a story built for its player: its name and what it says
+    first, where the scene is, the scene, who they are and what they are after, the
+    choices, and the line under them. A pack that left the first and the last of those
+    out could not show that a story had opened with nothing said before its scene."""
+    extra = {
+        "title": "The Drowned Light",
+        "premise": "You are the pilot off the supply ship. The lamp has gone dark.",
+        "place": "The foot of the stair",
+        "hero_line": "You are Tobias Kell.",
+        "goal_line": "Goal: relight the lamp.",
+    }
+    reply = {
+        "text": "Rain comes in sideways.",
+        "extra": extra,
+        "status_line": "Chapter 1 of 3",
+        "choices": [{"label": "Climb", "emoji": "x"}],
+        "hint": "Tap one.",
+    }
+    read = storypack.as_read([a_turn(1, {"kind": "", "text": ""}, reply)])
+    assert read == (
+        "== 1 " + "=" * 60 + "\n> a move\n\n"
+        "The Drowned Light\nYou are the pilot off the supply ship. The lamp has gone dark.\n\n"
+        "📍 The foot of the stair\nRain comes in sideways.\n\n"
+        "You are Tobias Kell.\n\nGoal: relight the lamp.\n\n"
+        "[Chapter 1 of 3]\n  x Climb\n\nTap one.\n"
     )
 
 

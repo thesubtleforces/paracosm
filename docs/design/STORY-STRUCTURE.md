@@ -1729,6 +1729,62 @@ One Epic arc change and one set of factions were asked of the real models on 12 
   The game numbers chapters itself, so a number in front of a title is now removed.
 - The factions came back usable on the first try once the prompt asked for "to …".
 
+### A story built from an idea its player never saw (25 Dec)
+
+The maker tapped "Surprise me", played two moves, and said the story was "particularly
+lacking in structure and cohesion" and unplayable. The story's plan was sound: six
+chapters, their people and places, a finale and its endings. What was wrong was in what
+the player was shown, and none of it is special to a surprise: a story built from a
+player's own description goes the same way.
+
+| What the player met | Why | What changed |
+| --- | --- | --- |
+| A first scene that began in the middle of its own events, under a goal about things nobody had been told of | "Surprise me" builds a story from one of the game's own one-line ideas, and the player never sees the idea. A story from the shelf has said what it is on its card. A built one said nothing before its first scene, and its goal was worded from the idea | The opening is asked for a **premise**: two sentences in the second person, who they are, where, and what has happened to bring them here, with nothing the hero does not know yet. It is shown under the story's name before the first scene, in a chat and in the app. The goal is asked for in words the hero would use as the story opens. A built story with no premise (an older one) says its one line of description there |
+| A button for the very thing the scene had just shown done | Where a narrator marks none of its choices as a step toward the goal, code adds one from the plan. A plan gave an objective one such action, which is right for its first step, and code offered it at every step | A plan gives an action for **each step** of an objective of several (`leads`). Code offers the one for the step that comes next, counts a step that this very scene shows done, and passes over an action the hero has already been at (below) |
+| A note of two sentences, written in capitals, parted between them into two paragraphs | A long scene is broken in two where a sentence ends nearest its middle | Words in capitals straight after words in capitals are one piece of writing, and the break goes elsewhere |
+| The same surprise could come round again | The idea was drawn afresh each time, from eight | Sixteen ideas, and a table is given one it has not had until it has had them all |
+
+**The way on that code adds, measured.** Over 910 scenes of 43 stories played on real
+models before the change, code added a way on in 46. In 32 of those a step of that
+objective had already been taken, so the action offered was the one for a step behind
+the hero.
+
+**A chapter's steps are counted, not told apart.** A player takes them in any order, so
+"the action for the next step" by count can be one they have just taken. It happened in
+the first stories played after the change: a player whose first tap took a chapter's
+second step was told, as the thing to try typing next, to do what they had just done.
+So a story remembers the words of each move of the chapter being played
+(`CampaignState.tried`, the newest twelve, forgotten when the chapter turns), and an
+action is passed over where a move named all of the thing it is at: "Check the loose
+stair tread behind you" has been at "Check the loose stair tread". One word is too
+little to tell a thing by ("the hatch" is in "Find the hatch key"), so a thing of one
+word wants the same verb too. Over those 46 scenes, where players typed their moves in
+sentences, the rule matched nothing, so it would have passed over no action wrongly
+there; it matched the two cases met in tapped play.
+
+**Played on real models after the change** (fourteen stories from the game's own ideas,
+95 cents): nine openings alone, a short story played for seven moves, two stories of six
+chapters played for ten, and two short stories played to their endings in 12 and 10
+moves. Every one opened under its name with a premise that said who the player was and
+what had happened. In the two stories played before the last two fixes, code added a
+button in four scenes of seventeen, and two of the four were stale (the two faults fixed
+above). In the three
+played after, it added one in a single scene of thirty-two, and that one named
+something the hero had not yet done.
+
+**What it did not settle.**
+
+- A narrator still offers, now and then, two or three choices that are ways of looking
+  at one thing, or a button for something its scene has not mentioned. That is the
+  narrator's own writing, and it is measured by the nightly check, not mended in code.
+- An opening's goal can still say more than its premise has. Of the first three openings
+  asked for on the final examples, one goal named a thing its premise had not. A sentence
+  was added for that ("It names nothing that the premise and the opening scene have not
+  named"), and the four openings asked for after it named only what their premises had.
+  Four is not many.
+- These were scripted players who tap. Nobody has played a surprise through as a person
+  since the change.
+
 ## Not built
 
 - **A map for a story whose picture failed.** A story asks for its own map once. If the

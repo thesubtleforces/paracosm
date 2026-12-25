@@ -352,6 +352,21 @@ def _whole_sentences(block: str) -> list[str]:
     return out
 
 
+def _in_capitals(words: str) -> bool:
+    """Whether words are written in capitals, as a note, a sign or an inscription is."""
+    letters = [ch for ch in words if ch.isalpha()]
+    return len(letters) > 1 and all(ch.isupper() for ch in letters)
+
+
+def _one_writing(before: str, after: str) -> bool:
+    """Whether two sentences are one piece of writing the scene shows: the second in
+    capitals, straight after capitals. A note of two sentences was parted between them,
+    and its second half stood as a paragraph of its own, shouting (the owner's own story,
+    25 December 2026)."""
+    last = before.split()[-1] if before.split() else ""
+    return _in_capitals(after) and _in_capitals(last)
+
+
 def _halved(parts: list[str]) -> list[str]:
     """One long run of sentences as two paragraphs, broken where a sentence ends nearest
     its middle, with something worth a paragraph on either side."""
@@ -360,6 +375,7 @@ def _halved(parts: list[str]) -> list[str]:
     for index, part in enumerate(parts[:-1]):
         seen += count_words(part)
         fits = seen >= 12 and total - seen >= 12 and _breaks_before(parts[index + 1])
+        fits = fits and not _one_writing(part, parts[index + 1])
         if fits and abs(total / 2 - seen) < gap:
             best, gap = index + 1, abs(total / 2 - seen)
     if not best:

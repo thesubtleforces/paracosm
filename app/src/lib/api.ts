@@ -67,6 +67,9 @@ export type Reply = {
   say: string;
   pin: string;
   title: string;
+  /** Before the first scene of a story built for its player: who they are, where, and
+   *  what has brought them here. Empty anywhere else, and absent from an older game. */
+  premise?: string;
   goal: string;
   hero: string;
   /** Where the story has just come to: said over the scene. Empty where it has not

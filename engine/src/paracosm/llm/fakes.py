@@ -230,6 +230,7 @@ def fake_opening(request: LLMRequest) -> dict[str, Any]:
         **extra,
         "title": title,
         "pitch": prompt[:150],
+        "premise": f"You are the one sent to see to it. {prompt[:150].rstrip('. ')}.",
         "tone": "wry adventure",
         "house": "ink",
         "style": "warm lamplight and deep shadow",

@@ -148,6 +148,7 @@ def demo_spine() -> Spine:
                         total=2,
                         lead="Examine the lamp mechanism",
                         hidden="The wick was trimmed to nothing on purpose; the lens crank is missing.",
+                        leads=["Examine the lamp mechanism", "Check the lens and its gear"],
                     )
                 ],  # fmt: skip
                 exit="A wreckers' signal fire flares on the cove below: someone wants the ship lost.",

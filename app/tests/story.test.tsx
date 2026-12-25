@@ -304,6 +304,16 @@ test('a story opens under its own picture and its name, as it ends under them', 
   expect(screen.getByText('You are Ilse Brandt.')).toBeTruthy();
   expect(screen.getByTestId('choice-1')).toBeTruthy();
 
+  // A story from the shelf has said what it is on its card. One built for its player says
+  // it here, under its name and before its first scene.
+  expect(screen.queryByTestId('premise')).toBeNull();
+  const built = { ...opening, premise: 'You are the bell-ringer. The bell has not rung for three days.' };
+  await view.rerender(<ReplyView reply={built} opening="/v1/media/title.jpg" absolute={(url) => `http://game${url}`} />);
+  expect(screen.getByTestId('premise')).toHaveTextContent('You are the bell-ringer. The bell has not rung for three days.');
+  // And only as the story opens: the same words on a later scene are not shown again.
+  await view.rerender(<ReplyView reply={built} absolute={(url) => `http://game${url}`} />);
+  expect(screen.queryByTestId('premise')).toBeNull();
+
   // The picture the game sent with the opening is the one it stands under: a story someone
   // described has no picture on the shelf, and is drawn one as it begins.
   await view.rerender(

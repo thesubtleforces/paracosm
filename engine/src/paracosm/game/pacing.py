@@ -389,6 +389,7 @@ def advance(
         out.chapter_closed = True
         out.overtaken = True
         state.chapter = len(state.chapters) - 1
+        state.tried = []
         # The "one last act" this scene offers is the last chapter's last moment.
         state.notes[CALLED + str(state.chapter)] = 1
         final = state.chapters[-1]
@@ -529,6 +530,7 @@ def advance(
                 f"This scene closes the chapter. The plan's way out of it: {plan.exit} {FROM_HERE}"
             )
         state.chapter += 1
+        state.tried = []  # what was tried belongs to the chapter it was tried in
         nxt = state.current_chapter()
         nxt_plan = spine.chapter(state.chapter) if spine else None
         if nxt is not None:

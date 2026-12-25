@@ -1524,6 +1524,14 @@ def validate_scene(
         threat = make_threat(name, tier)
     threat_present = threat is not None or state.scene.threat is not None
 
+    # What the narrator says the hero's own action did, of what an open objective counts.
+    # Read only where one hero acted in an ordinary scene: a round at a table, a scene
+    # that turns a chapter or stages a decision, and an ending count nothing this way.
+    step_shown: str | None = (
+        data["earned"]
+        if party is None and mode == "scene" and not turn and data["earned"] in objectives
+        else None
+    )
     choices: list[PendingChoice] = []
     if mode != "ending":
         seen: set[str] = set()
@@ -1539,12 +1547,27 @@ def validate_scene(
             seen.add(choice.label.lower())
             choices.append(choice)
         unname_strangers(choices, narration, state, spine, repairs, may_drop=True)
-        if objectives and not any(c.objective for c in choices):
+        # A step this scene's own telling counts (``pacing.count_shown``), which the
+        # state does not hold yet.
+        shown_done = (
+            step_shown
+            if not res.progressed and res.check.kind == "action" and not res.check.impossible
+            and (res.roll is None or res.success)
+            else None
+        )  # fmt: skip
+        ahead = [(o, state.objective(o)) for o in objectives]
+        steps = {o: (at.done if at else 0) + (1 if o == shown_done else 0) for o, at in ahead}
+        # An objective whose last step this very scene shows done has nothing left to
+        # offer: its chapter turns on the next scene.
+        left = [o for o, at in ahead if at is None or steps[o] < at.total]
+        if left and not any(c.objective for c in choices):
             # Every scene offers at least one way toward the goal. If the narrator gave
-            # none, one is added from the story plan.
-            target = objectives[0]
+            # none, one is added from the story plan: the way on for the step that comes
+            # next, which is not the one for a step already taken.
+            target = left[0]
             plan = spine.objective(target) if spine else None
-            label = (shorten(plan.lead, MAX_LABEL) if plan and plan.lead else "") or LEAD_LABEL
+            way = plan.way_on(steps[target], state.tried) if plan else ""
+            label = shorten(way, MAX_LABEL) or LEAD_LABEL
             lead = PendingChoice(
                 key="", label=label, emoji=emoji_of(guess(label)), kind=guess(label),
                 stat="wits", difficulty="routine", risk="none", objective=target,
@@ -1630,13 +1653,7 @@ def validate_scene(
         picture=picture, repairs=repairs,
         item_seat=owner.seat if party is not None and owner is not None else None,
         people=_people(data.get("people"), state, narration),
-        # Read only where one hero acted in an ordinary scene: a round at a table, a scene
-        # that turns a chapter or stages a decision, and an ending count nothing this way.
-        earned=(
-            data["earned"]
-            if party is None and mode == "scene" and not turn and data["earned"] in objectives
-            else None
-        ),
+        earned=step_shown,
     )  # fmt: skip
 
 

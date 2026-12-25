@@ -80,6 +80,7 @@ THREAT_TIERS: dict[str, dict[str, int]] = {
 }
 
 MAX_INVENTORY = 12
+TRIED_KEPT = 12  # the moves of a chapter that are remembered, newest last
 # A note kept for a tracked choice that was put to the player before the finale and has had
 # its answer, one way or the other (``pacing``): it is not open any more.
 SETTLED = "settled:"
@@ -94,6 +95,36 @@ _LITTLE_WORDS = frozenset(
 def item_words(text: str) -> frozenset[str]:
     """The words that say which thing is meant, whatever the case or the punctuation."""
     return frozenset(re.findall(r"[a-z0-9]+", text.lower())) - _LITTLE_WORDS
+
+
+# Words that join an action's parts, or belong to its verb ("look at", "pick up").
+_JOINING_WORDS = frozenset(
+    ["and", "or", "at", "to", "up", "out", "in", "into", "on", "with", "for", "then"]
+)
+
+
+def _said(action: str) -> list[str]:
+    """An action's words that say what it is, in order: the verb first, then the thing it
+    is at. One of a thing and several of it are the same word here."""
+    found = re.findall(r"[a-z0-9]+", action.lower())
+    kept = [w for w in found if w not in _LITTLE_WORDS and w not in _JOINING_WORDS]
+    return [w[:-1] if len(w) > 3 and w.endswith("s") else w for w in kept]
+
+
+def been_at(way: str, moves: Sequence[str]) -> bool:
+    """Whether one of a hero's moves was already at the thing an action points at: a move
+    that names all of that thing. "Check the loose stair tread behind you" has been at
+    "Check the loose stair tread", and "Study the keeper's logbook" at "Read the keeper's
+    logbook". One word is too little to tell a thing by ("the hatch" is in "Find the
+    hatch key"), so a thing of one word wants the same verb as well."""
+    verb, *thing = _said(way) or [""]
+    if not thing:
+        return False
+    for move in moves:
+        said = _said(move)
+        if set(thing) <= set(said) and (len(thing) > 1 or said[:1] == [verb]):
+            return True
+    return False
 
 
 def carried_as(named: str, inventory: Sequence[str]) -> list[str]:
@@ -370,6 +401,10 @@ class CampaignState:
     # Where each of them was met, for the page that gathers them. A story begun before
     # this was kept has none, and its people are shown without it.
     met_at: dict[str, Met] = field(default_factory=dict)
+    # What the hero has tried in the chapter being played, in the words each move was
+    # shown in, newest last. It is how a way on that the game adds is kept from being one
+    # they have already taken (``SpineObjective.way_on``).
+    tried: list[str] = field(default_factory=list)
 
     # -- lookups -------------------------------------------------------------------
 

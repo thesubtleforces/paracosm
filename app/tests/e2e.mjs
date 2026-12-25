@@ -179,6 +179,18 @@ try {
   check(heights.name < heights.lines && heights.lines < heights.who, 'under its name, and before who you are in it');
   check((await guest.getByTestId('shelf-heading').innerText()).toLowerCase() === 'on the shelf', 'and the stories have a heading of their own');
   check(true, 'the invitation lets its holder in, through the same first screen');
+  // A story built from a sentence has had no card to say what it is. It says so under its
+  // name, before its first scene: who its player is, and what has happened.
+  await guest.getByTestId('idea').fill('A ferry that crosses only at night, and a passenger nobody saw come aboard');
+  await guest.getByTestId('build').click();
+  await guest.getByTestId('choice-begin').click(); // "Begin (I am 18 or over)"
+  const saidFirst = guest.getByTestId('premise');
+  await saidFirst.waitFor();
+  check((await saidFirst.innerText()) === 'You are the one sent to see to it. A ferry that crosses only at night, and a passenger nobody saw come aboard.',
+    'a story built from a sentence says first who its player is and what has happened');
+  const aboveIt = await saidFirst.boundingBox();
+  const itsPlace = await guest.getByTestId('place').boundingBox();
+  check(aboveIt && itsPlace && aboveIt.y < itsPlace.y, 'above where its first scene is, and the scene');
   await invited.close();
   const late = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const second = await late.newPage();

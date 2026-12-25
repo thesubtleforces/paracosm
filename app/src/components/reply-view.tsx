@@ -348,6 +348,13 @@ export function ReplyView({
           {reply.title}
         </Text>
       ) : null}
+      {opens && reply.premise ? (
+        // A story built for its player says first what one from the shelf has said on its
+        // card: who they are, where, and what has brought them here.
+        <Body style={styles.premise} testID="premise">
+          {reply.premise}
+        </Body>
+      ) : null}
       {reply.kind === 'scene' && reply.place ? (
         // Where the story has come to, over the scene that is there: said when it
         // moves, and not again while it stays.
@@ -454,6 +461,7 @@ const useStyles = makeStyles((colours) => ({
   prose: { gap: Spacing.three - 3 },
   named: { fontFamily: Fonts.bookMedium },
   heading: { color: colours.text, fontFamily: Fonts.bookMedium, fontSize: 27, lineHeight: 32 },
+  premise: { color: colours.muted, marginTop: -Spacing.two },
   goalRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
   heroLine: { flex: 1 },
   goal: { flex: 1, color: colours.accent, fontFamily: Fonts.sansBold, fontSize: 15, lineHeight: 20 },

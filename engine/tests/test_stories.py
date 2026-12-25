@@ -3,17 +3,23 @@ planning, hints, changing character, continuing, and simulated players."""
 
 from __future__ import annotations
 
+import html
 import io
+import json
 import random
 from typing import Any
 
 import pytest
 
 from helpers import Bench, FixedDice, make_bench, make_engine
+from paracosm.api.front import shape
 from paracosm.app import Services
 from paracosm.clock import FakeClock
+from paracosm.core.actions import Reply
+from paracosm.core.outcome import TurnOutcome
 from paracosm.core.stories import HOLD_TURNS, Brief
 from paracosm.game.demo import DEMO_ID, demo_spine, demo_world
+from paracosm.game.mechanics import Check, Resolution
 from paracosm.game.models import CampaignState, load_state
 from paracosm.game.narrator import campaign_block, people_lines
 from paracosm.game.pacing import finale_room
@@ -22,6 +28,7 @@ from paracosm.game.planner import (
     chapter_limits,
     fallback_spine,
     fit_to_form,
+    opening_schema,
     partial_spine,
     plan_schema,
     spine_from_plan,
@@ -411,6 +418,130 @@ def test_a_starter_plan_is_fitted_to_the_length_on_a_copy() -> None:
 # -- build your own, through Telegram ------------------------------------------------------------
 
 
+def test_a_story_built_for_its_player_says_first_who_they_are_and_what_has_happened(
+    bench: Bench,
+) -> None:
+    """ "Surprise me" builds a story from an idea its player never sees. The first thing
+    they read was its first scene, which took the idea for granted: one opened in the
+    middle of its own events, with nobody told what had gone before (the owner's own
+    story, 25 December 2026: "lacking in structure and cohesion"). A story from the shelf
+    has said what it is on its card. One that is built says it under its name, before its
+    first scene."""
+    bench.say(ALICE, ALICE, "/start")
+    bench.tap_label(ALICE, ALICE, "Surprise me")
+    bench.pump(jobs=False)
+    scene = bench.scenes(ALICE)[-1]
+    with bench.store(ALICE) as store:
+        brief = store.meta_get(f"brief:{store.active_campaign_id()}")
+    world = Brief.load(brief or "").world
+    assert world.premise.startswith("You are the one sent to see to it. ")
+    said = html.escape(world.premise)
+    assert scene.text.startswith(f"<b>{html.escape(world.title)}</b>\n{said}\n\n<b>📍 ")
+    assert scene.text.index(said) < scene.text.index("<blockquote>")
+    # The app is given it with the scene, to say under the story's name.
+    assert shape(_opening(bench))["premise"] == world.premise
+    # And it is said once: the next scene is a scene.
+    bench.tap(ALICE, ALICE, 0)
+    assert said not in bench.scenes(ALICE)[-1].text
+    # A story from the shelf has said as much on its card, and opens on its scene.
+    bench.say(ALICE, ALICE, "/new")
+    bench.tap_label(ALICE, ALICE, "The Drowned Light")
+    shelf = bench.scenes(ALICE)[-1]
+    assert shelf.text.startswith("<b>📍 ") and shape(_opening(bench))["premise"] == ""
+
+
+def test_a_built_story_with_no_premise_of_its_own_says_its_one_line(services: Services) -> None:
+    """A world built before a premise was asked for, or by a writer that left it out, has
+    its one line of description to say first: more than nothing."""
+
+    def older(request: LLMRequest) -> dict[str, Any]:
+        answer = fake_planner(request)
+        answer.pop("premise", None)
+        return answer
+
+    bench = _planner_bench(services, older)
+    bench.say(ALICE, ALICE, "/start")
+    bench.tap_label(ALICE, ALICE, "Surprise me")
+    bench.pump(jobs=False)
+    with bench.store(ALICE) as store:
+        brief = store.meta_get(f"brief:{store.active_campaign_id()}")
+    world = Brief.load(brief or "").world
+    assert world.premise == "" and world.pitch
+    said = f"<b>{html.escape(world.title)}</b>\n{html.escape(world.pitch)}\n\n<b>📍 "
+    assert bench.scenes(ALICE)[-1].text.startswith(said)
+
+
+def _opening(bench: Bench) -> Reply:
+    """The reply the newest story at the player's table opened on."""
+    with bench.store(ALICE) as store:
+        turns = [turn for turn in store.turns_after(0, limit=500) if turn.reply]
+    opened = [turn for turn in turns if (turn.reply.get("extra") or {}).get("title")]
+    return Reply.from_json(opened[-1].reply)
+
+
+def test_an_openings_premise_is_two_sentences_and_an_older_opening_has_none() -> None:
+    data: dict[str, Any] = fake_opening(idea_request())
+    data["premise"] = " ".join(["You are the keeper's apprentice, and the lamp is dark."] * 12)
+    world, _ = world_from_opening(data, rating="PG-13", world_id="custom-9")
+    assert world.premise.endswith("the lamp is dark.") and len(world.premise.split()) <= 60
+    # Machinery in it sends the opening back, as anywhere in what a player reads.
+    data["premise"] = "You are the keeper. The JSON schema says so."
+    with pytest.raises(PlanInvalid):
+        world_from_opening(data, rating="PG-13", world_id="custom-9")
+    # An opening written before a premise was asked for is an opening all the same.
+    del data["premise"]
+    older, _ = world_from_opening(data, rating="PG-13", world_id="custom-9")
+    assert older.premise == "" and older.pitch
+    # The writer is asked for it, and told what it is for.
+    assert "premise" in opening_schema()["required"]
+    told = (PROMPTS_DIR / "opening.md").read_text(encoding="utf-8")
+    for line in (
+        "The premise is what the player reads before the first scene, and it is all they know",
+        "They may have asked to be surprised: then they have not seen the description at all.",
+        "Whatever the opening scene takes for granted is said here first",
+        "It is what the hero wants as the story opens, in words the hero would use then",
+        "It names nothing that the premise and the opening scene have not named.",
+    ):
+        assert line in told, line
+
+
+def test_a_plan_gives_a_way_on_for_each_step_of_an_objective_of_several() -> None:
+    """A plan gave an objective one way on, however many steps it had. It is right for
+    the first step, and code offered it at every one."""
+    world, _ = world_from_opening(fake_opening(idea_request()), rating="PG-13", world_id="custom-7")
+    plan = plan_for(world)
+    first, second, third = (chapter["objectives"][0] for chapter in plan["chapters"][:3])
+    assert world.first_objectives[0]["total"] == 2 and second["total"] == third["total"] == 1
+    first["leads"] = ["Look for what is out of place.", "  Ask who was here last  "]
+    second["total"], second["leads"] = 2, ["Press on", "Go back for the lamp"]
+    third["leads"] = ["Press on"]  # one step has its one lead, and no list
+    spine = spine_from_plan(plan, world, "short")
+    opened = spine.chapters[0].objectives[0]
+    assert opened.leads == ["Look for what is out of place", "Ask who was here last"]
+    assert spine.chapters[1].objectives[0].leads == ["Press on", "Go back for the lamp"]
+    assert spine.chapters[2].objectives[0].leads == []
+    assert [opened.way_on(done) for done in (0, 1, 2)] == [
+        "Look for what is out of place", "Ask who was here last", "",
+    ]  # fmt: skip
+    # Fewer than its steps, or one of them empty: which belongs to which step is anybody's
+    # guess, and the plan is kept without them.
+    for wrong in (["Look closer"], ["Look closer", " "], "Look closer", None):
+        first["leads"] = wrong
+        kept = spine_from_plan(plan, world, "short").chapters[0].objectives[0]
+        assert kept.leads == [], wrong
+        # Its one lead is for its first step. After that there are no words for it.
+        assert [kept.way_on(done) for done in (0, 1)] == ["Look for what is out of place", ""]
+    # A plan writer is asked for them, and a plan written before is a plan all the same.
+    asked = plan_schema()["properties"]["chapters"]["items"]["properties"]["objectives"]["items"]
+    held = plan_schema(asked=False)["properties"]["chapters"]["items"]["properties"]["objectives"]
+    assert "leads" in asked["required"] and "leads" not in held["items"]["required"]
+    told = (PROMPTS_DIR / "planner.md").read_text(encoding="utf-8")
+    assert (
+        '"leads" is an action toward each of its steps, in the order "hidden" numbers them' in told
+    )
+    assert 'and each of the "leads" before its own step has been taken' in told
+
+
 def test_build_your_own_shows_scene_one_then_gets_its_full_plan(bench: Bench) -> None:
     bench.say(ALICE, ALICE, "/start")
     bench.tap(ALICE, ALICE, 1)  # "Build your own world"
@@ -469,6 +600,56 @@ def test_surprise_me_starts_a_story_in_one_tap(bench: Bench) -> None:
     assert "🎯 Goal:" in bench.scenes(ALICE)[-1].text
     (opening,) = calls(bench, "opening")
     assert opening.meta["context"]["prompt"] in bench.services.strings._strings["build.seeds"]  # noqa: SLF001
+
+
+def test_the_typing_hint_never_suggests_what_was_just_done(bench: Bench) -> None:
+    """Played on real models (25 December 2026): a player whose first tap took a chapter's
+    second step was told, as the thing to try typing next, to do what they had just done."""
+    spine = demo_spine()
+    state = new_campaign_state(demo_world(), spine, player_id="pl_test")
+    state.notes["hints"] = 1
+    reached = state.objective("lamp_faults")
+    assert reached is not None
+    reached.done = 1
+    state.tried = ["Check the lens and its gear, closely"]
+    res = Resolution(check=Check(seat="a", intent=state.tried[0]))
+    hint = bench.engine._hint(state, spine, res, False, True)  # noqa: SLF001
+    assert hint == "You can say it your own way, too. Try typing: examine the lamp mechanism"
+
+
+def test_surprise_me_gives_each_table_an_idea_it_has_not_had(services: Services) -> None:
+    """Drawn afresh each time, the same surprise came round again one time in eight."""
+    bench = make_bench(services, allow=[ALICE], confirmed=[ALICE], dice=FixedDice([5, 5]))
+    bench.tg.add_user(ALICE, "Alice")
+    seeds = list(bench.services.strings._strings["build.seeds"])  # noqa: SLF001
+    assert len(seeds) == len(set(seeds)) >= 16
+    picked: list[str] = []
+
+    def begun(store: Any, turn: Any, action: Any, prompt: str, **more: Any) -> TurnOutcome:
+        picked.append(prompt)
+        return TurnOutcome(Reply(kind="none", text=""))
+
+    bench.engine._build = begun  # type: ignore[method-assign]
+    bench.say(ALICE, ALICE, "/start")
+    card = bench.last(ALICE)
+    data = next(b["callback_data"] for b in card.buttons() if "Surprise" in b["text"])
+    for _ in range(len(seeds)):
+        bench.tg.user_taps(ALICE, ALICE, card.message_id, data)
+        bench.pump(jobs=False)
+    assert sorted(picked) == sorted(seeds)  # every one of them, once
+    # Which of them is the dice's to say: the fifth of all, then the fifth of those left.
+    assert picked[:2] == [seeds[4], seeds[5]]
+    # Having had them all, they begin again: and a note that cannot be read is no bar.
+    bench.tg.user_taps(ALICE, ALICE, card.message_id, data)
+    bench.pump(jobs=False)
+    assert picked[-1] in seeds and len(picked) == len(seeds) + 1
+    for unreadable in ("not a list", "5"):
+        with bench.store(ALICE) as store:
+            assert json.loads(store.meta_get("surprises") or "") == [seeds.index(picked[-1])]
+            store.meta_set("surprises", unreadable)
+        bench.tg.user_taps(ALICE, ALICE, card.message_id, data)
+        bench.pump(jobs=False)
+    assert picked[-1] in seeds and len(picked) == len(seeds) + 3
 
 
 def _planner_bench(services: Services, planner: Any) -> Bench:
@@ -785,7 +966,8 @@ def test_a_first_story_teaches_one_thing_at_a_time_and_a_second_does_not(
     assert "Tap one. Or tell me what you'd rather do." in bench.scenes(ALICE)[-1].text
     bench.tap(ALICE, ALICE, 0)
     second = bench.scenes(ALICE)[-1].text
-    assert "You can say it your own way, too. Try typing: examine the lamp mechanism" in second
+    # What is suggested is the step that comes next: the first is done by now.
+    assert "You can say it your own way, too. Try typing: check the lens and its gear" in second
     bench.say(ALICE, ALICE, "examine the lamp mechanism")
     taught = bench.scenes(ALICE)[-1].text
     assert "The number on a choice is your chance that it works." in taught

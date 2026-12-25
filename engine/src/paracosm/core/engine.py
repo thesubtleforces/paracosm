@@ -160,6 +160,7 @@ KEPT_WHEN_LATE = ("feedback", "support", "paysupport")
 NEXT_ARC = "season_goal"  # what a table is waiting for after a season of a world without end
 PENDING_GOAL = "pending_goal"  # what the hero is after next, kept across the confirming tap
 # The taps that say "I am 18 or over": each begins what the card above it was about.
+SURPRISES = "surprises"  # table note: which of the game's own ideas this table has had
 BEGIN = "begin"  # the world they described
 BEGIN_SEQUEL = "begin:sequel"  # the story they were carrying on
 BEGIN_ARC = "begin:arc"  # the saga's next part
@@ -828,6 +829,11 @@ class Engine:
             kept = self.svc.passport.keepsakes(action.player_id, 1)
             if kept:
                 hint = strings.t("passport.brought", item=kept[0][0], title=kept[0][1])
+        # A story built for its player says first what a story from the shelf has said
+        # on its card: who they are, where, and what has brought them here. "Surprise
+        # me" is built from an idea the player never sees, and its first scene opened
+        # in the middle of its own events, with nobody told what had gone before.
+        built = self.worlds.get(world.id) is None
         reply = scene_reply(
             state,
             strings,
@@ -836,6 +842,7 @@ class Engine:
             hint=hint,
             extra={
                 "title": world.title,
+                "premise": (world.premise or world.pitch) if built else "",
                 "picture": world.opening.picture,
                 "goal_line": strings.t("scene.goal", goal=state.goal),
                 "hero_line": self._hero_line(state),
@@ -1246,9 +1253,22 @@ class Engine:
         return TurnOutcome(Reply(kind="notice", text=self._t("build.blocked")))
 
     def _surprise(self, store: TableStore, turn: TurnRow, action: Action) -> TurnOutcome:
+        """A story from an idea of the game's own. Of the ideas there are, one this table
+        has not had: drawn afresh each time, the same surprise came round again one time
+        in eight. Once they have had them all, they begin again."""
         strings = self.svc.strings
-        seed = strings.variant("build.seeds", self.dice.d(strings.count("build.seeds")) - 1)
-        return self._build(store, turn, action, seed)
+        count = strings.count("build.seeds")
+        try:
+            kept = json.loads(store.meta_get(SURPRISES) or "[]")
+        except ValueError:
+            kept = []
+        had = kept if isinstance(kept, list) else []
+        fresh = [n for n in range(count) if n not in had]
+        if not fresh:
+            had, fresh = [], list(range(count))
+        pick = fresh[self.dice.d(len(fresh)) - 1]
+        store.meta_set(SURPRISES, json.dumps([*had, pick]))
+        return self._build(store, turn, action, strings.variant("build.seeds", pick))
 
     def _continue(self, store: TableStore, turn: TurnRow, action: Action) -> TurnOutcome:
         """Carry a finished story on: same hero, a new plan grown from how it ended."""
@@ -2005,7 +2025,8 @@ class Engine:
             state.notes["hints"] = 2
             objective = next(iter(state.open_objectives()), None)
             plan = spine.objective(objective.id) if spine and objective else None
-            suggestion = (plan.lead if plan and plan.lead else "look around").strip().lower()
+            way = plan.way_on(objective.done, state.tried) if plan and objective else ""
+            suggestion = (way or "look around").strip().lower()
             return strings.t("hint.type", suggestion=suggestion)
         if stage == 2 and res.roll is not None and dice_shown:
             state.notes["hints"] = 3

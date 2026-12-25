@@ -40,6 +40,11 @@ def render_text(reply: Reply) -> str:
         closes = reply.kind == "ending" and bool(extra.get("mark"))
         if reply.kind == "ending" and extra.get("title") and not closes:
             parts.append(f"<b>{esc(extra['title'])}</b>")  # an ending written by an older version
+        if extra.get("premise"):
+            # A story built for its player opens under its name, with what they need to
+            # know before its first scene.
+            name = f"<b>{esc(extra['title'])}</b>\n" if extra.get("title") else ""
+            parts.append(f"{name}{esc(extra['premise'])}")
         scene = f"<blockquote>{told(reply)}</blockquote>"
         if reply.kind == "scene" and extra.get("place"):
             # Where the story has come to, over the scene that is there. It stands on

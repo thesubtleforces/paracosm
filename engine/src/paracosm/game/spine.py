@@ -8,6 +8,7 @@ progress. The rest is hidden: it lives with the campaign and is never shown or c
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from itertools import product
 from typing import Any
@@ -16,6 +17,7 @@ from paracosm.game.models import (
     Chapter,
     Clock,
     Objective,
+    been_at,
     from_json,
     to_json,
 )
@@ -46,6 +48,28 @@ class SpineObjective:
     lead: str = ""  # an action that works toward it, offered if the narrator offers none
     hidden: str = ""  # what the steps really are
     counted: bool = False  # planned as several steps, so its label reads after a count
+    # Of several steps: an action toward each, in their order. A plan written before
+    # these were asked for has none. (A short story asks for fewer steps than its plan
+    # wrote, and the ways on past them stay: other ways to the same end.)
+    leads: list[str] = field(default_factory=list)
+
+    def way_on(self, done: int, tried: Sequence[str] = ()) -> str:
+        """The action to put on offer toward the step that comes after ``done`` of them:
+        that step's own, or the objective's one lead while nothing has been done. Nothing,
+        where the plan has no words for that step: its one lead is for its first step,
+        and offered again after that it read as the thing the hero had just done (a
+        third of the ways on that code added, in 910 scenes played on real models).
+
+        Its steps are counted and not told apart, and a player takes them in any order.
+        So a step's way on is passed over where the hero has already been at what it
+        points at (``tried``: their moves in this chapter), for the next step's, and so
+        round to the earlier ones. (Played on real models: a player who took the second
+        step first was told, as the thing to try next, to do what they had just done.)
+        Where they have been at all of them, the step's own stands."""
+        if 0 <= done < len(self.leads):
+            ways = [*self.leads[done:], *self.leads[:done]]
+            return next((way for way in ways if not been_at(way, tried)), self.leads[done])
+        return self.lead if done <= 0 else ""
 
 
 @dataclass

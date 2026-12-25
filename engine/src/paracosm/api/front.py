@@ -1344,6 +1344,9 @@ def shape(reply: Reply) -> dict[str, Any]:
         "say": reply.free_text_hint,
         "pin": reply.pin,
         "title": str(extra.get("title") or ""),
+        # Before the first scene of a story built for its player: who they are, where,
+        # and what has brought them here. Empty anywhere else.
+        "premise": str(extra.get("premise") or ""),
         "goal": str(extra.get("goal_line") or ""),
         "hero": str(extra.get("hero_line") or ""),
         # Where the story has just come to: said over the scene. Empty where it has
