@@ -59,6 +59,7 @@ before you run it, because the board is public.
 | --- | --- | --- | --- |
 | A face for a free player's own hero | Built on 24 Dec for plans that keep characters recognisable (the maker's choice in Review 8): drawn once when the hero is made, kept for them alone, and drawn from in every story after. A free player's hero stands in the plain arch | Under a cent a hero, and up to five a day each at the day's limit, out of the free-play budget | `paracosm board add "A face for every hero you describe" --to considering` |
 | An emblem for each player | A sign and a colour each player picks, in place of a photograph: twelve signs, four colours. Drawn on the look's board, put off on 16 Dec until after launch | Nothing to pay for. A place to choose it in Settings, and showing it in three places: beside each seat when a group's table is opened as a page, on the passport, on the Founders' wall. It cannot be drawn in a chat | `paracosm board add "An emblem of your own at the table" --to considering` |
+| Typing what you do inside a scene | A scene you step into is buttons only: each is one of the story's own acts. Typing there, as in the story itself, was asked about on 25 Dec and kept by the maker for later, "when the tech is perfected" | A scene model that follows a typed sentence closely enough to be judged by it, the hard-line check on what is typed before the scene sees it, and a referee's reading of it as the answer to the story's last decision | `paracosm board add "Type what you do inside a scene" --to considering` |
 
 ## Founders
 

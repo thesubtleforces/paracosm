@@ -16,6 +16,38 @@ model put to the test, and the one chosen).
 
 It ships switched off: `paracosm walks on` opens it.
 
+## Being rebuilt: the story's last act (25 December 2026)
+
+What follows this section describes the scene as it is built today. The maker tried it
+at the end of a story of their own, and was asked what they saw and what they had hoped
+for (an interview, 25 December). It is being rebuilt to their answers, a step at a time.
+
+| Asked | Answered |
+| --- | --- |
+| What was wrong with it, the dead button aside? | Nothing to do. Hard to control. It ended before anything happened. (It did look like the story: that was not chosen.) |
+| What did you hope to do there? | "Do the last thing myself": the story's final act, with your own hands |
+| Which kind of scene is closer to that? | "Tell it, and watch it happen": the directing kind, where you tap one of the story's own acts and the scene shows your hero doing it. No steering |
+| When should you step inside? | "At the last decision": the scene opens when the story puts its final choice, each side of the choice is a button in it, tapping one shows it happen and is the answer, and the ending is then told. The usual buttons stay for when it will not load |
+| Should you be able to type what you do there? | Buttons only. Typing is kept for later, "when the tech is perfected" |
+
+What that changes:
+
+| | Today | Being built |
+| --- | --- | --- |
+| The model | HappyOyster Adventure: a world walked with two sticks | HappyOyster Directing (`reactor/happy-oyster-director`), the same maker's other kind, through the same reseller and the same kit on the page: a world steered by sentences |
+| What the player does | Walks, looks, and presses the world's own moves | Taps one of the story's own acts. The page sends the scene a sentence for it, and the scene shows it |
+| When | After the story has ended. Nothing seen there changes it | At the story's last decision. The tap is the answer to it |
+| What decides the story | Nothing in the scene | The button that was tapped, which the page tells the game: never what the picture showed, which the game cannot see. A scene that drops mid-act has still been answered; one that never opened has decided nothing |
+| How it ends | When its minute is up | A few seconds after the act has played |
+
+**Steps.** A directed scene the maker can try by itself, with a ready-made place and two
+acts (`paracosm walks try`), so that how it feels is known before a story is built on
+it: the last scene was built without anyone seeing one. Then the story's last decision.
+Then money, limits and the daily count for the new model.
+
+**Not known until it is tried on a phone:** how soon after a tap the scene shows the
+act, how closely it follows the sentence, and how long an act should be left to play.
+
 ## Two kinds of scene
 
 The model that runs a scene decides what kind it is, and the game works out which from the
