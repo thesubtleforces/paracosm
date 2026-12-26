@@ -8,6 +8,20 @@ list, and `paracosm update` says what is new since the version that machine had.
 The private test began on 12 December 2026. Before the first line with today's date, only
 the main changes are listed.
 
+## 26 December 2026
+
+- `320bb35` In the dark, with no light, the Game Master may now remark that "there are loose
+  endings about": in passing, and once in a story. It is the game's own, made of its
+  promise: many endings, and you find yours; in the dark, one may find you first. It stands
+  where the classic edition kept a creature from another game (your choice, Review 12).
+- `320bb35` New words to players, for your reading: one of the four lines that answers
+  someone trying to talk the Game Master out of the game now ends "There are loose endings
+  about, and one of them looks satisfied." It is under [fourthwall] in
+  engine/strings/en.toml.
+- `320bb35` For the maker: how the saying is worded, and what the real narrators made of it
+  over 662 scenes, is in docs/design/BRAND.md under "What is in the dark". The classic
+  edition's own files still have their grue. The seed budget stands at $56.10 of $100.
+
 ## 25 December 2026
 
 - `cb4dfea` For the maker: your Review 12 answers are written down in
