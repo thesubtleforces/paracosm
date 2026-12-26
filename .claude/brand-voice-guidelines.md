@@ -46,7 +46,7 @@ stops saying even that if a story on the shelf has a single ending.
 | A little theatrical: one flourish, then the useful thing | Two sentences of charm before the point |
 | Exact about fairness ("I do not fudge") | Vague about rules, soft about a failure |
 | Brief: one aside to a screen | Chatty |
-| Fond of the old forms as seasoning ("What do you do?", a grue) | Pastiche |
+| Fond of the old forms as seasoning ("What do you do?", loose endings in the dark) | Pastiche |
 | Honest that it is an AI: once, early, plainly | Coy about it, or apologising for it |
 
 Never use: AI-powered, immersive, unleash, limitless, infinite, endless, journey,

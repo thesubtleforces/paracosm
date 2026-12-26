@@ -114,6 +114,15 @@ PARTY_TURN_WORDS_MAX = 240
 PARTY_FINALE_WORDS_MAX = 300
 REFUSE_LABEL = "Refuse, and take what comes"  # offered if a finale gives no way to say no
 LEAD_LABEL = "Follow the trail"  # a way toward the goal, where the plan words none
+# The game's own saying for a dark place with no light (prompts/narrator.md). A little
+# tradition is said once in a story: left to the narrator, the everyday one said it in a
+# third of its dark scenes and the premium one in eight of ten. So a story notes that it
+# has been said, and from then on its narrator is not told of the saying at all. (Told
+# instead not to say it again, the everyday narrator returned a scene with no choices 22
+# times in 60, against 8 in 60 on the old instructions at the same moment.)
+LOOSE_ENDINGS = "loose endings"
+SAID_LOOSE = "said_loose_endings"  # in a story's notes, once a scene has said it
+SAYING_BEGINS = " One piece of it is this game's own, used sparingly:"  # to its line's end
 MAX_PEOPLE = 14  # how many people a story remembers meeting
 # How much is kept of who someone was said to be. The table's page sets it in four short
 # lines under a face: what is kept fits there, and it ends where one of its parts does.
@@ -271,8 +280,13 @@ def narrator_schema(
     }
 
 
-def narrator_doctrine() -> SystemBlock:
-    return SystemBlock((PROMPTS_DIR / "narrator.md").read_text(encoding="utf-8"), cache=True)
+def narrator_doctrine(said: bool = False) -> SystemBlock:
+    """The narrator's standing instructions. ``said`` is whether this story has already
+    made the game's remark about the dark: then they are given without it."""
+    text = (PROMPTS_DIR / "narrator.md").read_text(encoding="utf-8")
+    if said:
+        text = re.sub(re.escape(SAYING_BEGINS) + r"[^\n]*", "", text)
+    return SystemBlock(text, cache=True)
 
 
 def campaign_block(state: CampaignState, spine: Spine | None) -> SystemBlock:
@@ -881,6 +895,12 @@ def turn_brief(*, overtaken: bool = False) -> list[str]:
     ]
 
 
+def note_saying(state: CampaignState, narration: str) -> None:
+    """Remember that a scene has made the game's remark about the dark."""
+    if LOOSE_ENDINGS in narration.lower():
+        state.notes[SAID_LOOSE] = 1
+
+
 def narrator_request(
     state: CampaignState,
     spine: Spine | None,
@@ -1012,7 +1032,10 @@ def narrator_request(
     }
     return LLMRequest(
         role="narrator",
-        system=(narrator_doctrine(), campaign_block(state, spine)),
+        system=(
+            narrator_doctrine(said=bool(state.notes.get(SAID_LOOSE))),
+            campaign_block(state, spine),
+        ),
         user="\n".join(parts),
         schema=narrator_schema([o.id for o in objectives], flags, finale=mode in STAGED),
         schema_name="scene",
@@ -1232,7 +1255,10 @@ def party_request(
     }
     return LLMRequest(
         role="narrator",
-        system=(narrator_doctrine(), campaign_block(state, spine)),
+        system=(
+            narrator_doctrine(said=bool(state.notes.get(SAID_LOOSE))),
+            campaign_block(state, spine),
+        ),
         user="\n".join(parts),
         schema=narrator_schema(
             [o.id for o in objectives], flags, actors=names, finale=mode in STAGED

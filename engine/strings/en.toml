@@ -315,7 +315,7 @@ voice_off = "Scenes will not be read aloud."
 flavor = [
     "The prompt blinks, just once, out of rhythm. Whatever you were reaching for, it is not in this world's inventory.",
     "The world leans in. Someone glances at the sky as if they heard something. In the far wall there is a door that was not there before. It has no handle.",
-    "Something in the dark has eaten the request. You find what is left of it: a few bracket bones and a single semicolon. The grue looks satisfied.",
+    "Something in the dark has eaten the request. You find what is left of it: a few bracket bones and a single semicolon. There are loose endings about, and one of them looks satisfied.",
     "They tell a story in every tavern about a quest called The Breach. Everyone agrees that no one has ever completed it. You have just added a verse.",
 ]
 signpost = "(Out here in the real world: I only run games. For anything else you will want a general assistant. In here, the story is waiting.)"

@@ -18,9 +18,20 @@ from helpers import FixedDice, make_bench
 from paracosm.app import Services
 from paracosm.core.actions import WALK_EMOJI
 from paracosm.game.demo import demo_spine, demo_world
-from paracosm.game.worlds import MAX_HOOK, WorldLibrary, brief_digest, world_from_toml
-from paracosm.paths import WORLDS_DIR
+from paracosm.game.mechanics import Check, Resolution
+from paracosm.game.narrator import SAYING_BEGINS, narrator_request, note_saying, party_request
+from paracosm.game.worlds import (
+    MAX_HOOK,
+    WorldLibrary,
+    brief_digest,
+    new_campaign_state,
+    world_from_toml,
+)
+from paracosm.llm.base import FakeLLM, LLMRequest
+from paracosm.llm.fakes import fake_narrator, fake_planner, fake_referee
+from paracosm.paths import PROMPTS_DIR, WORLDS_DIR
 from paracosm.strings import Catalogue
+from test_party import GROUP, begin, press, seat_users, table_library
 
 REPO = Path(__file__).resolve().parents[2]
 BRAND = REPO / "docs" / "design" / "BRAND.md"
@@ -146,6 +157,100 @@ def test_every_line_the_brand_notes_say_is_in_the_game_is_in_the_game() -> None:
     never = notes[notes.index("**Words it never uses:**") : notes.index("**Words it uses:**")]
     for word in NEVER:
         assert word.lower() in never.lower(), word
+
+
+def test_what_is_in_the_dark_is_the_games_own() -> None:
+    """The classic edition's Game Master kept another game's creature in the dark, and it
+    turned up in a real scene. The game's own is made of its promise: an ending is
+    something a hero finds, and in the dark a loose one may find the hero first (the
+    owner's choice, 26 December 2026)."""
+    told = (PROMPTS_DIR / "narrator.md").read_text(encoding="utf-8")
+    assert (
+        "in a dark place where the hero has no light, the narration may remark, once and in "
+        'passing, that "there are loose endings about".'
+    ) in told
+    # A figure of speech, and the scene is otherwise as it would have been: the fifth
+    # wording tried on the real narrators (docs/design/BRAND.md). Told the reason for the
+    # line, the premium one said the reason in a scene.
+    for held in (
+        "It is a figure of speech",
+        'the scene still closes on its decision, and "choices" is filled as always',
+        "Do not explain it.",
+    ):
+        assert held in told, held
+    assert "an ending is something the hero finds" not in told and "earns one dry" not in told
+    theirs = "There are loose endings about, and one of them looks satisfied."
+    assert sum(theirs in text for key, text in every_line() if key == "fourthwall.flavor") == 1
+    # Nothing the game says, or is told to say, names the other game's creature.
+    written = [text for _, text in every_line()]
+    written += [path.read_text(encoding="utf-8") for path in sorted(PROMPTS_DIR.glob("*.md"))]
+    assert sum("loose endings" in text for text in written) == 2  # and both were searched
+    assert not any(re.search(r"\bgrues?\b", text, re.IGNORECASE) for text in written)
+    notes = BRAND.read_text(encoding="utf-8")
+    assert "**What is in the dark.**" in notes and "in place of the grue" in notes
+
+
+def test_the_remark_about_the_dark_is_made_once_in_a_story(services: Services) -> None:
+    """Left to the narrator, the everyday one made it in a third of its dark scenes and the
+    premium one in eight of ten. A little tradition is said once: a story notes that it
+    has been, and its narrator is not told of the saying again. (Told instead not to
+    repeat it, the everyday narrator returned a scene with no choices 22 times in 60,
+    against 8 in 60 on the old instructions at the same moment.)"""
+    spine = demo_spine()
+    state = new_campaign_state(demo_world(), spine, player_id="pl_test")
+    hero = state.seats[0]
+    res = Resolution(check=Check(seat="a", intent="Go down into the cellar"))
+
+    def told(table: bool = False) -> tuple[str, str]:
+        if table:
+            request = party_request(
+                state, spine, [(hero, res)], [], budget="pilot", timeout_s=10, meta={}
+            )
+        else:
+            request = narrator_request(
+                state, spine, hero, res, [], budget="pilot", timeout_s=10, meta={}
+            )
+        return request.system[0].text, request.user
+
+    whole = (PROMPTS_DIR / "narrator.md").read_text(encoding="utf-8")
+    assert whole.count(SAYING_BEGINS) == 1
+    note_saying(state, "The stair goes down into the dark, and you have no lamp.")
+    before = told()
+    assert before[0] == whole and told(table=True)[0] == whole
+    note_saying(state, "It is dark down here. Loose Endings about, then.")
+    for doctrine, asked in (told(), told(table=True)):
+        # The rest of its instructions are as they were, to the letter.
+        assert "loose endings" not in doctrine and "this game's own" not in doctrine
+        assert "- Old text-adventure wit is seasoning, never pastiche.\n" in doctrine
+        assert len(doctrine.splitlines()) == len(whole.splitlines())
+        assert "loose endings" not in asked.lower()
+    assert told()[1] == before[1]  # and nothing is added to what it is asked
+
+    # In play: the scene that says it is the last that may, alone and at a table.
+    def narrator(request: LLMRequest) -> dict[str, Any]:
+        scene = fake_narrator(request)
+        scene["narration"] = "There are loose endings about. " + scene["narration"]
+        return scene
+
+    model = FakeLLM({"referee": fake_referee, "narrator": narrator, "planner": fake_planner})
+    bench = make_bench(
+        services, allow=[ALICE, GROUP], confirmed=[ALICE], worlds=table_library(),
+        dice=FixedDice([13] * 12), models={"fake": model},
+    )  # fmt: skip
+    seat_users(bench)
+    bench.say(ALICE, ALICE, "/start")
+    bench.tap_label(ALICE, ALICE, "The Drowned Light")
+    bench.answer_who(ALICE, ALICE)
+    assert not bench.state(ALICE).notes.get("said_loose_endings")
+    bench.tap(ALICE, ALICE, 0)
+    assert bench.state(ALICE).notes["said_loose_endings"] == 1
+    bench.tap(ALICE, ALICE, 0)
+    first, second = [call.system[0].text for call in model.calls if call.role == "narrator"][:2]
+    assert "loose endings" in first and "loose endings" not in second
+    begin(bench, BOB)
+    press(bench, ALICE, "Climb to the lamp room")
+    press(bench, BOB, "Search the keeper's quarters")
+    assert bench.state(GROUP).turn == 1 and bench.state(GROUP).notes["said_loose_endings"] == 1
 
 
 def test_the_apps_own_copy_of_the_front_page_is_the_catalogues_word_for_word() -> None:

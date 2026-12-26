@@ -99,6 +99,7 @@ from paracosm.game.narrator import (
     dice_line,
     looks_of_met,
     narrator_request,
+    note_saying,
     remember_people,
     validate_scene,
 )
@@ -1766,6 +1767,7 @@ class Engine:
         state.scene.summary = draft.situation or state.scene.summary
         state.scene.whereabouts = draft.whereabouts or state.scene.whereabouts
         state.scene.last_narration = draft.narration
+        note_saying(state, draft.narration)
         if draft.threat is not None:
             state.scene.threat = draft.threat
         if draft.item_gained:

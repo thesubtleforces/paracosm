@@ -1784,6 +1784,13 @@ something the hero had not yet done.
   Four is not many.
 - These were scripted players who tap. Nobody has played a surprise through as a person
   since the change.
+- The everyday narrator returns a scene with no choices more often than was known. In the
+  one scene used on 26 December to word the saying for the dark (a hero feeling along
+  the shelves of an unlit cellar, as a story opens), it did so 8 to 16 times in every 60,
+  on the old instructions as on the new. The second model is then asked, so the player
+  still gets a scene, later and at a little more cost. Whether other scenes go the same
+  way, and whether asking for at least two choices in the scene's form would stop it, is
+  not looked into.
 
 **Review 12, the same day.** Three things this run showed were the maker's to decide.
 
@@ -1795,10 +1802,13 @@ something the hero had not yet done.
   narrator. The 20-second limit is a limit on waiting for the next of an answer, not on
   the whole of it, so a call that is still arriving is not cut off. Racing a second
   narrator, or stopping at 20 seconds, were both turned down.
-- **The grue is to give way to a creature of the game's own.** It is a creature from
-  another game, kept by the classic edition's Game Master, and it turned up in a real
-  scene. Three first drafts were turned down: they had nothing of the brand in them. It
-  stays where it is until a draft is approved.
+- **The grue gives way to something of the game's own: loose endings.** The grue is a
+  creature from another game, kept by the classic edition's Game Master, and it turned
+  up in a real scene. Three first drafts were turned down: they had nothing of the brand
+  in them. What was chosen, on 26 December, is made of the promise ("Many endings. Find
+  yours."): in the dark, with no light, there are loose endings about, and one may find
+  the hero first. How it is said, and what the real narrators made of it, is in
+  [BRAND.md](BRAND.md) under "What is in the dark".
 
 ## Not built
 

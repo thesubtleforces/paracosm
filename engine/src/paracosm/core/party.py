@@ -80,6 +80,7 @@ from paracosm.game.narrator import (
     SceneInvalid,
     dice_line,
     looks_of_met,
+    note_saying,
     party_request,
     remember_people,
     validate_scene,
@@ -1369,6 +1370,7 @@ class Party:
         state.scene.summary = draft.situation or state.scene.summary
         state.scene.whereabouts = draft.whereabouts or state.scene.whereabouts
         state.scene.last_narration = draft.narration
+        note_saying(state, draft.narration)
         state.scene.softened = False
         if draft.threat is not None:
             state.scene.threat = draft.threat
