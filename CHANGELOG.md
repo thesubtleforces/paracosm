@@ -10,6 +10,12 @@ the main changes are listed.
 
 ## 28 December 2026
 
+- `d0f8062` The video vendor retired the model the walked scene runs on, on 27 December, and
+  the game went on offering that scene to players though it could no longer open. The game
+  now notices when the vendor retires a model or says it will, tells you once with the one
+  thing to do, and stops offering a scene that cannot start. The story's last act runs on a
+  model of its own and is not affected. The whole read of what the scene models can do today
+  is in docs/research/2026-12-28-scene-model-api.md.
 - `87ec3ae` An ending's short clip can now be put into the ending's own picture: one photo
   that plays when you touch it, where they were two messages. It is switched off, because
   nobody has seen one yet. paracosm set telegram.live_endings maker does it in your own chat
