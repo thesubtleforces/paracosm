@@ -10,6 +10,13 @@ the main changes are listed.
 
 ## 28 December 2026
 
+- `684e10a` At a table, what one player asks about themselves is now asked and answered
+  where only they can see it: their own sheet, the help, a report of a scene, the terms and
+  the privacy note. The goal, the recap and the rolls stay in front of everyone. It needs a
+  recent Telegram app; an older one sends the question in front of the table and gets its
+  answer there, as before. If a table has trouble with it: paracosm set
+  telegram.private_answers false, then paracosm doctor --live --fix. Not yet seen on a real
+  bot.
 - `b63d4c1` A roll can now be drawn in a private chat: the die's twenty faces in a row, the
   one it landed on standing tall, and the arch lit when it works. It is switched off.
   paracosm try roll sends three samples to your own chat with the bot and changes nothing;
