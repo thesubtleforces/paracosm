@@ -10,6 +10,12 @@ the main changes are listed.
 
 ## 28 December 2026
 
+- `d0af63b` In your own chat with the game, a scene you have moved on from keeps the one
+  button you tapped, greyed out, and loses the rest. Scrolling back, the chat shows the
+  story you chose. At a table nothing changes: its round line already says who chose what.
+- `d0af63b` A choice that an ending turns on now has a coloured button in a chat, and no
+  other button has. The colour is the app's own accent, never green or red: a decision is
+  not right or wrong.
 - `f0c9688` The game sets its bot's group privacy and topics by itself. Setup used to stop
   and send you to BotFather; now it puts them right and carries on, and paracosm doctor
   --live --fix does the same at any time.
