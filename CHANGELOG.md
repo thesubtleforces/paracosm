@@ -8,6 +8,19 @@ list, and `paracosm update` says what is new since the version that machine had.
 The private test began on 12 December 2026. Before the first line with today's date, only
 the main changes are listed.
 
+## 28 December 2026
+
+- `f0c9688` The game sets its bot's group privacy and topics by itself. Setup used to stop
+  and send you to BotFather; now it puts them right and carries on, and paracosm doctor
+  --live --fix does the same at any time.
+- `f0c9688` To let people in you can now pick them yourself in Telegram, up to ten at a
+  time, at t.me/botinvite/ and your bot's name: no link to send, no code to type. Each is
+  let in and gets the welcome. /invite and paracosm invite new say the address.
+- `f0c9688` For the maker: everything Telegram added to its Bot API this year was read
+  against what the game uses, in docs/research/2026-12-28-telegram-api.md. Four more things
+  would change what a player sees and wait for your choice. None of this has been run on a
+  real bot yet: it was built from Telegram's documentation.
+
 ## 26 December 2026
 
 - `320bb35` In the dark, with no light, the Game Master may now remark that "there are loose
