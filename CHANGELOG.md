@@ -10,6 +10,11 @@ the main changes are listed.
 
 ## 28 December 2026
 
+- `b63d4c1` A roll can now be drawn in a private chat: the die's twenty faces in a row, the
+  one it landed on standing tall, and the arch lit when it works. It is switched off.
+  paracosm try roll sends three samples to your own chat with the bot and changes nothing;
+  if you like them, paracosm set telegram.roll_drawn maker draws every roll in your own chat
+  alone, and all in every private chat. It has not been seen on a real phone yet.
 - `d0af63b` In your own chat with the game, a scene you have moved on from keeps the one
   button you tapped, greyed out, and loses the rest. Scrolling back, the chat shows the
   story you chose. At a table nothing changes: its round line already says who chose what.
