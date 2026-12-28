@@ -74,6 +74,13 @@ class TelegramDeliverer:
         # chat -> the scene that stands there as a rich message: where it is, its words
         # as they were set, and its buttons. Its picture is put into it when it is drawn.
         self._rich: dict[int, RichScene] = {}
+        # chat -> the picture of the ending that stands there: its message, and Telegram's
+        # name for it. None while an ending has been told and its picture is still to come.
+        self._ending: dict[int, tuple[int, str] | None] = {}
+        self._last_media: dict[int, int] = {}  # chat -> the newest message that holds media
+        # How a made clip is fetched from where it was made, to be handed to Telegram as a
+        # file: the moving half of a live photo is not taken by its address.
+        self.fetch: Callable[[str], bytes | None] | None = None
 
     # -- the deliverer interface -----------------------------------------------------------
 
@@ -219,6 +226,10 @@ class TelegramDeliverer:
         }
         # A card beside the story (who is at the table, "report this scene?") leaves the
         # scene's own buttons alone.
+        if reply.kind == "ending":
+            self._ending[chat_id] = None  # its picture, when it is drawn, is the ending's
+        elif reply.kind == "scene":
+            self._ending.pop(chat_id, None)
         if not reply.extra.get("aside"):
             # In a chat of one, the scene left behind keeps the choice that was taken. A
             # table's buttons are everyone's, and its round line says who chose what.
@@ -259,9 +270,43 @@ class TelegramDeliverer:
         """Show a made piece in a chat. A scene's own picture goes into the scene's message,
         over its words, where the scene stands there as a rich message. Everything else,
         and a picture Telegram will not put there, is a message of its own, as before."""
-        if kind == "photo" and not caption and self._picture_into_scene(int(chat), source):
+        chat_id = int(chat)
+        if kind == "photo" and not caption and self._picture_into_scene(chat_id, source):
             return ""
-        return self.media(chat, kind, source, caption)
+        if kind == "video" and not caption and self._ending_comes_alive(chat_id, source):
+            return ""
+        handle = self.media(chat, kind, source, caption)
+        awaited = chat_id in self._ending and self._ending[chat_id] is None
+        if kind == "photo" and not caption and handle and awaited:
+            # The first picture after an ending is the ending's own.
+            self._ending[chat_id] = (self._last_media[chat_id], handle)
+        return handle
+
+    def _ending_comes_alive(self, chat_id: int, source: str | Path | Upload) -> bool:
+        """An ending's clip, put into the ending's picture: one photo that plays when it is
+        touched (a "live photo", Bot API 10.0), where they were two messages. False when
+        that is not wanted here or cannot be done, and the clip is then sent as it always
+        was. Telegram takes ten seconds and ten megabytes, and only a file, not an address."""
+        picture = self._ending.get(chat_id)
+        wanted = self.wants("live_endings", chat_id) and isinstance(source, str)
+        if picture is None or not wanted or self.fetch is None:
+            return False
+        clip = self.fetch(str(source))
+        if not clip:
+            return False
+        message_id, photo = picture
+        params: dict[str, Any] = {
+            "chat_id": chat_id,
+            "message_id": message_id,
+            "media": {"type": "live_photo", "media": "attach://clip", "photo": photo},
+            "clip": Upload("ending.mp4", clip, "video/mp4"),
+        }
+        try:
+            self.sender.call("editMessageMedia", params, chat_id=chat_id, timeout=60.0)
+        except (TelegramError, TelegramUnreachable, PacingBusy):
+            return False
+        del self._ending[chat_id]  # an ending has one clip
+        return True
 
     def _picture_into_scene(self, chat_id: int, source: str | Path | Upload) -> bool:
         scene = self._rich.get(chat_id)
@@ -518,6 +563,8 @@ class TelegramDeliverer:
             return None
         if not isinstance(sent, dict):
             return ""
+        if sent.get("message_id"):
+            self._last_media[chat_id] = int(sent["message_id"])
         found = sent.get(name) or sent.get("audio") or sent.get("document")
         if isinstance(found, list) and found:
             found = found[-1]  # a photo comes back in several sizes: the last is the largest

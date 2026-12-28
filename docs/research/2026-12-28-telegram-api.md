@@ -7,8 +7,10 @@ the game uses everything it should.
 **The short answer.** The newest version is still Bot API 10.5 (22 November 2026), the
 one the game's Telegram layer was written against on 12 December. Nothing the game calls
 has changed or been withdrawn. But 2026 added a good deal that the game was not using.
-Two of those things were plain gains and are built (below). Four more would change what
-a player sees, so they wait for the owner's choice. The rest was looked at and left, with
+Two of those things were plain gains and were built at once. Seven more change what a
+player sees: the owner chose all seven the same day (Review 13, below), and all are built.
+Four of them are on for everyone, and three are switched off until the owner has seen
+them on a phone, each with one command to try it. The rest was looked at and left, with
 the reason beside each.
 
 **What could not be checked.** Nothing here was run against the real Telegram: this
@@ -87,7 +89,7 @@ board; and an ending's picture and clip as one photo that moves (10.0).
 | An old scene keeps the choice that was made | Yes | **Built.** In a chat of one, the scene left behind keeps the one button that was tapped, greyed, and loses the rest. A table's buttons are everyone's, so a table's scene keeps none: its round line says who chose what. Where Telegram refuses such a button the scene is left bare, as before |
 | A coloured deciding button | Yes | **Built.** A choice an ending turns on has a coloured button, and no other button has. The colour is the one Telegram calls primary, the app's own accent, and never green or red: a decision is not right or wrong |
 | Dates in each reader's own clock | Yes | **Built.** Where a plan's or a payment's line says a date ("it renews on", "it starts afresh on", "it runs to"), a chat is sent Telegram's own date: each reader sees the day by their own clock and in their own language, and an older app shows the game's words, "14 January". The line carries the moment beside its words between marks that mean something to the game alone; only Telegram's HTML turns them into its date. The app, a terminal, a packed story, a button, a toast and everything about money are given the words, and the real client will not put a mark on the wire. "The next one opens in two days" was already said with no clock to get wrong, and is as it was |
-| An ending's picture that moves | Yes | To build |
+| An ending's picture that moves | Yes | **Built, switched off.** Where it is on, an ending's short clip is put into the ending's own picture when it is ready: one photo that plays when it is touched, where they were two messages. `paracosm set telegram.live_endings maker` does it in the maker's own chat alone, `all` in every chat. It is off until then because nobody has seen one: a clip that plays by itself in a chat may read better than a photo that waits for a touch, and that is the owner's to judge on a phone. Telegram takes ten seconds and ten megabytes for the moving half, and only a file, so the clip is fetched from the vendor's own host first. The longer, 22-second clip is not such a file and is sent as before. So is any clip Telegram will not put there, and any clip of a chapter. Where an ending stands as a rich message its picture is inside that message, and its clip follows it as before |
 
 The owner also asked what else could be done. In the order they would be worth taking:
 a private word at a table (the Game Master tells one player what only their hero

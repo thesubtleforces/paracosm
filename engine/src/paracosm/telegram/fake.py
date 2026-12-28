@@ -168,6 +168,7 @@ class FakeTelegram:
         self.knows_ephemeral = True  # False: a Telegram from before Bot API 10.2
         self.knows_rich = True  # False: a Telegram from before Bot API 10.1
         self.rich_from_plain = True  # False: a plain message cannot be edited into a rich one
+        self.knows_live_photos = True  # False: a Telegram from before Bot API 10.0
         self._tapped_at: dict[str, tuple[int, float]] = {}  # callback id -> who, when
         self.chats: dict[int, FakeChat] = {}
         self.users: dict[int, dict[str, Any]] = {}
@@ -828,6 +829,27 @@ class FakeTelegram:
         )
         message.widget = {"html": html, "height": args.get("height"), **state}
         return {**self._message_json(message), "widget": dict(message.widget)}
+
+    def _m_editMessageMedia(self, args: dict[str, Any]) -> dict[str, Any]:
+        """A sent picture made into a photo that moves (a "live photo", Bot API 10.0): the
+        picture by the name Telegram gave it, and the moving half as a file of at most ten
+        megabytes. Nothing else is edited this way here."""
+        chat = self._chat_for_send(args, "editMessageMedia")
+        message = chat.messages.get(int(args.get("message_id", 0)))
+        if message is None or message.deleted or not message.from_bot or not message.photo:
+            raise TelegramError("editMessageMedia", 400, "Bad Request: message to edit not found")
+        media = args.get("media") or {}
+        if media.get("type") != "live_photo" or not self.knows_live_photos:
+            raise TelegramError("editMessageMedia", 400, "Bad Request: MEDIA_TYPE_INVALID")
+        if media.get("photo") not in self.files:
+            raise TelegramError("editMessageMedia", 400, "Bad Request: wrong file identifier")
+        clip = args.get(str(media.get("media") or "").removeprefix("attach://"))
+        if not isinstance(clip, Upload) or not clip.data:
+            raise TelegramError("editMessageMedia", 400, "Bad Request: MEDIA_EMPTY")
+        if len(clip.data) > 10 * 1024 * 1024:
+            raise TelegramError("editMessageMedia", 413, "Request Entity Too Large")
+        message.media = f"live_photo:{message.photo}+upload:{clip.filename}"
+        return self._message_json(message)
 
     def _m_sendPhoto(self, args: dict[str, Any]) -> dict[str, Any]:
         return self._send_file("sendPhoto", "photo", args)

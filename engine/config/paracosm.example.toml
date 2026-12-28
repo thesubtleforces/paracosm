@@ -29,6 +29,7 @@ long_poll_seconds = 25
 # there first) or "all". `paracosm try roll` sends a sample without changing anything.
 roll_drawn = "off"       # a roll as a small drawing above its scene, in a private chat
 rich_scenes = "off"      # a scene as one message under its picture, in a private chat
+live_endings = "off"     # an ending's clip put into its picture: one photo that moves
 # At a table, a player's own questions (their sheet, the help, a report of a scene, the
 # terms, the privacy note) are asked and answered where only they can see. After changing
 # this, `paracosm doctor --live --fix` sets the table's command menu to match.

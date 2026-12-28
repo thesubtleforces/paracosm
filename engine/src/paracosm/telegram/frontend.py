@@ -45,6 +45,7 @@ BOT_NAME_KEY = "bot:username"  # the bot's own name, written down at each start
 REFUSAL_REPEAT_SECONDS = 300.0  # how often a closed-door notice may repeat in one chat
 OWNER_COMMANDS = ("status", "pause", "resume", "maintenance", "invite", "allow")
 INVITED_BY_MAKER = "invited by the maker in Telegram"  # the note beside their name on the list
+LIVE_MAX_BYTES = 10 * 1024 * 1024  # what Telegram takes for the moving half of a live photo
 # The maker's side of the board and the notes, from their own chat.
 MAKER_COMMANDS = ("items", "additem", "ship", "decline", "move", "retitle", "note", "away",
                   "back")  # fmt: skip
@@ -74,6 +75,18 @@ def desk_card(item: DeskItem, pending: int = 0) -> str:
         lines.extend(["", f"The scene they reported:\n{scene}"])
     lines.extend(["", "Reply to this message to answer the player."])
     return "\n".join(lines)
+
+
+def vendor_file(studio: Any, address: str) -> bytes | None:
+    """A made clip, fetched from the vendor's own file host and from nowhere else, small
+    enough for Telegram to take as the moving half of a live photo."""
+    if not studio.config.from_vendor(address):
+        return None
+    try:
+        data, _kind = studio.fetch(address, max_bytes=LIVE_MAX_BYTES, timeout=30.0)
+    except Exception:  # a clip that cannot be fetched is sent by its address, as before
+        return None
+    return bytes(data)
 
 
 class TelegramFrontend:
@@ -128,6 +141,8 @@ class TelegramFrontend:
             engine.studio.shows[PLATFORM] = lambda chat, kind, source, caption, story="", of=0: (
                 deliverer.show(chat, kind, source, caption)
             )
+            studio = engine.studio
+            deliverer.fetch = lambda address: vendor_file(studio, address)
         engine.documents[PLATFORM] = lambda chat, name, data, caption: (
             deliverer.media(chat, "document", Upload(name, data, "text/plain; charset=utf-8"),
                             caption) is not None
