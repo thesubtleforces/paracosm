@@ -10,6 +10,12 @@ the main changes are listed.
 
 ## 28 December 2026
 
+- `5e7bd57` A scene in a private chat can now be one message under its own picture, as the
+  app shows it: the place as a heading, the words, where the story stands, the buttons, and
+  the picture put over all of it when it is drawn. It is switched off. paracosm try scene
+  sends a sample to your own chat and tells you what your Telegram made of it; if all three
+  steps say yes, paracosm set telegram.rich_scenes maker plays your own chat that way. It
+  has not been seen on a real phone yet.
 - `684e10a` At a table, what one player asks about themselves is now asked and answered
   where only they can see it: their own sheet, the help, a report of a scene, the terms and
   the privacy note. The goal, the recap and the rolls stay in front of everyone. It needs a
