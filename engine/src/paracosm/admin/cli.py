@@ -821,7 +821,17 @@ def build_chores(svc: Services, frontend: TelegramFrontend, poller: Poller) -> S
             if words:
                 tell_maker(words)
 
+        def vendor_models() -> None:
+            """Tell the maker, once for each, that the video vendor has retired a model a
+            scene runs on, or has said it will."""
+            from paracosm.media import retired
+            from paracosm.media.walk import scene_kinds
+
+            for words in retired.tell(svc, scene_kinds(svc)):
+                tell_maker(words)
+
         chores.every(300, "scenes: the vendor's account has credit", vendor_funds)
+        chores.every(300, "scenes: the vendor still serves their models", vendor_models)
         chores.every(3600, "scenes: the vendor's price and places", walks.refresh)
         chores.every(3600, "scenes: let go of what was never opened", walks.sweep)
         chores.every(3600, "scenes: the vendor's count beside the game's", count_scenes)
@@ -1826,6 +1836,18 @@ def _keep_left(svc: Services, check: KeyCheck) -> None:
         check.left.clear()
 
 
+def _say_models_retired(svc: Services) -> None:
+    """What the video vendor has said of the models scenes run on, when it has said
+    anything: one it has retired, or one it will."""
+    from paracosm.media import retired
+    from paracosm.media.walk import scene_kinds
+
+    for model, (kind, other) in scene_kinds(svc).items():
+        state = retired.state_of(svc, model)
+        if state:
+            print(retired.words(model, state, kind, other))
+
+
 def _say_who_is_offered(svc: Services, env: Mapping[str, str], offered: Any) -> None:
     """Who is offered a scene when a story ends, or what it would take, in a few lines."""
     who, missing = offered(svc, env)
@@ -2342,6 +2364,7 @@ def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
     if funds.dry(svc):
         print("The video vendor's account has no credit left: nothing can be started there. "
               "Add credit at the vendor, then `paracosm walks on`.")  # fmt: skip
+    _say_models_retired(svc)
     _say_who_is_offered(svc, os.environ, offered)
     print(f"Held at the vendor now: {found['held']} of {found['places']} places. Built and "
           f"waiting to be opened: {found['ready']}.")  # fmt: skip

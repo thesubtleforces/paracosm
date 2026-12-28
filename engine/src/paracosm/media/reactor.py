@@ -31,7 +31,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from paracosm.clock import Clock, SystemClock
 from paracosm.net import (
@@ -189,6 +189,8 @@ class Reactor:
         self.clock = clock or SystemClock()
         self.api = api.rstrip("/")
         self._account = ""
+        # Models the vendor started a scene on while saying it will retire them.
+        self.warned: set[str] = set()
 
     # -- one request ---------------------------------------------------------------------------
 
@@ -220,14 +222,30 @@ class Reactor:
         timeout: float = 20.0,
         signed: bool = True,
     ) -> Any:
+        return self._asked(method, path, body=body, bearer=bearer, timeout=timeout, signed=signed)[
+            1
+        ]
+
+    def _asked(
+        self,
+        method: str,
+        path: str,
+        *,
+        body: Any = None,
+        bearer: str | None = None,
+        timeout: float = 20.0,
+        signed: bool = True,
+    ) -> tuple[Mapping[str, str], Any]:
+        """One request: what the vendor said beside its answer (its headers), and the
+        answer."""
         headers = self._headers(bearer) if signed else {"Reactor-API-Version": API_VERSION}
         try:
-            _, _, answer = self.http(
+            _, said, answer = self.http(
                 method, f"{self.api}{path}", body=body, headers=headers, timeout=timeout
             )
         except (HttpError, HttpTimeout, HttpUnreachable) as exc:
             raise self._fail(exc) from None
-        return answer
+        return said or {}, answer
 
     # -- the account ---------------------------------------------------------------------------
 
@@ -269,6 +287,18 @@ class Reactor:
                 except (TypeError, ValueError):
                     return None
         return None
+
+    def standing(self, model: str) -> str:
+        """How a model stands in the vendor's own list: "active", "deprecated" (it still
+        works and has a date to stop), "disabled" (retired), or "" when the list does
+        not name it."""
+        short = model.rsplit("/", 1)[-1]
+        answer = self._ask("GET", f"/models?{urlencode({'name': short})}")
+        rows = answer if isinstance(answer, list) else []
+        for row in rows:
+            if isinstance(row, dict) and row.get("name") == model:
+                return str(row.get("status") or "").lower()
+        return ""
 
     def day_sessions(self, day: date) -> list[Ran]:
         """Every session the account made on one UTC day, from the vendor's own list. It
@@ -400,11 +430,14 @@ class Reactor:
         body: dict[str, Any] = {"model": {"name": model}}
         if extra:
             body["extra_configs"] = extra
-        answer = self._ask(
+        said, answer = self._asked(
             "POST", "/sessions", body=body, bearer=token.jwt if token else None, timeout=30.0
         )
         if not isinstance(answer, dict) or not ID_RE.match(str(answer.get("session_id") or "")):
             raise VendorUnavailable("an answer that names no session")
+        if str(said.get("deprecation", "")).strip().lower() == "true":
+            # The vendor's own notice, on every scene it starts on a model it will retire.
+            self.warned.add(model)
         made = session_from(answer)
         return made if made.created_at else _at(made, self.clock.now())
 

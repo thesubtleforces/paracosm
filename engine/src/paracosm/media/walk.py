@@ -52,6 +52,7 @@ from paracosm.ids import WALK as WALK_ID
 from paracosm.ids import is_id, new_id
 from paracosm.llm.base import LLMError
 from paracosm.llm.costs import BudgetExceeded
+from paracosm.media import retired
 from paracosm.media.config import BUILT, DIRECTED, WalkConfig, kind_of, load_media
 from paracosm.media.fal import KEY_ENV as FAL_KEY_ENV
 from paracosm.media.fal import MediaError
@@ -103,6 +104,7 @@ WALK_JOB = "walk"  # builds a scene
 ALLOWANCE = "walks"  # what a plan gives
 CREDIT = "walk"  # what is bought on its own
 SWITCH = "walks"
+MODELS_SEEN_KEY = "walk:models_seen"  # when the vendor's list of models was last read
 BUILDING, READY, ENTERED, LIVE = "building", "ready", "entered", "live"
 DONE, FAILED, EXPIRED = "done", "failed", "expired"
 OPEN = (BUILDING, READY, ENTERED, LIVE)  # not yet over
@@ -612,13 +614,18 @@ class Walks:
             and self.config.kind != DIRECTED
             and not self.at_decision
             and self._painter(platform)
+            and not retired.gone(self.svc, self.config.model)
         )
 
     def can_stage(self, platform: str) -> bool:
         """Whether a story's last decision can be staged here: stories are set to offer
         it, scenes are open, and the game's pages can show a directed scene."""
         return (
-            self.at_decision and self._open() and DIRECTED in self.shows and self._painter(platform)
+            self.at_decision
+            and self._open()
+            and DIRECTED in self.shows
+            and self._painter(platform)
+            and not retired.gone(self.svc, self.studio.config.act.model)
         )
 
     def _sold_on(self, state: CampaignState) -> bool:
@@ -1315,6 +1322,11 @@ class Walks:
             return
         now = self.svc.clock.now()
         models = dict.fromkeys((self.config.model, self.studio.config.act.model))
+        seen = self.svc.db.kv_get(MODELS_SEEN_KEY)
+        if force or not seen or now - float(seen) >= FRESH_SECONDS:
+            # Whether the vendor still serves each of them: it retires a model with notice.
+            retired.look(self.svc, reactor, tuple(models))
+            self.svc.db.kv_set(MODELS_SEEN_KEY, f"{now:.0f}")
         for key, model in (*((price_key(model), model) for model in models), (PLACES_KEY, "")):
             known = self.svc.db.kv_get(key)
             try:
@@ -1474,9 +1486,14 @@ class Walks:
             self._log("walk.failed", walk, why=str(failed)[:80], step="start")
             if refused_for_funds(failed):
                 ran_dry(self.svc, "start")  # nothing more can be started: the maker is told
+            if retired.refused_as_gone(failed):
+                # The vendor has retired this scene's model: its kind is offered no more.
+                retired.is_gone(self.svc, config.model)
             raise WalkRefused(
                 "vendor_away", "the scene could not be started just now. Nothing was taken", 503
             ) from None
+        if config.model in self.reactor.warned:
+            retired.is_going(self.svc, config.model)  # it started, and with a notice
         with self.svc.db.tx() as conn:
             # The run is written down and the scene is given it in one step, so that a run
             # written down is never without a scene for longer than it takes to end it.
@@ -2786,6 +2803,39 @@ def standing(db: MainDB, clock: Clock, config: WalkConfig) -> dict[str, Any]:
     }
 
 
+def scene_kinds(svc: Services) -> dict[str, tuple[str, str]]:
+    """Each model the game's scenes run on: the scene it runs, in the maker's words, and
+    the one thing to do when the vendor retires it."""
+    media = load_media()
+    walked, acted = media.walk.model, media.act.model
+    act_stands = not retired.gone(svc, acted)
+    kinds = {
+        acted: (
+            "the story's last act",
+            "There is no other model for it in this version: "
+            "`paracosm update` brings one when there is.",
+        ),  # fmt: skip
+    }
+    if walked != acted:
+        kinds[walked] = (
+            "the scene a player walks in",
+            (
+                "The other kind, the story's last act, runs on a model the vendor still "
+                "serves: `paracosm walks try act` shows you one, and `paracosm set scenes.at "
+                "decision` gives it to stories."
+            )
+            if act_stands
+            else "`paracosm update` brings another when there is one.",
+        )
+    return kinds
+
+
+def model_gone_words(svc: Services, model: str) -> str:
+    """One line for the maker: the vendor has retired this scene's model, and what to do."""
+    kind, other = scene_kinds(svc).get(model, ("this scene", ""))
+    return retired.words(model, retired.GONE, kind, other)
+
+
 def offered(svc: Services, env: Mapping[str, str]) -> tuple[list[str], list[str]]:
     """Who is offered a scene when a story of theirs ends, and what still stands in the way
     of anyone being offered one. Both in plain words, for the maker.
@@ -2812,9 +2862,13 @@ def offered(svc: Services, env: Mapping[str, str]) -> tuple[list[str], list[str]
 
     missing: list[str] = []
     # A scene at a story's last decision is a directed one, whatever a walk is run on.
-    kind = DIRECTED if config.scenes_at == "decision" else load_media().walk.kind
+    media = load_media()
+    kind = DIRECTED if config.scenes_at == "decision" else media.walk.kind
     if kind not in pages_show(pages_folder(config.section("api"))):
         missing.append(PAGES_BEHIND)
+    model = media.act.model if config.scenes_at == "decision" else media.walk.model
+    if retired.gone(svc, model):
+        missing.append(model_gone_words(svc, model))
     if not svc.switches.get(SWITCH):
         missing.append("scenes are closed: `paracosm walks on` opens them")
     if not env.get(REACTOR_KEY_ENV):

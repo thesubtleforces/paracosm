@@ -14,6 +14,14 @@ first build) and
 [`docs/research/2026-12-15-scene-models.md`](../research/2026-12-15-scene-models.md) (every
 model put to the test, and the one chosen).
 
+**The walked scene's model was retired by the vendor on 27 December 2026**, and a scene
+on it can no longer be started. What follows about walking describes that scene as it was
+built. The game now notices a retired model, says so, and stops offering its scene ("The
+rules, and where each is held"). The directed last act runs on a model of its own, which
+the vendor still serves. What each of the vendor's models can do today, set against what
+the game uses, is in
+[`docs/research/2026-12-28-scene-model-api.md`](../research/2026-12-28-scene-model-api.md).
+
 It ships switched off: `paracosm walks on` opens it.
 
 ## Being rebuilt: the story's last act (25 December 2026)
@@ -446,6 +454,7 @@ serves that version is not known; nothing is built on it.
 | A page that cannot show a kind of scene starts none | The page says which kinds it can show when it asks for a scene to begin. One from before a kind existed is told, in words, to open the scene again, before anything is started at the vendor | `test_a_page_that_cannot_show_a_world_is_turned_away_before_anything_is_started` |
 | The game offers nobody a kind of scene its own pages cannot show | The web build says which kinds it shows in a small file (`site/can.json`, written from the page's own list when it is built). An engine brought up to date ahead of its pages offers and starts nothing, and `paracosm walks` says why | `test_an_engine_ahead_of_its_pages_offers_and_starts_no_scene` |
 | Only the game's own scenes can close scenes | In the daily check each of the vendor's sessions is one the game booked, one the game's own key started and the game did not book, or other use of the account. Only the second closes scenes. Other use is counted and shown, and closes nothing | `test_other_use_of_the_vendors_account_is_counted_apart_and_closes_nothing`, `test_a_scene_the_games_own_key_started_and_the_game_never_booked_closes_scenes` |
+| A model the vendor retires is noticed, said once, and its scene is no longer offered | On 27 December the vendor retired the model the walked scene ran on, after five days' notice in its list of models, in a header on every scene it started, and on its own pages. The game read none of them, and went on offering a scene that could not open. Each is now read: the list a few times a day, the header on every start, and a `410` on a start. A scene whose model is gone is offered to nobody; scenes as a whole stay open, because each kind runs on a model of its own (`media/retired.py`) | `test_retired.py` |
 | An account with no credit closes scenes, and the maker is told | The owner's first scene was ended early by the vendor, with its own reason for it: the game's account there had run dry. After that the vendor refused every start, the game went on offering scenes that "could not be started just now", and a longer clip was tried and refused at every ending. Nobody was told. Now the first sign of it (a start refused for want of funds, a scene the vendor ends for it, a longer clip refused for it) closes scenes and is written down once (`media/funds.py`). The running game tells the maker within five minutes, with the one thing to do. A scene cut short this way is given back to its player. No longer clip is tried while the account is dry. `paracosm walks on` is the maker saying there is credit again | `test_an_account_with_no_credit_closes_scenes_and_the_maker_is_told_once`, `test_a_scene_cut_short_because_the_account_ran_dry_is_given_back_and_the_maker_told` |
 | It ships off | The `walks` switch; the single scene and Architect are not on sale | `test_with_the_switch_off_nothing_is_offered_opened_or_started` |
 

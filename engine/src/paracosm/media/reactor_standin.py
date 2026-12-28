@@ -67,6 +67,8 @@ class Vendor:
         self.token_starts = True  # whether a token may start a session, as a page's must
         self.records = True  # whether sessions are recorded
         self.prices = dict(PRICES)
+        self.retired: set[str] = set()  # models it has retired: a start answers 410
+        self.retiring: set[str] = set()  # models it still runs, and says it will retire
         # A recording's own bytes: its opening piece and the pieces after it. Left unset,
         # a piece is a few words saying which piece it is.
         self.recording: tuple[bytes, list[bytes]] | None = None
@@ -165,7 +167,24 @@ class Vendor:
         if method == "POST" and path == "/files":
             return 201, {}, self._file(body or {})
         if method == "POST" and path == "/sessions":
-            return 201, {}, self._start(body or {}, token, bearer)
+            started = self._start(body or {}, token, bearer)
+            model = str(((body or {}).get("model") or {}).get("name") or "")
+            said = (
+                {
+                    "deprecation": "true",
+                    "link": '<https://docs.reactor.inc/deprecations>; rel="deprecation"',
+                }
+                if model in self.retiring
+                else {}
+            )
+            return 201, said, started
+        if method == "GET" and path.split("?")[0] == "/models":
+            wanted = path.partition("name=")[2].split("&")[0].lower()
+            return 200, {}, [
+                {"name": name, "status": "disabled" if name in self.retired
+                 else "deprecated" if name in self.retiring else "active"}
+                for name in sorted(self.prices) if wanted in name.lower()
+            ]  # fmt: skip
         found = re.fullmatch(r"/sessions/([0-9a-f-]{36})", path)
         if found:
             session = self.sessions.get(found.group(1))
@@ -265,6 +284,8 @@ class Vendor:
         model = str((body.get("model") or {}).get("name") or "")
         if model not in self.prices:
             raise HttpError(404, '{"error": "not_found", "resource": "model"}')
+        if model in self.retired:
+            raise HttpError(410, '{"error": "gone", "message": "the model has been retired"}')
         if token is not None and (model not in token["models"] or token["left"] < 1):
             raise HttpError(403, '{"error": "forbidden"}')
         if token is not None and not self.token_starts:
