@@ -74,6 +74,15 @@ PRIVATE_COMMANDS: tuple[tuple[str, str], ...] = (
     ("privacy", "What is kept, and why"),
     ("deletemydata", "Delete your stories and your account"),
 )
+# What the game needs of the bot's own settings at Telegram. A bot can set these for
+# itself (setMySettings, Bot API 10.5), so a fix puts them right and nobody is sent to
+# BotFather. False for the first is privacy mode ON: the bot is sent only what is
+# addressed to it. Topics in private chats add a fee to every Stars purchase.
+OWN_SETTINGS: tuple[tuple[str, bool], ...] = (
+    ("can_read_all_group_messages", False),
+    ("has_topics_enabled", False),
+)
+FIX = "`paracosm doctor --live --fix`"
 GROUP_COMMANDS: tuple[tuple[str, str], ...] = (
     ("start", "Open the shelf of stories for this table"),
     ("join", "Take a seat"),
@@ -739,8 +748,10 @@ class Doctor:
         else:
             self.add(PASS, "heartbeat", f"polled {age:.0f} seconds ago")
 
-    def bot(self, fix_commands: bool = False) -> None:
-        """The bot's settings as Telegram has them. Needs the token and the network."""
+    def bot(self, fix: bool = False) -> None:
+        """The bot's settings as Telegram has them. Needs the token and the network.
+        With ``fix`` the game puts right what a bot may set for itself: its command menu,
+        its group privacy and topics in private chats."""
         if self.bot_call is None:
             return
         try:
@@ -749,23 +760,45 @@ class Doctor:
         except Exception as exc:  # the doctor reports; it does not fall over
             self.add(FAIL, "bot settings", f"Telegram could not be asked: {type(exc).__name__}")
             return
+        me, set_now = self._own_settings(me) if fix else (me, ())
+        # Without a fix, the way to put it right is one command. After a fix that
+        # Telegram refused, it is the hand-made way.
+        by_hand = "Turn it on in BotFather (Bot Settings, Group Privacy)"
+        refused = f"Telegram would not let the bot change it. {by_hand}"
+        way = refused if fix else f"{FIX} turns it on"
         if me.get("can_read_all_group_messages"):
             self.add(
                 FAIL, "group privacy",
-                "privacy mode is OFF: Telegram sends the bot every message in its groups. Turn "
-                "it on in BotFather (Bot Settings, Group Privacy), then remove the bot from "
-                "each group and add it again. The engine drops such messages unread, but it "
-                "should never be sent them.",
+                f"privacy mode is OFF: Telegram sends the bot every message in its groups. {way}; "
+                "then remove the bot from each group and add it again. The engine drops such "
+                "messages unread, but it should never be sent them.",
+            )  # fmt: skip
+        elif "can_read_all_group_messages" in set_now:
+            self.add(
+                WARN, "group privacy",
+                "it was off, and has been turned on just now. Telegram applies that to a group "
+                "only when the bot joins it: remove the bot from each group it is in and add "
+                "it again.",
             )  # fmt: skip
         else:
             self.add(PASS, "group privacy", "on: the bot is sent only what is addressed to it")
         if me.get("can_join_groups") is False:
             self.add(WARN, "groups", "the bot cannot be added to groups, so there are no tables")
         if me.get("has_topics_enabled"):
+            way = (
+                "Telegram would not let the bot change it. Turn them off in BotFather"
+                if fix
+                else f"{FIX} turns them off"
+            )
             self.add(
                 FAIL, "private topics",
                 "topics are enabled in private chats, which adds a 15% fee to every Stars "
-                "purchase. Turn them off in BotFather.",
+                f"purchase. {way}.",
+            )  # fmt: skip
+        elif "has_topics_enabled" in set_now:
+            self.add(
+                PASS, "private topics",
+                "they were on, and have been turned off just now: they add a fee to every sale",
             )  # fmt: skip
         if str(hook.get("url") or ""):
             self.add(
@@ -774,7 +807,21 @@ class Doctor:
             )  # fmt: skip
         else:
             self.add(PASS, "webhook", "none: the bot is free to poll")
-        self._commands(fix_commands)
+        self._commands(fix)
+
+    def _own_settings(self, me: Any) -> tuple[Any, tuple[str, ...]]:
+        """Set what the game needs of the bot's own settings, where Telegram has them
+        otherwise. Gives the settings as they stand afterwards, and which were changed."""
+        assert self.bot_call is not None
+        wrong = {name: want for name, want in OWN_SETTINGS if bool(me.get(name)) != want}
+        if not wrong:
+            return me, ()
+        try:
+            self.bot_call("setMySettings", wrong)
+            after = self.bot_call("getMe", None)
+        except Exception:  # refused, or out of reach: the checks say what is still wrong
+            return me, ()
+        return after, tuple(name for name, want in wrong.items() if bool(after.get(name)) == want)
 
     def _commands(self, fix: bool) -> None:
         assert self.bot_call is not None
@@ -796,14 +843,14 @@ class Doctor:
         if stale:
             self.add(
                 WARN, "command menu",
-                f"out of date for {', '.join(stale)}: run `paracosm doctor --live --fix-commands`",
+                f"out of date for {', '.join(stale)}: run {FIX}",
             )  # fmt: skip
         else:
             self.add(PASS, "command menu", "matches what the game answers to")
 
     # -- all of it ---------------------------------------------------------------------------
 
-    def run(self, *, fix_commands: bool = False) -> list[Check]:
+    def run(self, *, fix: bool = False) -> list[Check]:
         self.add(PASS, "python", sys.version.split()[0])
         for step in (
             self.storage, self.databases, self.settings, self.secrets, self.models,
@@ -815,7 +862,7 @@ class Doctor:
             self.nightly, self.running,
         ):  # fmt: skip
             step()
-        self.bot(fix_commands)
+        self.bot(fix)
         return self.checks
 
 

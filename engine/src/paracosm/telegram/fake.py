@@ -231,6 +231,28 @@ class FakeTelegram:
                 payload.update({k: v for k, v in extra.items() if k != "text"})
             return self._push({"message": payload})
 
+    def owner_invites(
+        self, user_id: int, inviter_id: int, *, sender: int | None = None
+    ) -> dict[str, Any]:
+        """The bot's owner picks someone with the bot's invitation link (Bot API 10.5):
+        Telegram puts a service message in that person's chat with the bot. Who it names as
+        its sender is not documented, so a test can say."""
+        with self._cond:
+            chat = self._chat(user_id)
+            invited = self._user(user_id)
+            msg = self._store(chat, from_bot=False, user_id=user_id, text="")
+            payload: dict[str, Any] = {
+                "message_id": msg.message_id,
+                "date": int(msg.date),
+                "chat": {**self._chat_json(chat), "first_name": invited["first_name"]},
+                "write_access_allowed": {"inviter": dict(self._user(inviter_id))},
+            }
+            if sender is not None:
+                payload["from"] = (
+                    dict(self.me) if sender == self.me["id"] else dict(self._user(sender))
+                )
+            return self._push({"message": payload})
+
     def user_taps(self, chat_id: int, user_id: int, message_id: int, data: str) -> dict[str, Any]:
         with self._cond:
             chat = self._chat(chat_id)
@@ -675,6 +697,18 @@ class FakeTelegram:
     def _m_pinChatMessage(self, args: dict[str, Any]) -> bool:
         chat = self._chat_for_send(args, "pinChatMessage")
         chat.pinned = int(args.get("message_id", 0))
+        return True
+
+    def _m_setMySettings(self, args: dict[str, Any]) -> bool:
+        """A bot changing its own settings (Bot API 10.5). What is not named stays."""
+        known = ("can_join_groups", "can_read_all_group_messages", "has_topics_enabled",
+                 "supports_inline_queries", "supports_guest_queries")  # fmt: skip
+        unknown = sorted(set(args) - set(known))
+        if unknown:
+            raise TelegramError("setMySettings", 400, f"Bad Request: unknown setting {unknown[0]}")
+        for name, value in args.items():
+            self.me[name] = bool(value)
+        self.privacy_mode = not self.me["can_read_all_group_messages"]
         return True
 
     def _m_setMyCommands(self, args: dict[str, Any]) -> bool:

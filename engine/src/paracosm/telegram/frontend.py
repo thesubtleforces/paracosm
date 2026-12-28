@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from contextlib import suppress
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import quote
@@ -43,6 +44,7 @@ PLATFORM = "telegram"
 BOT_NAME_KEY = "bot:username"  # the bot's own name, written down at each start
 REFUSAL_REPEAT_SECONDS = 300.0  # how often a closed-door notice may repeat in one chat
 OWNER_COMMANDS = ("status", "pause", "resume", "maintenance", "invite", "allow")
+INVITED_BY_MAKER = "invited by the maker in Telegram"  # the note beside their name on the list
 # The maker's side of the board and the notes, from their own chat.
 MAKER_COMMANDS = ("items", "additem", "ship", "decline", "move", "retitle", "note", "away",
                   "back")  # fmt: skip
@@ -420,7 +422,11 @@ class TelegramFrontend:
             invite = svc.invites.new(uses, note.strip() if first.isdigit() else arg)
             link = f"https://t.me/{self.me['username']}?start={invite.payload}"
             people = "one person" if invite.uses_left == 1 else f"{invite.uses_left} people"
-            return f"An invitation for {people}:\n{link}"
+            pick = f"https://t.me/botinvite/{self.me['username']}"
+            return (
+                f"An invitation for {people}:\n{link}\n\n"
+                f"Or pick up to ten people yourself, with no link to send: {pick}"
+            )
         if name == "allow":
             who = arg.split()[0] if arg.split() else ""
             if not who.lstrip("-").isdigit():
@@ -472,6 +478,8 @@ class TelegramFrontend:
         routed = route(update, bot_id=int(self.me["id"]), bot_username=str(self.me["username"]))
         if routed.kind == "drop":
             self.inbox.done(update_id)
+        elif routed.kind == "service" and routed.reason == "invited":
+            self._invited(routed, update_id)
         elif routed.kind == "service":
             self._service(routed)
             self.inbox.done(update_id)
@@ -621,6 +629,22 @@ class TelegramFrontend:
         self.svc.queues.submit(table_id, answer)
 
     # -- service and fast paths --------------------------------------------------------------
+
+    def _invited(self, routed: Routed, update_id: int) -> None:
+        """The maker picked this person in their own Telegram, with the invitation link
+        Telegram gives a bot's owner. They are let in as the holder of an invitation is,
+        and welcomed as if they had pressed Start: Telegram lets the bot write first."""
+        owner = self.svc.config.owner_telegram_id
+        if owner is None or routed.data.get("inviter") != int(owner):
+            # Nobody is let in on the word of someone this game does not know as its maker.
+            self.svc.events.log("access.denied", reason="access.inviter_unknown")
+            self.inbox.done(update_id)
+            return
+        assert routed.user_id is not None
+        self.svc.identities.allow(PLATFORM, routed.user_id, note=INVITED_BY_MAKER)
+        start = {"payload": "", "message_id": routed.data.get("message_id")}
+        self._action(replace(routed, kind="action", reason="", action_kind="start", data=start),
+                     update_id)  # fmt: skip
 
     def _service(self, routed: Routed) -> None:
         if routed.reason == "migrate":

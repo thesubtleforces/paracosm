@@ -231,6 +231,10 @@ def cmd_invite(args: argparse.Namespace, svc: Services) -> int:
             print(f"On an iPhone, in the app: paste {invite.payload} on its first screen")
         else:
             print(start_link(svc, invite.payload))
+        name = svc.db.kv_get(BOT_NAME_KEY)
+        if name:
+            # Telegram's own way, for a bot's owner: no code, and the game welcomes them.
+            print(f"Or pick up to ten people yourself in Telegram: https://t.me/botinvite/{name}")
         return 0
     if args.action == "revoke" and not (args.code and svc.invites.revoke(args.code)):
         print("no such invitation, or it is already revoked", file=sys.stderr)
@@ -947,7 +951,7 @@ def cmd_doctor(args: argparse.Namespace, svc: Services) -> int:
     doctor = doctoring.Doctor(
         svc, load_library(svc), bot_call=bot_call, routes=load_router_config()
     )
-    checks = doctor.run(fix_commands=args.fix_commands)
+    checks = doctor.run(fix=args.fix)
     print(doctoring.render(checks))
     if args.live:
         # Only where the checker already asks things of the network. It decides nothing.
@@ -2730,7 +2734,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     doctor = sub.add_parser("doctor", help="check everything that should be true before play")
     doctor.add_argument("--live", action="store_true", help="also read the bot's own settings")
-    doctor.add_argument("--fix-commands", action="store_true", help="set the bot's command menu")
+    doctor.add_argument(
+        "--fix", "--fix-commands", dest="fix", action="store_true",
+        help="with --live: set the bot's command menu, its group privacy and its topics",
+    )  # fmt: skip
     doctor.add_argument("--strict", action="store_true", help="a warning fails too")
     doctor.set_defaults(func=cmd_doctor)
 

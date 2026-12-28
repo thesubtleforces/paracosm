@@ -56,6 +56,7 @@ with the full pilot plan, so you see the real costs.
 | See what is missing | `paracosm gates pilot` |
 | Prove a backup can be restored | `paracosm backup drill` |
 | Let one person in | `/invite` in your own chat with the bot. It answers with a link for them |
+| Let up to ten people in at once, with no link to send | Open `https://t.me/botinvite/<your bot>` in your own Telegram (the game prints the address whenever you make an invitation) and pick them. Telegram tells the game who you picked; each is let in and gets the welcome, as if they had pressed Start. It works for the account the game knows as its maker, and for nobody else. Not yet seen on a real bot: Telegram added it in November 2026, and it was built from Telegram's documentation |
 | Let a group in | Add the bot to the group, then send `/allowhere` there yourself. The group is then told how a table plays: choosing a story, taking a seat by tapping a hero, and that the game reads only commands, taps and replies to its own messages. Leave the bot's group privacy on in @BotFather: the game is built for it, and `paracosm doctor` fails without it |
 | Say you have played a short and a full-length story to the end | `paracosm gates say played_both yes` |
 | Play as a Visitor, or as any plan, to see what its holder sees | `/playas` in your own chat with the bot, then tap one. You get that plan exactly, counted from then, for seven days or until `/playas off` |
@@ -124,10 +125,13 @@ paracosm daily on
 A chapter you do not like: `paracosm daily retire <number>`, then `paracosm daily week`
 again writes that one afresh, in its own place. Nothing reaches a player unapproved.
 
-Before the opening, set the bot up. Two things are set in @BotFather and cannot be set
-from here; `paracosm doctor --live` reads both:
+Before the opening, set the bot up. Two of its settings at Telegram matter a great deal.
+`paracosm doctor --live` reads both, and `paracosm doctor --live --fix` puts them right
+by itself (a bot can set them for itself since Telegram's Bot API 10.5; setup and every
+update do the same). Nobody has to visit @BotFather for them:
 
-- **Group privacy: on.** Then remove the bot from each group and add it again.
+- **Group privacy: on.** If it had to be turned on, remove the bot from each group it is
+  in and add it again: Telegram applies the change to a group only then.
 - **Topics in private chats: off.** They add a 15% fee to every Stars purchase.
 
 Its face is set from here, by one command:

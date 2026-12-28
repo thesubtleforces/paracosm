@@ -27,8 +27,9 @@ EnvironmentFile=/etc/paracosm/env
 # The engine needs nothing but Python itself, so there is no virtual environment:
 # /opt/paracosm/python is a link to the system's Python that setup found.
 #
-# The bot does not start if a safeguard is missing: privacy mode off in BotFather, a
-# webhook left set, a damaged database. Read the failure with `paracosm logs`.
+# The bot does not start if a safeguard is missing: the bot's privacy mode off, a
+# webhook left set, a damaged database. Read the failure with `paracosm logs`; the bot's
+# own settings are put right by `paracosm doctor --live --fix`.
 ExecStartPre=/opt/paracosm/python -m paracosm doctor --live
 ExecStart=/opt/paracosm/python -m paracosm run
 

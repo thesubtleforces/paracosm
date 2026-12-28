@@ -832,8 +832,8 @@ class Setup:
             self.say(f"  @{me.get('username', '?')} ✓")
             if me.get("can_read_all_group_messages"):
                 self.say(
-                    "  Note: this bot's group privacy is off. Turn it on in @BotFather (Bot\n"
-                    "  Settings, Group Privacy) before adding it to a group."
+                    "  Note: this bot's group privacy is off. The game turns it on itself, at\n"
+                    "  its check further down, before the bot can be added to a group."
                 )
             return token
         raise SetupStopped("No usable bot token. Run the same command again when you have one.")
@@ -1057,7 +1057,7 @@ class Setup:
                 bot_call=lambda method, params: client.call(method, params, timeout=10.0),
                 routes=load_router_config(),
             )  # fmt: skip
-            checks = doctor.run(fix_commands=True)
+            checks = doctor.run(fix=True)
         finally:
             svc.close()
         failed = [c for c in checks if c.status == doctoring.FAIL]

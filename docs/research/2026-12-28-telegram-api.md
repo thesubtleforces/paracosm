@@ -1,0 +1,101 @@
+# What is new in Telegram's Bot API, and what the game takes from it
+
+Read on 28 December 2026 from Telegram's own pages: the Bot API change log, the Bot API
+reference, the guide to bot features and the guide to widgets. The owner asked whether
+the game uses everything it should.
+
+**The short answer.** The newest version is still Bot API 10.5 (22 November 2026), the
+one the game's Telegram layer was written against on 12 December. Nothing the game calls
+has changed or been withdrawn. But 2026 added a good deal that the game was not using.
+Two of those things were plain gains and are built (below). Four more would change what
+a player sees, so they wait for the owner's choice. The rest was looked at and left, with
+the reason beside each.
+
+**What could not be checked.** Nothing here was run against the real Telegram: this
+build has no bot of its own. Everything was built from Telegram's documentation and
+tested against the game's stand-in for Telegram.
+
+## The versions, newest first
+
+| Version | Date | What it added, in brief |
+| --- | --- | --- |
+| 10.5 | 22 Nov 2026 | A bot can change its own settings (`setMySettings`). A bot's owner can invite up to ten people to the bot at once. `getMe` answers with a fuller description of the bot |
+| 10.4 | 9 Nov 2026 | Widgets: a small drawn, interactive block inside a message. A private reply to anyone who taps a button, in any chat. Second usernames ending in "game" or "ai" for owners with Premium |
+| 10.3 | 24 Aug 2026 | Buttons inside rich messages, folding quotations, tables. A private message shown in place of the one that was tapped. Disabled buttons. A reply box on a message that has buttons |
+| 10.2 | 14 Jul 2026 | Private ("ephemeral") messages and commands in groups, seen only by one member and the bot. Pictures inside rich messages. Communities. Updates about a subscription's changes |
+| 10.1 | 11 Jun 2026 | Rich messages: headings, lists, tables, pictures and folding blocks in one message, and a way to stream one as it is written |
+| 10.0 | 8 May 2026 | Guest mode: a bot answers a mention in a chat it is not in. Photos that move ("live photos"). Bots may see some messages of other bots |
+| 9.6 | 3 Apr 2026 | Bots that make other bots. Larger polls |
+| 9.5 | 1 Mar 2026 | A date or time shown in each reader's own clock and language. Streaming a message as it is written, for every bot. Tags beside a group member's name |
+| 9.4 | 9 Feb 2026 | Coloured buttons, and a drawn icon on a button. A bot can set its own picture. Custom emoji for bots whose owner has Premium |
+
+## What the game already used
+
+| From | What | Where |
+| --- | --- | --- |
+| 9.4 | A bot sets its own picture | `paracosm look` |
+| 10.2 | Updates about a subscription | The Stars subscriptions (switched off until the owner turns payments on) |
+| 9.1 | The bot's balance of Stars | `paracosm reconcile`, which sets the game's books beside Telegram's |
+| 9.3 | Knowing whether topics are on in private chats | `paracosm doctor` (they add a 15% fee to every sale) |
+
+## Taken up now
+
+**1. The game sets its own group privacy and topics (10.5).** The game needs two of the
+bot's settings a certain way: group privacy on, so that a table's talk is never sent to
+the bot, and topics in private chats off, because they add a fee to every sale. Until
+November only a person could set them, in @BotFather. The game's checker could only say
+what was wrong, and setup stopped until it was put right by hand. Now
+`paracosm doctor --live --fix` sets both, and so do setup and every update. It sets only
+what is wrong, believes only what Telegram says afterwards, and when Telegram refuses it
+falls back to saying how to do it by hand. One thing Telegram still asks of a person:
+after privacy is turned on, the bot has to be taken out of each group it is in and added
+again, and the checker says so.
+
+**2. People the maker picks in Telegram are let in and welcomed (10.5).** A bot's owner
+can open `https://t.me/botinvite/<the bot>` and pick up to ten people. Telegram then
+tells the bot who was picked and lets it write to them first. The game lets each one in,
+as it does the holder of an invitation, and sends the welcome as if they had pressed
+Start. No link is sent and no code is typed. It counts only when the one who picked is
+the account the game knows as its maker. The game says the address whenever an
+invitation is made (`/invite` in the maker's chat, `paracosm invite new`). Telegram's
+pages do not say whom such a message names as its sender, so the game goes by the chat
+the message stands in, which is the invited person's own.
+
+## Worth taking, and the owner's to choose
+
+Each changes what a player sees, and none could be seen on a real phone from here.
+
+| # | What | What a player would get | What it costs or risks |
+| --- | --- | --- | --- |
+| 1 | **Private answers at a table** (10.2 to 10.4) | In a group, `/sheet`, `/help` and `/report` are answered where they are asked, and only the one who asked sees the question and the answer. Today a hero's sheet is printed for the whole table, and reporting a scene is done in front of everyone | Telegram does not promise such a message always arrives, and it must be sent within 15 seconds of the tap or the command. Needs a recent Telegram app |
+| 2 | **The roll, drawn in the chat** (widgets, 10.4) | In a private chat, a roll is a small drawing above its scene: the twenty faces of the die in a row as the app draws them, the face it landed on, and the arch lit when it works. The phone ticks as it lands. Under it, the same line of words as today | One more message for each turn that rolls. Private chats only, for now. A widget cannot be forwarded. An older app shows the words alone |
+| 3 | **A scene as one message under its picture** (rich messages, 10.1 to 10.3) | The picture stands inside the scene's own message, over its words, with the place as a heading and the choices under it, as the app shows a scene. Today the picture is a message of its own that arrives after the buttons | The largest change of the four: every scene's message is made another way. How each Telegram app draws a heading or a footer is theirs, and an older app may not show such a message at all |
+| 4 | **An old scene keeps the choice that was made** (disabled buttons, 10.3) | When the next scene arrives, the last one loses its buttons, as now, except the one that was taken, which stays greyed. Reading back, the chat shows what was chosen | Small. An older app may show the button as live; a tap on it is refused, as today |
+
+Smaller things of the same kind: a date in each reader's own clock and language (9.5),
+where the game says "it renews on" or "the next one opens"; a coloured button for a
+story's deciding choice (9.4), which the look's plan of 15 December kept for after the
+board; and an ending's picture and clip as one photo that moves (10.0).
+
+## Looked at and left
+
+| What | Why it is left |
+| --- | --- |
+| Streaming a scene as it is written (9.3, 10.1, 10.3) | The game checks a scene before anyone reads it: its length, its outcome, and that nothing hidden has leaked. A scene streamed as it is written is read before it is checked. The owner also chose to leave slow turns as they are (Review 12) |
+| A reply box on a message that has buttons (10.3) | At a table it would open the reply box for everyone under every scene, and whatever anyone then typed to a friend would be sent to the bot as a reply. The game is built on the opposite: only what is addressed to it reaches it |
+| Drawn icons in chats (custom emoji, 9.4) | Decided already (Review 2): drawn icons in the app, emoji in a chat. They would also need Premium on the owner's own account |
+| Tags beside a member's name (9.5) | The bot would have to be an administrator of the group, and an administrator is sent every message: the game stays an ordinary member so that privacy holds |
+| Guest mode (10.0) | For reach, later: anyone could call the Game Master into any chat with a mention and get one reply. It speaks in chats the game was never added to, in words the owner has not approved, and while the doors are closed a stranger could not play anyway. Worth a look when the doors open |
+| A second username ending in "game" (10.4) | The owner's to do, in Telegram, and it needs Premium. It would give the bot a name that says what it is |
+| Communities (10.2) | A way to tie a channel, a room and the bot together. For when there is a dev log and a founders' room |
+| Message effects on an ending | The effects' identifiers are not in Telegram's pages, and one that is wrong is refused. Not worth a guess |
+| Polls, checklists, gifts, the TON wallet, business accounts, bots that make bots, paid posts, stories, join requests | Not this game's |
+
+## Checked for breakage
+
+| What changed | What it means here |
+| --- | --- |
+| `getMe` now answers with a fuller description of the bot (10.5) | Every field the game reads is there under the same name |
+| Bots may see some messages of other bots in groups (10.0) | The game already drops every message a bot wrote: no bot is ever taken for a player |
+| Mini Apps may not be used from another address than their own (10.2) | The game's page inside Telegram loads nothing of Telegram's and reads only the signed address it is opened with, so nothing changes |
+| The kinds of update a bot may ask for grew (widget queries, guest messages, a stopped draft) | The game asks for exactly the five kinds it uses, on every poll. None of the new ones is sent to it |

@@ -137,6 +137,20 @@ def _route_message(
             data={"old": int(message["migrate_from_chat_id"]), "new": chat_id}, raw=update,
         )  # fmt: skip
 
+    allowed = message.get("write_access_allowed")
+    inviter = allowed.get("inviter") if isinstance(allowed, Mapping) else None
+    if chat_type == "private" and isinstance(inviter, Mapping) and inviter.get("id") is not None:
+        # The bot's owner picked this person in their own Telegram (t.me/botinvite/<bot>,
+        # Bot API 10.5), and Telegram says so in the person's chat with the bot. That chat
+        # is the person's own, so its id says who they are, whoever the message names as
+        # its sender. Whether the inviter is this game's maker is for the game to say.
+        return Routed(
+            update_id, "service", "invited", chat_id=chat_id, chat_type="private",
+            user_id=chat_id, user_name=_user_name(chat),
+            data={"inviter": int(inviter["id"]), "message_id": message.get("message_id")},
+            raw=update,
+        )  # fmt: skip
+
     user = message.get("from") or {}
     if user.get("id") is None:
         return Routed(update_id, "drop", "message_without_sender", raw=update)

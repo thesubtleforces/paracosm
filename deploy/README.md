@@ -154,11 +154,12 @@ people you do not know:
 1. **Put the data folder on an encrypted volume.** Telegram requires player data to be
    encrypted at rest. `/srv/paracosm` is where the service keeps it, and `paracosm doctor`
    says whether it can see that it is encrypted.
-2. **Check the bot's settings in BotFather.** Two matter a great deal and cannot be set
-   from here: **group privacy must be on**, and **topics in private chats must be off**
-   (they add a 15% fee to every Stars purchase). After turning privacy on, remove the bot
-   from each group and add it again, or the old setting stays in force there.
-   `paracosm doctor --live` reads both.
+2. **Check the bot's own settings.** Two matter a great deal: **group privacy must be
+   on**, and **topics in private chats must be off** (they add a 15% fee to every Stars
+   purchase). `paracosm doctor --live` reads both, and `paracosm doctor --live --fix` sets
+   them itself, as setup and every update do: there is nothing to do in BotFather. If
+   privacy had to be turned on, remove the bot from each group and add it again, or the
+   old setting stays in force there.
 3. **Send the backups somewhere else, encrypted** (next section), and watch the game from a
    second machine (the section after).
 
@@ -305,11 +306,12 @@ little; the limit that matters first is how many calls at once the model vendor 
 
 ## Letting people in
 
-While the doors are closed (`access.mode = "allowlist"`), three ways:
+While the doors are closed (`access.mode = "allowlist"`), four ways:
 
 | Whom | How |
 | --- | --- |
 | One person, or a few | `/invite` in your own chat with the bot gives a link for one person; `/invite 5 the Tuesday group` gives one for five. Whoever opens it is in. `paracosm invite` lists them; `invite revoke <code>` stops one |
+| Up to ten people, picked by you | Open `https://t.me/botinvite/<your bot>` in your own Telegram and pick them: no link to send and no code. Telegram tells the game, which lets each one in and welcomes them. Only the maker's own picks count |
 | A whole group chat | Add the bot to the group and send `/allowhere` there yourself. The group is then told how a table plays |
 | Someone who has already tried | `paracosm allow pending` shows who was turned away; `paracosm allow add <id>` lets one in |
 

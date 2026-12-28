@@ -34,6 +34,8 @@ from paracosm.llm.registry import load_router_config
 from paracosm.safety.policy import normalise
 from paracosm.store import mediastore
 from paracosm.store.tables import TableStore, table_folder
+from paracosm.telegram.client import TelegramError
+from paracosm.telegram.fake import FakeTelegram
 
 ALICE, BOB, OWNER = 111, 222, 999
 GROUP = -5001
@@ -485,7 +487,7 @@ def test_the_doctor_reads_the_bots_own_settings_from_telegram(services: Services
     hook["url"] = ""
     calls.clear()
     fixed = doctoring.Doctor(services, env={}, bot_call=bot_call)
-    fixed.bot(fix_commands=True)
+    fixed.bot(fix=True)
     assert doctoring.FAIL not in _statuses(fixed.checks).values()
     sets = [params for method, params in calls if method == "setMyCommands"]
     assert [s["scope"]["type"] for s in sets if s] == ["all_private_chats", "all_group_chats"]
@@ -498,6 +500,80 @@ def test_the_doctor_reads_the_bots_own_settings_from_telegram(services: Services
     offline = doctoring.Doctor(services, env={}, bot_call=down)
     offline.bot()
     assert _statuses(offline.checks) == {"bot settings": doctoring.FAIL}
+
+
+def test_asked_to_fix_the_game_sets_the_bots_own_privacy_and_topics(services: Services) -> None:
+    """A bot can set these for itself now, so nobody is sent to BotFather for them."""
+    tg = FakeTelegram(services.clock, privacy_mode=False)  # as July's groups were set up
+    tg.me["has_topics_enabled"] = True
+    tg.add_group(-500, "The table")
+    tg.add_user(7, "Ana")
+    assert tg.user_says(-500, 7, "table talk, not for the bot") is not None
+
+    looked = doctoring.Doctor(services, env={}, bot_call=tg.call)
+    looked.bot()  # a look changes nothing, and names the one command that does
+    assert [m for m, _ in tg.calls if m == "setMySettings"] == []
+    advice = {c.name: c for c in looked.checks}
+    for name in ("group privacy", "private topics"):
+        assert advice[name].status == doctoring.FAIL
+        assert "paracosm doctor --live --fix" in advice[name].detail
+        assert "BotFather" not in advice[name].detail
+
+    fixed = doctoring.Doctor(services, env={}, bot_call=tg.call)
+    fixed.bot(fix=True)
+    sent = [args for method, args in tg.calls if method == "setMySettings"]
+    assert sent == [{"can_read_all_group_messages": False, "has_topics_enabled": False}]
+    after = {c.name: c for c in fixed.checks}
+    assert doctoring.FAIL not in _statuses(fixed.checks).values()
+    # Telegram applies privacy to a group only when the bot joins it, so the game says so.
+    assert after["group privacy"].status == doctoring.WARN
+    assert "remove the bot from each group it is in and add it" in after["group privacy"].detail
+    assert after["private topics"].status == doctoring.PASS
+    assert "turned off just now" in after["private topics"].detail
+    assert tg.user_says(-500, 7, "more table talk") is None  # no longer sent to the bot
+
+    again = doctoring.Doctor(services, env={}, bot_call=tg.call)
+    again.bot(fix=True)  # nothing is wrong any more, so nothing is set
+    assert len([m for m, _ in tg.calls if m == "setMySettings"]) == 1
+    assert _statuses(again.checks)["group privacy"] == doctoring.PASS
+    assert "private topics" not in _statuses(again.checks)
+
+
+def test_only_what_is_wrong_is_set_and_a_refusal_sends_the_maker_to_botfather(
+    services: Services,
+) -> None:
+    tg = FakeTelegram(services.clock)  # privacy on, as a new bot has it
+    tg.me["has_topics_enabled"] = True
+    one = doctoring.Doctor(services, env={}, bot_call=tg.call)
+    one.bot(fix=True)
+    assert [a for m, a in tg.calls if m == "setMySettings"] == [{"has_topics_enabled": False}]
+    assert _statuses(one.checks)["group privacy"] == doctoring.PASS
+
+    refused = FakeTelegram(services.clock, privacy_mode=False)
+    refused.me["has_topics_enabled"] = True
+
+    def bot_call(method: str, params: dict[str, Any] | None) -> Any:
+        if method == "setMySettings":  # a Telegram that will not have it
+            raise TelegramError(method, 400, "Bad Request: method not found")
+        return refused.call(method, params)
+
+    left = doctoring.Doctor(services, env={}, bot_call=bot_call)
+    left.bot(fix=True)
+    advice = {c.name: c for c in left.checks}
+    for name in ("group privacy", "private topics"):
+        assert advice[name].status == doctoring.FAIL
+        assert "BotFather" in advice[name].detail and "--fix" not in advice[name].detail
+    assert "remove the bot from each group and add it again" in advice["group privacy"].detail
+
+    # Telegram says yes and changes nothing: the game believes what it reads back.
+    deaf = FakeTelegram(services.clock, privacy_mode=False)
+
+    def nods(method: str, params: dict[str, Any] | None) -> Any:
+        return True if method == "setMySettings" else deaf.call(method, params)
+
+    unmoved = doctoring.Doctor(services, env={}, bot_call=nods)
+    unmoved.bot(fix=True)
+    assert _statuses(unmoved.checks)["group privacy"] == doctoring.FAIL
 
 
 def test_doctor_and_health_from_the_command_line(
@@ -809,7 +885,7 @@ def test_an_invitation_lets_its_holder_in_and_nobody_else(owned: Bench) -> None:
     link = owned.last(OWNER).text
     assert "An invitation for one person:" in link
     assert "https://t.me/paracosm_test_bot?start=inv-" in link
-    payload = link.rsplit("start=", 1)[1].strip()
+    payload = link.rsplit("start=", 1)[1].split()[0]  # the link, and not what is said after it
 
     owned.say(carol, carol, f"/start {payload}")
     assert "One story is ready" in owned.last(carol).text
@@ -833,6 +909,49 @@ def test_an_invitation_lets_its_holder_in_and_nobody_else(owned: Bench) -> None:
     assert "your name is not on the list" in owned.last(dave).text
     owned.say(dave, dave, "/invite")  # and the command is the maker's alone
     assert "inv-" not in owned.last(dave).text
+
+
+def test_someone_the_maker_picks_in_telegram_is_let_in_and_welcomed(owned: Bench) -> None:
+    """Telegram gives a bot's owner a link to pick people with. No code changes hands:
+    Telegram says who was picked, and the game opens its door and speaks first."""
+    svc = owned.services
+    carol, dave, erin, mallory = 333, 444, 555, 666
+    for who, name in ((carol, "Carol"), (dave, "Dave"), (erin, "Erin"), (mallory, "Mallory")):
+        owned.tg.add_user(who, name)
+    owned.say(carol, carol, "/start")
+    assert "your name is not on the list" in owned.last(carol).text
+
+    owned.tg.owner_invites(carol, OWNER, sender=carol)
+    owned.pump()
+    assert "One story is ready" in owned.last(carol).text  # welcomed without a word from her
+    assert svc.identities.is_allowed("telegram", [carol])
+    listed = svc.identities.allowlist()
+    assert ("telegram", str(carol), "invited by the maker in Telegram") in listed
+    owned.tap(carol, carol, 0)
+    assert owned.state(carol).turn == 0  # and she is in for good: Scene 1 is on the table
+
+    # Whoever the message names as its sender, the chat it stands in says who was picked.
+    owned.tg.owner_invites(dave, OWNER)  # no sender at all
+    owned.tg.owner_invites(erin, OWNER, sender=OWNER)  # the maker named as the sender
+    owned.pump()
+    assert "One story is ready" in owned.last(dave).text
+    assert "One story is ready" in owned.last(erin).text
+    assert not svc.identities.is_allowed("telegram", [OWNER + 1])
+
+    # Nobody is let in on the word of someone the game does not know as its maker.
+    denied = svc.events.count("access.denied")
+    said = len(owned.tg.bot_messages(mallory))
+    owned.tg.owner_invites(mallory, dave, sender=mallory)
+    owned.pump()
+    assert not svc.identities.is_allowed("telegram", [mallory])
+    assert len(owned.tg.bot_messages(mallory)) == said  # and nothing is said to them
+    assert svc.events.count("access.denied") == denied + 1
+    owned.say(mallory, mallory, "/start")
+    assert "your name is not on the list" in owned.last(mallory).text
+
+    # The maker is told of the link wherever an invitation is made.
+    owned.say(OWNER, OWNER, "/invite")
+    assert "https://t.me/botinvite/paracosm_test_bot" in owned.last(OWNER).text
 
 
 def test_the_maker_lets_a_group_in_from_inside_it_and_sees_who_was_turned_away(
@@ -869,7 +988,9 @@ def test_the_maker_lets_a_group_in_from_inside_it_and_sees_who_was_turned_away(
     assert "Say who" in owned.last(OWNER).text
 
     assert main(["--home", home, "invite", "new", "--uses", "3", "--note", "cold testers"]) == 0
-    assert "?start=inv-" in capsys.readouterr().out
+    printed = capsys.readouterr().out
+    assert "?start=inv-" in printed
+    assert "https://t.me/botinvite/paracosm_test_bot" in printed  # Telegram's own way, beside it
     assert main(["--home", home, "invite"]) == 0
     assert "3 left  cold testers" in capsys.readouterr().out
     assert main(["--home", home, "invite", "revoke", "inv-nonesuch"]) == 1

@@ -367,6 +367,23 @@ def test_a_first_run_leaves_a_game_that_is_ready_to_play(machine: Machine) -> No
     assert "Go to Telegram" in machine.console.text
 
 
+def test_a_bot_with_group_privacy_off_is_put_right_by_setup_itself(machine: Machine) -> None:
+    """Setup used to stop here and send its reader to BotFather. A bot can set its own
+    privacy now, so the game does it and carries on."""
+    machine.tg.me["can_read_all_group_messages"] = True  # as the classic edition left a bot
+    machine.tg.privacy_mode = False
+    machine.tg.me["has_topics_enabled"] = True
+
+    assert machine.first_run() == 0
+
+    said = machine.console.text
+    assert "this bot's group privacy is off. The game turns it on itself" in said
+    assert "BotFather (Bot" not in said and "will not start until" not in said
+    assert machine.tg.me["can_read_all_group_messages"] is False and machine.tg.privacy_mode
+    assert machine.tg.me["has_topics_enabled"] is False
+    assert "Go to Telegram" in said  # and the game went on to start
+
+
 def test_the_owner_is_whoever_messages_the_bot_first(machine: Machine) -> None:
     tg = machine.tg
     group = tg.add_group(-100_555, "Some group")
