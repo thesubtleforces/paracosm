@@ -10,6 +10,10 @@ the main changes are listed.
 
 ## 28 December 2026
 
+- `87ec3ae` An ending's short clip can now be put into the ending's own picture: one photo
+  that plays when you touch it, where they were two messages. It is switched off, because
+  nobody has seen one yet. paracosm set telegram.live_endings maker does it in your own chat
+  alone; finish a story on a plan that makes clips and see which you prefer.
 - `3951f69` Where the game says a date in a chat (a plan that renews, a period that starts
   afresh), each reader now sees the day by their own clock and in their own language. Until
   now every date was said by one clock for everyone, which could be a day out for a reader
