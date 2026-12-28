@@ -240,6 +240,10 @@ def test_the_button_carries_the_kind_and_keeps_it_through_storage() -> None:
     ]
     reply = Reply(kind="scene", text="x", choices=buttons)
     assert Reply.from_json(json.loads(json.dumps(reply.to_json()))).choices == buttons
+    # A choice an ending turns on is marked as deciding, and no other is.
+    assert not any(b.decides for b in buttons)
+    state.pending[1].sets_flag = "told_the_truth"
+    assert [b.decides for b in scene_choices(state, Catalogue())] == [False, True, False]
     # A reply stored before there were kinds has none, and is not an error.
     old = Reply.from_json({"kind": "scene", "text": "x", "choices": [{"key": "1", "label": "Go"}]})
     assert old.choices == (Choice(key="1", label="Go"),) and old.choices[0].kind == ""

@@ -90,6 +90,16 @@ def route(update: Mapping[str, Any], *, bot_id: int, bot_username: str) -> Route
     return Routed(update_id, "drop", "unhandled_update_type", raw=update)
 
 
+def _tapped(message: Mapping[str, Any], data: str) -> str:
+    """The words on the button that was tapped, as the message itself shows them."""
+    rows = (message.get("reply_markup") or {}).get("inline_keyboard") or []
+    for row in rows:
+        for item in row:
+            if isinstance(item, Mapping) and data and item.get("callback_data") == data:
+                return str(item.get("text") or "")
+    return ""
+
+
 def _route_callback(update_id: int, query: Mapping[str, Any], update: Mapping[str, Any]) -> Routed:
     user = query.get("from") or {}
     message = query.get("message") or {}
@@ -108,6 +118,7 @@ def _route_callback(update_id: int, query: Mapping[str, Any], update: Mapping[st
             "callback_id": str(query.get("id", "")),
             "data": str(query.get("data", "")),
             "message_id": message.get("message_id"),
+            "tapped": _tapped(message, str(query.get("data", ""))),
         },
         raw=update,
     )

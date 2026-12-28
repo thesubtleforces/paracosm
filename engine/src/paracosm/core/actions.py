@@ -70,6 +70,7 @@ class Choice:
     url: str = ""  # a choice that opens a link (a checkout) and sends nothing back
     chance: int | None = None  # the chance in a hundred that it works; None: no roll
     risk: str = ""  # what it costs if the roll goes against it, in the player's words
+    decides: bool = False  # one of the story's deciding choices: an ending turns on it
 
 
 @dataclass(frozen=True)
@@ -121,6 +122,7 @@ class Reply:
                     url=str(c.get("url", "")),
                     chance=None if c.get("chance") is None else int(c["chance"]),
                     risk=str(c.get("risk", "")),
+                    decides=bool(c.get("decides", False)),
                 )
                 for c in raw.get("choices", [])
             ),

@@ -221,10 +221,19 @@ def inline_keyboard(rows: Sequence[Sequence[Mapping[str, Any]]]) -> dict[str, An
     return {"inline_keyboard": [[dict(button) for button in row] for row in rows]}
 
 
-def button(text: str, callback_data: str) -> dict[str, Any]:
+def button(text: str, callback_data: str, *, style: str = "") -> dict[str, Any]:
+    """A button that sends ``callback_data`` back when tapped. ``style`` colours it
+    (Bot API 9.4): "primary", "success" or "danger"; an app that does not know styles
+    draws it as any other button."""
     if len(callback_data.encode("utf-8")) > 64:
         raise ValueError("callback data is limited to 64 bytes")
-    return {"text": text, "callback_data": callback_data}
+    made = {"text": text, "callback_data": callback_data}
+    return {**made, "style": style} if style else made
+
+
+def disabled_button(text: str) -> dict[str, Any]:
+    """A button that is shown and does nothing (Bot API 10.3)."""
+    return {"text": text, "disabled": {}}
 
 
 def url_button(text: str, url: str) -> dict[str, Any]:

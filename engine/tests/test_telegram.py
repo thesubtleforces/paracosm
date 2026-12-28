@@ -292,6 +292,68 @@ def test_a_reply_that_arrives_late_does_not_take_the_buttons_from_a_newer_scene(
     assert len(messages[new_place].buttons()) == 1  # the scene that is current keeps its own
 
 
+def test_a_kept_choice_stays_only_on_the_scene_it_was_tapped_on(
+    tg: FakeTelegram, clock: FakeClock
+) -> None:
+    from paracosm.core.actions import Action, Choice, Reply
+    from paracosm.strings import Catalogue
+    from paracosm.telegram.deliver import TelegramDeliverer
+
+    def scene(text: str) -> Reply:
+        return Reply(kind="scene", text=text, choices=(Choice(key="1", label="Go on"),))
+
+    def tap(n: int, chat: int, on: int) -> Action:
+        origin = {"chat_id": chat, "message_id": on, "tapped": "1  Go on"}
+        return Action(id=f"a{n}", platform="telegram", player_id="pl_1", table_id="tb_1",
+                      kind="tap", origin=origin)  # fmt: skip
+
+    tg.add_group(GROUP)
+    for chat in (ALICE, GROUP):
+        deliverer = TelegramDeliverer(PacedSender(tg, clock), Catalogue())
+        one, two, three, four, five = (
+            Bot(tg).send_message(chat, "…")["message_id"] for _ in range(5)
+        )
+        place = tg.chats[chat].messages
+        typed = Action(id="a0", platform="telegram", player_id="pl_1", table_id="tb_1",
+                       kind="typed", origin={"chat_id": chat})  # fmt: skip
+        gone = {"text": "1  Go on", "disabled": {}}
+        deliverer.finish(typed, 1, {"chat_id": chat, "message_id": one}, scene("One."))
+        deliverer.finish(tap(1, chat, one), 2, {"chat_id": chat, "message_id": two}, scene("Two."))
+        # In a chat of one the scene keeps the choice. A table's buttons are everyone's.
+        assert place[one].buttons() == ([gone] if chat == ALICE else [])
+        # A tap on a message that is not the scene now left behind keeps nothing on it.
+        deliverer.finish(tap(2, chat, one), 3, {"chat_id": chat, "message_id": three}, scene("3"))
+        assert place[two].buttons() == []
+        deliverer.finish(tap(3, chat, three), 5, {"chat_id": chat, "message_id": five}, scene("5"))
+        assert place[three].buttons() == ([gone] if chat == ALICE else [])
+        # A reply that comes late, into an older place, loses its own buttons: all of them.
+        deliverer.finish(tap(4, chat, two), 4, {"chat_id": chat, "message_id": four}, scene("4"))
+        assert "4" in place[four].text and place[four].buttons() == []
+        assert len(place[five].buttons()) == 1 and "callback_data" in place[five].buttons()[0]
+
+
+def test_the_stand_in_refuses_a_button_telegram_would_refuse(tg: FakeTelegram) -> None:
+    bot = Bot(tg)
+    place = bot.send_message(ALICE, "…")["message_id"]
+
+    def edit(item: dict[str, object]) -> None:
+        markup = {"inline_keyboard": [[item]]}
+        tg.call(
+            "editMessageReplyMarkup",
+            {"chat_id": ALICE, "message_id": place, "reply_markup": markup},
+        )
+
+    edit({"text": "Go", "callback_data": "x", "style": "primary"})
+    edit({"text": "Gone", "disabled": {}})
+    for bad in (
+        {"text": "No kind at all"},
+        {"text": "Two kinds", "callback_data": "x", "url": "https://example.org"},
+        {"text": "A colour Telegram has not", "callback_data": "x", "style": "gold"},
+    ):
+        with pytest.raises(TelegramError):
+            edit(bad)
+
+
 def test_with_a_web_build_a_scene_in_a_private_chat_has_a_button_that_opens_the_table(
     tmp_path: Path, home: Path, clock: FakeClock
 ) -> None:

@@ -77,6 +77,27 @@ where the game says "it renews on" or "the next one opens"; a coloured button fo
 story's deciding choice (9.4), which the look's plan of 15 December kept for after the
 board; and an ending's picture and clip as one photo that moves (10.0).
 
+## What the owner chose (Review 13, 28 December)
+
+| Asked | Answer | Where it stands |
+| --- | --- | --- |
+| Private answers at a table | "Yes, personal ones": a player's own sheet, the help, a report of a scene, the terms and the privacy note are for whoever asked. What the table shares (the goal, the recap, the rolls) stays in front of everyone | To build |
+| The roll, drawn in a chat | "Send one to my chat first": built switched off, with one command that sends a sample to the maker's own chat | Drawn (1,129 bytes of the 4,096 Telegram allows a widget). To build into the game |
+| A scene as one message under its picture | "Build it for me to try": switched off for players, with one setting that turns it on in the maker's own chat alone | To build |
+| An old scene keeps the choice that was made | Yes | **Built.** In a chat of one, the scene left behind keeps the one button that was tapped, greyed, and loses the rest. A table's buttons are everyone's, so a table's scene keeps none: its round line says who chose what. Where Telegram refuses such a button the scene is left bare, as before |
+| A coloured deciding button | Yes | **Built.** A choice an ending turns on has a coloured button, and no other button has. The colour is the one Telegram calls primary, the app's own accent, and never green or red: a decision is not right or wrong |
+| Dates in each reader's own clock | Yes | To build |
+| An ending's picture that moves | Yes | To build |
+
+The owner also asked what else could be done. In the order they would be worth taking:
+a private word at a table (the Game Master tells one player what only their hero
+notices, with the same private messages); each player's own chances shown to them before
+they choose at a table, where today the buttons are shared and a player learns their
+chance only after choosing; more drawings in a private chat of the kind the roll is (the
+hero's sheet, the passport's arches, the goal and the clock as a small header that
+changes in place); and the two things for reach in the table below, guest mode and a
+second name for the bot.
+
 ## Looked at and left
 
 | What | Why it is left |

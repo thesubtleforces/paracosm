@@ -74,6 +74,7 @@ def scene_choices(state: CampaignState, strings: Catalogue) -> tuple[Choice, ...
             kind=choice.kind,
             chance=None if hero is None else choice_chance(state, hero, choice),
             risk=strings.t(f"risk.{choice.risk}") if shown and _at_risk(choice) else "",
+            decides=choice.sets_flag is not None,
         )
         for choice in state.pending
     )

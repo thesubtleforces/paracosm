@@ -21,6 +21,8 @@ from paracosm.telegram.client import (
     TelegramTimeout,
     TelegramUnreachable,
     Upload,
+    disabled_button,
+    inline_keyboard,
 )
 from paracosm.telegram.render import esc, render_reply
 from paracosm.telegram.sender import PacedSender, PacingBusy
@@ -178,7 +180,13 @@ class TelegramDeliverer:
         # A card beside the story (who is at the table, "report this scene?") leaves the
         # scene's own buttons alone.
         if not reply.extra.get("aside"):
-            self._retire_old_buttons(chat_id, int(message_id), bool(reply.choices))
+            # In a chat of one, the scene left behind keeps the choice that was taken. A
+            # table's buttons are everyone's, and its round line says who chose what.
+            taken = str(action.origin.get("tapped") or "") if chat_id > 0 else ""
+            self._retire_old_buttons(
+                chat_id, int(message_id), bool(reply.choices),
+                kept=taken, on=action.origin.get("message_id"),
+            )  # fmt: skip
         if reply.pin:
             self._update_pin(chat_id, reply.pin)
         return delivery
@@ -376,26 +384,39 @@ class TelegramDeliverer:
             if not exc.not_modified:  # "not modified" means an earlier attempt already landed
                 raise
 
-    def _retire_old_buttons(self, chat_id: int, message_id: int, has_buttons: bool) -> None:
-        """Only the newest scene keeps its buttons. Old ones are refused in code anyway."""
+    def _retire_old_buttons(
+        self, chat_id: int, message_id: int, has_buttons: bool, *, kept: str = "",
+        on: Any = None,
+    ) -> None:  # fmt: skip
+        """Only the newest scene keeps its buttons. Old ones are refused in code anyway.
+
+        ``kept`` is the words of the button that was tapped, and ``on`` the message it was
+        on. Where that is the scene now left behind, the scene keeps that one button,
+        disabled (Bot API 10.3): reading back, the chat shows the story that was chosen."""
         previous = self._last_scene.get(chat_id)
         if has_buttons and previous is not None and message_id < previous:
             # A reply that arrived late, for a moment that has passed: the newer scene
             # keeps its buttons and this one loses its own.
+            # It was not tapped on, so nothing of it is kept.
             previous, message_id = message_id, previous
         elif has_buttons:
             self._last_scene[chat_id] = message_id
         if previous is None or previous == message_id or not has_buttons:
             return
-        try:
-            self.sender.call(
-                "editMessageReplyMarkup",
-                {"chat_id": chat_id, "message_id": previous},
-                chat_id=chat_id,
-                repeatable=True,
-            )
-        except _SOFT_ERRORS:
-            pass
+        bare: dict[str, Any] = {"chat_id": chat_id, "message_id": previous}
+        ways = [bare]
+        if kept and on == previous:
+            # First with the one button kept. A Telegram that does not know a disabled
+            # button refuses that, and the scene is then left bare, as it used to be.
+            ways.insert(0, {**bare, "reply_markup": inline_keyboard([[disabled_button(kept)]])})
+        for params in ways:
+            try:
+                self.sender.call("editMessageReplyMarkup", params, chat_id=chat_id, repeatable=True)
+                return
+            except TelegramError:
+                continue
+            except _SOFT_ERRORS:
+                return
 
     def _update_pin(self, chat_id: int, text: str) -> None:
         """Keep one pinned quest message per chat, edited in place as the story moves."""

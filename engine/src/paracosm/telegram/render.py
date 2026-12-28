@@ -12,6 +12,7 @@ from paracosm.game.text import first_namings
 from paracosm.telegram.client import button, inline_keyboard, url_button
 
 MAX_BUTTON_TEXT = 64
+DECIDES = "primary"  # how Telegram is asked to colour a deciding choice's button
 # The two small buttons under a table's scene share one row and belong to that scene.
 TOOL_KEYS = ("t:say", "t:x")
 
@@ -118,7 +119,9 @@ def render_markup(reply: Reply) -> dict[str, Any] | None:
         if len(text) + len(odds) > MAX_BUTTON_TEXT:
             text = text[: MAX_BUTTON_TEXT - len(odds) - 1].rstrip() + "…"
         data = make_callback(RULES_VERSION, seq if scene_choice else 0, choice.key)
-        rows.append([button(text + odds, data)])
+        # A story's deciding choices are the only coloured buttons there are. The colour
+        # is the app's own accent and never green or red: a decision is not right or wrong.
+        rows.append([button(text + odds, data, style=DECIDES if choice.decides else "")])
     if tools:
         rows.append(tools)
     if rating:

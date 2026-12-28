@@ -29,6 +29,10 @@ from paracosm.telegram.client import (
 MAX_TEXT = 4096
 STARS_PERIOD = 2_592_000  # the only subscription period Telegram offers: 30 days
 CHECKOUT_SECONDS = 10.0  # how long Telegram waits for an answer to "may this buyer pay?"
+# What a button in an inline keyboard can be: Telegram wants exactly one of these on each.
+BUTTON_KINDS = ("callback_data", "url", "web_app", "login_url", "switch_inline_query",
+                "switch_inline_query_current_chat", "switch_inline_query_chosen_chat",
+                "copy_text", "callback_game", "pay", "disabled")  # fmt: skip
 _ALLOWED_TAGS = {
     "b", "strong", "i", "em", "u", "ins", "s", "strike", "del",
     "code", "pre", "a", "blockquote", "tg-spoiler", "span", "tg-emoji",
@@ -138,6 +142,7 @@ class FakeTelegram:
             "can_read_all_group_messages": not privacy_mode,
         }
         self.privacy_mode = privacy_mode
+        self.knows_disabled_buttons = True  # False: a Telegram from before Bot API 10.3
         self.chats: dict[int, FakeChat] = {}
         self.users: dict[int, dict[str, Any]] = {}
         self.calls: list[tuple[str, dict[str, Any]]] = []
@@ -885,6 +890,20 @@ class FakeTelegram:
                 data = item.get("callback_data")
                 if data is not None and not 1 <= len(str(data).encode("utf-8")) <= 64:
                     raise TelegramError(method, 400, "Bad Request: BUTTON_DATA_INVALID")
+                kinds = [kind for kind in BUTTON_KINDS if kind in item]
+                if len(kinds) != 1:
+                    # A button is of exactly one kind; one of none is "a text button".
+                    raise TelegramError(
+                        method, 400,
+                        "Bad Request: text buttons are unallowed in the inline keyboard",
+                    )  # fmt: skip
+                if "disabled" in item and not self.knows_disabled_buttons:
+                    raise TelegramError(
+                        method, 400,
+                        "Bad Request: text buttons are unallowed in the inline keyboard",
+                    )  # fmt: skip
+                if item.get("style", "primary") not in ("primary", "success", "danger"):
+                    raise TelegramError(method, 400, "Bad Request: BUTTON_STYLE_INVALID")
         return dict(markup)
 
     def _store(

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import json
 from typing import Any
 
 import pytest
@@ -526,9 +527,52 @@ def test_an_old_button_is_refused_politely(bench: Bench) -> None:
     assert answer["text"] == "That moment has passed."
     assert bench.state(ALICE).turn == turn and len(bench.scenes(ALICE)) == scenes
     assert bench.services.events.count("turn.stale_button") == 1
-    # Only the newest scene still shows buttons.
+    # Only the newest scene still has buttons that do anything.
     assert first_scene.message_id != bench.scenes(ALICE)[-1].message_id
-    assert bench.tg.chats[ALICE].messages[first_scene.message_id].buttons() == []
+    left = bench.tg.chats[ALICE].messages[first_scene.message_id].buttons()
+    assert [b for b in left if "callback_data" in b] == []
+
+
+def test_the_scene_left_behind_keeps_the_choice_that_was_taken_and_no_other(bench: Bench) -> None:
+    """Reading back, a chat shows the story that was chosen: the old scene loses its
+    buttons, except the one that was tapped, which stays and does nothing."""
+    begin_story(bench)
+    first = bench.scenes(ALICE)[-1]
+    offered = [b["text"] for b in first.buttons() if "callback_data" in b]
+    assert len(offered) > 1
+    bench.tap(ALICE, ALICE, 1)  # the second choice
+    second = bench.scenes(ALICE)[-1]
+    assert second.message_id != first.message_id
+    assert bench.tg.chats[ALICE].messages[first.message_id].buttons() == [
+        {"text": offered[1], "disabled": {}}
+    ]
+    assert all("callback_data" in b or "web_app" in b for b in second.buttons())
+
+    # A move in the player's own words was no button's: that scene keeps none.
+    bench.say(ALICE, ALICE, "I listen at the door")
+    assert bench.scenes(ALICE)[-1].message_id != second.message_id
+    assert bench.tg.chats[ALICE].messages[second.message_id].buttons() == []
+
+
+def test_a_telegram_that_knows_no_disabled_button_leaves_the_old_scene_bare(bench: Bench) -> None:
+    begin_story(bench)
+    bench.tg.knows_disabled_buttons = False  # a Telegram from before the autumn of 2026
+    first = bench.scenes(ALICE)[-1]
+    bench.tap(ALICE, ALICE, 0)
+    newest = bench.scenes(ALICE)[-1]
+    assert newest.message_id != first.message_id and newest.buttons()  # the turn was not hurt
+    assert bench.tg.chats[ALICE].messages[first.message_id].buttons() == []
+
+
+def test_a_card_that_is_not_a_scene_keeps_none_of_its_buttons(bench: Bench) -> None:
+    """Only a scene's own choices are kept. A story picked from the shelf, a hero picked,
+    a way back: those were steps to the story, not the story."""
+    bench.say(ALICE, ALICE, "/start")
+    shelf = bench.last(ALICE)
+    assert len([b for b in shelf.buttons() if "callback_data" in b]) == 3
+    bench.tap(ALICE, ALICE, 0)  # the first story on the shelf
+    assert bench.scenes(ALICE)[-1].message_id != shelf.message_id
+    assert bench.tg.chats[ALICE].messages[shelf.message_id].buttons() == []
 
 
 def test_buttons_carry_the_rules_version_and_the_issuing_turn(bench: Bench) -> None:
@@ -1192,6 +1236,30 @@ def test_every_strength_has_plain_words_and_they_are_short(services: Services) -
     for risk in RISKS:
         if risk != "none":
             assert strings.t(f"risk.cost.{risk}"), risk  # each kind of risk has its sentence
+
+
+def test_only_a_deciding_choice_has_a_coloured_button() -> None:
+    """A story's deciding choices are the only coloured buttons there are, and the colour
+    is the app's own accent: a decision is not right or wrong, so never green or red."""
+    reply = Reply(
+        kind="scene", text="x",
+        choices=(
+            Choice(key="1", label="Give the grain to the town", decides=True),
+            Choice(key="2", label="Keep it for the garrison", decides=True),
+            Choice(key="3", label="Say nothing yet"),
+            Choice(key="t:say", label="Say it your way", emoji="✍️"),
+        ),
+        extra={"choice_seq": 2},
+    )  # fmt: skip
+    _, markup = render_reply(reply)
+    assert markup is not None
+    styles = [item.get("style") for row in markup["inline_keyboard"] for item in row]
+    assert styles == ["primary", "primary", None, None]
+    # The mark is kept with the reply, and a reply stored before it was there has none.
+    again = Reply.from_json(json.loads(json.dumps(reply.to_json())))
+    assert [c.decides for c in again.choices] == [True, True, False, False]
+    old = Reply.from_json({"kind": "scene", "text": "x", "choices": [{"key": "1", "label": "Go"}]})
+    assert old.choices[0].decides is False
 
 
 def test_a_long_choice_keeps_its_chance_on_the_button() -> None:
