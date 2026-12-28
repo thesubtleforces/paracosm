@@ -126,7 +126,7 @@ class TelegramFrontend:
             # Telegram keeps what it is sent, and a picture follows its scene as a message of
             # its own: which story and which scene a piece belongs to are not needed.
             engine.studio.shows[PLATFORM] = lambda chat, kind, source, caption, story="", of=0: (
-                deliverer.media(chat, kind, source, caption)
+                deliverer.show(chat, kind, source, caption)
             )
         engine.documents[PLATFORM] = lambda chat, name, data, caption: (
             deliverer.media(chat, "document", Upload(name, data, "text/plain; charset=utf-8"),

@@ -1956,6 +1956,8 @@ def cmd_try(args: argparse.Namespace, svc: Services) -> int:
               "`paracosm setup` puts both right.", file=sys.stderr)  # fmt: skip
         return 2
     client = BotAPI(token, svc.config.telegram_api_base)
+    if args.what == "scene":
+        return _try_scene(svc, client, int(owner))
     try:
         for roll, line in SAMPLE_ROLLS:
             sample = roll_message(roll, html.escape(line, quote=False))
@@ -1976,6 +1978,90 @@ def cmd_try(args: argparse.Namespace, svc: Services) -> int:
         "  paracosm set telegram.roll_drawn off     back to a line of words"
     )
     return 0
+
+
+def _try_scene(svc: Services, client: BotAPI, owner: int) -> int:
+    """Send the maker a sample scene as a rich message, the three ways the game would have
+    to: whole, put in place of a waiting line, and with its picture put into it. Telegram's
+    pages do not say whether the second is allowed, so each step says what came of it."""
+    from paracosm.core.actions import Reply
+    from paracosm.paths import WORLDS_DIR
+    from paracosm.telegram.client import TelegramError, TelegramTimeout, TelegramUnreachable, Upload
+    from paracosm.telegram.render import PICTURE, PICTURE_BLOCK, render_rich
+
+    sample = Reply(
+        kind="scene",
+        text=(
+            "Wind leans on the glass. The great lamp ticks as it cools, and the brass plate "
+            "under it has been scratched by someone in a hurry: a tally, four strokes and a "
+            "fifth across.\n\nBelow, Orla Finch, the relief keeper, stops on the stair and "
+            "does not call up."
+        ),
+        status_line="Chapter 1 of 3 · 1 of 3 steps · 2 nights to the spring tide",
+        extra={
+            "place": "The lamp room",
+            "goal_line": "Find out why the light went dark",
+            "met": [{"name": "Orla Finch", "who": "the relief keeper"}],
+        },
+    )
+    html_ = render_rich(sample)
+    name = svc.db.kv_get(BOT_NAME_KEY) or "telegram"
+    markup = inline_keyboard([
+        [url_button("1  🔎 Count the tally against the log · 75%", f"https://t.me/{name}")],
+        [url_button("2  🗣 Ask Orla what the strokes are · 60%", f"https://t.me/{name}")],
+    ])  # fmt: skip
+    pictures = sorted(WORLDS_DIR.glob("*/opening.jpg"))
+    steps: list[tuple[str, str]] = []
+
+    def step(what: str, method: str, params: dict[str, Any]) -> Any:
+        try:
+            answer = client.call(method, params, timeout=60.0)
+        except TelegramError as exc:
+            steps.append((what, "NO. Telegram said: " + exc.description[:160]))
+            return None
+        except (TelegramTimeout, TelegramUnreachable):
+            steps.append((what, "not tried: Telegram could not be reached just now"))
+            return None
+        steps.append((what, "yes"))
+        return answer
+
+    whole = {"chat_id": owner, "rich_message": {"html": html_}, "reply_markup": markup}
+    step("A scene sent as one rich message", "sendRichMessage", whole)
+    place = step("(a waiting line, to put a scene in)", "sendMessage",
+                 {"chat_id": owner, "text": svc.strings.t("system.working")})  # fmt: skip
+    steps.pop()  # the waiting line is the old kind of message, and is not what is asked
+    put = None
+    if place is not None:
+        put = step(
+            "A scene put in place of a waiting line, as the game does it", "editMessageText",
+            {"chat_id": owner, "message_id": place["message_id"],
+             "rich_message": {"html": html_}, "reply_markup": markup},
+        )  # fmt: skip
+    if put is not None and pictures:
+        picture = Upload("scene.jpg", pictures[0].read_bytes(), "image/jpeg")
+        media = [{"id": PICTURE, "media": {"type": "photo", "media": f"attach://{PICTURE}"}}]
+        step(
+            "Its picture put into the same message, over its words", "editMessageText",
+            {"chat_id": owner, "message_id": place["message_id"], PICTURE: picture,
+             "rich_message": {"html": PICTURE_BLOCK + html_, "media": media},
+             "reply_markup": markup},
+        )  # fmt: skip
+    for number, (what, came) in enumerate(steps, 1):
+        print(f"{number}. {what}: {came}")
+    if len(steps) == 3 and all(came == "yes" for _, came in steps):
+        print(
+            "\nAll three work on your bot. Look at the two scenes in your chat: the second "
+            "is how\na scene of yours would stand. Nothing is changed. If you want it:\n"
+            "  paracosm set telegram.rich_scenes maker   in your own chat alone\n"
+            "  paracosm set telegram.rich_scenes all     in every private chat\n"
+            "  paracosm set telegram.rich_scenes off     as it is now"
+        )
+        return 0
+    print(
+        "\nNot everything works, so nothing should be switched on yet. Nothing is changed.\n"
+        "Paste these lines back to Claude: they say which way the game has to take."
+    )
+    return 1
 
 
 def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
@@ -2910,7 +2996,10 @@ def build_parser() -> argparse.ArgumentParser:
     try_cmd = sub.add_parser(
         "try", help="send yourself a sample of a new kind of Telegram message, to see it"
     )
-    try_cmd.add_argument("what", choices=["roll"], help="roll: a roll, drawn in the chat")
+    try_cmd.add_argument(
+        "what", choices=["roll", "scene"],
+        help="roll: a roll, drawn in the chat. scene: a scene as one message under its picture",
+    )  # fmt: skip
     try_cmd.set_defaults(func=cmd_try)
 
     walks_cmd = sub.add_parser(

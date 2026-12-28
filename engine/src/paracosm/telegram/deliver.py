@@ -10,7 +10,7 @@ never a missing scene and never a second copy of one.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -25,7 +25,7 @@ from paracosm.telegram.client import (
     disabled_button,
     inline_keyboard,
 )
-from paracosm.telegram.render import esc, render_reply
+from paracosm.telegram.render import PICTURE, PICTURE_BLOCK, esc, render_reply, render_rich
 from paracosm.telegram.sender import PacedSender, PacingBusy
 from paracosm.telegram.widgets import roll_message
 
@@ -41,6 +41,16 @@ MEDIA_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
                ".mp4": "video/mp4", ".mp3": "audio/mpeg", ".ogg": "audio/ogg"}  # fmt: skip
 REVEAL_WAIT = 2.0  # the dice reveal is a flourish: it never holds the scene back
 LIGHT_WAIT = 1.5  # nor does a line that only says who has moved
+
+
+@dataclass
+class RichScene:
+    """A scene that stands in a chat as a rich message."""
+
+    message_id: int
+    html: str  # its words as they were set, without its picture
+    markup: dict[str, Any] | None  # its buttons, which an edit has to hand over again
+    pictured: bool = False
 
 
 class TelegramDeliverer:
@@ -60,6 +70,9 @@ class TelegramDeliverer:
         # Whether a new kind of message (a drawn roll, say) goes to a chat: the maker
         # tries each in their own chat first. Nothing new is sent until the game says so.
         self.wants: Callable[[str, int], bool] = lambda kind, chat_id: False
+        # chat -> the scene that stands there as a rich message: where it is, its words
+        # as they were set, and its buttons. Its picture is put into it when it is drawn.
+        self._rich: dict[int, RichScene] = {}
 
     # -- the deliverer interface -----------------------------------------------------------
 
@@ -166,7 +179,11 @@ class TelegramDeliverer:
             # In a group the bot only receives replies to its own messages, so the
             # question is sent with a reply box. That cannot be done by editing.
             return self._ask_with_reply_box(action, chat_id, text, reply, delivery)
-        if message_id:
+        rich = False
+        wanted = chat_id > 0 and reply.kind in ("scene", "ending")
+        if message_id and wanted and self.wants("rich_scenes", chat_id):
+            rich = self._put_rich(chat_id, int(message_id), render_rich(said), markup)
+        if message_id and not rich:
             try:
                 self._edit(chat_id, int(message_id), text, markup)
             except TelegramError as exc:
@@ -212,6 +229,66 @@ class TelegramDeliverer:
         if reply.pin:
             self._update_pin(chat_id, reply.pin)
         return delivery
+
+    def _put_rich(
+        self, chat_id: int, message_id: int, html: str, markup: dict[str, Any] | None
+    ) -> bool:
+        """Put a scene in its place as a rich message (Bot API 10.1): one message that can
+        hold its picture over its words. False when Telegram will not have it there, and
+        the scene is then put as plain text, as it always was. Safe to do again."""
+        known = self._rich.get(chat_id)
+        if known is not None and (known.message_id, known.html) == (message_id, html):
+            return True  # delivered before; its picture, if it has one, is left where it is
+        params: dict[str, Any] = {
+            "chat_id": chat_id, "message_id": message_id, "rich_message": {"html": html},
+        }  # fmt: skip
+        if markup is not None:
+            params["reply_markup"] = markup
+        try:
+            self.sender.call("editMessageText", params, chat_id=chat_id, repeatable=True)
+        except TelegramError as exc:
+            if not exc.not_modified:
+                return False
+        self._rich[chat_id] = RichScene(message_id, html, markup)
+        return True
+
+    def show(
+        self, chat: str, kind: str, source: str | Path | Upload, caption: str = ""
+    ) -> str | None:
+        """Show a made piece in a chat. A scene's own picture goes into the scene's message,
+        over its words, where the scene stands there as a rich message. Everything else,
+        and a picture Telegram will not put there, is a message of its own, as before."""
+        if kind == "photo" and not caption and self._picture_into_scene(int(chat), source):
+            return ""
+        return self.media(chat, kind, source, caption)
+
+    def _picture_into_scene(self, chat_id: int, source: str | Path | Upload) -> bool:
+        scene = self._rich.get(chat_id)
+        if scene is None or scene.pictured:
+            return False
+        value: Any = source
+        if isinstance(source, Path):
+            content = MEDIA_TYPES.get(source.suffix.lower(), "application/octet-stream")
+            value = Upload(source.name, source.read_bytes(), content)
+        handed: Any = f"attach://{PICTURE}" if isinstance(value, Upload) else value
+        params: dict[str, Any] = {
+            "chat_id": chat_id,
+            "message_id": scene.message_id,
+            "rich_message": {
+                "html": PICTURE_BLOCK + scene.html,
+                "media": [{"id": PICTURE, "media": {"type": "photo", "media": handed}}],
+            },
+        }
+        if isinstance(value, Upload):
+            params[PICTURE] = value  # the file itself, under the name the message asks for
+        if scene.markup is not None:
+            params["reply_markup"] = scene.markup
+        try:
+            self.sender.call("editMessageText", params, chat_id=chat_id, timeout=60.0)
+        except (TelegramError, TelegramUnreachable, PacingBusy):
+            return False
+        scene.pictured = True
+        return True
 
     def _finish_private(
         self, action: Action, chat_id: int, delivery: dict[str, Any], reply: Reply

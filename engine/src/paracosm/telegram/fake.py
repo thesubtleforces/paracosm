@@ -38,10 +38,18 @@ _ALLOWED_TAGS = {
     "b", "strong", "i", "em", "u", "ins", "s", "strike", "del",
     "code", "pre", "a", "blockquote", "tg-spoiler", "span", "tg-emoji",
 }  # fmt: skip
+# What a rich message's HTML may hold besides (Bot API 10.1 to 10.3): the tags the game
+# uses and their near kin, not Telegram's whole list.
+_RICH_TAGS = _ALLOWED_TAGS | {
+    "h1", "h2", "h3", "h4", "h5", "h6", "p", "br", "hr", "footer", "figure", "figcaption",
+    "img", "details", "summary", "aside", "cite", "mark", "sub", "sup", "ul", "ol", "li",
+}  # fmt: skip
+_VOID_TAGS = {"br", "hr", "img"}  # tags that stand alone and are never closed
 _TAG_RE = re.compile(r"<(/?)([a-zA-Z][a-zA-Z0-9-]*)((?:\s+[^<>]*)?)>")
+MAX_RICH = 32_768
 
 
-def check_html(text: str) -> None:
+def check_html(text: str, allowed: set[str] = _ALLOWED_TAGS) -> None:
     """Raise the error Telegram raises for markup it cannot parse."""
     stack: list[str] = []
     pos = 0
@@ -53,10 +61,13 @@ def check_html(text: str) -> None:
         if not match:
             raise TelegramError("sendMessage", 400, "Bad Request: can't parse entities")
         closing, name = match.group(1), match.group(2).lower()
-        if name not in _ALLOWED_TAGS:
+        if name not in allowed:
             raise TelegramError(
                 "sendMessage", 400, "Bad Request: can't parse entities: unsupported start tag"
             )
+        if name in _VOID_TAGS and not closing:
+            pos = match.end()
+            continue
         if closing:
             if not stack or stack[-1] != name:
                 raise TelegramError(
@@ -86,6 +97,9 @@ class FakeMessage:
     media: str | None = None  # "photo:<what was sent>", "video:...", "voice:..."
     widget: dict[str, Any] | None = None  # a drawing the message holds, with its state
     only_for: int | None = None  # an "ephemeral" message: the one member who is shown it
+    rich: bool = False  # a rich message: headings, paragraphs, a footer, a picture inside
+    pictured: bool = False  # a rich message with a picture standing in it
+    rich_media: str = "[]"  # what was handed over for it, to tell one edit from another
 
     def buttons(self) -> list[dict[str, Any]]:
         rows = (self.reply_markup or {}).get("inline_keyboard", [])
@@ -148,6 +162,8 @@ class FakeTelegram:
         self.knows_disabled_buttons = True  # False: a Telegram from before Bot API 10.3
         self.knows_widgets = True  # False: a Telegram from before Bot API 10.4
         self.knows_ephemeral = True  # False: a Telegram from before Bot API 10.2
+        self.knows_rich = True  # False: a Telegram from before Bot API 10.1
+        self.rich_from_plain = True  # False: a plain message cannot be edited into a rich one
         self._tapped_at: dict[str, tuple[int, float]] = {}  # callback id -> who, when
         self.chats: dict[int, FakeChat] = {}
         self.users: dict[int, dict[str, Any]] = {}
@@ -623,11 +639,62 @@ class FakeTelegram:
                 if m.from_bot and not m.deleted and m.only_for == user_id
             ]  # fmt: skip
 
+    def _check_rich(self, args: dict[str, Any], method: str) -> tuple[str, bool]:
+        """A rich message's HTML, held to what Telegram takes (Bot API 10.1 and 10.2), and
+        whether a picture stands in it. Every picture it names has to be handed over, and
+        nothing may be handed over that it does not name."""
+        if not self.knows_rich:
+            raise TelegramError(method, 400, "Bad Request: message text is empty")
+        rich = args.get("rich_message") or {}
+        html = rich.get("html")
+        if not isinstance(html, str) or not html.strip():
+            raise TelegramError(method, 400, "Bad Request: RICH_MESSAGE_EMPTY")
+        if len(html.encode("utf-8")) > MAX_RICH:
+            raise TelegramError(method, 400, "Bad Request: RICH_MESSAGE_TOO_LONG")
+        try:
+            check_html(html, _RICH_TAGS)
+        except TelegramError as exc:
+            raise TelegramError(method, exc.code, exc.description) from None
+        named = set(re.findall(r"tg://photo\?id=([A-Za-z0-9_-]{1,64})", html))
+        handed = {str(item.get("id")) for item in rich.get("media") or []}
+        if named != handed:
+            raise TelegramError(method, 400, "Bad Request: RICH_MESSAGE_MEDIA_INVALID")
+        for item in rich.get("media") or []:
+            source = str((item.get("media") or {}).get("media") or "")
+            if source.startswith("attach://") and source[len("attach://") :] not in args:
+                raise TelegramError(method, 400, "Bad Request: RICH_MESSAGE_MEDIA_INVALID")
+        return html, bool(named)
+
+    def _m_sendRichMessage(self, args: dict[str, Any]) -> dict[str, Any]:
+        chat = self._chat_for_send(args, "sendRichMessage")
+        html, pictured = self._check_rich(args, "sendRichMessage")
+        markup = self._check_markup(args.get("reply_markup"), "sendRichMessage")
+        message = self._store(
+            chat, from_bot=True, user_id=self.me["id"], text=html, reply_markup=markup
+        )
+        message.rich, message.pictured = True, pictured
+        return self._message_json(message)
+
     def _m_editMessageText(self, args: dict[str, Any]) -> dict[str, Any]:
         chat = self._chat_for_send(args, "editMessageText")
         message = chat.messages.get(int(args.get("message_id", 0)))
         if message is None or message.deleted or not message.from_bot:
             raise TelegramError("editMessageText", 400, "Bad Request: message to edit not found")
+        if "rich_message" in args:
+            html, pictured = self._check_rich(args, "editMessageText")
+            if not message.rich and not self.rich_from_plain:
+                # It is not written down whether a plain message may become a rich one.
+                raise TelegramError("editMessageText", 400, "Bad Request: MESSAGE_TYPE_INVALID")
+            markup = self._check_markup(args.get("reply_markup"), "editMessageText")
+            media = repr((args.get("rich_message") or {}).get("media") or [])
+            if (message.text, message.reply_markup or None, message.rich_media) == (
+                html, markup or None, media,
+            ):  # fmt: skip
+                raise TelegramError("editMessageText", 400, "Bad Request: message is not modified")
+            message.history.append(message.text)
+            message.text, message.reply_markup, message.rich_media = html, markup, media
+            message.rich, message.pictured = True, pictured
+            return self._message_json(message)
         text = self._check_text(args, "editMessageText")
         markup = self._check_markup(args.get("reply_markup"), "editMessageText")
         if message.text == text and (message.reply_markup or None) == (markup or None):

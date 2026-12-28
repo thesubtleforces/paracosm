@@ -104,7 +104,7 @@ class Config:
 
 # New kinds of Telegram message, each tried in the maker's own chat before anyone else
 # is sent one. What each is, is said beside its setting in config/paracosm.example.toml.
-TRIED_KINDS = ("roll_drawn",)
+TRIED_KINDS = ("roll_drawn", "rich_scenes")
 TRY_MODES = ("off", "maker", "all")
 
 

@@ -80,6 +80,52 @@ def render_text(reply: Reply) -> str:
     return "\n\n".join(p for p in parts if p.strip())
 
 
+# Where a rich scene's picture stands, and the name it is handed over under.
+PICTURE = "scene"
+PICTURE_BLOCK = f'<figure><img src="tg://photo?id={PICTURE}"/></figure>'
+
+
+def render_rich(reply: Reply) -> str:
+    """A scene or an ending as a rich message (Bot API 10.1): the place as a heading, the
+    telling in paragraphs, and where the story stands as the message's footer. The same
+    words as ``render_text`` and in the same order; only how they are set differs. A
+    picture, when there is one, is put over all of it (``PICTURE_BLOCK``)."""
+    extra, parts = reply.extra, []
+    if reply.dice_line:
+        parts.append(f"<p><i>{esc(reply.dice_line)}</i></p>")
+    closes = reply.kind == "ending" and bool(extra.get("mark"))
+    if extra.get("premise"):
+        if extra.get("title"):
+            parts.append(f"<h2>{esc(extra['title'])}</h2>")
+        parts.append(f"<p>{esc(extra['premise'])}</p>")
+    elif reply.kind == "ending" and extra.get("title") and not closes:
+        parts.append(f"<p><b>{esc(extra['title'])}</b></p>")
+    if reply.kind == "scene" and extra.get("place"):
+        parts.append(f"<h3>📍 {esc(extra['place'])}</h3>")
+    for paragraph in told(reply).split("\n\n"):
+        if paragraph.strip():
+            parts.append("<p>" + paragraph.strip().replace("\n", "<br>") + "</p>")
+    if closes:
+        mark = f"<b>{esc(extra['mark'])}</b>"
+        parts.append(
+            f"<p>{mark}<br>{esc(extra['yours'])}</p>" if extra.get("yours") else f"<p>{mark}</p>"
+        )
+    if extra.get("hero_line"):
+        parts.append(f"<p>{esc(extra['hero_line'])}</p>")
+    if extra.get("goal_line"):
+        parts.append(f"<p><b>{esc(extra['goal_line'])}</b></p>")
+    if reply.kind == "ending" and extra.get("stats"):
+        parts.append(f"<p>{esc(extra['stats'])}</p>")
+    if reply.hint:
+        parts.append(f"<p><i>{esc(reply.hint)}</i></p>")
+    if reply.free_text_hint:
+        parts.append(f"<p>{esc(reply.free_text_hint)}</p>")
+    standing = [esc(line) for line in (reply.status_line, extra.get("risk_line")) if line]
+    if reply.kind == "scene" and standing:
+        parts.append("<footer>" + "<br>".join(standing) + "</footer>")
+    return "".join(parts)
+
+
 def _standing(reply: Reply) -> str:
     """Where the story stands, and under it what the choices below risk. The risks are
     said here and not on the buttons: a button is one short line, and a phone cuts a
