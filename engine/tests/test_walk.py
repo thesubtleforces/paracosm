@@ -28,6 +28,7 @@ from paracosm.media.walk import (
     FAILED,
     LIVE,
     READY,
+    SOUNDS,
     Rehearsal,
     WalkRefused,
     Walks,
@@ -453,6 +454,17 @@ def test_a_page_says_what_its_buttons_did_in_one_form_and_no_other(stage: Stage)
     for said in ("~||", "-||", "?,?||", "~|Jump=2|unknown=1"):
         stage.walks.beat(page, live=True, at="picture", did=said)
         assert stage.walk().page_did == said
+    # Last may come what the page noted of the scene itself: how its sound stood, and when a
+    # directed scene showed its act. Each has its own few forms, in that order, and no other.
+    for noted in ("~|||sound=none", "-|||sound=came", "attack|Attack=1|x=2|sound=on,shown=12-16",
+                  "~|||sound=off,shown=?", "~|||shown=0-4", "-||unknown=1|shown=?"):  # fmt: skip
+        stage.walks.beat(page, live=True, at="picture", did=noted)
+        assert stage.walk().page_did == noted
+    for made_up in ("~|||", "~|||sound=loud", "~|||shown=12-16,sound=on", "~|||sound=on,sound=off",
+                    "~|||shown=1234-1238", "~|||shown=12", "~|||sound=on|more", "~|||sound=on,",
+                    "~|||sound=on,shown=12-16,x=1", "~|||heard=yes", "~||| sound=on"):  # fmt: skip
+        stage.walks.beat(page, live=True, at="picture", did=made_up)
+        assert stage.walk().page_did == noted, made_up
     # It is said once more as the page leaves.
     stage.clock.advance(12)
     stage.walks.leave(page, at="started", why="TRANSPORT_ERROR", did="attack|Attack=4|")
@@ -495,6 +507,32 @@ def test_a_scene_that_played_says_what_its_buttons_did(stage: Stage) -> None:
     stage.pass_time(20, page=again)
     stage.walks.leave(again, did="attack|Attack=2|")
     assert recent(stage.svc.db)[0].endswith(" Its world listed attack; pressed: Attack twice.")
+    # How its sound stood is said after its buttons, in the words for what a page can know:
+    # the sound is played by the vendor's code, and a browser does not say when it kept it.
+    buttons = " Its world never said what it could do; no button was pressed."
+    heard = {
+        "none": " No sound reached its page.",
+        "came": (
+            " A sound track reached its page, and nobody touched the page after that: some"
+            " browsers keep a scene silent until its page is touched."
+        ),
+        "on": " It had sound.",
+        "off": " It had sound, and its player turned it off.",
+    }
+    assert heard == SOUNDS
+    for sound, words in heard.items():
+        with stage.svc.db.tx() as conn:
+            conn.execute("UPDATE walks SET page_did = ?", (f"~|||sound={sound}",))
+        assert recent(stage.svc.db)[0].endswith(f"{buttons}{words}"), sound
+    # A world's page notes no time for an act: it has none. Only its sound is said.
+    with stage.svc.db.tx() as conn:
+        conn.execute("UPDATE walks SET page_did = ?", ("attack|Attack=1||sound=on,shown=3-7",))
+    assert recent(stage.svc.db)[0].endswith(
+        " Its world listed attack; pressed: Attack once. It had sound."
+    )
+    with stage.svc.db.tx() as conn:
+        conn.execute("UPDATE walks SET page_did = ?", ("attack|Attack=1||shown=3-7",))
+    assert recent(stage.svc.db)[0].endswith(" Its world listed attack; pressed: Attack once.")
 
 
 def test_what_became_of_the_last_scenes_is_said_in_a_line_each(stage: Stage) -> None:

@@ -304,6 +304,61 @@ And while a move waits to be told, a tap in a scene that is already open is turn
 without a word: the page puts its buttons back to be tapped again. (The page shows the
 game's own words only when a scene is over.)
 
+## More of what its model offers (28 December 2026)
+
+The maker asked whether the scene model's API had been read closely enough to use all of
+it. Read again, it had four things the directed scene left unused
+([`docs/research/2026-12-28-scene-model-api.md`](../research/2026-12-28-scene-model-api.md)),
+and the maker asked for all four in Review 14. **None of them has been seen or heard to
+play**: each was built from the vendor's code as it is installed, and run against
+stand-ins.
+
+### Sound
+
+**Who plays it.** Not the page. The vendor's kit plays a scene's sound through a player
+of its own, which the page never sees, and hands the page's picture a stream with no
+sound in it. So nothing about the picture says anything of the sound. (An earlier note of
+this audit said the page "asks for silence" by creating its picture muted. That was
+wrong: the mute is on a picture that carries no sound.)
+
+**What a browser does.** It may keep a page silent until somebody has touched it. The
+kit then asks again at the next click or touch anywhere on the page. It does not tell
+the page which happened.
+
+**What the page can know** (`app/src/lib/sound.ts`): whether a sound track came at all.
+It watches the connections the browser opens while a scene is on the page. Each is made
+by the browser's own constructor, exactly as it was asked for, with one listener added.
+The watching begins before the page joins a scene and ends when it leaves.
+
+**What the page can do:** turn the tracks that came off, and on again.
+
+| The sound | The button | The game is told |
+| --- | --- | --- |
+| No sound track came | None | `sound=none` |
+| One came, and nobody has touched the page since | "Tap for sound" | `sound=came` |
+| One came, and the page was touched after it | "Sound on" | `sound=on` |
+| Its player turned it off | "Sound off" | `sound=off` |
+
+"Tap for sound" claims no more than the page knows. On a browser that let the sound play
+at once it is heard already, and the button is one tap from saying so. A tap on an act
+is such a tap: on a phone that kept the moment silent, the act is heard.
+
+### When the scene showed the act
+
+The model keeps a timeline of what it was told: each sentence with the seconds of the
+scene's own picture in which it shows it. The page passes the last one on once an act
+has been tapped (`shown=12-16`, or `shown=?` for a sentence it took and named no time
+for). Set beside when the tap came, it says how long the act took to be shown, which was
+going to be judged by eye.
+
+**What the maker reads afterwards** (`paracosm walks`): "played. 62 seconds at the
+vendor, $2.17. Act 1 was tapped, 9 seconds in. The scene showed it from 12 to 16 seconds
+of its own picture. It had sound."
+
+Both ride in the page's count of what its buttons did, as a last part with its own few
+forms (`DID_RE` in `media/walk.py`): a page can still say nothing the game would have to
+take on trust as words.
+
 ## Two kinds of scene
 
 The model that runs a scene decides what kind it is, and the game works out which from the

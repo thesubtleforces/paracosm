@@ -13,7 +13,12 @@ const mockRefusals: unknown[] = [];
 const mockMade: Record<string, unknown>[] = [];
 const mockBuilt: Record<string, unknown>[] = [];
 const mockTold: string[] = [];
-const mockKit: { phase: string; accepts: boolean } = { phase: 'ready', accepts: true };
+const mockKit: { phase: string; accepts: boolean; says: ((state: unknown) => void) | null; joins: boolean } = {
+  phase: 'ready',
+  accepts: true,
+  says: null,
+  joins: true,
+};
 
 // The kit is packed for a browser's bundler and has no form this test runner can load:
 // it is stood in for by name.
@@ -40,10 +45,14 @@ jest.mock(
       on() {}
       onActionError() {}
       onTravelError() {}
-      onTravelState() {}
+      onTravelState(handler: (state: unknown) => void) {
+        mockKit.says = handler;
+      }
       onTravelStatusChanged() {}
       onPhaseChanged() {}
-      async connect() {}
+      async connect() {
+        if (!mockKit.joins) throw Object.assign(new Error('no way in'), { code: 'UNAUTHORIZED' });
+      }
       async startTravel() {}
       async stop() {}
       async disconnect() {}
@@ -60,7 +69,14 @@ jest.mock(
 const settled = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 async function aWorld() {
-  const watch = { onStep: jest.fn(), onTrouble: jest.fn(), onVerbs: jest.fn(), onRefused: jest.fn(), onOver: jest.fn() };
+  const watch = {
+    onStep: jest.fn(),
+    onTrouble: jest.fn(),
+    onVerbs: jest.fn(),
+    onRefused: jest.fn(),
+    onOver: jest.fn(),
+    onTold: jest.fn(),
+  };
   const world = await travel({
     go: { jwt: 'a.token.for-one-scene', session: 'sess-1' },
     words: { prompt: 'A lane with a bell tower at its end.', perspective: 'third_person' },
@@ -79,7 +95,14 @@ const MOMENT = {
 };
 
 async function aMoment(words: Record<string, string> = MOMENT) {
-  const watch = { onStep: jest.fn(), onTrouble: jest.fn(), onVerbs: jest.fn(), onRefused: jest.fn(), onOver: jest.fn() };
+  const watch = {
+    onStep: jest.fn(),
+    onTrouble: jest.fn(),
+    onVerbs: jest.fn(),
+    onRefused: jest.fn(),
+    onOver: jest.fn(),
+    onTold: jest.fn(),
+  };
   const scene = await travel({
     go: { jwt: 'a.token.for-one-scene', session: 'sess-1' },
     words: words as typeof MOMENT,
@@ -198,3 +221,73 @@ test('a page that has to build a directed scene itself asks for it as the game w
   await walked;
   expect(Object.keys(mockBuilt[0]).sort()).toEqual(['firstFrameImage', 'perspective', 'prompt']);
 });
+
+// -- a scene's sound, and its own timeline -------------------------------------------------------------
+
+type Hear = (event: { track?: { kind: string; enabled: boolean; readyState: string } }) => void;
+
+/** A stand-in for the browser's own connection, put where the browser keeps its own. */
+class MockConnection {
+  static made: MockConnection[] = [];
+  hears: Hear[] = [];
+  constructor() {
+    MockConnection.made.push(this);
+  }
+  addEventListener(name: string, hear: Hear) {
+    if (name === 'track') this.hears.push(hear);
+  }
+}
+const page = globalThis as { RTCPeerConnection?: unknown };
+
+test('a scene’s sound is watched for from before the page joins until it leaves', async () => {
+  const before = page.RTCPeerConnection;
+  page.RTCPeerConnection = MockConnection;
+  MockConnection.made = [];
+  try {
+    const { scene: world } = await aMoment();
+    expect(page.RTCPeerConnection).not.toBe(MockConnection);
+    expect(world.hasSound()).toBe(false);
+    // The vendor's code opens its connection, and a sound track arrives on it.
+    const opened = new (page.RTCPeerConnection as unknown as new () => MockConnection)();
+    expect(opened).toBeInstanceOf(MockConnection);
+    const track = { kind: 'audio', enabled: true, readyState: 'live' };
+    opened.hears.forEach((hear) => hear({ track }));
+    expect(world.hasSound()).toBe(true);
+    world.sound(false);
+    expect(track.enabled).toBe(false);
+    world.sound(true);
+    expect(track.enabled).toBe(true);
+    await world.leave();
+    expect(page.RTCPeerConnection).toBe(MockConnection);
+    expect(world.hasSound()).toBe(false);
+  } finally {
+    page.RTCPeerConnection = before;
+  }
+});
+
+test('a scene that could not be joined leaves the browser as it was found', async () => {
+  const before = page.RTCPeerConnection;
+  page.RTCPeerConnection = MockConnection;
+  mockKit.joins = false;
+  try {
+    await expect(aMoment()).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+    expect(page.RTCPeerConnection).toBe(MockConnection);
+  } finally {
+    mockKit.joins = true;
+    page.RTCPeerConnection = before;
+  }
+});
+
+test('a directed scene’s own timeline of what it was told is handed on as it came, and a world’s is not', async () => {
+  const timeline = [{ instruction: 'x', start_time: 8, end_time: 12, status: 'executed' }];
+  const moment = await aMoment();
+  mockKit.says?.({ user_instructions: timeline });
+  expect(moment.watch.onTold).toHaveBeenCalledWith(timeline);
+  mockKit.says?.(null);
+  expect(moment.watch.onTold).toHaveBeenLastCalledWith(undefined);
+  const walked = await aWorld();
+  mockKit.says?.({ user_instructions: timeline, character_actions: ['jump'] });
+  expect(walked.watch.onTold).not.toHaveBeenCalled();
+  expect(walked.watch.onVerbs).toHaveBeenLastCalledWith(['jump']);
+});
+

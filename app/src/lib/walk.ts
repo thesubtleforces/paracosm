@@ -518,12 +518,23 @@ export type Did = {
   listed: string[] | null;
   pressed: Record<string, number>;
   refused: Record<string, number>;
+  /** A few things the page noticed, each a word from a short list (NOTES, below). */
+  notes: Partial<Record<Note, string>>;
 };
 
 export const MOST_LISTED = 12;
 
+/**
+ * What a page may note of a scene, and nothing else: how its sound stood (one of SOUNDS,
+ * below), and the seconds of its own picture in which a directed scene showed the act it
+ * was told ("12-16", or "?" when it named none). The game takes these forms and no other.
+ */
+export const NOTES = ['sound', 'shown'] as const;
+export type Note = (typeof NOTES)[number];
+const NOTED: Record<Note, RegExp> = { sound: /^(none|came|on|off)$/, shown: /^(\?|\d{1,3}-\d{1,3})$/ };
+
 export function nothingDone(): Did {
-  return { listed: null, pressed: {}, refused: {} };
+  return { listed: null, pressed: {}, refused: {}, notes: {} };
 }
 
 /** What a world listed, as it listed it. Anything that is not a word of its own is "?". */
@@ -546,13 +557,54 @@ export function refusalCode(code: string): string {
 
 /**
  * The count as it is sent: "dash,jump,attack|Attack=3,Jump=1|10010001=3". A world that
- * never said what it could do is "~", and one that listed nothing is "-". Nothing at all
- * to say is said with nothing.
+ * never said what it could do is "~", and one that listed nothing is "-". What the page
+ * noted comes last when there is any: "~|||sound=on,shown=12-16". Nothing at all to say is
+ * said with nothing.
  */
 export function didLine(did: Did): string {
   const pressed = tally(did.pressed, 8);
   const refused = tally(did.refused, 4);
-  if (did.listed === null && !pressed && !refused) return '';
+  const noted = NOTES.filter((note) => NOTED[note].test(did.notes[note] ?? ''))
+    .map((note) => `${note}=${did.notes[note]}`)
+    .join(',');
+  if (did.listed === null && !pressed && !refused && !noted) return '';
   const listed = did.listed === null ? '~' : did.listed.join(',') || '-';
-  return `${listed}|${pressed}|${refused}`;
+  return `${listed}|${pressed}|${refused}${noted ? `|${noted}` : ''}`;
+}
+
+// -- a scene's sound --------------------------------------------------------------------------
+
+/**
+ * How a scene's sound stands, as far as its page can know (src/lib/sound.ts): no sound
+ * track came; one came, and the page has not been touched since; it is on; or its player
+ * turned it off. A browser may keep a page silent until it is touched, and says nothing of
+ * it, so a track that came to an untouched page is "came" and no more is claimed.
+ */
+export const SOUNDS = ['none', 'came', 'on', 'off'] as const;
+export type Sound = (typeof SOUNDS)[number];
+
+export function soundNow(has: boolean, wanted: boolean, touched: boolean): Sound {
+  if (!has) return 'none';
+  if (!wanted) return 'off';
+  return touched ? 'on' : 'came';
+}
+
+/** What the sound's button says: nothing for a scene with no sound. */
+export function soundLabel(sound: Sound): string {
+  return { none: '', came: 'Tap for sound', on: 'Sound on', off: 'Sound off' }[sound];
+}
+
+/**
+ * The seconds of its own picture in which a directed scene showed what it was last told,
+ * from the timeline its model keeps: "12-16". "?" for a sentence it took and has named no
+ * time for, and nothing when it has been told nothing.
+ */
+export function shownFrom(said: unknown): string {
+  const told = Array.isArray(said) ? said : [];
+  const last = told[told.length - 1] as { start_time?: unknown; end_time?: unknown } | undefined;
+  if (!last || typeof last !== 'object') return '';
+  const { start_time: from, end_time: to } = last;
+  const whole = (value: unknown) =>
+    typeof value === 'number' && Number.isFinite(value) && value >= 0 && value < 1000;
+  return whole(from) && whole(to) ? `${Math.round(from as number)}-${Math.round(to as number)}` : '?';
 }

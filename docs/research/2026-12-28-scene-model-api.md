@@ -15,8 +15,8 @@ from the sources as they stand today.
   sound, can be told things while it plays, lasts up to ten minutes and is recorded. Through
   the reseller a 60-second walk costs about $5.50, where the old one cost about $2.80.
 - **The scene the maker chose is not affected.** The directed last act runs on a model the
-  vendor still serves, at the same price. But the game does not use four things it offers.
-  One of them is sound: the page that shows a scene asks for silence.
+  vendor still serves, at the same price. But the game left four things it offers unused,
+  and did nothing on purpose about a fifth, its sound.
 - **A good deal more is on offer only when the model is bought from its maker**, not through
   the reseller: a scene scripted beat by beat with voices and a narrator, reference pictures
   that hold a face, a recording of every scene, and the walked world at about a third of the
@@ -95,7 +95,7 @@ The directed last act (`docs/design/WALK.md`). "Used" means in the game today.
 | An opening picture used as the first frame | Used | |
 | A steady camera, an ordinary telling, 720p | Used | The reseller charges the same for 480p and 720p, so 720p is right |
 | A sentence that makes something happen | Used | One actor, one action, one outcome, as both guides say |
-| **Sound** | **No** | The page creates its picture silent. The kit then turns sound on by itself, and nothing in the page handles a browser that refuses it. Whether a directed scene has sound through the reseller is not known. See "Built" and "Review 14" |
+| **Sound** | **Nothing done on purpose** | The kit plays a scene's sound through a player of its own, and where a browser keeps a page silent it starts the sound at the next tap. The page said nothing of sound, offered no way to turn it off, and told the game nothing of it. Whether a directed scene has sound through the reseller is not known. See "Sound, corrected" |
 | **The timeline of what it was told**: when the scene took a sentence, and the seconds in which it shows it | **No** | The game gives an act a fixed twenty seconds. The model says when it is shown. This is also the answer to "how long after the tap does she move?", which the first try was going to find out by eye |
 | **Pause, and resume** | **No** | Today the moment waits because its words say so. The model maker's own guide asks for a story in which no silence lasts two seconds, so the words may not hold it. A pause would. It takes about three seconds each way, and the picture's last frame has to be kept by the page |
 | **A telling with few events** (`narrative`: Calm) | **No** | The game asks for an ordinary telling. For a moment that must wait, the calm one is the better fit by the maker's own description of it |
@@ -105,6 +105,22 @@ The directed last act (`docs/design/WALK.md`). "Used" means in the game today.
 | A second and third picture to hold a face | Not through the reseller | The model maker takes up to six. The game keeps a face for the hero and for everyone met |
 | A script, beat by beat | Not through the reseller | See below |
 | A recording | Not through the reseller | The model maker keeps one of every scene |
+
+### Sound, corrected
+
+The first version of this note said the page "asks for silence", because it creates its
+picture muted, and that the kit "then turns sound on by itself". Both halves were read
+off the wrong thing. Reading the kit's code line by line for the build showed this:
+
+- The kit hands the page's picture a stream with **no sound in it**. The mute on that
+  picture does nothing either way.
+- The sound is played by a player the kit makes for itself, which the page never sees.
+- When a browser refuses to play it (most phones do, until the page is touched), the kit
+  waits for the next click or touch anywhere on the page and starts it then.
+
+So a scene's sound was never being silenced by the game. What was missing was smaller:
+the page did not say that a tap brings sound, could not turn it off, and told the game
+nothing of it. That is what was built (`docs/design/WALK.md`, "Sound").
 
 ## What is on offer only from the model maker
 

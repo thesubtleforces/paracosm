@@ -49,6 +49,10 @@ import {
   nothingDone,
   type OpenedBuilt,
   sentAs,
+  shownFrom,
+  type Sound,
+  soundLabel,
+  soundNow,
   SPRINT,
   type Step,
   STEPS,
@@ -134,6 +138,12 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
   // What the game said when it would not take a tap: the story was answered elsewhere.
   const [told, setTold] = useState('');
   const choice = useRef<number | null>(null);
+  // The scene's sound, as far as the page can know of it (src/lib/sound.ts): whether a
+  // sound track came, whether its player wants it, and whether the page has been touched
+  // since it came. A scene with no sound has no button for it.
+  const [sound, setSound] = useState<Sound>('none');
+  const wantsSound = useRef(true);
+  const touched = useRef(false);
   // A phone on its side has room between its two sticks for the world's own actions, and
   // shows the picture nearly twice as large. Upright, they go above the sticks.
   const screen = useWindowDimensions();
@@ -191,6 +201,15 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
     },
     [api, go, opened.token],
   );
+
+  /** How the scene's sound stands now: on the screen, and in what the game is told. */
+  const tune = useCallback(() => {
+    const travelling = traveller.current;
+    if (!travelling) return;
+    const now = soundNow(travelling.hasSound(), wantsSound.current, touched.current);
+    did.current.notes.sound = now;
+    setSound(now);
+  }, []);
 
   const becameLive = useCallback(() => {
     if (phaseNow.current !== 'opening' || !traveller.current) return;
@@ -297,6 +316,11 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
               onRefused: (code) => {
                 did.current.refused[code] = (did.current.refused[code] ?? 0) + 1;
               },
+              onTold: (timeline) => {
+                // When the scene shows the act it was told: its own word, kept for the maker.
+                const shown = choice.current === null ? '' : shownFrom(timeline);
+                if (shown) did.current.notes.shown = shown;
+              },
               onOver: () => {
                 if (!here) return;
                 if (phaseNow.current === 'live') void leave();
@@ -367,6 +391,7 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
     }, timing.beat);
     const ticks = setInterval(() => {
       if (phaseNow.current !== 'live') return;
+      tune(); // a sound track may arrive a moment after the picture, or end before it
       const seconds = Math.max(0, Math.ceil((endsAt.current - Date.now()) / 1000));
       setLeft(seconds);
       if (seconds === 0) void leave();
@@ -375,7 +400,24 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
       clearInterval(beats);
       clearInterval(ticks);
     };
-  }, [api, leave, opened.token, phase, stop, timing]);
+  }, [api, leave, opened.token, phase, stop, timing, tune]);
+
+  // -- a tap anywhere lets a browser play a scene's sound ---------------------------------------------
+
+  useEffect(() => {
+    if (phase !== 'live') return undefined;
+    // Heard as the vendor's code hears it, which starts the sound at a click or a touch.
+    // A tap before any sound came proves nothing: the browser is asked when the sound is.
+    const tapped = () => {
+      if (!traveller.current?.hasSound()) return;
+      touched.current = true;
+      tune();
+    };
+    for (const name of ['click', 'touchstart']) web.addEventListener?.(name, tapped);
+    return () => {
+      for (const name of ['click', 'touchstart']) web.removeEventListener?.(name, tapped);
+    };
+  }, [phase, tune]);
 
   // -- a page that is closed takes its scene with it ------------------------------------------------
 
@@ -531,6 +573,25 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
     </View>
   ) : null;
 
+  // The scene's sound, for a scene that has any: the button says how it stands, and a tap
+  // changes it. On a page nobody has touched, the tap itself is what the browser waits for.
+  // It is shown on a directed scene: the world that was walked in had no sound.
+  const sounds =
+    sound === 'none' ? null : (
+      <Pressable
+        testID="walk-sound"
+        accessibilityRole="button"
+        accessibilityLabel={sound === 'on' ? 'Turn the sound off' : 'Turn the sound on'}
+        onPress={() => {
+          wantsSound.current = sound !== 'on';
+          touched.current = true;
+          traveller.current?.sound(wantsSound.current);
+          tune();
+        }}>
+        <Text style={styles.pill}>{soundLabel(sound)}</Text>
+      </Pressable>
+    );
+
   // A directed scene's own face: what it asks, its acts to tap, and then the act that
   // stands. There are no sticks and no clock.
   const deed = tap && chosen !== null ? tap.deeds[chosen] : null;
@@ -538,6 +599,7 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
     <View style={styles.hud} pointerEvents="box-none">
       <View pointerEvents="box-none">
         <View style={[styles.top, styles.topEnd]} pointerEvents="box-none">
+          {sounds}
           <Pressable testID="walk-leave" accessibilityRole="button" onPress={() => void leave()}>
             <Text style={styles.pill}>Leave</Text>
           </Pressable>
@@ -713,7 +775,7 @@ const styles = StyleSheet.create({
   stage: { flex: 1, backgroundColor: '#000' },
   hud: { ...FILL, justifyContent: 'space-between', padding: Spacing.three },
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  topEnd: { justifyContent: 'flex-end' },
+  topEnd: { justifyContent: 'flex-end', gap: Spacing.two },
   // A directed scene's acts: stacked under the picture's middle on an upright phone, and
   // side by side along the bottom of one on its side. Each is large enough for a thumb.
   deeds: { gap: Spacing.three, alignItems: 'center' },

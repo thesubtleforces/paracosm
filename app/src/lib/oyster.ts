@@ -26,6 +26,11 @@ export type WorldWatch = {
   onRefused: (code: string) => void;
   /** The world ended by itself, or the page lost it. */
   onOver: () => void;
+  /**
+   * A directed scene's own timeline of what it has been told, as its model keeps it: each
+   * sentence with the seconds of picture it is shown in. Handed on as it came.
+   */
+  onTold?: (told: unknown) => void;
 };
 
 /** A world being travelled: what the page can ask of it. */
@@ -43,6 +48,10 @@ export type Traveller = {
    * took the sentence. It is asked only of a scene that is directed.
    */
   direct: (sentence: string) => Promise<boolean>;
+  /** Whether a sound track has reached the page for this scene (src/lib/sound.ts). */
+  hasSound: () => boolean;
+  /** Turn the scene's sound off, or on again. */
+  sound: (on: boolean) => void;
   leave: () => Promise<void>;
 };
 

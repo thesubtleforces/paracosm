@@ -809,6 +809,7 @@ try {
   check(JSON.parse(play.asked[1][1]).can.includes('world'), 'and says that it can show a world, so that an older page is turned away');
   check(!('in' in JSON.parse(play.asked[1][1])), "in a browser of the phone's own it is asked nothing first, and says nothing of where it is");
   check(/^(1:00|0:5\d)$/.test(await scene.getByTestId('walk-left').innerText()), 'its world is built and opened, and a minute begins to count down');
+  check(await scene.getByTestId('walk-sound').count() === 0, 'a scene that no sound reaches has no button for sound');
   const toDo = await scene.getByTestId('walk-aim').innerText();
   check(/^Walk .+ and .+\.$/.test(toDo), `and the page says the one thing there is to do there (${toDo})`);
   await until(() => play.asked.some(([step, body]) => step === 'beat' && body.includes('"live":true') && body.includes('"at":"picture"')));
@@ -1071,8 +1072,22 @@ try {
   const moment = act.page;
   moment.on('pageerror', (error) => failures.push(`moment page error: ${error.message}`));
   moment.on('console', (message) => message.type() === 'error' && failures.push(`moment console: ${message.text()}`));
+  // This scene is given sound: the stand-in opens a real connection of the browser's own,
+  // with a sound track on it, as the vendor's code does. The page plays no sound itself.
+  // It watches for a track, offers a tap while the page is untouched, and can turn it off.
+  await moment.addInitScript(() => { globalThis.__sceneSound = true; });
   await moment.goto(actLink);
   await moment.getByTestId('walk-deed-0').waitFor();
+  await moment.getByTestId('walk-sound').waitFor({ timeout: 5000 });
+  check(await moment.getByTestId('walk-sound').innerText() === 'Tap for sound',
+    'a sound track on one of the browser’s own connections is heard of, and a page nobody has touched offers a tap for it');
+  check(await moment.evaluate(() => {
+    const made = new RTCPeerConnection();
+    const real = made instanceof RTCPeerConnection && typeof made.createOffer === 'function'
+      && typeof RTCPeerConnection.generateCertificate === 'function';
+    made.close();
+    return real;
+  }), 'and while a scene is watched for sound, a connection the browser makes is its own in every way');
   check(JSON.parse(act.asked.find(([step]) => step === 'enter')[1]).can.includes('directed'),
     'the page says it can show a directed scene, so that an older page is turned away');
   const asks = await moment.getByTestId('walk-asks').innerText();
@@ -1090,7 +1105,7 @@ try {
   const momentSaid = () => moment.evaluate(() => globalThis.__sceneSaid || []);
   check((await momentSaid()).length === 0 && act.times('act') === 0, 'until an act is tapped the scene is told nothing, and so is the game');
   const upright = {};
-  for (const id of ['walk-asks', 'walk-deed-0', 'walk-deed-1', 'walk-leave']) upright[id] = await moment.getByTestId(id).boundingBox();
+  for (const id of ['walk-asks', 'walk-deed-0', 'walk-deed-1', 'walk-leave', 'walk-sound']) upright[id] = await moment.getByTestId(id).boundingBox();
   const onScreen = (box, wide, high) => box && box.x >= 0 && box.y >= 0 && box.x + box.width <= wide && box.y + box.height <= high;
   const clear = (a, b) => a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
   const names = Object.keys(upright);
@@ -1121,6 +1136,16 @@ try {
   check(await moment.getByTestId('walk-chosen').innerText() === 'Ring the bell'
     && await moment.getByTestId('walk-deed-0').count() === 0 && await moment.getByTestId('walk-asks').count() === 0,
     'the acts are gone from the screen, and the one that was chosen is named');
+  // The tap on the act was a tap on the page, which is what a browser waits for.
+  await moment.getByText('Sound on').waitFor({ timeout: 3000 });
+  const tracksOn = () => moment.evaluate(() => globalThis.__sceneSoundTo.getReceivers().map((one) => one.track.enabled));
+  check((await tracksOn()).join() === 'true', 'after a tap on the page the sound’s button says it is on');
+  await moment.getByTestId('walk-sound').tap();
+  await moment.getByText('Sound off').waitFor({ timeout: 3000 });
+  check((await tracksOn()).join() === 'false', 'its button turns the sound off: the track itself is switched off');
+  await moment.getByTestId('walk-sound').tap();
+  await moment.getByText('Sound on').waitFor({ timeout: 3000 });
+  check((await tracksOn()).join() === 'true', 'and on again');
   await shot(moment, '17-moment-chosen');
   // The act is left its time to play, which is the game's to say: twenty seconds.
   const tappedAt = Date.now();
@@ -1130,8 +1155,15 @@ try {
   await until(() => act.times('leave') >= 1);
   await moment.waitForFunction(() => ((globalThis.__sceneSaid || []).at(-1) || [])[0] === 'leave', null, { timeout: 5000 });
   check(true, 'and the game is told, and the picture let go');
-  stood = await scenesStand(/your test scene: played\. \d+ seconds at the vendor, \$[\d.]+\. Act 1 was tapped, \d+ seconds in\./);
-  check(stood.includes('Held at the vendor now: 0 of'), 'the maker can read which act was tapped and when, and nothing was left running');
+  stood = await scenesStand(/your test scene: played\. \d+ seconds at the vendor, \$[\d.]+\. Act 1 was tapped, \d+ seconds in\. The scene showed it from \d+ to \d+ seconds of its own picture\. It had sound\./);
+  check(stood.includes('Held at the vendor now: 0 of'),
+    'the maker can read which act was tapped and when, when the scene showed it and that it had sound, and nothing was left running');
+  check(await moment.evaluate(() => {
+    const made = new RTCPeerConnection();
+    const own = Object.getPrototypeOf(made) === RTCPeerConnection.prototype && RTCPeerConnection.name === 'RTCPeerConnection';
+    made.close();
+    return own;
+  }), 'and once the scene is over the browser’s own constructor is back as it was');
   await shot(moment, '18-moment-over');
   await act.context.close();
 

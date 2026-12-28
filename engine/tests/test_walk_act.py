@@ -402,6 +402,44 @@ def test_a_sentence_the_scene_would_not_take_is_said_with_the_vendors_code(stage
     assert "listed" not in line
 
 
+def test_when_the_scene_showed_the_act_and_how_its_sound_stood_are_said(stage: Acts) -> None:
+    page, _ = stage.waiting()
+    stage.clock.advance(9)
+    stage.walks.act(page, 0)
+    tapped = " Act 1 was tapped, 9 seconds in."
+    # The seconds are the model's own word, counted on the scene's own picture from where
+    # it began: set beside when the tap came, they say how long the act took to be shown.
+    told = {
+        "~|||sound=on,shown=12-16": (
+            f"{tapped} The scene showed it from 12 to 16 seconds of its own picture. It had sound."
+        ),
+        "~|||sound=none,shown=?": (
+            f"{tapped} The scene took the sentence, and named no time for showing it."
+            " No sound reached its page."
+        ),
+        "-||INSTRUCT_REQUEST_FAILED=1|sound=came": (
+            f"{tapped} The scene would not take the sentence for it (INSTRUCT_REQUEST_FAILED)."
+            " A sound track reached its page, and nobody touched the page after that: some"
+            " browsers keep a scene silent until its page is touched."
+        ),
+        "~|||shown=8-12": f"{tapped} The scene showed it from 8 to 12 seconds of its own picture.",
+        "~|||sound=off": f"{tapped} It had sound, and its player turned it off.",
+        # A page from before this was built says none of it, and the line is as it was.
+        "~||": tapped,
+    }
+    stage.walks.leave(page, did="~|||sound=on,shown=12-16")
+    for did, words in told.items():
+        with stage.svc.db.tx() as conn:
+            conn.execute("UPDATE walks SET page_did = ?", (did,))
+        line = recent(stage.svc.db)[0]
+        assert line.endswith(words), (did, line)
+        assert "listed" not in line
+    # A moment nobody tapped has no act to have been shown: only its sound is said.
+    again, _ = stage.waiting()
+    stage.walks.leave(again, did="~|||sound=none,shown=3-7")
+    assert recent(stage.svc.db)[0].endswith(" No act was tapped. No sound reached its page.")
+
+
 def test_an_act_tapped_as_the_wait_runs_out_is_still_left_its_time_to_play(stage: Acts) -> None:
     page, _ = stage.waiting()
     stage.pass_time(44, page=page, every=4)

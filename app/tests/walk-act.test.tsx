@@ -8,7 +8,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import WalkScreen from '@/app/walk';
 import * as oyster from '@/lib/oyster';
 import * as projector from '@/lib/projector';
-import { CAN, isBuilt, isDirected, isWorld, type Opened, tapFrom } from '@/lib/walk';
+import { CAN, isBuilt, isDirected, isWorld, type Opened, shownFrom, soundLabel, soundNow, tapFrom } from '@/lib/walk';
 
 import { game } from './support';
 
@@ -51,11 +51,19 @@ type Answers = Record<string, { status: number; body: unknown }[]>;
 /** The stand-in scene: what the page asked of it, and whether it takes what it is told. */
 function standIn() {
   const said: unknown[][] = [];
-  const state: { needs: Needs | null; left: number; opens: (() => void) | null; takes: boolean } = {
+  const state: {
+    needs: Needs | null;
+    left: number;
+    opens: (() => void) | null;
+    takes: boolean;
+    /** Whether a sound track has reached the page. */
+    sound: boolean;
+  } = {
     needs: null,
     left: 0,
     opens: null,
     takes: true,
+    sound: false,
   };
   world.travel.mockImplementation(
     (needs) =>
@@ -71,6 +79,8 @@ function standIn() {
               said.push(['direct', sentence]);
               return state.takes;
             },
+            hasSound: () => state.sound,
+            sound: (on) => void said.push(['sound', on]),
             leave: async () => {
               state.left += 1;
             },
@@ -85,9 +95,13 @@ const pause = (ms: number) => act(() => new Promise<void>((resolve) => setTimeou
 const sent = (calls: { url: string; body?: unknown }[], path: string) =>
   calls.filter((c) => c.url.endsWith(path)).map((c) => c.body as Record<string, unknown>);
 
-/** Open a directed scene and bring it to where its picture is open and its moment waits. */
-async function waiting(more: Answers = {}, body: Record<string, unknown> = opened.body) {
+/**
+ * Open a directed scene and bring it to where its picture is open and its moment waits.
+ * ``sound``: whether a sound track has reached its page by then.
+ */
+async function waiting(more: Answers = {}, body: Record<string, unknown> = opened.body, sound = false) {
   const shown = standIn();
+  shown.state.sound = sound;
   const made = game({
     'POST /v1/walk/open': [{ status: 200, body }],
     'POST /v1/walk/enter': [go, go],
@@ -421,3 +435,135 @@ test('the test scene says its moment is passing too, with no story to go back to
   await waitFor(() => expect(screen.queryByTestId('walk-passing')).not.toBeNull(), { timeout: 3000 });
   expect(screen.getByTestId('walk-passing').props.children).toBe('The moment is passing.');
 });
+
+// -- its sound, and when it showed the act ------------------------------------------------------------
+
+/** What the page last told the game its buttons and its scene did. */
+const lastDid = (calls: { url: string; body?: unknown }[]) =>
+  sent(calls, '/v1/walk/beat')
+    .map((beat) => beat.did)
+    .filter(Boolean)
+    .pop();
+
+/** Stand in for the browser's own events: what the page listens for, and a tap anywhere on it. */
+function browser() {
+  const page = globalThis as unknown as {
+    addEventListener?: (name: string, handler: () => void) => void;
+    removeEventListener?: (name: string, handler: () => void) => void;
+  };
+  const before = { add: page.addEventListener, remove: page.removeEventListener };
+  const heard: Record<string, (() => void)[]> = {};
+  page.addEventListener = (name, handler) => void (heard[name] ??= []).push(handler);
+  page.removeEventListener = (name, handler) => {
+    heard[name] = (heard[name] ?? []).filter((one) => one !== handler);
+  };
+  return {
+    heard,
+    tap: (name: 'click' | 'touchstart') => act(async () => (heard[name] ?? []).forEach((handler) => handler())),
+    close: () => {
+      page.addEventListener = before.add;
+      page.removeEventListener = before.remove;
+    },
+  };
+}
+
+test('how a scene’s sound stands is one of four things, and its button says which', () => {
+  expect(soundNow(false, true, true)).toBe('none');
+  expect(soundNow(true, true, false)).toBe('came');
+  expect(soundNow(true, true, true)).toBe('on');
+  expect(soundNow(true, false, true)).toBe('off');
+  expect(soundNow(false, false, false)).toBe('none');
+  expect((['none', 'came', 'on', 'off'] as const).map(soundLabel)).toEqual(['', 'Tap for sound', 'Sound on', 'Sound off']);
+});
+
+test('a scene with no sound has no button for it, and the game is told there was none', async () => {
+  const { calls, said } = await waiting();
+  await waitFor(() => expect(lastDid(calls)).toBe('~|||sound=none'));
+  expect(screen.queryByTestId('walk-sound')).toBeNull();
+  expect(said).toEqual([]);
+});
+
+test('sound that came to a page nobody has touched offers a tap, and claims no more', async () => {
+  const { calls, said } = await waiting({}, opened.body, true);
+  await waitFor(() => expect(screen.queryByTestId('walk-sound')).not.toBeNull());
+  expect(screen.getByText('Tap for sound')).toBeTruthy();
+  expect(screen.getByTestId('walk-sound').props.accessibilityLabel).toBe('Turn the sound on');
+  await waitFor(() => expect(lastDid(calls)).toBe('~|||sound=came'));
+  expect(said).toEqual([]); // the scene's own sound is left alone: it is not the page that plays it
+});
+
+test('sound that arrives after the picture is found a moment later', async () => {
+  const { state } = await waiting();
+  expect(screen.queryByTestId('walk-sound')).toBeNull();
+  state.sound = true;
+  await waitFor(() => expect(screen.queryByTestId('walk-sound')).not.toBeNull());
+  state.sound = false; // and a track that ended takes its button with it
+  await waitFor(() => expect(screen.queryByTestId('walk-sound')).toBeNull());
+});
+
+test('a tap anywhere, once the sound has come, is what a browser waits for', async () => {
+  const page = browser();
+  try {
+    const { calls, state } = await waiting();
+    expect(page.heard.click).toHaveLength(1);
+    expect(page.heard.touchstart).toHaveLength(1);
+    // A tap before any sound came proves nothing: the browser is asked when the sound is.
+    await page.tap('click');
+    state.sound = true;
+    await waitFor(() => expect(screen.queryByText('Tap for sound')).not.toBeNull());
+    await page.tap('touchstart');
+    expect(screen.getByText('Sound on')).toBeTruthy();
+    expect(screen.getByTestId('walk-sound').props.accessibilityLabel).toBe('Turn the sound off');
+    await waitFor(() => expect(lastDid(calls)).toBe('~|||sound=on'));
+    // The page listens only while the scene is on it.
+    await fireEvent.press(screen.getByTestId('walk-leave'));
+    await waitFor(() => expect(page.heard.click).toEqual([]));
+    expect(page.heard.touchstart).toEqual([]);
+  } finally {
+    page.close();
+  }
+});
+
+test('the sound’s button turns it on with its own tap, then off, then on again', async () => {
+  const { calls, said } = await waiting({}, opened.body, true);
+  await waitFor(() => expect(screen.queryByText('Tap for sound')).not.toBeNull());
+  await fireEvent.press(screen.getByTestId('walk-sound'));
+  expect(screen.getByText('Sound on')).toBeTruthy();
+  expect(said).toEqual([['sound', true]]);
+  await fireEvent.press(screen.getByTestId('walk-sound'));
+  expect(screen.getByText('Sound off')).toBeTruthy();
+  expect(screen.getByTestId('walk-sound').props.accessibilityLabel).toBe('Turn the sound on');
+  expect(said).toEqual([['sound', true], ['sound', false]]);
+  await waitFor(() => expect(lastDid(calls)).toBe('~|||sound=off'));
+  await fireEvent.press(screen.getByTestId('walk-sound'));
+  expect(screen.getByText('Sound on')).toBeTruthy();
+  expect(said).toEqual([['sound', true], ['sound', false], ['sound', true]]);
+});
+
+test('the seconds in which the scene shows the act are kept for the game, in the scene’s own word', async () => {
+  const { calls, state } = await waiting({ 'POST /v1/walk/act': [acted(0, 30)] });
+  const told = (timeline: unknown) => act(async () => state.needs?.watch.onTold?.(timeline));
+  // Before anything is tapped the scene has been told nothing of the player's: nothing is noted.
+  await told([{ instruction: 'An opening.', start_time: 0, end_time: 4, status: 'executed' }]);
+  await pause(150);
+  expect(lastDid(calls)).toBe('~|||sound=none');
+  await fireEvent.press(screen.getByTestId('walk-deed-0'));
+  await waitFor(() => expect(screen.queryByTestId('walk-chosen')).not.toBeNull());
+  await told([
+    { instruction: 'An opening.', start_time: 0, end_time: 4, status: 'executed' },
+    { instruction: RING, start_time: 12.2, end_time: 16, status: 'pending' },
+  ]);
+  await waitFor(() => expect(lastDid(calls)).toBe('~|||sound=none,shown=12-16'));
+});
+
+test('a timeline is read as the last sentence’s own seconds, and as nothing when it has none', () => {
+  expect(shownFrom([{ start_time: 8, end_time: 12 }])).toBe('8-12');
+  expect(shownFrom([{ start_time: 0, end_time: 4 }, { start_time: 7.6, end_time: 11.4 }])).toBe('8-11');
+  // A sentence the scene took and has named no time for yet.
+  expect(shownFrom([{ instruction: 'x', start_time: null, end_time: null }])).toBe('?');
+  expect(shownFrom([{ start_time: 4, end_time: 'soon' }])).toBe('?');
+  expect(shownFrom([{ start_time: -1, end_time: 3 }])).toBe('?');
+  expect(shownFrom([{ start_time: 996, end_time: 1000 }])).toBe('?');
+  for (const nothing of [null, undefined, 'told', {}, [], [null], ['x']]) expect(shownFrom(nothing)).toBe('');
+});
+

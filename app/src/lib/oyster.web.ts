@@ -31,6 +31,7 @@
 import { HappyOysterModel } from '@reactor-models/happy-oyster';
 
 import type { Traveller, WorldNeeds } from './oyster';
+import { listen } from './sound';
 import { BUILT_BY_PAGE, type MomentWords, refusalCode, type WorldWords } from './walk';
 
 export type { Traveller, WorldGo, WorldNeeds, WorldWatch } from './oyster';
@@ -67,6 +68,17 @@ function oneOf<T extends string>(said: string, known: readonly T[]): T | undefin
 
 export async function travel(needs: WorldNeeds): Promise<Traveller> {
   if (needs.go.standin) return standIn(needs);
+  // The scene's sound is watched for from before the page joins, until it leaves.
+  const ear = listen();
+  try {
+    return await joined(needs, ear);
+  } catch (failed) {
+    ear.close();
+    throw failed;
+  }
+}
+
+async function joined(needs: WorldNeeds, ear: ReturnType<typeof listen>): Promise<Traveller> {
   const { go, words, watch } = needs;
   const directed = isMoment(words);
   const model = new HappyOysterModel({
@@ -84,8 +96,14 @@ export async function travel(needs: WorldNeeds): Promise<Traveller> {
   model.onTravelError((trouble) => watch.onTrouble(codeIn(trouble)));
   model.on('error', (trouble) => watch.onTrouble(codeIn(trouble)));
   model.onTravelState((state) => {
-    const said = state as { character_actions?: unknown; environment_actions?: unknown } | null;
+    const said = state as {
+      character_actions?: unknown;
+      environment_actions?: unknown;
+      user_instructions?: unknown;
+    } | null;
     watch.onVerbs([...listed(said?.character_actions), ...listed(said?.environment_actions)]);
+    // A directed scene keeps a timeline of what it was told: when it shows each sentence.
+    if (directed) watch.onTold?.(said?.user_instructions);
   });
   model.onTravelStatusChanged((status) => {
     if (status === 'completed') ended();
@@ -161,9 +179,12 @@ export async function travel(needs: WorldNeeds): Promise<Traveller> {
         return false;
       }
     },
+    hasSound: ear.heard,
+    sound: ear.set,
     leave: async () => {
       over = true;
       if (acting) clearTimeout(acting);
+      ear.close();
       try {
         await model.disconnect();
       } catch {
@@ -207,6 +228,41 @@ function built(model: Model): Promise<void> {
 
 // -- a world with no vendor behind it ------------------------------------------------------------
 
+type Loops = { __sceneSound?: boolean; __sceneSoundTo?: RTCPeerConnection };
+
+/**
+ * For the browser test alone: where it asks (``__sceneSound``), two of the browser's own
+ * connections joined to each other inside the page, with a silent sound track sent from
+ * one to the other. It is how the watching for sound (src/lib/sound.ts) is run against a
+ * real browser. What comes back ends it.
+ */
+async function soundFor(page: Loops): Promise<() => void> {
+  if (!page.__sceneSound) return () => undefined;
+  const audio = new AudioContext();
+  const out = audio.createMediaStreamDestination();
+  const tone = audio.createOscillator();
+  const quiet = audio.createGain();
+  quiet.gain.value = 0;
+  tone.connect(quiet);
+  quiet.connect(out);
+  tone.start();
+  const from = new RTCPeerConnection();
+  const to = new RTCPeerConnection();
+  for (const track of out.stream.getTracks()) from.addTrack(track, out.stream);
+  const offer = await from.createOffer();
+  await from.setLocalDescription(offer);
+  await to.setRemoteDescription(offer);
+  const answer = await to.createAnswer();
+  await to.setLocalDescription(answer);
+  await from.setRemoteDescription(answer);
+  page.__sceneSoundTo = to;
+  return () => {
+    from.close();
+    to.close();
+    void audio.close();
+  };
+}
+
 /**
  * For the game's own tests, and only when the game says it is run for them: a moving
  * picture drawn here, which answers what is held. It takes the same steps a real world
@@ -216,6 +272,10 @@ function built(model: Model): Promise<void> {
 async function standIn({ video, words, watch }: WorldNeeds): Promise<Traveller> {
   const said = ((globalThis as { __sceneSaid?: unknown[] }).__sceneSaid ??= []);
   const element = video as HTMLVideoElement;
+  // Sound is watched for as it is for a real scene. A stand-in has none, unless the test
+  // that drives it asks for some: then it is a real connection of the browser's own.
+  const ear = listen();
+  const unloop = await soundFor(globalThis as Loops).catch(() => () => undefined);
   watch.onStep('ready');
   await pause(250);
   watch.onStep('building');
@@ -270,9 +330,16 @@ async function standIn({ video, words, watch }: WorldNeeds): Promise<Traveller> 
     direct: async (sentence) => {
       told = sentence;
       said.push(['direct', sentence]);
+      // As a real scene does: it says when it shows what it was told.
+      const at = Math.round(frame / 10);
+      watch.onTold?.([{ instruction: sentence, start_time: at + 2, end_time: at + 6, status: 'executed' }]);
       return true;
     },
+    hasSound: ear.heard,
+    sound: ear.set,
     leave: async () => {
+      unloop();
+      ear.close();
       clearInterval(drawing);
       clearTimeout(offered);
       element.srcObject = null;

@@ -87,6 +87,8 @@ function standIn() {
               said.push(['direct', sentence]);
               return true;
             },
+            hasSound: () => false,
+            sound: () => undefined,
             leave: async () => {
               state.left += 1;
             },
@@ -219,11 +221,12 @@ test('what a scene\'s buttons did is told to the game, with the rest of what the
   const { state, calls } = await playing();
   const told = () => sent(calls, '/v1/walk/beat').map((beat) => beat.did).filter(Boolean).at(-1);
   await pause(150);
-  expect(told()).toBeUndefined(); // a world that has said nothing, and nothing pressed
+  // A world that has said nothing, and nothing pressed: only how its sound stood is told.
+  expect(told()).toBe('~|||sound=none');
   await act(async () => {
     state.needs?.watch.onVerbs(['dash', 'jump', 'crouch', 'attack', { name: 'attack' }]);
   });
-  await waitFor(() => expect(told()).toBe('dash,jump,crouch,attack,?||'));
+  await waitFor(() => expect(told()).toBe('dash,jump,crouch,attack,?|||sound=none'));
   await fireEvent(screen.getByTestId('walk-verb-attack'), 'pressIn');
   await fireEvent(screen.getByTestId('walk-verb-attack'), 'pressIn');
   await fireEvent(screen.getByTestId('walk-jump'), 'pressIn');
@@ -232,7 +235,7 @@ test('what a scene\'s buttons did is told to the game, with the rest of what the
     state.needs?.watch.onRefused('10010001');
     state.needs?.watch.onRefused('10010001');
   });
-  const all = 'dash,jump,crouch,attack,?|Attack=2,Jump=1|10010001=2';
+  const all = 'dash,jump,crouch,attack,?|Attack=2,Jump=1|10010001=2|sound=none';
   await waitFor(() => expect(told()).toBe(all));
   await fireEvent.press(screen.getByTestId('walk-leave'));
   await waitFor(() => expect(screen.getByText('You are back')).toBeTruthy());
@@ -243,9 +246,13 @@ test('the count of what buttons did has one form', () => {
   expect(didLine(nothingDone())).toBe('');
   expect(didLine({ ...nothingDone(), listed: [] })).toBe('-||');
   expect(didLine({ ...nothingDone(), pressed: { Jump: 2 } })).toBe('~|Jump=2|');
-  expect(didLine({ listed: ['attack'], pressed: { Attack: 1200 }, refused: { unknown: 1 } })).toBe('attack|Attack=999|unknown=1');
+  expect(didLine({ listed: ['attack'], pressed: { Attack: 1200 }, refused: { unknown: 1 }, notes: {} })).toBe('attack|Attack=999|unknown=1');
   const many = Object.fromEntries(Array.from({ length: 12 }, (_, at) => [`verb_${'abcdefghijkl'[at]}`, 1]));
-  expect(didLine({ listed: null, pressed: many, refused: many }).split('|').map((part) => part.split(',').length)).toEqual([1, 8, 4]);
+  expect(didLine({ listed: null, pressed: many, refused: many, notes: {} }).split('|').map((part) => part.split(',').length)).toEqual([1, 8, 4]);
+  // What the page noted comes last, in a fixed order, and only words of the one form.
+  expect(didLine({ ...nothingDone(), notes: { shown: '12-16', sound: 'on' } })).toBe('~|||sound=on,shown=12-16');
+  expect(didLine({ ...nothingDone(), listed: [], notes: { sound: 'none' } })).toBe('-|||sound=none');
+  expect(didLine({ ...nothingDone(), notes: { sound: 'on; drop table', shown: '' } })).toBe('');
   expect(listedFrom(['attack', 'Open Door', 7, null, '<b>', 'x'])).toEqual(['attack', 'Open Door', '?', '?', '?', '?']);
   expect(listedFrom('attack')).toEqual([]);
   expect(listedFrom(Array(40).fill('attack'))).toHaveLength(12);
@@ -320,7 +327,7 @@ test('its time runs out by the game\'s clock, and the page lets go and says so',
   const { state, calls } = await playing({ 'POST /v1/walk/beat': [{ status: 200, body: { status: 'live', left: 0 } }] });
   await waitFor(() => expect(screen.getByText('You are back')).toBeTruthy());
   expect(state.left).toBe(1);
-  expect(sent(calls, '/v1/walk/leave')).toEqual([{ token: 'page-token', at: 'picture' }]);
+  expect(sent(calls, '/v1/walk/leave')).toEqual([{ token: 'page-token', at: 'picture', did: '~|||sound=none' }]);
 });
 
 test('leaving early ends it at once', async () => {
@@ -373,7 +380,7 @@ test('a new try counts its own buttons, and a page that is closed says what they
     // The second try's world has said nothing yet: what the first one listed is not its.
     const live = sent(calls, '/v1/walk/beat').filter((beat) => beat.live === true);
     expect(live.length).toBeGreaterThan(0);
-    expect(live.every((beat) => beat.did === undefined)).toBe(true);
+    expect(live.every((beat) => beat.did === undefined || beat.did === '~|||sound=none')).toBe(true);
     await act(async () => {
       state.needs?.watch.onVerbs(['attack']);
     });
@@ -384,7 +391,7 @@ test('a new try counts its own buttons, and a page that is closed says what they
     expect(beacon).toHaveBeenCalledTimes(1);
     const [url, body] = beacon.mock.calls[0];
     expect(url).toBe('http://game/v1/walk/leave');
-    expect(JSON.parse(body)).toEqual({ token: 'page-token', at: 'picture', did: 'attack|Attack=1|' });
+    expect(JSON.parse(body)).toEqual({ token: 'page-token', at: 'picture', did: 'attack|Attack=1||sound=none' });
   } finally {
     if (had) Object.defineProperty(globalThis, 'navigator', had);
     else delete (globalThis as { navigator?: unknown }).navigator;

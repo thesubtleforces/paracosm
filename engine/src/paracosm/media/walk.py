@@ -142,13 +142,33 @@ WHY_RE = re.compile(r"[A-Za-z0-9_.:-]{1,40}")
 # short code for each press the model would not take. A world's picture goes from its
 # maker straight to the phone, so this is all that is ever known here of a button that
 # did nothing: "dash,jump,crouch,attack|Attack=3,Jump=1|10010001=3".
+#
+# Last, where its page says them, come two things it noted of the scene itself: how its
+# sound stood (SOUNDS, below), and the seconds of its own picture in which a directed scene
+# showed the act it was told, in the model's own word ("?" when it named none):
+# "~|||sound=on,shown=12-16".
 _VERB = r"[A-Za-z][A-Za-z_ ]{1,31}"
 _CODE = r"[A-Za-z0-9_.:-]{1,40}"
+_SOUND = r"sound=(?:none|came|on|off)"
+_SHOWN = r"shown=(?:\?|\d{1,3}-\d{1,3})"
 DID_RE = re.compile(
     rf"(?:~|-|(?:{_VERB}|\?)(?:,(?:{_VERB}|\?)){{0,11}})"
     rf"\|(?:{_VERB}=\d{{1,3}}(?:,{_VERB}=\d{{1,3}}){{0,7}})?"
     rf"\|(?:{_CODE}=\d{{1,3}}(?:,{_CODE}=\d{{1,3}}){{0,3}})?"
+    rf"(?:\|(?:{_SOUND}(?:,{_SHOWN})?|{_SHOWN}))?"
 )
+# How a scene's sound stood, as its page could know it. The sound is played by the
+# vendor's own code and never by the page, which can tell only whether a sound track came,
+# and whether its page was touched after that: a browser may keep a page silent until it is.
+SOUNDS = {
+    "none": " No sound reached its page.",
+    "came": (
+        " A sound track reached its page, and nobody touched the page after that: some"
+        " browsers keep a scene silent until its page is touched."
+    ),
+    "on": " It had sound.",
+    "off": " It had sound, and its player turned it off.",
+}
 # Where a page may say it was opened, when not in a browser of the phone's own.
 PAGE_INS = {
     "telegram": "It was opened in the browser inside Telegram.",
@@ -2491,14 +2511,30 @@ def _times(count: str) -> str:
     return {"1": "once", "2": "twice"}.get(count, f"{count} times")
 
 
+def _said(row: Any) -> tuple[str, str, str, dict[str, str]]:
+    """A page's count, taken apart: what its world listed, what was pressed, what the model
+    refused, and what the page noted of the scene itself. Nothing in each, for a scene
+    whose page said nothing in the one form."""
+    said = str(row["page_did"] or "")
+    if not DID_RE.fullmatch(said):
+        return "", "", "", {}
+    listed, pressed, refused, *noted = said.split("|")
+    notes = dict(one.split("=") for one in noted[0].split(",")) if noted else {}
+    return listed, pressed, refused, notes
+
+
+def _sound(row: Any) -> str:
+    """How a scene's sound stood, as its page noted it. Nothing, where the page did not say."""
+    return SOUNDS.get(_said(row)[3].get("sound", ""), "")
+
+
 def _buttons(row: Any) -> str:
     """What a scene's buttons did, as its page counted it: what the world listed in its own
     spelling, what was pressed, and what the model would not take. Nothing, for a scene
     whose page said nothing of it."""
-    said = str(row["page_did"] or "")
-    if not DID_RE.fullmatch(said):
+    listed, pressed, refused, _notes = _said(row)
+    if not listed:
         return ""
-    listed, pressed, refused = said.split("|")
     world = {"~": "Its world never said what it could do", "-": "Its world listed no actions"}
     parts = [world.get(listed) or f"Its world listed {listed.replace(',', ', ')}"]
     presses = [one.split("=") for one in pressed.split(",") if one]
@@ -2525,13 +2561,19 @@ def _tapped(row: Any) -> str:
         return " No act was tapped."
     waited = float(row["deed_at"] or 0.0) - float(row["page_live"] or row["deed_at"] or 0.0)
     told = f" Act {int(row['deed']) + 1} was tapped, {max(0, round(waited))} seconds in."
-    # Its page counts one thing only: a sentence the scene would not take, by the vendor's
-    # own short code for why.
-    said = str(row["page_did"] or "")
-    refused = said.split("|")[2] if DID_RE.fullmatch(said) else ""
+    # Its page counts one thing: a sentence the scene would not take, by the vendor's own
+    # short code for why. And it notes when the scene showed the act, in the model's own
+    # word for it: the seconds of the scene's own picture, counted from where it began.
+    _listed, _pressed, refused, notes = _said(row)
     if refused:
         codes = ", ".join(one.split("=")[0] for one in refused.split(","))
         told += f" The scene would not take the sentence for it ({codes})."
+    shown = notes.get("shown", "")
+    if shown == "?":
+        told += " The scene took the sentence, and named no time for showing it."
+    elif shown:
+        start, end = shown.split("-")
+        told += f" The scene showed it from {start} to {end} seconds of its own picture."
     return told
 
 
@@ -2565,7 +2607,7 @@ def fate(row: Any) -> str:
     if opened_in:
         own = f"{own} {opened_in}"
     # A directed scene has acts and no buttons of a world's kind: one or the other is said.
-    did = _tapped(row) or _buttons(row)
+    did = (_tapped(row) or _buttons(row)) + _sound(row)
     if status == DONE:
         return f"{head}: played. {spent}.{own}{did}"
     if row["live_at"] is not None:
