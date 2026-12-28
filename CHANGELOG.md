@@ -10,6 +10,11 @@ the main changes are listed.
 
 ## 28 December 2026
 
+- `6486a11` A directed scene's sound has a button of its own: "Tap for sound" on a page
+  nobody has touched yet, then "Sound on" or "Sound off". After a scene, paracosm walks says
+  whether it had sound and in which seconds the scene showed the act that was tapped.
+  Reading the vendor's code for this showed an earlier note of mine was wrong: the game was
+  never silencing a scene, and the research note now says so.
 - `d0f8062` The video vendor retired the model the walked scene runs on, on 27 December, and
   the game went on offering that scene to players though it could no longer open. The game
   now notices when the vendor retires a model or says it will, tells you once with the one
