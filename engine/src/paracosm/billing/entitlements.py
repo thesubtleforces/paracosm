@@ -28,6 +28,7 @@ from paracosm.billing.grants import AS_VISITOR, TEST, Grant, Grants
 from paracosm.billing.plans import PERIOD_SECONDS, PLAN_PREFIX, Catalogue, FreeTier, Plan
 from paracosm.clock import Clock
 from paracosm.config import Config
+from paracosm.dates import stamp
 from paracosm.events import EventLog
 from paracosm.llm.costs import Ledger
 from paracosm.store.identities import Identities, Player
@@ -56,6 +57,12 @@ def day_of(moment: float) -> str:
     """A date as a person writes it: 14 January."""
     stamp = datetime.fromtimestamp(moment, tz=UTC)
     return f"{stamp.day} {stamp:%B}"
+
+
+def day_said(moment: float) -> str:
+    """A date in a line said to a player: the same words, with the moment kept beside
+    them, so that Telegram can show each reader the day by their own clock (``dates``)."""
+    return stamp(moment, "D", day_of(moment))
 
 
 def in_words(seconds: float) -> str:
@@ -374,7 +381,7 @@ class Entitlements:
                 # A day pass lists no worlds of its own: the Visitor's weekly one stands.
                 return self._weekly(player, "builds", free.builds_per_week, "allowance.builds")
             if standing.left("builds") <= 0:
-                when = day_of(standing.period_end) if standing.period_end else ""
+                when = day_said(standing.period_end) if standing.period_end else ""
                 return Refusal(
                     "allowance.builds_spent", "builds",
                     {"n": standing.allowance("builds"), "date": when},
@@ -424,7 +431,7 @@ class Entitlements:
         standing = self.standing(player)
         if standing.plan is None:
             return None
-        date = day_of(standing.period_end) if standing.period_end else ""
+        date = day_said(standing.period_end) if standing.period_end else ""
         left, allowed = standing.left("turns"), standing.allowance("turns")
         if left == 1:
             self._reached(player, "turns", standing)

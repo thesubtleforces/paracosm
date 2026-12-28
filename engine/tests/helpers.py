@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -179,6 +180,12 @@ class Bench:
                     self.pump()
                     return
         raise AssertionError(f"no button says {label!r}")
+
+
+def as_read(text: str) -> str:
+    """A chat message's words as its reader reads them: a date is Telegram's own tag in
+    what the bot sends, and a day in words on the reader's screen."""
+    return re.sub(r"</?tg-time[^>]*>", "", text)
 
 
 def make_bench(

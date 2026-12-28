@@ -33,6 +33,7 @@ from paracosm.billing.sales import (
 from paracosm.core.actions import make_callback
 from paracosm.core.jobs import MAX_ATTEMPTS, Job, RetryLater
 from paracosm.core.shop import CheckoutFailed
+from paracosm.dates import unstamped
 from paracosm.telegram.client import (
     Bot,
     TelegramError,
@@ -72,6 +73,8 @@ class Stars:
         self.recorder = recorder
 
     def _call(self, method: str, params: Mapping[str, Any], timeout: float = 15.0) -> Any:
+        # Nothing about money is set as HTML: a date in it is said in its words.
+        params = {name: unstamped(value) for name, value in params.items()}
         if self.recorder is None:
             return self.bot.client.call(method, params, timeout=timeout)
         began = time.monotonic()

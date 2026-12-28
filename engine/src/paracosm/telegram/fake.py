@@ -36,8 +36,10 @@ BUTTON_KINDS = ("callback_data", "url", "web_app", "login_url", "switch_inline_q
                 "copy_text", "callback_game", "pay", "disabled")  # fmt: skip
 _ALLOWED_TAGS = {
     "b", "strong", "i", "em", "u", "ins", "s", "strike", "del",
-    "code", "pre", "a", "blockquote", "tg-spoiler", "span", "tg-emoji",
+    "code", "pre", "a", "blockquote", "tg-spoiler", "span", "tg-emoji", "tg-time",
 }  # fmt: skip
+# A date shown in each reader's own clock (Bot API 9.5): the moment, and how to set it.
+_TIME_RE = re.compile(r'\s+unix="\d{1,12}"\s+format="(?:r|w?[dD]?[tT]?)"')
 # What a rich message's HTML may hold besides (Bot API 10.1 to 10.3): the tags the game
 # uses and their near kin, not Telegram's whole list.
 _RICH_TAGS = _ALLOWED_TAGS | {
@@ -65,6 +67,8 @@ def check_html(text: str, allowed: set[str] = _ALLOWED_TAGS) -> None:
             raise TelegramError(
                 "sendMessage", 400, "Bad Request: can't parse entities: unsupported start tag"
             )
+        if name == "tg-time" and not closing and not _TIME_RE.fullmatch(match.group(3)):
+            raise TelegramError("sendMessage", 400, "Bad Request: can't parse entities: tg-time")
         if name in _VOID_TAGS and not closing:
             pos = match.end()
             continue
@@ -547,6 +551,10 @@ class FakeTelegram:
         self, method: str, params: Mapping[str, Any] | None = None, *, timeout: float = 15.0
     ) -> Any:
         args = copy.deepcopy(dict(params or {}))
+        # The marks a date carries inside the game are never sent as they are: by now a
+        # date is Telegram's own tag, or its words. One that got this far is a fault.
+        sent = json.dumps(args, ensure_ascii=False, default=str)
+        assert not re.search("[\ue000-\ue002]", sent), f"{method}: a date's marks were sent"
         with self._cond:
             self.calls.append((method, args))
             fault = self._faults.get(method)

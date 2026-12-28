@@ -8,6 +8,7 @@ from typing import Any
 
 from paracosm import RULES_VERSION
 from paracosm.core.actions import Reply, make_callback
+from paracosm.dates import for_telegram, plain
 from paracosm.game.text import first_namings
 from paracosm.telegram.client import button, inline_keyboard, url_button
 
@@ -18,7 +19,9 @@ TOOL_KEYS = ("t:say", "t:x")
 
 
 def esc(text: str) -> str:
-    return html.escape(str(text), quote=False)
+    """Text made safe for Telegram's HTML. A date that carries its moment becomes
+    Telegram's own date, shown to each reader by their own clock (``paracosm.dates``)."""
+    return for_telegram(html.escape(str(text), quote=False))
 
 
 def told(reply: Reply) -> str:
@@ -157,7 +160,7 @@ def render_markup(reply: Reply) -> dict[str, Any] | None:
             tools.append(button(f"{choice.emoji} {choice.label}".strip(), data))
             continue
         scene_choice = choice.key.isdigit()
-        label = f"{choice.emoji} {choice.label}".strip()
+        label = plain(f"{choice.emoji} {choice.label}".strip())  # a button holds no markup
         text = f"{choice.key}  {label}" if scene_choice else label
         # The chance that it works closes the button, and is never what a long label
         # loses: the label gives way instead.

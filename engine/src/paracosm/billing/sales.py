@@ -29,7 +29,7 @@ from typing import Any
 
 from paracosm.admin.flags import Flags, Switches
 from paracosm.billing.allowances import Allowances
-from paracosm.billing.entitlements import DAYPASS, day_of
+from paracosm.billing.entitlements import DAYPASS, day_said
 from paracosm.billing.grants import Grants
 from paracosm.billing.plans import PERIOD_SECONDS, Catalogue, Plan
 from paracosm.clock import Clock
@@ -519,7 +519,7 @@ class Sales:
         if current is not None and self._rank(current.product) >= plan.rank:
             values = {
                 "name": self.catalogue.name(current.product),
-                "date": day_of(current.expires_at),
+                "date": day_said(current.expires_at),
             }
             same = current.product == product
             return Answer(False, "billing.already_have" if same else "billing.have_bigger", values)
@@ -723,7 +723,7 @@ class Sales:
         key = "billing.thanks_plan_founder" if founder else "billing.thanks_plan"
         self.tell(
             player_id, key, job_id=f"tell:paid:{charge_id}", name=plan.name, stars=stars,
-            date=day_of(paid_to), number=founder.number if founder else 0,
+            date=day_said(paid_to), number=founder.number if founder else 0,
         )  # fmt: skip
 
     def _renewed(
@@ -749,7 +749,7 @@ class Sales:
         )  # fmt: skip
         self.tell(
             sub.player_id, "billing.renewed", job_id=f"tell:paid:{charge_id}",
-            name=self.catalogue.name(sub.product), stars=sub.stars, date=day_of(paid_to),
+            name=self.catalogue.name(sub.product), stars=sub.stars, date=day_said(paid_to),
         )  # fmt: skip
 
     # -- a plan changed at the platform ----------------------------------------------------
@@ -773,7 +773,7 @@ class Sales:
         fresh = self.subscription(sub.id)
         assert fresh is not None
         self.grants.amend(sub.grant_id, expires_at=self.access_until(fresh))
-        name, date = self.catalogue.name(sub.product), day_of(sub.expires_at)
+        name, date = self.catalogue.name(sub.product), day_said(sub.expires_at)
         stamp = f"{sub.id}:{status}:{sub.expires_at:.0f}"
         if status == "cancelled":
             self.events.log("subscription.cancelled", player_id=sub.player_id,
@@ -785,7 +785,7 @@ class Sales:
             self.events.log("subscription.failed", player_id=sub.player_id,
                             product=sub.product, idem=f"sub:{stamp}")  # fmt: skip
             self.tell(sub.player_id, "billing.renewal_failed", job_id=f"tell:{stamp}",
-                      name=name, date=day_of(self.access_until(fresh)))  # fmt: skip
+                      name=name, date=day_said(self.access_until(fresh)))  # fmt: skip
         else:
             self.tell(sub.player_id, "billing.resumed", job_id=f"tell:{stamp}",
                       name=name, date=date, stars=sub.stars)  # fmt: skip
@@ -998,7 +998,7 @@ class Sales:
                     )
             if state == "ended" and was != "ended":
                 self._lock_lost(conn, player.id)
-        name, date = plan.name, day_of(expires_at)
+        name, date = plan.name, day_said(expires_at)
         stamp = f"{sub_id}:{state}:{expires_at:.0f}"
         if state == "refunded":
             self.refunded(platform, charge_id, refunded_at)
@@ -1042,7 +1042,7 @@ class Sales:
             self.events.log("subscription.failed", player_id=player.id, product=plan.id,
                             idem=f"sub:{stamp}")  # fmt: skip
             self.tell(player.id, "billing.store_renewal_failed", job_id=f"tell:{stamp}",
-                      name=name, date=day_of(until))  # fmt: skip
+                      name=name, date=day_said(until))  # fmt: skip
         elif state == "active" and was in ("cancelled", "failed"):
             self.tell(player.id, "billing.store_resumed", job_id=f"tell:{stamp}",
                       name=name, date=date)  # fmt: skip
@@ -1167,7 +1167,7 @@ class Sales:
                 self.tell(
                     sub.player_id, "billing.renews_soon",
                     job_id=f"tell:{sub.id}:remind:{sub.expires_at:.0f}", name=name,
-                    stars=sub.stars, date=day_of(sub.expires_at),
+                    stars=sub.stars, date=day_said(sub.expires_at),
                 )  # fmt: skip
                 done["reminded"] += 1
         return done

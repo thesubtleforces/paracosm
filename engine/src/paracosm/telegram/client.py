@@ -20,6 +20,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from paracosm.dates import unstamped
+
 # allowed_updates is sticky on Telegram's side, so it is sent on every poll.
 DEFAULT_ALLOWED_UPDATES: tuple[str, ...] = (
     "message",
@@ -172,7 +174,10 @@ class BotAPI:
     def call(
         self, method: str, params: Mapping[str, Any] | None = None, *, timeout: float = 15.0
     ) -> Any:
-        given = dict(params or {})
+        # A date's marks mean something to this game alone. Text set as HTML has had them
+        # made into Telegram's own date already; whatever else still holds them (a button,
+        # an invoice's words) is sent as the words.
+        given = {name: unstamped(value) for name, value in (params or {}).items()}
         if any(isinstance(value, Upload) for value in given.values()):
             body, content_type = _form(given)
         else:
@@ -336,7 +341,7 @@ class Bot:
     ) -> None:
         params: dict[str, Any] = {"callback_query_id": callback_id}
         if text:
-            params["text"] = text[:200]
+            params["text"] = unstamped(text)[:200]  # a word on a button holds no markup
             params["show_alert"] = alert
         self.client.call("answerCallbackQuery", params, timeout=8.0)
 

@@ -14,6 +14,7 @@ from paracosm import RULES_VERSION
 from paracosm.app import Services
 from paracosm.core.actions import Action, Reply, make_callback
 from paracosm.core.engine import Engine
+from paracosm.dates import plain
 from paracosm.game.models import CampaignState, load_state
 from paracosm.store.tables import TableStore
 
@@ -79,7 +80,7 @@ class TerminalDeliverer:
         if not delivery.get("shown") and reply.kind != "none":
             self.last = reply
             self.replies.append(reply)
-            self.out.write("\n" + format_reply(reply) + "\n")
+            self.out.write("\n" + plain(format_reply(reply)) + "\n")
             self.out.flush()
         return {**delivery, "shown": True}
 

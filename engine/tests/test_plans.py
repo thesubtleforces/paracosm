@@ -3,13 +3,14 @@ which budget pays."""
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from helpers import Bench, make_bench, make_router
+from helpers import Bench, as_read, make_bench, make_router
 from paracosm.admin.cli import main
 from paracosm.admin.econ import cost_of_use, full_use, load_assumptions
 from paracosm.app import OPENED_KEY, Services, build_services
@@ -548,13 +549,19 @@ def test_the_maker_picks_a_plan_to_play_as_from_their_own_chat(
 
     pilot.tap_label(MAKER, MAKER, "Resident")
     said = pilot.last(MAKER)
-    assert said.text == (
-        f"You are playing as Resident until {until}, with everything counted from now. "
-        "/plans shows what that gives. To go back sooner: /playas off."
+    # The date is Telegram's own, shown to each reader by their own clock, with the game's
+    # words for it as what an older app shows.
+    told = re.fullmatch(
+        r'You are playing as Resident until <tg-time unix="(\d+)" format="D">(.+)</tg-time>, '
+        r"with everything counted from now\. /plans shows what that gives\. "
+        r"To go back sooner: /playas off\.",
+        said.text,
     )
+    assert told is not None and told.group(2) == until
+    assert abs(int(told.group(1)) - (clock.now() + PLAY_AS_DAYS * DAY)) < 5
     assert said.buttons() == []
     pilot.say(MAKER, MAKER, "/plans")
-    card = pilot.last(MAKER).text
+    card = as_read(pilot.last(MAKER).text)
     assert "Your plan: Resident." in card and "0 of 800 turns used, 6 worlds left" in card
     assert (
         f"This is a test the maker set: Resident exactly, with nothing on top, until {until}."
@@ -565,7 +572,7 @@ def test_the_maker_picks_a_plan_to_play_as_from_their_own_chat(
 
     pilot.say(MAKER, MAKER, "/playas")
     asked = pilot.last(MAKER)
-    assert f"Just now you are playing as Resident, until {until}." in asked.text
+    assert f"Just now you are playing as Resident, until {until}." in as_read(asked.text)
     assert [b["text"] for b in asked.buttons()][-1] == "↩️ Back to my own"
     pilot.tap_label(MAKER, MAKER, "Back to my own")
     assert pilot.last(MAKER).text == "Back to your own standing."
@@ -576,13 +583,13 @@ def test_the_maker_picks_a_plan_to_play_as_from_their_own_chat(
 
     # Typed, for anyone who would sooner type; and a name there is not changes nothing.
     pilot.say(MAKER, MAKER, "/playas Visitor")
-    assert pilot.last(MAKER).text.startswith(f"You are playing as Visitor until {until}")
+    assert as_read(pilot.last(MAKER).text).startswith(f"You are playing as Visitor until {until}")
     pilot.say(MAKER, MAKER, "/playas residnt")
     asked = pilot.last(MAKER)
     assert asked.text.startswith("Play as which?") and "playing as Visitor" in asked.text
     assert svc.entitlements.standing(player(pilot, MAKER)).held is None
     pilot.say(MAKER, MAKER, "/plans")
-    card = pilot.last(MAKER).text
+    card = as_read(pilot.last(MAKER).text)
     assert "You are playing as a Visitor" in card
     assert (
         f"This is a test the maker set: Visitor exactly, with nothing on top, until {until}."

@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from paracosm.core.actions import Action, Reply
+from paracosm.dates import plain
 from paracosm.events import EventLog
 from paracosm.strings import Catalogue
 from paracosm.telegram.client import (
@@ -407,7 +408,7 @@ class TelegramDeliverer:
         callback_id = action.origin.get("callback_id")
         if callback_id and not delivery.get("acked"):
             params: dict[str, Any] = {"callback_query_id": callback_id}
-            toast = str(reply.extra.get("toast") or "")
+            toast = plain(str(reply.extra.get("toast") or ""))  # a toast holds no markup
             if toast:
                 params["text"] = toast[:200]
             try:

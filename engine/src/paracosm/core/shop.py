@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Protocol
 
-from paracosm.billing.entitlements import Refusal, Standing, day_of
+from paracosm.billing.entitlements import Refusal, Standing, day_said
 from paracosm.billing.plans import ALLOWANCES, Plan
 from paracosm.billing.sales import IN_THE_WAY, STORES, NotForSale, Order
 from paracosm.core.actions import Action, Choice, Reply
@@ -136,7 +136,7 @@ class Shop:
         test = self.svc.entitlements.playing_as(player.id)
         ends = test.expires_at if test is not None else None
         testing = (
-            [self._t("playas.testing", name=held.name if held else free.name, date=day_of(ends))]
+            [self._t("playas.testing", name=held.name if held else free.name, date=day_said(ends))]
             if ends is not None
             else []
         )
@@ -150,7 +150,7 @@ class Shop:
                 ),
                 *testing,
             ]  # fmt: skip
-        date = day_of(standing.period_end) if standing.period_end else ""
+        date = day_said(standing.period_end) if standing.period_end else ""
         lines = [self._t("plans.yours", name=held.name)]
         used = self._t(
             "plans.used", used=standing.used("turns"), turns=standing.allowance("turns"),
@@ -170,15 +170,15 @@ class Shop:
         elif sub is not None and sub.platform in STORES:
             # Bought in the app: the store renews it, and is where it is changed or stopped.
             key = "plans.renews_store" if sub.status == "active" else "plans.runs_to"
-            lines.append(self._t(key, date=day_of(sub.expires_at)))
+            lines.append(self._t(key, date=day_said(sub.expires_at)))
             lines.append(self._t("plans.manage_store"))
         elif sub is not None:
             key = "plans.renews" if sub.status == "active" else "plans.runs_to"
-            lines.append(self._t(key, date=day_of(sub.expires_at), stars=sub.stars))
+            lines.append(self._t(key, date=day_said(sub.expires_at), stars=sub.stars))
         elif standing.source == "pilot":
             lines.append(self._t("plans.pilot"))
         elif standing.grant is not None and standing.grant.expires_at is not None:
-            lines.append(self._t("plans.given", date=day_of(standing.grant.expires_at)))
+            lines.append(self._t("plans.given", date=day_said(standing.grant.expires_at)))
         founder = self.svc.sales.founder(player.id)
         if founder is not None:
             lines.append(self._t("plans.founder", number=founder.number))
@@ -272,7 +272,7 @@ class Shop:
         if plan is not None and current is not None:
             mine = svc.catalogue.plan(current.product)
             mine_rank, mine_name = (mine.rank, mine.name) if mine else (0, current.product)
-            date = day_of(current.expires_at)
+            date = day_said(current.expires_at)
             if plan.rank == mine_rank:
                 return self._notice("billing.already_have", name=mine_name, date=date)
             if plan.rank < mine_rank:
@@ -327,7 +327,7 @@ class Shop:
             return self.card(action, where="asked")
         sales.ask_stop(current.id, change_to=plan.id)
         return self._notice(
-            "plans.change_done", name=plan.name, date=day_of(current.expires_at),
+            "plans.change_done", name=plan.name, date=day_said(current.expires_at),
             current=self.svc.catalogue.name(current.product),
         )  # fmt: skip
 
@@ -341,7 +341,7 @@ class Shop:
         )
         text = self._t(
             "plans.stop_ask", name=self.svc.catalogue.name(current.product),
-            date=day_of(current.expires_at),
+            date=day_said(current.expires_at),
         )  # fmt: skip
         return TurnOutcome(Reply(kind="card", text=text, choices=choices, extra={"aside": True}))
 
@@ -353,5 +353,5 @@ class Shop:
         sales.ask_stop(current.id)
         return self._notice(
             "plans.stop_done", name=self.svc.catalogue.name(current.product),
-            date=day_of(current.expires_at),
+            date=day_said(current.expires_at),
         )  # fmt: skip

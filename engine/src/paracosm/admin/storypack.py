@@ -32,6 +32,7 @@ from urllib.parse import urlparse
 
 from paracosm import __version__
 from paracosm.app import Services
+from paracosm.dates import plain
 from paracosm.game.spine import Spine
 from paracosm.media import faces, maps
 from paracosm.net import fetch_bytes
@@ -182,6 +183,10 @@ def _move(turn: TurnRow) -> str:
 
 
 def as_read(turns: list[TurnRow]) -> str:
+    return plain(_as_read(turns))  # a file is read in the game's own words (``dates``)
+
+
+def _as_read(turns: list[TurnRow]) -> str:
     """The story as its player read it, scene by scene: the move, the roll's line, the
     scene, the line under it, and the choices it offered. Nothing here was hidden from
     them, so this is the part that can be read cold by somebody judging the story."""

@@ -29,6 +29,7 @@ from urllib.parse import parse_qs, urlparse
 from paracosm import __version__
 from paracosm.api.front import AppFrontend, Refused
 from paracosm.api.site import Page, Site
+from paracosm.dates import plain
 from paracosm.paths import SITE_DIR
 from paracosm.safety.limits import RateLimiter
 
@@ -159,7 +160,10 @@ class ApiServer:
         content_type: str = "application/json; charset=utf-8", head: bool = False,
     ) -> None:  # fmt: skip
         """``head`` answers a HEAD request: everything but the body."""
-        data = raw if raw is not None else json.dumps(body, ensure_ascii=False).encode("utf-8")
+        # The app is told a date in the game's own words: the marks a chat's date carries
+        # (``paracosm.dates``) mean nothing to it.
+        said = "" if raw is not None else plain(json.dumps(body, ensure_ascii=False))
+        data = raw if raw is not None else said.encode("utf-8")
         with contextlib.suppress(OSError):  # the app went away before it was answered
             request.send_response(status)
             request.send_header("Content-Type", content_type)

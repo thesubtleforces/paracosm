@@ -15,7 +15,7 @@ from urllib.parse import quote
 
 from paracosm.admin.health import check_health
 from paracosm.app import Services
-from paracosm.billing.entitlements import PLAY_AS_DAYS, day_of
+from paracosm.billing.entitlements import PLAY_AS_DAYS, day_said
 from paracosm.billing.sales import BILL_TELL_JOB
 from paracosm.community.board import BoardError
 from paracosm.community.desk import DESK_DELIVER_JOB, DeskItem
@@ -401,11 +401,11 @@ class TelegramFrontend:
         held = svc.entitlements.standing(me).held
         name = held.name if held is not None else free
         if test is not None and test.expires_at is not None:
-            return strings.t("playas.on", name=name, date=day_of(test.expires_at)), None
+            return strings.t("playas.on", name=name, date=day_said(test.expires_at)), None
         lines = [strings.t("playas.ask", days=f"{PLAY_AS_DAYS:g}")]
         running = svc.entitlements.playing_as(me.id)
         if running is not None and running.expires_at is not None:
-            lines.append(strings.t("playas.now", name=name, date=day_of(running.expires_at)))
+            lines.append(strings.t("playas.now", name=name, date=day_said(running.expires_at)))
         plans = sorted(svc.catalogue.plans.values(), key=lambda plan: plan.rank)
         rows = [[button(free, f"{DESK_TAP}as:visitor")]]
         rows += [[button(plan.name, f"{DESK_TAP}as:{plan.key}")] for plan in plans]
