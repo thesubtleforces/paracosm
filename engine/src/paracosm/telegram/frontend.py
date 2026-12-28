@@ -101,6 +101,7 @@ class TelegramFrontend:
             if self.recorder is not None
             else None
         )
+        deliverer.wants = services.config.tries
         engine.register(PLATFORM, deliverer)
         engine.shop.sellers[PLATFORM] = self.stars
         site = str(services.config.section("api").get("site") or "").rstrip("/")

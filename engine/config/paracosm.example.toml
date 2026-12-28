@@ -24,6 +24,10 @@ payments_enabled = false
 [telegram]
 api_base = "https://api.telegram.org"
 long_poll_seconds = 25
+# New kinds of message, built from Telegram's documentation and not yet seen on a real
+# phone. Each is "off", "maker" (only in the maker's own chat with the bot, to try it
+# there first) or "all". `paracosm try roll` sends a sample without changing anything.
+roll_drawn = "off"       # a roll as a small drawing above its scene, in a private chat
 
 [turn]
 budget_seconds = 20      # one budget per turn, covering retry and fallback together

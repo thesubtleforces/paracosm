@@ -19,6 +19,7 @@ WORKDIR /opt/paracosm
 COPY engine/config/ engine/config/
 COPY engine/prompts/ engine/prompts/
 COPY engine/strings/ engine/strings/
+COPY engine/widgets/ engine/widgets/
 COPY engine/worlds/ engine/worlds/
 COPY engine/src/ engine/src/
 # The terms and notices are sent to players from here, and the pages are served from here.

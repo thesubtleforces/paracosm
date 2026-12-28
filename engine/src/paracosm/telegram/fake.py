@@ -13,6 +13,7 @@ import hashlib
 import json
 import re
 import threading
+import zlib
 from collections import deque
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -83,6 +84,7 @@ class FakeMessage:
     deleted: bool = False
     history: list[str] = field(default_factory=list)  # earlier texts, oldest first
     media: str | None = None  # "photo:<what was sent>", "video:...", "voice:..."
+    widget: dict[str, Any] | None = None  # a drawing the message holds, with its state
 
     def buttons(self) -> list[dict[str, Any]]:
         rows = (self.reply_markup or {}).get("inline_keyboard", [])
@@ -143,6 +145,7 @@ class FakeTelegram:
         }
         self.privacy_mode = privacy_mode
         self.knows_disabled_buttons = True  # False: a Telegram from before Bot API 10.3
+        self.knows_widgets = True  # False: a Telegram from before Bot API 10.4
         self.chats: dict[int, FakeChat] = {}
         self.users: dict[int, dict[str, Any]] = {}
         self.calls: list[tuple[str, dict[str, Any]]] = []
@@ -674,6 +677,34 @@ class FakeTelegram:
         body = self._message_json(message)
         body[name] = [{"file_id": file_id}] if name == "photo" else {"file_id": file_id}
         return body
+
+    def _m_sendWidget(self, args: dict[str, Any]) -> dict[str, Any]:
+        """A message that holds a small drawing (Bot API 10.4), held to Telegram's limits."""
+        if not self.knows_widgets:
+            raise TelegramError("sendWidget", 404, "Not Found: method not found")
+        chat = self._chat_for_send(args, "sendWidget")
+        if chat.type != "private":
+            raise TelegramError("sendWidget", 400, "Bad Request: WIDGET_CHAT_INVALID")
+        html = str(args.get("html") or "")
+        packed = len(zlib.compress(html.encode("utf-8"), 9))
+        if not html or "\x00" in html:
+            raise TelegramError("sendWidget", 400, "Bad Request: INPUT_MEDIA_WIDGET_HTML_INVALID")
+        if len(html.encode("utf-8")) > 32_768 or packed > 4_096:
+            raise TelegramError("sendWidget", 400, "Bad Request: INPUT_MEDIA_WIDGET_TOO_LARGE")
+        state = {key: str(args.get(key) or "") for key in ("public_data", "chat_data")}
+        if any(len(value.encode("utf-8")) > 1_024 for value in state.values()):
+            raise TelegramError("sendWidget", 400, "Bad Request: WIDGET_DATA_TOO_LONG")
+        caption = str(args.get("caption") or "")
+        if caption and args.get("parse_mode") == "HTML":
+            check_html(caption)
+        if len(caption) > 1_024:
+            raise TelegramError("sendWidget", 400, "Bad Request: message caption is too long")
+        markup = self._check_markup(args.get("reply_markup"), "sendWidget")
+        message = self._store(
+            chat, from_bot=True, user_id=self.me["id"], text=caption, reply_markup=markup
+        )
+        message.widget = {"html": html, "height": args.get("height"), **state}
+        return {**self._message_json(message), "widget": dict(message.widget)}
 
     def _m_sendPhoto(self, args: dict[str, Any]) -> dict[str, Any]:
         return self._send_file("sendPhoto", "photo", args)

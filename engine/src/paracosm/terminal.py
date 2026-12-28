@@ -7,7 +7,7 @@ It is how the game loop is exercised in tests and how a prompt change is tried b
 from __future__ import annotations
 
 import textwrap
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any, TextIO
 
 from paracosm import RULES_VERSION
@@ -67,7 +67,10 @@ class TerminalDeliverer:
     def begin(self, action: Action, delivery: dict[str, Any]) -> dict[str, Any]:
         return dict(delivery)
 
-    def progress(self, action: Action, delivery: dict[str, Any], text: str) -> None:
+    def progress(
+        self, action: Action, delivery: dict[str, Any], text: str,
+        roll: Mapping[str, Any] | None = None,
+    ) -> None:  # fmt: skip
         return None  # the finished reply carries the dice line
 
     def finish(

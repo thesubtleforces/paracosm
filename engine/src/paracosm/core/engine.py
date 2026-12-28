@@ -1740,7 +1740,7 @@ class Engine:
         self.checkpoint("rolled")
 
         line = dice_line(res, state.settings.dice_shown)
-        revealed = self.reveal(deliverer, action, delivery, line)
+        revealed = self.reveal(deliverer, action, delivery, line, roll_numbers(res))
         clock_before = state.clock.left if state.clock else None
         apply(state, character, res)
         first_story = self._first_story(action)
@@ -1936,9 +1936,11 @@ class Engine:
         )
 
     def reveal(
-        self, deliverer: Deliverer, action: Action, delivery: dict[str, Any], line: str
-    ) -> Callable[[], None]:
+        self, deliverer: Deliverer, action: Action, delivery: dict[str, Any], line: str,
+        roll: Mapping[str, Any] | None = None,
+    ) -> Callable[[], None]:  # fmt: skip
         """Show the dice while the scene is being written, without holding the writing up.
+        ``roll`` is the same roll as numbers, for a platform that draws it.
 
         Returns a function to call before anything else is shown for this turn: it waits
         until the reveal is out of the way, so that it can never land on top of the scene.
@@ -1948,7 +1950,7 @@ class Engine:
 
         def show() -> None:
             try:
-                deliverer.progress(action, delivery, line)
+                deliverer.progress(action, delivery, line, roll)
             except Exception:  # a flourish: the scene carries the dice line either way
                 pass
 

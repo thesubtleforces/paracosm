@@ -34,6 +34,7 @@ paracosm set        every setting, and what it is here
 paracosm set <name> <value>    change one setting (the game restarts with it)
 paracosm doors open     let anyone play; paracosm doors closed takes it back
 paracosm look       the bot's own picture and the words a newcomer reads: shows them, asks once
+paracosm try roll   send yourself three sample rolls, drawn in the chat, to see on your phone
 paracosm media on      pictures, clips and voice: asks for a fal.ai key, once
 paracosm media off     pause them (starter pictures still show)
 paracosm purchases on  plans bought in the iPhone app: asks for the provider's two keys

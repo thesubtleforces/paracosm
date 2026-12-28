@@ -88,12 +88,24 @@ class Config:
     def bot_token(self) -> str | None:
         return os.environ.get("PARACOSM_BOT_TOKEN") or None
 
+    def tries(self, kind: str, chat_id: int) -> bool:
+        """Whether a new kind of Telegram message goes to this chat: to every chat where
+        its setting is "all", and to the maker's own chat alone where it is "maker"."""
+        mode = str(self.section("telegram").get(kind, "off"))
+        return mode == "all" or (mode == "maker" and chat_id == self.owner_telegram_id)
+
     def section(self, name: str) -> Mapping[str, Any]:
         value = self.raw.get(name, {})
         return value if isinstance(value, Mapping) else {}
 
     def with_home(self, home: Path) -> Config:
         return replace(self, home=home)
+
+
+# New kinds of Telegram message, each tried in the maker's own chat before anyone else
+# is sent one. What each is, is said beside its setting in config/paracosm.example.toml.
+TRIED_KINDS = ("roll_drawn",)
+TRY_MODES = ("off", "maker", "all")
 
 
 class ConfigError(ValueError):
@@ -132,6 +144,12 @@ def build_config(raw: Mapping[str, Any], *, home: Path | None = None) -> Config:
 
     owner = access.get("owner_telegram_id")
     owner_id = int(owner) if owner not in (None, 0, "") else None
+
+    for kind in TRIED_KINDS:
+        if str(telegram.get(kind, "off")) not in TRY_MODES:
+            raise ConfigError(
+                f"telegram.{kind} must be " + ", ".join(TRY_MODES[:-1]) + f" or {TRY_MODES[-1]}"
+            )
 
     pilot_walks = access.get("pilot_walks", 0)
     if (

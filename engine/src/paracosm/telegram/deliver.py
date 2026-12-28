@@ -9,7 +9,8 @@ never a missing scene and never a second copy of one.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,7 @@ from paracosm.telegram.client import (
 )
 from paracosm.telegram.render import esc, render_reply
 from paracosm.telegram.sender import PacedSender, PacingBusy
+from paracosm.telegram.widgets import roll_message
 
 _SOFT_ERRORS = (TelegramError, TelegramTimeout, TelegramUnreachable, PacingBusy)
 # How each kind of media is sent: the method, and the name of the field that carries it.
@@ -55,6 +57,9 @@ class TelegramDeliverer:
         # main Mini App, which names the table; it exists only if the bot has one.
         self.table_url = ""
         self.group_table_link: Callable[[str], str] | None = None
+        # Whether a new kind of message (a drawn roll, say) goes to a chat: the maker
+        # tries each in their own chat first. Nothing new is sent until the game says so.
+        self.wants: Callable[[str, int], bool] = lambda kind, chat_id: False
 
     # -- the deliverer interface -----------------------------------------------------------
 
@@ -103,9 +108,16 @@ class TelegramDeliverer:
                 pass  # finish() will send the reply as a fresh message instead
         return delivery
 
-    def progress(self, action: Action, delivery: dict[str, Any], text: str) -> None:
+    def progress(
+        self, action: Action, delivery: dict[str, Any], text: str,
+        roll: Mapping[str, Any] | None = None,
+    ) -> None:  # fmt: skip
         message_id = delivery.get("message_id")
         if not message_id:
+            return
+        chat_id = int(delivery["chat_id"])
+        drawn = bool(roll) and chat_id > 0 and self.wants("roll_drawn", chat_id)
+        if drawn and roll and self._draw_roll(chat_id, delivery, text, roll):
             return
         try:
             self._edit(
@@ -127,7 +139,9 @@ class TelegramDeliverer:
             if message_id:
                 self._delete(chat_id, int(message_id))
             return {**delivery, "chat_id": chat_id, "shown": True}
-        text, markup = render_reply(reply)
+        # A roll that was drawn above this scene has its line of words under the drawing.
+        said = replace(reply, dice_line="") if delivery.get("roll_drawn") else reply
+        text, markup = render_reply(said)
         if reply.kind == "scene" and markup is not None:
             # One more button under a scene: the map, the sheet and the quest log, opened
             # inside Telegram. Telegram allows a Mini App button only in a private chat with
@@ -190,6 +204,37 @@ class TelegramDeliverer:
         if reply.pin:
             self._update_pin(chat_id, reply.pin)
         return delivery
+
+    def _draw_roll(
+        self, chat_id: int, delivery: dict[str, Any], line: str, roll: Mapping[str, Any]
+    ) -> bool:
+        """Send the roll as a drawing of its own (a widget), with its line of words under
+        it. False when Telegram would not take it: the line is then put in the old way.
+
+        The drawing has to stand above its scene, and the scene is put by editing a
+        placeholder that was sent before the dice were cast. So the scene is given a new
+        place under the drawing and the old one is taken away. A second placeholder does
+        no harm, which keeps the scene itself safe to deliver again."""
+        try:
+            self.sender.call(
+                "sendWidget", {"chat_id": chat_id, **roll_message(roll, esc(line))},
+                chat_id=chat_id, attempts=1, timeout=6.0, max_wait=REVEAL_WAIT,
+            )  # fmt: skip
+        except _SOFT_ERRORS:
+            return False
+        delivery["roll_drawn"] = True
+        try:
+            place = self.sender.call(
+                "sendMessage",
+                {"chat_id": chat_id, "text": self.strings.t("system.working"),
+                 "disable_notification": True},
+                chat_id=chat_id, repeatable=True,
+            )  # fmt: skip
+        except _SOFT_ERRORS:
+            return True  # the scene goes into its first place, over the drawing
+        old, delivery["message_id"] = int(delivery["message_id"]), int(place["message_id"])
+        self._delete(chat_id, old)
+        return True
 
     def _ask_with_reply_box(
         self, action: Action, chat_id: int, text: str, reply: Reply, delivery: dict[str, Any]

@@ -1015,6 +1015,7 @@ def test_the_real_code_is_copied_without_data_tests_or_caches(tmp_path: Path) ->
     app = machine.layout.app
     assert (app / "engine" / "src" / "paracosm" / "admin" / "setup.py").is_file()
     assert (app / "engine" / "prompts").is_dir() and (app / "engine" / "worlds").is_dir()
+    assert (app / "engine" / "widgets" / "roll.html").is_file()  # what a chat draws a roll with
     assert (app / "deploy" / "paracosm.service").is_file()
     assert (app / "start.sh").is_file()
     # The terms and notices are sent to players from here, and the runbook is for the maker.

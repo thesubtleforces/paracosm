@@ -105,7 +105,10 @@ class AppDeliverer:
     def begin(self, action: Action, delivery: dict[str, Any]) -> dict[str, Any]:
         return {**delivery, "chat_id": action.origin.get("chat_id")}
 
-    def progress(self, action: Action, delivery: dict[str, Any], text: str) -> None:
+    def progress(
+        self, action: Action, delivery: dict[str, Any], text: str,
+        roll: Mapping[str, Any] | None = None,
+    ) -> None:  # fmt: skip
         with self._lock:
             self._progress[action.id] = text
 

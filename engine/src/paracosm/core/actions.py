@@ -152,8 +152,12 @@ class Deliverer(Protocol):
         """Acknowledge the action and open a place for the reply. Returns delivery notes."""
         ...
 
-    def progress(self, action: Action, delivery: dict[str, Any], text: str) -> None:
-        """Show something while the turn is being written (the dice reveal)."""
+    def progress(
+        self, action: Action, delivery: dict[str, Any], text: str,
+        roll: Mapping[str, Any] | None = None,
+    ) -> None:  # fmt: skip
+        """Show something while the turn is being written (the dice reveal). ``roll`` is
+        the same roll as numbers, for a platform that can draw it."""
         ...
 
     def finish(

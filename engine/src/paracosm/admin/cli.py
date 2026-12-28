@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import html
 import json
 import os
 import random
@@ -1943,6 +1944,40 @@ def cmd_look(args: argparse.Namespace, svc: Services) -> int:
     return set_look(client.call, svc.strings, Console(), yes=bool(args.yes))
 
 
+def cmd_try(args: argparse.Namespace, svc: Services) -> int:
+    """Send the maker a sample of a new kind of Telegram message, in their own chat with
+    the bot, to be looked at on a real phone. Nothing about the game is changed."""
+    from paracosm.telegram.client import TelegramError, TelegramTimeout, TelegramUnreachable
+    from paracosm.telegram.widgets import SAMPLE_ROLLS, roll_message
+
+    owner, token = svc.config.owner_telegram_id, svc.config.bot_token
+    if owner is None or not token:
+        print("There is no bot yet, or the game does not know which chat is yours. "
+              "`paracosm setup` puts both right.", file=sys.stderr)  # fmt: skip
+        return 2
+    client = BotAPI(token, svc.config.telegram_api_base)
+    try:
+        for roll, line in SAMPLE_ROLLS:
+            sample = roll_message(roll, html.escape(line, quote=False))
+            client.call("sendWidget", {"chat_id": int(owner), **sample}, timeout=15.0)
+    except TelegramError as exc:
+        print("Telegram would not take a drawn roll. It said: " + exc.description[:200])
+        print("Nothing is changed: rolls stay a line of words.")
+        return 1
+    except (TelegramTimeout, TelegramUnreachable):
+        print("Telegram could not be reached just now. Nothing is changed; try again.")
+        return 1
+    print(
+        "Sent three rolls to your chat with the bot: one that works, one that is close and\n"
+        "one that fails. Each draws itself once, with a tick of the phone as it lands.\n"
+        "Nothing is changed. If you want them:\n"
+        "  paracosm set telegram.roll_drawn maker   every roll drawn, in your own chat alone\n"
+        "  paracosm set telegram.roll_drawn all     in every private chat\n"
+        "  paracosm set telegram.roll_drawn off     back to a line of words"
+    )
+    return 0
+
+
 def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
     """Scenes to step into: give the game the video vendor's key, open or close them, see
     how they stand beside the vendor's own count, and open one yourself."""
@@ -2871,6 +2906,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     look_cmd.add_argument("--yes", action="store_true", help="set them without being asked")
     look_cmd.set_defaults(func=cmd_look)
+
+    try_cmd = sub.add_parser(
+        "try", help="send yourself a sample of a new kind of Telegram message, to see it"
+    )
+    try_cmd.add_argument("what", choices=["roll"], help="roll: a roll, drawn in the chat")
+    try_cmd.set_defaults(func=cmd_try)
 
     walks_cmd = sub.add_parser(
         "walks", help="scenes to step into: set up, open, close, how they stand, try one"
