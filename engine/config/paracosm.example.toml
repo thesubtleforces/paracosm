@@ -28,6 +28,10 @@ long_poll_seconds = 25
 # phone. Each is "off", "maker" (only in the maker's own chat with the bot, to try it
 # there first) or "all". `paracosm try roll` sends a sample without changing anything.
 roll_drawn = "off"       # a roll as a small drawing above its scene, in a private chat
+# At a table, a player's own questions (their sheet, the help, a report of a scene, the
+# terms, the privacy note) are asked and answered where only they can see. After changing
+# this, `paracosm doctor --live --fix` sets the table's command menu to match.
+private_answers = true
 
 [turn]
 budget_seconds = 20      # one budget per turn, covering retry and fallback together

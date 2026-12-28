@@ -145,6 +145,7 @@ def build_config(raw: Mapping[str, Any], *, home: Path | None = None) -> Config:
     owner = access.get("owner_telegram_id")
     owner_id = int(owner) if owner not in (None, 0, "") else None
 
+    _as_bool(telegram.get("private_answers", True), "telegram.private_answers")
     for kind in TRIED_KINDS:
         if str(telegram.get(kind, "off")) not in TRY_MODES:
             raise ConfigError(

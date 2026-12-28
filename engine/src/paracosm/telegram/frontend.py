@@ -563,6 +563,8 @@ class TelegramFrontend:
             origin["callback_id"] = routed.data["callback_id"]
         if routed.data.get("message_id") is not None:
             origin["message_id"] = routed.data["message_id"]
+        if routed.data.get("ephemeral"):
+            origin["ephemeral"] = int(routed.data["ephemeral"])
         parsed = parse_callback(str(routed.data.get("data") or ""))
         if parsed is not None and parsed[2].isdigit() and routed.data.get("tapped"):
             # One of a scene's own choices: the scene keeps it, greyed, when it loses the rest.

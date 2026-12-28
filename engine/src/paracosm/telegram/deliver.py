@@ -83,6 +83,10 @@ class TelegramDeliverer:
             except _SOFT_ERRORS:
                 pass  # the tap is still handled; only the spinner on the button lingers
             delivery["acked"] = True
+        if action.origin.get("ephemeral"):
+            # Asked where only the asker could see it: answered the same way, in one
+            # message. Nothing is sent now, so there is no placeholder for a table to see.
+            return delivery
         if not delivery.get("message_id"):
             params: dict[str, Any] = {
                 "chat_id": chat_id,
@@ -134,6 +138,10 @@ class TelegramDeliverer:
         if delivery.get("quiet"):
             return self._finish_quiet(action, chat_id, delivery, reply)
         message_id = delivery.get("message_id")
+        if action.origin.get("ephemeral") and not message_id:
+            private = self._finish_private(action, chat_id, delivery, reply)
+            if private is not None:
+                return private
         if reply.kind == "none":
             # Nothing to show after all: take the placeholder away again.
             if message_id:
@@ -204,6 +212,47 @@ class TelegramDeliverer:
         if reply.pin:
             self._update_pin(chat_id, reply.pin)
         return delivery
+
+    def _finish_private(
+        self, action: Action, chat_id: int, delivery: dict[str, Any], reply: Reply
+    ) -> dict[str, Any] | None:
+        """Answer one member of a table where only they can see it (an "ephemeral"
+        message, Bot API 10.2): a command Telegram showed to nobody else, or a button
+        under such an answer. None when it cannot be done that way, and the answer then
+        goes out in front of the table, as it used to.
+
+        Telegram lets a bot do this only as a reply to what that member has just done,
+        within fifteen seconds. Nothing else at the table is touched: the scene keeps its
+        buttons, and nothing is pinned."""
+        if reply.kind == "none":
+            return {**delivery, "chat_id": chat_id, "shown": True}
+        if reply.extra.get("force_reply"):
+            return None  # a question needs a reply box, and a reply box is the table's
+        text, markup = render_reply(reply)
+        params: dict[str, Any] = {
+            "chat_id": chat_id,
+            "text": text,
+            "parse_mode": "HTML",
+            "link_preview_options": {"is_disabled": True},
+        }
+        if markup is not None:
+            params["reply_markup"] = markup
+        callback_id = action.origin.get("callback_id")
+        if callback_id:
+            params["ephemeral_message_parameters"] = {"callback_query_id": callback_id}
+        else:
+            params["ephemeral_message_parameters"] = {
+                "receiver_user_id": int(action.origin["user_id"])
+            }
+            params["reply_parameters"] = {"ephemeral_message_id": int(action.origin["ephemeral"])}
+        try:
+            self.sender.call("sendMessage", params, chat_id=chat_id)
+        except TelegramError as exc:
+            return {**delivery, "undeliverable": True} if exc.blocked_by_user else None
+        return {
+            **delivery, "chat_id": chat_id, "shown": True, "private": True,
+            "shown_at": self.sender.clock.now(),
+        }  # fmt: skip
 
     def _draw_roll(
         self, chat_id: int, delivery: dict[str, Any], line: str, roll: Mapping[str, Any]

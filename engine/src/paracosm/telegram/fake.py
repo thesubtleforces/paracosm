@@ -85,6 +85,7 @@ class FakeMessage:
     history: list[str] = field(default_factory=list)  # earlier texts, oldest first
     media: str | None = None  # "photo:<what was sent>", "video:...", "voice:..."
     widget: dict[str, Any] | None = None  # a drawing the message holds, with its state
+    only_for: int | None = None  # an "ephemeral" message: the one member who is shown it
 
     def buttons(self) -> list[dict[str, Any]]:
         rows = (self.reply_markup or {}).get("inline_keyboard", [])
@@ -146,6 +147,8 @@ class FakeTelegram:
         self.privacy_mode = privacy_mode
         self.knows_disabled_buttons = True  # False: a Telegram from before Bot API 10.3
         self.knows_widgets = True  # False: a Telegram from before Bot API 10.4
+        self.knows_ephemeral = True  # False: a Telegram from before Bot API 10.2
+        self._tapped_at: dict[str, tuple[int, float]] = {}  # callback id -> who, when
         self.chats: dict[int, FakeChat] = {}
         self.users: dict[int, dict[str, Any]] = {}
         self.calls: list[tuple[str, dict[str, Any]]] = []
@@ -213,12 +216,18 @@ class FakeTelegram:
         reply_to: int | None = None,
         force: bool = False,
         extra: Mapping[str, Any] | None = None,
+        ephemeral: bool = False,
     ) -> dict[str, Any] | None:
-        """A person sends a message. Returns the update, or None if privacy mode hid it."""
+        """A person sends a message. Returns the update, or None if privacy mode hid it.
+        ``ephemeral``: a command the group's menu marks as its sender's own, which their
+        app sends so that nobody else at the table is shown it."""
         with self._cond:
             chat = self._chat(chat_id)
             user = self._user(user_id)
             msg = self._store(chat, from_bot=False, user_id=user_id, text=text, reply_to=reply_to)
+            if ephemeral:
+                msg.only_for = user_id
+                extra = {**(extra or {}), "ephemeral_message_id": msg.message_id}
             if chat.type != "private" and self.privacy_mode and not force:
                 replied = chat.messages.get(reply_to) if reply_to else None
                 addressed = text.startswith("/") or bool(replied and replied.from_bot)
@@ -266,8 +275,10 @@ class FakeTelegram:
             chat = self._chat(chat_id)
             user = self._user(user_id)
             message = chat.messages[message_id]
+            assert message.only_for in (None, user_id), "nobody else is shown that message"
             callback_id = f"cb{self._next_callback_id}"
             self._next_callback_id += 1
+            self._tapped_at[callback_id] = (user_id, self.clock.now())
             return self._push(
                 {
                     "callback_query": {
@@ -482,7 +493,7 @@ class FakeTelegram:
             return [
                 m
                 for m in sorted(chat.messages.values(), key=lambda m: m.message_id)
-                if m.from_bot and not m.deleted
+                if m.from_bot and not m.deleted and m.only_for is None
             ]
 
     def texts(self, chat_id: int) -> list[str]:
@@ -569,11 +580,48 @@ class FakeTelegram:
         text = self._check_text(args, "sendMessage")
         markup = self._check_markup(args.get("reply_markup"), "sendMessage")
         reply_to = (args.get("reply_parameters") or {}).get("message_id")
+        only_for = self._ephemeral_receiver(chat, args)
         message = self._store(
             chat, from_bot=True, user_id=self.me["id"], text=text, reply_markup=markup,
             reply_to=reply_to,
         )  # fmt: skip
+        message.only_for = only_for
         return self._message_json(message)
+
+    def _ephemeral_receiver(self, chat: FakeChat, args: dict[str, Any]) -> int | None:
+        """Who alone is shown a message sent with ``ephemeral_message_parameters`` (Bot
+        API 10.2 to 10.4), held to Telegram's rule: only as a reply to what that member
+        has just done, a button pressed or an ephemeral message sent, within 15 seconds."""
+        asked = args.get("ephemeral_message_parameters")
+        if not asked:
+            return None
+        late = TelegramError("sendMessage", 400, "Bad Request: EPHEMERAL_MESSAGE_EXPIRED")
+        if not self.knows_ephemeral:
+            raise TelegramError("sendMessage", 400, "Bad Request: unsupported parameter")
+        now = self.clock.now()
+        if asked.get("callback_query_id") and asked.get("receiver_user_id") is None:
+            who, when = self._tapped_at.get(str(asked["callback_query_id"]), (0, -1e9))
+            if now - when > 15:
+                raise late
+            return who
+        receiver = int(asked.get("receiver_user_id") or 0)
+        answered = (args.get("reply_parameters") or {}).get("ephemeral_message_id")
+        asked_in = chat.messages.get(int(answered or 0))
+        if asked_in is None or asked_in.only_for != receiver or asked_in.from_bot:
+            raise TelegramError("sendMessage", 400, "Bad Request: EPHEMERAL_MESSAGE_INVALID")
+        if now - asked_in.date > 15:
+            raise late
+        return receiver
+
+    def private_messages(self, chat_id: int, user_id: int) -> list[FakeMessage]:
+        """What the bot has shown this one member of a chat and nobody else."""
+        with self._lock:
+            chat = self.chats.get(chat_id)
+            found = chat.messages.values() if chat else ()
+            return [
+                m for m in sorted(found, key=lambda m: m.message_id)
+                if m.from_bot and not m.deleted and m.only_for == user_id
+            ]  # fmt: skip
 
     def _m_editMessageText(self, args: dict[str, Any]) -> dict[str, Any]:
         chat = self._chat_for_send(args, "editMessageText")
@@ -749,7 +797,11 @@ class FakeTelegram:
 
     def _m_setMyCommands(self, args: dict[str, Any]) -> bool:
         scope = str((args.get("scope") or {}).get("type", "default"))
-        self.commands[scope] = list(args.get("commands") or [])
+        commands = [dict(command) for command in args.get("commands") or []]
+        if not self.knows_ephemeral:
+            for command in commands:  # a field an older Telegram does not know is dropped
+                command.pop("is_ephemeral", None)
+        self.commands[scope] = commands
         return True
 
     # -- what a bot says of itself: its picture and its two texts ------------------------------
@@ -985,6 +1037,10 @@ class FakeTelegram:
             out["text"] = message.text
         if message.reply_markup:
             out["reply_markup"] = message.reply_markup
+        if message.only_for is not None:
+            out["ephemeral_message_id"] = message.message_id
+            if message.from_bot:
+                out["receiver_user"] = dict(self.users[message.only_for])
         return out
 
     def _push(self, body: dict[str, Any]) -> dict[str, Any]:

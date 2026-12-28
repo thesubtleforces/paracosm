@@ -119,6 +119,8 @@ def _route_callback(update_id: int, query: Mapping[str, Any], update: Mapping[st
             "data": str(query.get("data", "")),
             "message_id": message.get("message_id"),
             "tapped": _tapped(message, str(query.get("data", ""))),
+            # A button under an answer only this player was shown (Bot API 10.2).
+            "ephemeral": message.get("ephemeral_message_id"),
         },
         raw=update,
     )
@@ -230,8 +232,11 @@ def _route_message(
             "action",
             action_kind="command",
             text=args[:MAX_TEXT_IN],
-            data={"name": name, "message_id": message_id},
-        )
+            # A command Telegram showed to nobody else at the table: its answer is for
+            # the one who sent it.
+            data={"name": name, "message_id": message_id,
+                  "ephemeral": message.get("ephemeral_message_id")},
+        )  # fmt: skip
 
     if chat_type == "group" and not is_reply_to_bot:
         return make("drop", "unaddressed")

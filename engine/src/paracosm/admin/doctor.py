@@ -83,6 +83,10 @@ OWN_SETTINGS: tuple[tuple[str, bool], ...] = (
     ("has_topics_enabled", False),
 )
 FIX = "`paracosm doctor --live --fix`"
+# At a table these are a player's own. Telegram can show such a command, and its answer,
+# to the one who sent it and to nobody else ("ephemeral" commands, Bot API 10.2). Which
+# they are was the owner's choice (Review 13): what a table shares stays in front of it.
+PRIVATE_AT_A_TABLE = ("sheet", "report", "help", "terms", "privacy")
 GROUP_COMMANDS: tuple[tuple[str, str], ...] = (
     ("start", "Open the shelf of stories for this table"),
     ("join", "Take a seat"),
@@ -830,13 +834,22 @@ class Doctor:
             ("all_group_chats", GROUP_COMMANDS),
         )
         stale = []
+        telegram = self.svc.config.section("telegram")
+        private = PRIVATE_AT_A_TABLE if telegram.get("private_answers", True) else ()
         for scope, wanted in scopes:
-            want = [{"command": name, "description": text} for name, text in wanted]
+            want = menu(wanted, private if scope == "all_group_chats" else ())
+            # Telegram may not say back which commands it was told are private, so for
+            # those the game goes by its own note of the menu it last set.
+            note, marked = f"telegram:menu:{scope}", json.dumps(want, sort_keys=True)
             try:
                 have = self.bot_call("getMyCommands", {"scope": {"type": scope}})
-                if have != want and fix:
+                same = have == want or (
+                    _unmarked(have) == _unmarked(want) and self.svc.db.kv_get(note) == marked
+                )
+                if not same and fix:
                     self.bot_call("setMyCommands", {"scope": {"type": scope}, "commands": want})
-                elif have != want:
+                    self.svc.db.kv_set(note, marked)
+                elif not same:
                     stale.append(scope)
             except Exception:
                 stale.append(scope)
@@ -864,6 +877,26 @@ class Doctor:
             step()
         self.bot(fix)
         return self.checks
+
+
+def menu(commands: Sequence[tuple[str, str]], private: Sequence[str] = ()) -> list[dict[str, Any]]:
+    """A command menu as Telegram is given it, with the commands that are for their
+    sender alone marked so."""
+    return [
+        {
+            "command": name,
+            "description": text,
+            **({"is_ephemeral": True} if name in private else {}),
+        }
+        for name, text in commands
+    ]
+
+
+def _unmarked(commands: Any) -> list[tuple[str, str]]:
+    """A menu's names and descriptions, whatever else Telegram says of each command."""
+    if not isinstance(commands, list):
+        return []
+    return [(str(c.get("command")), str(c.get("description"))) for c in commands]
 
 
 def render(checks: Sequence[Check]) -> str:
