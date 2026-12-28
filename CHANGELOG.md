@@ -10,6 +10,10 @@ the main changes are listed.
 
 ## 28 December 2026
 
+- `3951f69` Where the game says a date in a chat (a plan that renews, a period that starts
+  afresh), each reader now sees the day by their own clock and in their own language. Until
+  now every date was said by one clock for everyone, which could be a day out for a reader
+  far from it. The app says dates as it did.
 - `5e7bd57` A scene in a private chat can now be one message under its own picture, as the
   app shows it: the place as a heading, the words, where the story stands, the buttons, and
   the picture put over all of it when it is drawn. It is switched off. paracosm try scene
