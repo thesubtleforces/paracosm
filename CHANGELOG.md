@@ -10,6 +10,11 @@ the main changes are listed.
 
 ## 29 December 2026
 
+- `d1ba65a` Trying a scene is cheaper from the second time on. The vendor keeps the place it
+  builds for a scene, and a later start of the same scene opens it with nothing built: your
+  own test scene on every try after the first (about a dollar and a half less each), and a
+  player's scene when its first start came to nothing. paracosm walks says when a try did.
+  To have every start build afresh: paracosm set scenes.keep_places false.
 - `164d95e` If the woman in a directed scene does not wait for your tap, one command has the
   model's own pause hold the moment instead: paracosm set scenes.hold pause. The picture
   then stands still a few seconds after it opens and goes on at the tap, and paracosm walks
