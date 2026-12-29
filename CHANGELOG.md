@@ -10,6 +10,12 @@ the main changes are listed.
 
 ## 29 December 2026
 
+- `01ab6f0` A roll can have a small bar under its words, the one you chose to have while
+  Telegram refuses the drawn roll: the die's twenty faces in a row, pale where it fails,
+  dark where it works, solid where it fell. paracosm try roll sends three samples to your
+  own chat with the bot (and then tries the drawing again, and says how that stands).
+  Nothing changes for players until you say: paracosm set telegram.roll_bar maker puts it
+  under every roll in your own chat alone, all in every private chat. A table has none.
 - `f020a07` Three things from reading the rest of the scene vendors' pages. With paracosm
   set scenes.hold pause, a tap now lets the paused scene go on first and tells it its
   sentence once it is running, and not within three seconds of the pause: that is how the
