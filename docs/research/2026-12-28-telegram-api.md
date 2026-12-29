@@ -52,6 +52,27 @@ is, and that nothing is wrong with the bot. It costs nothing to run again anothe
 The lesson kept: a thing built from a vendor's pages alone is searched for by its
 method's name in the vendor's own tracker before it is offered, not after.
 
+**Review 15, the same day: a bar in the roll's line meanwhile.** Asked what should stand
+in the drawing's place while Telegram refuses it, the owner chose "A bar in the line":
+the die's twenty faces in ordinary characters under the roll's words, the same idea as
+the bar the app draws. The other choices were to leave the roll as words, or a small
+picture of each roll sent as a photograph.
+
+```
+🎲 Read the scratches on the brass: needed 9, rolled 16. It works.
+░░░░░▒▒▒▓▓▓▓▓▓▓█▓▓▓▓
+```
+
+| | |
+| --- | --- |
+| What it is | A pale character for each face that fails, a middle one for each that works at a cost, a dark one for each that works, and a solid one where the die fell. Twenty characters every phone has, sent as ordinary text: nothing Telegram can refuse a bot |
+| Where it stands | Under the roll's words, upright, in the line a chat shows while the scene is being written and in the scene itself, set plain or as one rich message |
+| Who is sent it | Nobody, as the game ships. `paracosm try roll` sends three samples to the maker's own chat and changes nothing. `paracosm set telegram.roll_bar maker` then puts it under every roll in the maker's own chat alone, `all` in every private chat, `off` takes it away |
+| A table | Has none. Its rolls are several to a round |
+| Beside the drawn roll | Where both are asked for and Telegram takes a drawing, the drawing stands in place of the words and the bar. Where it refuses, as now, the roll is said in words with its bar |
+| Its explanation | One sentence, added to what the Game Master says of a player's first roll, and only where there is a bar: "The bar under a roll is the die's twenty faces: the pale ones fail, the dark ones work, and the solid one is where it fell." A draft, like every new line to players |
+| Not known | How the four characters look in each Telegram app and each phone's own type. That is what the three samples are for |
+
 ## The versions, newest first
 
 | Version | Date | What it added, in brief |

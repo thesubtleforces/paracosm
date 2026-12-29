@@ -35,12 +35,42 @@ def told(reply: Reply) -> str:
     return text
 
 
-def render_text(reply: Reply) -> str:
+# A roll's bar: the die's twenty faces in a row, in characters every phone has. A pale
+# one is a face that fails, a middle one a face that works at a cost, a dark one a face
+# that works, and the solid one is where the die fell. It is the app's bar of a roll
+# (app/src/components/roll-bar.tsx), for a chat, where Telegram takes no drawing from a
+# bot for now (telegram/widgets.py).
+BAR_FAILS, BAR_CLOSE, BAR_CLEAN, BAR_LANDED = "░", "▒", "▓", "█"
+
+
+def roll_bar(roll: Any) -> str:
+    """A roll as a bar of twenty characters, from its numbers. Nothing, for anything that
+    is not a roll's numbers: a bar is drawn from what was rolled or not at all."""
+    try:
+        needed, works_from, rolled = (int(roll[key]) for key in ("needed", "works_from", "rolled"))
+    except (KeyError, TypeError, ValueError):
+        return ""
+    if not 1 <= rolled <= 20:
+        return ""
+
+    def cell(face: int) -> str:
+        if face == rolled:
+            return BAR_LANDED
+        if face >= needed:
+            return BAR_CLEAN
+        return BAR_CLOSE if face >= works_from else BAR_FAILS
+
+    return "".join(cell(face) for face in range(1, 21))
+
+
+def render_text(reply: Reply, bar: bool = False) -> str:
+    """A reply as a chat's message. ``bar`` puts a roll's bar under its line of words."""
     parts: list[str] = []
     extra = reply.extra
     if reply.kind in ("scene", "ending"):
         if reply.dice_line:
-            parts.append(f"<i>{esc(reply.dice_line)}</i>")
+            drawn = roll_bar(extra.get("roll")) if bar else ""
+            parts.append(f"<i>{esc(reply.dice_line)}</i>" + (f"\n{drawn}" if drawn else ""))
         closes = reply.kind == "ending" and bool(extra.get("mark"))
         if reply.kind == "ending" and extra.get("title") and not closes:
             parts.append(f"<b>{esc(extra['title'])}</b>")  # an ending written by an older version
@@ -88,7 +118,7 @@ PICTURE = "scene"
 PICTURE_BLOCK = f'<figure><img src="tg://photo?id={PICTURE}"/></figure>'
 
 
-def render_rich(reply: Reply) -> str:
+def render_rich(reply: Reply, bar: bool = False) -> str:
     """A scene or an ending as a rich message (Bot API 10.1): the place as a heading, the
     telling in paragraphs, and where the story stands as the message's footer. The same
     words as ``render_text`` and in the same order; only how they are set differs. A
@@ -96,6 +126,9 @@ def render_rich(reply: Reply) -> str:
     extra, parts = reply.extra, []
     if reply.dice_line:
         parts.append(f"<p><i>{esc(reply.dice_line)}</i></p>")
+        drawn = roll_bar(extra.get("roll")) if bar else ""
+        if drawn:
+            parts.append(f"<p>{drawn}</p>")
     closes = reply.kind == "ending" and bool(extra.get("mark"))
     if extra.get("premise"):
         if extra.get("title"):
@@ -178,5 +211,5 @@ def render_markup(reply: Reply) -> dict[str, Any] | None:
     return inline_keyboard(rows)
 
 
-def render_reply(reply: Reply) -> tuple[str, dict[str, Any] | None]:
-    return render_text(reply), render_markup(reply)
+def render_reply(reply: Reply, bar: bool = False) -> tuple[str, dict[str, Any] | None]:
+    return render_text(reply, bar), render_markup(reply)

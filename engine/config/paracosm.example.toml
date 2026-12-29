@@ -28,6 +28,7 @@ long_poll_seconds = 25
 # phone. Each is "off", "maker" (only in the maker's own chat with the bot, to try it
 # there first) or "all". `paracosm try roll` sends a sample without changing anything.
 roll_drawn = "off"       # a roll as a small drawing above its scene, in a private chat
+roll_bar = "off"         # a small bar under a roll's words, in a private chat: the die's faces
 rich_scenes = "off"      # a scene as one message under its picture, in a private chat
 live_endings = "off"     # an ending's clip put into its picture: one photo that moves
 # At a table, a player's own questions (their sheet, the help, a report of a scene, the

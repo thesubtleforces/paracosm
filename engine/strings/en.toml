@@ -354,6 +354,8 @@ continue_locked = "Continuing a story is not open yet."
 tap = "Tap one. Or tell me what you'd rather do. The menu is a courtesy, never a cage."
 type = "You can say it your own way, too. Try typing: {suggestion}"
 dice = "The number on a choice is your chance that it works. The die is real, I set what you needed before it left my hand, and I do not fudge. ROLLS shows every one."
+# Said with it, where a roll has its bar under its words (telegram.roll_bar). A draft.
+bar = "The bar under a roll is the die's twenty faces: the pale ones fail, the dark ones work, and the solid one is where it fell."
 # The first time something typed is done with no roll. "Typed moves worked with no dice
 # roll: intended?" (the private test). It is, and now it says so, once.
 no_roll = "No dice for that one. I only roll when something is at risk."

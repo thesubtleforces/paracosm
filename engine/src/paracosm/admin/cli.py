@@ -1971,6 +1971,7 @@ def cmd_try(args: argparse.Namespace, svc: Services) -> int:
     """Send the maker a sample of a new kind of Telegram message, in their own chat with
     the bot, to be looked at on a real phone. Nothing about the game is changed."""
     from paracosm.telegram.client import TelegramError, TelegramTimeout, TelegramUnreachable
+    from paracosm.telegram.render import roll_bar
     from paracosm.telegram.widgets import SAMPLE_ROLLS, SWITCHED_OFF, roll_message
 
     owner, token = svc.config.owner_telegram_id, svc.config.bot_token
@@ -1981,6 +1982,32 @@ def cmd_try(args: argparse.Namespace, svc: Services) -> int:
     client = BotAPI(token, svc.config.telegram_api_base)
     if args.what == "scene":
         return _try_scene(svc, client, int(owner))
+    # First the roll with a bar under its words: ordinary characters, which Telegram takes
+    # from any bot. Then the roll as a drawing, which it may not (telegram/widgets.py).
+    try:
+        for roll, line in SAMPLE_ROLLS:
+            text = f"<i>{html.escape(line, quote=False)}</i>\n{roll_bar(roll)}"
+            client.call(
+                "sendMessage",
+                {"chat_id": int(owner), "text": text, "parse_mode": "HTML"},
+                timeout=15.0,
+            )
+    except TelegramError as exc:
+        print("Telegram would not take a roll with a bar. It said: " + exc.description[:200])
+        print("Nothing is changed.")
+        return 1
+    except (TelegramTimeout, TelegramUnreachable):
+        print("Telegram could not be reached just now. Nothing is changed; try again.")
+        return 1
+    print(
+        "Sent three rolls to your chat with the bot, each with a bar under its words: one that\n"
+        "works, one that is close and one that fails. The bar is the die's twenty faces: the\n"
+        "pale ones fail, the middle ones work at a cost, the dark ones work, and the solid one\n"
+        "is where the die fell. Nothing is changed. If you want it under every roll:\n"
+        "  paracosm set telegram.roll_bar maker   in your own chat alone\n"
+        "  paracosm set telegram.roll_bar all     in every private chat\n"
+        "  paracosm set telegram.roll_bar off     as it is now\n"
+    )
     try:
         for roll, line in SAMPLE_ROLLS:
             sample = roll_message(roll, html.escape(line, quote=False))
@@ -1988,26 +2015,22 @@ def cmd_try(args: argparse.Namespace, svc: Services) -> int:
     except TelegramError as exc:
         if SWITCHED_OFF in exc.description:
             print(
-                "Telegram is not taking a drawn roll from any ordinary bot at the moment. It "
-                "switched them\noff for every bot on 13 November 2026 and has not said when "
-                "they come back. Nothing is\nwrong with your bot, and there is nothing to "
-                "apply for or to set."
+                "The roll as a drawing is still not to be had. Telegram is not taking one from "
+                "any ordinary\nbot at the moment: it switched them off for every bot on 13 "
+                "November 2026 and has not\nsaid when they come back. Nothing is wrong with "
+                "your bot, and there is nothing to apply\nfor or to set. This command tries "
+                "it each time it is run, and says so when Telegram\ntakes it."
             )
-            print(
-                "Nothing is changed: rolls stay a line of words. To see whether Telegram "
-                "takes them again,\nrun this once more another week: paracosm try roll"
-            )
-            return 1
-        print("Telegram would not take a drawn roll. It said: " + exc.description[:200])
-        print("Nothing is changed: rolls stay a line of words.")
-        return 1
+            return 0
+        print("Telegram would not take a roll as a drawing. It said: " + exc.description[:200])
+        return 0
     except (TelegramTimeout, TelegramUnreachable):
-        print("Telegram could not be reached just now. Nothing is changed; try again.")
-        return 1
+        print("Telegram could not be reached for the roll as a drawing. Try again for that.")
+        return 0
     print(
-        "Sent three rolls to your chat with the bot: one that works, one that is close and\n"
-        "one that fails. Each draws itself once, with a tick of the phone as it lands.\n"
-        "Nothing is changed. If you want them:\n"
+        "Telegram took the roll as a drawing too: three more are in your chat. Each draws\n"
+        "itself once, with a tick of the phone as it lands. If you want them in place of the\n"
+        "words and the bar:\n"
         "  paracosm set telegram.roll_drawn maker   every roll drawn, in your own chat alone\n"
         "  paracosm set telegram.roll_drawn all     in every private chat\n"
         "  paracosm set telegram.roll_drawn off     back to a line of words"

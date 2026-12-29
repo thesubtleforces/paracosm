@@ -26,7 +26,14 @@ from paracosm.telegram.client import (
     disabled_button,
     inline_keyboard,
 )
-from paracosm.telegram.render import PICTURE, PICTURE_BLOCK, esc, render_reply, render_rich
+from paracosm.telegram.render import (
+    PICTURE,
+    PICTURE_BLOCK,
+    esc,
+    render_reply,
+    render_rich,
+    roll_bar,
+)
 from paracosm.telegram.sender import PacedSender, PacingBusy
 from paracosm.telegram.widgets import roll_message
 
@@ -144,9 +151,12 @@ class TelegramDeliverer:
         drawn = bool(roll) and chat_id > 0 and self.wants("roll_drawn", chat_id)
         if drawn and roll and self._draw_roll(chat_id, delivery, text, roll):
             return
+        # A roll's bar stands under its words, where the chat is one that is sent it.
+        bar = roll_bar(roll) if self._barred(chat_id) else ""
         try:
             self._edit(
-                int(delivery["chat_id"]), int(message_id), f"<i>{esc(text)}</i>", None,
+                int(delivery["chat_id"]), int(message_id),
+                f"<i>{esc(text)}</i>" + (f"\n{bar}" if bar else ""), None,
                 max_wait=REVEAL_WAIT,
             )  # fmt: skip
         except _SOFT_ERRORS:
@@ -170,7 +180,11 @@ class TelegramDeliverer:
             return {**delivery, "chat_id": chat_id, "shown": True}
         # A roll that was drawn above this scene has its line of words under the drawing.
         said = replace(reply, dice_line="") if delivery.get("roll_drawn") else reply
-        text, markup = render_reply(said)
+        barred = self._barred(chat_id) and bool(said.dice_line and roll_bar(said.extra.get("roll")))
+        if barred and said.hint == self.strings.t("hint.dice"):
+            # The first roll explains itself, once: its bar is explained with it.
+            said = replace(said, hint=f"{said.hint} {self.strings.t('hint.bar')}")
+        text, markup = render_reply(said, barred)
         if reply.kind == "scene" and markup is not None:
             # One more button under a scene: the map, the sheet and the quest log, opened
             # inside Telegram. Telegram allows a Mini App button only in a private chat with
@@ -190,7 +204,7 @@ class TelegramDeliverer:
         rich = False
         wanted = chat_id > 0 and reply.kind in ("scene", "ending")
         if message_id and wanted and self.wants("rich_scenes", chat_id):
-            rich = self._put_rich(chat_id, int(message_id), render_rich(said), markup)
+            rich = self._put_rich(chat_id, int(message_id), render_rich(said, barred), markup)
         if message_id and not rich:
             try:
                 self._edit(chat_id, int(message_id), text, markup)
@@ -376,6 +390,11 @@ class TelegramDeliverer:
             **delivery, "chat_id": chat_id, "shown": True, "private": True,
             "shown_at": self.sender.clock.now(),
         }  # fmt: skip
+
+    def _barred(self, chat_id: int) -> bool:
+        """Whether a roll in this chat has its bar under its words: a chat of one, where
+        the game's maker has asked for it. A table's rolls are several to a round."""
+        return chat_id > 0 and self.wants("roll_bar", chat_id)
 
     def _draw_roll(
         self, chat_id: int, delivery: dict[str, Any], line: str, roll: Mapping[str, Any]

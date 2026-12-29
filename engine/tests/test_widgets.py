@@ -11,15 +11,16 @@ from typing import Any
 import pytest
 
 from helpers import Bench, FixedDice, make_bench
-from paracosm.admin import cli
+from paracosm.admin import cli, settings
 from paracosm.app import Services
 from paracosm.clock import FakeClock
 from paracosm.config import ConfigError, build_config
-from paracosm.core.actions import Action
+from paracosm.core.actions import Action, Reply
 from paracosm.strings import Catalogue
 from paracosm.telegram.client import Bot, TelegramError
 from paracosm.telegram.deliver import TelegramDeliverer
 from paracosm.telegram.fake import FakeTelegram
+from paracosm.telegram.render import render_rich, render_text, roll_bar
 from paracosm.telegram.sender import PacedSender
 from paracosm.telegram.widgets import (
     MAX_HTML,
@@ -36,6 +37,8 @@ from test_party import begin, press, seat_users, table_library
 
 ALICE, BOB, GROUP = 111, 222, -5001
 LINE = "🎲 Search the keeper's quarters: needed 9, rolled 15. It works, cleanly."
+# That roll as a bar: five faces that fail, three that work at a cost, and the die on 15.
+BAR = "░░░░░▒▒▒▓▓▓▓▓▓█▓▓▓▓▓"
 
 
 def bench_with(services: Services, kinds: tuple[str, ...] = ("roll_drawn",)) -> Bench:
@@ -239,6 +242,178 @@ def test_the_running_game_takes_its_word_from_the_settings(services: Services) -
     assert "🎲" in bench.scenes(BOB)[-1].text
 
 
+# -- the roll's bar, in a chat that Telegram sends no drawing to ---------------------------------
+#
+# Review 15, 29 December 2026. Telegram takes a drawn roll from no ordinary bot for now, and
+# the maker chose a bar in the roll's own line meanwhile: the die's twenty faces in ordinary
+# characters, as the app draws them.
+
+
+def test_a_bar_is_the_dies_twenty_faces_with_the_one_it_fell_on() -> None:
+    assert roll_bar({"needed": 9, "works_from": 6, "rolled": 15}) == BAR
+    assert len(BAR) == 20
+    # Where the die fell is always the solid one, in whichever part of the bar it is.
+    assert roll_bar({"needed": 9, "works_from": 6, "rolled": 3}) == "░░█░░▒▒▒▓▓▓▓▓▓▓▓▓▓▓▓"
+    assert roll_bar({"needed": 9, "works_from": 6, "rolled": 7}) == "░░░░░▒█▒▓▓▓▓▓▓▓▓▓▓▓▓"
+    assert roll_bar({"needed": 9, "works_from": 6, "rolled": 9}) == "░░░░░▒▒▒█▓▓▓▓▓▓▓▓▓▓▓"
+    # A task only a twenty does cleanly, and one that nothing but a one fails.
+    assert roll_bar({"needed": 20, "works_from": 17, "rolled": 20}) == "░" * 16 + "▒▒▒█"
+    assert roll_bar({"needed": 2, "works_from": 2, "rolled": 1}) == "█" + "▓" * 19
+    # The three sample rolls the maker is sent.
+    assert [roll_bar(roll) for roll, _ in SAMPLE_ROLLS] == [
+        "░░░░░▒▒▒▓▓▓▓▓▓▓█▓▓▓▓",
+        "░░░░░░░░▒█▒▓▓▓▓▓▓▓▓▓",
+        "░░█░░░░░░░░▒▒▒▓▓▓▓▓▓",
+    ]
+    # Anything that is not a roll's numbers has no bar: one is never made up.
+    for nothing in (None, {}, "a roll", {"needed": 9, "works_from": 6}, {"needed": "x"},
+                    {"needed": 9, "works_from": 6, "rolled": 0},
+                    {"needed": 9, "works_from": 6, "rolled": 21}):  # fmt: skip
+        assert roll_bar(nothing) == ""
+
+
+def test_a_roll_has_its_bar_under_its_words_where_the_maker_asked_for_it(
+    services: Services,
+) -> None:
+    bench = bench_with(services, kinds=())
+    bench.frontend.deliverer.wants = lambda kind, chat_id: kind == "roll_bar" and chat_id == ALICE
+    rolled_turn(bench, ALICE)
+    scene = bench.scenes(ALICE)[-1]
+    # On the line under the roll's words, upright, and over the scene.
+    assert scene.text.startswith(f"<i>{LINE}</i>\n{BAR}\n\n")
+    assert scene.text.count("█") == 1 and widgets(bench) == []
+    # While the scene was being written, the waiting line showed the roll the same way.
+    assert f"<i>{LINE}</i>\n{BAR}" in scene.history
+    # A chat that is not sent it has none, anywhere: as every chat has, as the game ships.
+    rolled_turn(bench, BOB)
+    assert LINE in bench.scenes(BOB)[-1].text
+    for message in bench.tg.bot_messages(BOB):
+        assert not set("░▒▓█") & set(message.text + "".join(message.history))
+
+
+@pytest.mark.parametrize("taken", [True, False])
+def test_a_drawing_telegram_takes_stands_in_place_of_the_words_and_the_bar(
+    services: Services, taken: bool
+) -> None:
+    bench = bench_with(services, kinds=("roll_drawn", "roll_bar"))
+    bench.tg.takes_widgets = taken  # False: Telegram as it is since 13 November 2026
+    rolled_turn(bench)
+    scene = bench.scenes(ALICE)[-1]
+    if taken:
+        assert len(widgets(bench)) == 1 and not set("░▒▓█") & set(scene.text)
+    else:
+        # The roll is said in words, and its bar is under them.
+        assert widgets(bench) == [] and scene.text.startswith(f"<i>{LINE}</i>\n{BAR}\n\n")
+
+
+def test_a_tables_rolls_have_no_bar(services: Services) -> None:
+    """A table's rolls are several to a round: a bar under each would bury the scene."""
+    table = make_bench(services, allow=[TABLE], worlds=table_library(), dice=FixedDice([13, 6, 3]))
+    seat_users(table)
+    table.frontend.deliverer.wants = lambda kind, chat_id: True
+    begin(table, BOB)
+    press(table, ALICE, "Climb to the lamp room")
+    press(table, BOB, "Search the keeper's quarters")
+    said = [m.text + "".join(m.history) for m in table.tg.bot_messages(TABLE)]
+    assert any("🎲 Mira Voss, climb" in text for text in said)
+    assert not any(set("░▒▓█") & set(text) for text in said)
+
+
+def test_the_bar_is_a_setting_tried_in_the_makers_own_chat_first(services: Services) -> None:
+    asked = replace(
+        services,
+        config=replace(
+            services.config,
+            owner_telegram_id=ALICE,
+            raw={**services.config.raw, "telegram": {"roll_bar": "maker"}},
+        ),
+    )
+    bench = make_bench(asked, allow=[ALICE, BOB], dice=FixedDice([15] * 8))
+    bench.tg.add_user(ALICE, "Alice")
+    bench.tg.add_user(BOB, "Bob")
+    rolled_turn(bench, ALICE)
+    rolled_turn(bench, BOB)
+    assert BAR in bench.scenes(ALICE)[-1].text
+    assert LINE in bench.scenes(BOB)[-1].text and BAR not in bench.scenes(BOB)[-1].text
+    assert not any(BAR in "".join(m.history) for m in bench.tg.bot_messages(BOB))
+    # It is a setting like the others of its kind, and one command's to change.
+    assert "telegram.roll_bar" in settings.known()
+    assert build_config({"telegram": {"roll_bar": "all"}}).tries("roll_bar", BOB)
+    assert not build_config({}).tries("roll_bar", BOB)
+    with pytest.raises(ConfigError, match="telegram.roll_bar"):
+        build_config({"telegram": {"roll_bar": "sometimes"}})
+
+
+def test_the_bar_is_set_in_each_way_a_scene_is_and_explained_with_the_first_roll() -> None:
+    roll = {"needed": 9, "works_from": 6, "rolled": 15, "works": True}
+    scene = Reply(kind="scene", text="The lamp room is cold.", dice_line=LINE, extra={"roll": roll})
+    assert render_text(scene, True).startswith(f"<i>{LINE}</i>\n{BAR}\n\n")
+    assert BAR not in render_text(scene) and BAR not in render_rich(scene)
+    # In a scene set as one rich message it is a line of its own under the roll's.
+    assert f"<p><i>{LINE}</i></p><p>{BAR}</p>" in render_rich(scene, True).replace("\n", "")
+    # A scene with no roll, or whose roll's numbers did not come with it, has no bar.
+    assert BAR[0] not in render_text(replace(scene, dice_line=""), True)
+    assert BAR[0] not in render_text(replace(scene, extra={}), True)
+    assert BAR[0] not in render_rich(replace(scene, extra={}), True)
+
+    # The first roll explains itself once, and where there is a bar, the bar with it.
+    clock = FakeClock()
+    tg = FakeTelegram(clock)
+    tg.add_user(ALICE, "Alice")
+    tg.add_user(BOB, "Bob")
+    strings = Catalogue()
+    deliverer = TelegramDeliverer(PacedSender(tg, clock), strings)
+    deliverer.wants = lambda kind, chat_id: kind == "roll_bar" and chat_id == ALICE
+    explained = replace(scene, hint=strings.t("hint.dice"))
+    legend = "The bar under a roll is the die's twenty faces: the pale ones fail, the dark ones "
+    for chat, with_bar in ((ALICE, True), (BOB, False)):
+        place = Bot(tg).send_message(chat, "…")["message_id"]
+        action = Action(id=f"a{chat}", platform="telegram", player_id="pl_1",
+                        table_id="tb_1", kind="tap", origin={"chat_id": chat})  # fmt: skip
+        deliverer.finish(action, 1, {"chat_id": chat, "message_id": place}, explained)
+        text = tg.chats[chat].messages[place].text
+        assert strings.t("hint.dice") in text
+        assert (legend in text) is with_bar and (BAR in text) is with_bar
+    # Another hint is left as it is, bar or none.
+    place = Bot(tg).send_message(ALICE, "…")["message_id"]
+    action = Action(id="a9", platform="telegram", player_id="pl_1",
+                    table_id="tb_1", kind="tap", origin={"chat_id": ALICE})  # fmt: skip
+    other = replace(scene, hint=strings.t("hint.tap"))
+    deliverer.finish(action, 2, {"chat_id": ALICE, "message_id": place}, other)
+    assert BAR in tg.chats[ALICE].messages[place].text
+    assert legend not in tg.chats[ALICE].messages[place].text
+    # And a scene the game sets as one rich message has its bar in it.
+    deliverer.wants = lambda kind, chat_id: kind in ("roll_bar", "rich_scenes")
+    place = Bot(tg).send_message(ALICE, "…")["message_id"]
+    action = Action(id="a10", platform="telegram", player_id="pl_1",
+                    table_id="tb_1", kind="tap", origin={"chat_id": ALICE})  # fmt: skip
+    deliverer.finish(action, 3, {"chat_id": ALICE, "message_id": place}, scene)
+    rich = [m for m in tg.bot_messages(ALICE) if m.rich][-1]
+    assert f"<p><i>{LINE}</i></p>" in rich.text and f"<p>{BAR}</p>" in rich.text
+    # A roll that was drawn above its scene has neither its words nor its bar in the scene,
+    # so the first roll's explanation says nothing of a bar that is not there.
+    deliverer.wants = lambda kind, chat_id: kind == "roll_bar"
+    place = Bot(tg).send_message(ALICE, "…")["message_id"]
+    action = Action(id="a11", platform="telegram", player_id="pl_1",
+                    table_id="tb_1", kind="tap", origin={"chat_id": ALICE})  # fmt: skip
+    drawn = {"chat_id": ALICE, "message_id": place, "roll_drawn": True}
+    deliverer.finish(action, 4, drawn, explained)
+    text = tg.chats[ALICE].messages[place].text
+    assert strings.t("hint.dice") in text and legend not in text and BAR not in text
+    # A table is sent no bar, even for a round in which one roll was all there was.
+    tg.add_group(TABLE)
+    deliverer.wants = lambda kind, chat_id: True
+    place = Bot(tg).send_message(TABLE, "…")["message_id"]
+    action = Action(id="a12", platform="telegram", player_id="pl_1",
+                    table_id="tb_2", kind="tap", origin={"chat_id": TABLE})  # fmt: skip
+    delivery = {"chat_id": TABLE, "message_id": place}
+    deliverer.progress(action, delivery, LINE, roll)
+    assert tg.chats[TABLE].messages[place].text == f"<i>{LINE}</i>"
+    deliverer.finish(action, 5, delivery, explained)
+    text = tg.chats[TABLE].messages[place].text
+    assert LINE in text and BAR not in text and legend not in text
+
+
 # -- the stand-in holds a widget to Telegram's limits --------------------------------------------
 
 
@@ -288,33 +463,73 @@ def test_one_command_sends_the_maker_three_rolls_and_changes_nothing(
     asked = cli.build_parser().parse_args(["try", "roll"])
     owned = replace(services, config=replace(services.config, owner_telegram_id=ALICE))
 
+    # First the roll with a bar under its words, which Telegram takes from any bot. Then
+    # the roll as a drawing, where Telegram takes one.
+    barred = (
+        "Sent three rolls to your chat with the bot, each with a bar under its words: one that "
+        "works, one that is close and one that fails. The bar is the die's twenty faces: the "
+        "pale ones fail, the middle ones work at a cost, the dark ones work, and the solid one "
+        "is where the die fell. Nothing is changed. If you want it under every roll: paracosm "
+        "set telegram.roll_bar maker in your own chat alone paracosm set telegram.roll_bar all "
+        "in every private chat paracosm set telegram.roll_bar off as it is now"
+    )
     assert cli.cmd_try(asked, owned) == 0
-    sent = [m for m in made[0].bot_messages(ALICE) if m.widget]
-    assert [m.text for m in sent] == [line for _, line in SAMPLE_ROLLS]
-    assert [json.loads(m.widget["chat_data"])["k"] for m in sent] == [1, 1, 0]
-    said = capsys.readouterr().out
-    assert "Sent three rolls" in said and "Nothing is changed" in said
+    sent = made[0].bot_messages(ALICE)
+    assert [m.text for m in sent[:3]] == [
+        f"<i>{line}</i>\n{roll_bar(roll)}" for roll, line in SAMPLE_ROLLS
+    ]
+    assert not any(m.widget for m in sent[:3])
+    asked_for = [args for method, args in made[0].calls if method == "sendMessage"][:3]
+    assert [args.get("parse_mode") for args in asked_for] == ["HTML"] * 3
+    drawn = [m for m in sent if m.widget]
+    assert drawn == sent[3:] and [m.text for m in drawn] == [line for _, line in SAMPLE_ROLLS]
+    assert [json.loads(m.widget["chat_data"])["k"] for m in drawn] == [1, 1, 0]
+    said = " ".join(capsys.readouterr().out.split())
+    assert said.startswith(barred + " Telegram took the roll as a drawing too: three more are")
     assert "paracosm set telegram.roll_drawn maker" in said
-    assert "roll_drawn" not in str(owned.config.raw.get("telegram", {}))
+    assert "roll_" not in str(owned.config.raw.get("telegram", {}))  # nothing is changed
 
-    made[0].knows_widgets = False  # a Telegram that will not have it says so, in its words
-    assert cli.cmd_try(asked, owned) == 1
-    assert "would not take a drawn roll. It said: Not Found" in capsys.readouterr().out
+    made[0].knows_widgets = False  # a Telegram that will not have a drawing says so, in its words
+    assert cli.cmd_try(asked, owned) == 0
+    said = " ".join(capsys.readouterr().out.split())
+    assert (
+        said
+        == barred
+        + " Telegram would not take a roll as a drawing. It said: Not Found: method not found"
+    )
 
     # Telegram as the maker met it on 29 December 2026: it takes a drawing from no ordinary
-    # bot. That is said for what it is, and not as something wrong with this bot.
+    # bot. That is said for what it is, and not as something wrong with this bot. The rolls
+    # with a bar are sent all the same.
     made[0].knows_widgets, made[0].takes_widgets = True, False
-    assert cli.cmd_try(asked, owned) == 1
+    before = len(made[0].bot_messages(ALICE))
+    assert cli.cmd_try(asked, owned) == 0
     said = " ".join(capsys.readouterr().out.split())
-    assert said == (
-        "Telegram is not taking a drawn roll from any ordinary bot at the moment. It switched "
-        "them off for every bot on 13 November 2026 and has not said when they come back. "
-        "Nothing is wrong with your bot, and there is nothing to apply for or to set. Nothing "
-        "is changed: rolls stay a line of words. To see whether Telegram takes them again, "
-        "run this once more another week: paracosm try roll"
+    assert said == barred + (
+        " The roll as a drawing is still not to be had. Telegram is not taking one from any "
+        "ordinary bot at the moment: it switched them off for every bot on 13 November 2026 "
+        "and has not said when they come back. Nothing is wrong with your bot, and there is "
+        "nothing to apply for or to set. This command tries it each time it is run, and says "
+        "so when Telegram takes it."
     )
-    assert not [m for m in made[0].bot_messages(ALICE)[3:] if m.widget]
+    new = made[0].bot_messages(ALICE)[before:]
+    assert len(new) == 3 and not any(m.widget for m in new)
+    # A drawing Telegram could not be reached for leaves the rolls with a bar sent too.
     made[0].takes_widgets = True
+    made[0].fail_next("sendWidget", "unreachable")
+    assert cli.cmd_try(asked, owned) == 0
+    assert "could not be reached for the roll as a drawing" in capsys.readouterr().out
+    # Where not even a roll with a bar goes out, nothing was sent, and that is said.
+    made[0].fail_next("sendMessage", "unreachable")
+    assert cli.cmd_try(asked, owned) == 1
+    assert capsys.readouterr().out.strip() == (
+        "Telegram could not be reached just now. Nothing is changed; try again."
+    )
+    made[0].fail_next("sendMessage", "server")
+    assert cli.cmd_try(asked, owned) == 1
+    said = capsys.readouterr().out
+    assert "Telegram would not take a roll with a bar. It said: " in said
+    assert "Sent three rolls" not in said
 
     assert cli.cmd_try(asked, services) == 2  # a game that does not know whose chat to use
     assert "does not know which chat is yours" in capsys.readouterr().err
