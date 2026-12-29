@@ -599,6 +599,17 @@ class AppFrontend:
         except WalkRefused as refused:
             raise Refused(refused.status, refused.code, refused.words) from None
 
+    def walk_clip(self, data: bytes, bearer: str) -> dict[str, Any]:
+        """The clip a scene's page recorded of its act, handed over as the scene ends."""
+        walks = self.engine.walks
+        if walks is None:
+            raise Refused(404, "not_found", "there is nothing at that address")
+        try:
+            kept: dict[str, Any] = walks.clip(bearer, data)
+            return kept
+        except WalkRefused as refused:
+            raise Refused(refused.status, refused.code, refused.words) from None
+
     def walk_still(self, body: Mapping[str, Any], bearer: str = "") -> tuple[bytes, str]:
         """The picture a scene opens on, for the page that holds the scene. A world is
         built by the engine's own word to the vendor, with the picture already there;

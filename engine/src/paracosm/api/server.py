@@ -52,6 +52,8 @@ KNOWN = (
     "passport", "hero",
 )  # fmt: skip
 WALK_STEPS = ("open", "enter", "beat", "act", "leave")
+# The most a scene's page may hand over as the clip of its act: the game reads less.
+MAX_CLIP = 16 * 1024 * 1024
 # A picture kept for one player is theirs alone: no cache between the game and their app
 # may hold it. Its name is made from its contents, so their own app never asks twice.
 PRIVATE_FOREVER = "private, max-age=31536000, immutable"
@@ -327,6 +329,10 @@ class ApiServer:
             # nothing between the game and their browser may keep it.
             picture, kind = front.walk_still(self._body(request), self._token(request))
             return 200, (picture, kind, "private, no-store")
+        if what == "walk" and method == "POST" and first == "clip" and not second:
+            # The clip a scene's page recorded of its act: the file itself, by the page's
+            # own token. A file has no room for a token in it, so here it is the header.
+            return 200, front.walk_clip(self._raw(request, MAX_CLIP), self._token(request))
         if what == "walk" and method == "POST" and first in WALK_STEPS and not second:
             # The page of a scene being stepped into. It is nobody's session: a pass
             # opens it once, and after that it is known by the token the pass was traded for.

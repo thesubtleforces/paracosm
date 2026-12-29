@@ -92,6 +92,8 @@ function standIn() {
             sound: () => undefined,
             pause: async () => '',
             resume: async () => '',
+            record: () => false,
+            recorded: async () => null,
             leave: async () => {
               state.left += 1;
             },

@@ -790,7 +790,8 @@ try {
     opened.on('request', (request) => {
       fetched.push(request.url());
       if (request.url().includes('/v1/walk/')) {
-        asked.push([request.url().split('/v1/walk/')[1], request.postData() || '']);
+        // What was asked, in what words, and how large it was (a clip is a file, not words).
+        asked.push([request.url().split('/v1/walk/')[1], request.postData() || '', request.postDataBuffer()?.length ?? 0]);
       }
     });
     const times = (step) => asked.filter(([name]) => name === step).length;
@@ -1182,9 +1183,18 @@ try {
   await until(() => act.times('leave') >= 1);
   await moment.waitForFunction(() => ((globalThis.__sceneSaid || []).at(-1) || [])[0] === 'leave', null, { timeout: 5000 });
   check(true, 'and the game is told, and the picture let go');
-  stood = await scenesStand(/your test scene: played\. \d+ seconds at the vendor, \$[\d.]+\. Act 1 was tapped, \d+ seconds in\. The scene showed it from \d+ to \d+ seconds of its own picture\. The moment was held by the model's own pause\. It had sound\./);
+  stood = await scenesStand(/your test scene: played\. \d+ seconds at the vendor, \$[\d.]+\. Act 1 was tapped, \d+ seconds in\. The scene showed it from \d+ to \d+ seconds of its own picture\. The moment was held by the model's own pause\. It had sound\. A clip of the act was recorded \((\d+) seconds, 640 by 360, with sound\), and was not sent to a chat\./);
   check(stood.includes('Held at the vendor now: 0 of'),
     'the maker can read which act was tapped and when, when the scene showed it, that its pause held and that it had sound, and nothing was left running');
+  // A clip of the act: the page's own browser recorded it as it played, picture and sound,
+  // and handed the file to the game as the scene ended. The game made an ordinary video
+  // file of it and read it back. This game has no chat to send it to, and says so.
+  const handedOver = act.asked.filter(([step]) => step === 'clip');
+  check(handedOver.length === 1 && handedOver[0][2] > 50000,
+    `the page hands the game what its browser recorded of the act, once (${Math.round((handedOver[0] || [0, 0, 0])[2] / 1024)} KB)`);
+  const clipSeconds = Number(/A clip of the act was recorded \((\d+) seconds/.exec(stood)[1]);
+  check(clipSeconds >= 14 && clipSeconds <= 30, `the game reads it as a video of the act's own length, with its sound (${clipSeconds} seconds)`);
+  check(await moment.getByTestId('walk-clip').count() === 0, 'and the page says nothing of a clip that was not sent to a chat');
   check(await moment.evaluate(() => {
     const made = new RTCPeerConnection();
     const own = Object.getPrototypeOf(made) === RTCPeerConnection.prototype && RTCPeerConnection.name === 'RTCPeerConnection';

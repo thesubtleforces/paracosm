@@ -22,7 +22,7 @@ from the sources as they stand today.
   that hold a face, a recording of every scene, and the walked world at about a third of the
   reseller's price.
 
-What was built today is under "Built". What is the maker's to choose is under "Review 14".
+What was built is under "Built". What the maker chose is under "Review 14".
 
 ## What was read
 
@@ -153,6 +153,29 @@ that day. These are what "later" would buy.
 - A player who already held a built scene is told what they were always told when one
   cannot start, and nothing is taken from them.
 
+**A scene's sound has a button, and the maker is told how it stood**
+(`app/src/lib/sound.ts`; `docs/design/WALK.md`, "Sound"). Built after "Sound,
+corrected", above.
+
+**The four things the maker asked for in Review 14**, each in `docs/design/WALK.md`
+under "More of what its model offers":
+
+| Asked for | Built | One command |
+| --- | --- | --- |
+| Sound | A button for it, "Tap for sound" on a page nobody has touched, and `paracosm walks` says how the sound stood and when the scene showed the act | |
+| A pause, held ready | The model's own pause holds the moment, asked for by the page and ended at the tap, with the last frame kept on the screen meanwhile. Off as shipped | `paracosm set scenes.hold pause` |
+| Keep a clip of the act | The player's browser records the act and the game sends the clip to their chat, keeping nothing | `paracosm set scenes.keep_clips false` to record nothing |
+| Cheaper second tries | A later start of the same scene opens the place the vendor kept, and builds nothing. The maker's own test scene does on every try after the first | `paracosm set scenes.keep_places false` to build afresh every time |
+
+## Review 14 (28 December 2026)
+
+| Asked | The maker's answer |
+| --- | --- |
+| Which scene should stories have, now that the walked one's model is retired? | The last act. Nothing changes for players until the maker has tried one (`paracosm walks try act`) and turned it on (`paracosm set scenes.at decision`). No walk |
+| Which of the four unused things should be added to the last act? | All four: sound, a pause held ready, a kept clip of the act, cheaper second tries |
+| Buying the model from its maker directly (a scripted scene with voices and a narrator, faces held, every scene recorded)? | "I will try the account again." When the maker says the account is open, the scripted last act is built for them to try beside this one |
+| A speaking character? | After launch |
+
 ## Looked at and left
 
 | What | Why not |
@@ -172,3 +195,9 @@ that day. These are what "later" would buy.
 - Whether the reseller really answers `410` as its pages say. The game goes by the list of
   models as well, so it does not depend on it.
 - Anything on 1.5. Nothing of it was started.
+- Whether the model pauses and goes on as its kit's code says, and how the picture looks
+  across the join.
+- Whether a kept place opens again, and whether it plays the same opening shot.
+- Whether a phone records a scene well while it plays it, and what a clip recorded by
+  Safari is. Chromium's was run for real: see `docs/design/WALK.md`, "A clip of the act,
+  kept".

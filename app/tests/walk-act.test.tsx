@@ -74,6 +74,9 @@ function standIn() {
     /** What the model answers when asked to pause, and to go on: nothing, or why not. */
     pauses: Promise<string>;
     resumes: string;
+    /** Whether this browser can record a clip, and what it hands over when it stops. */
+    records: boolean;
+    clip: Blob | null;
   } = {
     needs: null,
     left: 0,
@@ -83,6 +86,8 @@ function standIn() {
     nth: 1,
     pauses: Promise.resolve(''),
     resumes: '',
+    records: true,
+    clip: null,
   };
   world.travel.mockImplementation(
     (needs) =>
@@ -109,6 +114,11 @@ function standIn() {
               said.push(['resume']);
               return state.resumes;
             },
+            record: () => {
+              said.push(['record']);
+              return state.records;
+            },
+            recorded: async () => state.clip,
             leave: async () => {
               state.left += 1;
             },
@@ -185,7 +195,10 @@ test('the page says it can show a directed scene, and knows one when it is hande
 });
 
 test('what may be tapped is shown only in the shape the page can show', () => {
-  expect(tapFrom(TAP)).toEqual({ ...TAP, story: false, pause: false });
+  expect(tapFrom(TAP)).toEqual({ ...TAP, story: false, pause: false, clip: false });
+  // A clip of the act is recorded only where the game says so, with a plain yes.
+  expect(tapFrom({ ...TAP, clip: true })?.clip).toBe(true);
+  for (const other of ['yes', 1, null, {}]) expect(tapFrom({ ...TAP, clip: other })?.clip).toBe(false);
   // The model's own pause holds a moment only where the game says so, in its one word.
   expect(tapFrom({ ...TAP, hold: 'pause' })?.pause).toBe(true);
   for (const other of ['words', 'Pause', true, 1, null]) expect(tapFrom({ ...TAP, hold: other })?.pause).toBe(false);
@@ -197,6 +210,7 @@ test('what may be tapped is shown only in the shape the page can show', () => {
     asks: '',
     story: false,
     pause: false,
+    clip: false,
     deeds: [
       { label: 'A', does: 'x.' },
       { label: 'B', does: 'y.' },
@@ -810,5 +824,108 @@ test('a frame is kept on a canvas of the picture’s own size, and only when the
   expect(keepFrame(video, { ...size, getContext: () => ({ drawImage: fails }) })).toBe(false);
   expect(drawn).toHaveLength(2);
   expect(sized).toHaveLength(2);
+});
+
+// -- a clip of the act, recorded where it played ------------------------------------------------------
+
+const kept = { ...opened.body, tap: { ...TAP, clip: true } };
+const FILM = new Blob(['a recording'], { type: 'video/mp4' });
+const clipKept = { status: 200, body: { kept: true } };
+const clipUnsent = { status: 200, body: { kept: false } };
+const handed = (calls: { url: string; file?: unknown; kind?: string; auth: string }[]) =>
+  calls.filter((call) => call.url.endsWith('/v1/walk/clip'));
+
+/** Tap the first act of a scene that keeps a clip, and let the scene run to its end. */
+async function actedOut(
+  clip: Blob | null,
+  answer: { status: number; body: unknown } = clipKept,
+  body: Record<string, unknown> = kept,
+) {
+  const shown = await waiting({ 'POST /v1/walk/act': [acted(0, 0)], 'POST /v1/walk/clip': [answer] }, body);
+  shown.state.clip = clip;
+  await fireEvent.press(screen.getByTestId('walk-deed-0'));
+  await waitFor(() => expect(screen.queryByTestId('walk-status')).not.toBeNull(), { timeout: 3000 });
+  return shown;
+}
+
+test('where a clip is kept the act is recorded from when it is shown, and handed over as the scene ends', async () => {
+  const { said, calls } = await actedOut(FILM);
+  expect(said).toEqual([['direct', RING], ['record']]); // recorded once the scene has been told
+  await waitFor(() => expect(handed(calls)).toHaveLength(1));
+  // The file itself, as a video, by the page's own token: after the game was told the scene is over.
+  expect(handed(calls)[0]).toMatchObject({ file: FILM, kind: 'video/mp4', auth: 'Bearer page-token' });
+  const order = calls.map((call) => call.url.replace('http://game/v1/walk/', ''));
+  expect(order.indexOf('clip')).toBeGreaterThan(order.indexOf('leave'));
+  await waitFor(() => expect(screen.queryByText('A clip of it is in your chat.')).not.toBeNull());
+  expect(screen.getByTestId('walk-status').props.children).toBe('You chose: Ring the bell. You can close this page.');
+});
+
+test('while the clip is being handed over the page says so, and asks to be kept open', async () => {
+  let answer: (said: boolean) => void = () => undefined;
+  const shown = await waiting({ 'POST /v1/walk/act': [acted(0, 0)] }, kept);
+  shown.state.clip = FILM;
+  const handing = jest.spyOn(shown.api, 'walkClip').mockImplementation(
+    () => new Promise((resolve) => {
+      answer = resolve;
+    }),
+  );
+  await fireEvent.press(screen.getByTestId('walk-deed-0'));
+  await waitFor(() => expect(handing).toHaveBeenCalledWith('page-token', FILM), { timeout: 3000 });
+  expect(screen.getByTestId('walk-clip').props.children).toBe(
+    'A clip of it is on its way to your chat. Keep this page open a moment.',
+  );
+  await act(async () => answer(true));
+  expect(screen.getByTestId('walk-clip').props.children).toBe('A clip of it is in your chat.');
+});
+
+test('a clip the game could not send on is not said to be anywhere', async () => {
+  const { calls } = await actedOut(FILM, clipUnsent);
+  await waitFor(() => expect(handed(calls)).toHaveLength(1));
+  await pause(60);
+  expect(screen.queryByTestId('walk-clip')).toBeNull();
+  // Nor one the game never answered for.
+  await screen.unmount();
+  const lost = await actedOut(FILM, { status: 500, body: {} });
+  await waitFor(() => expect(handed(lost.calls)).toHaveLength(1));
+  await pause(60);
+  expect(screen.queryByTestId('walk-clip')).toBeNull();
+  // Nor one handed to a game that could not be reached.
+  await screen.unmount();
+  const away = await waiting({ 'POST /v1/walk/act': [acted(0, 0)] }, kept);
+  away.state.clip = FILM;
+  await fireEvent.press(screen.getByTestId('walk-deed-0'));
+  await waitFor(() => expect(handed(away.calls)).toHaveLength(1), { timeout: 3000 });
+  await pause(60);
+  expect(screen.queryByTestId('walk-clip')).toBeNull();
+});
+
+test('a browser that recorded nothing hands nothing over, and nothing is said of a clip', async () => {
+  const { said, calls } = await actedOut(null);
+  expect(said).toEqual([['direct', RING], ['record']]);
+  await pause(100);
+  expect(handed(calls)).toEqual([]);
+  expect(screen.queryByTestId('walk-clip')).toBeNull();
+});
+
+test('where no clip is kept nothing is recorded, and an act the scene could not show is not recorded either', async () => {
+  const plain = await actedOut(FILM, clipKept, opened.body);
+  expect(plain.said).toEqual([['direct', RING]]);
+  await screen.unmount();
+  // The scene would not take the sentence: there is no act being shown to record.
+  const refusing = await waiting({ 'POST /v1/walk/act': [acted(0, 30)] }, kept);
+  refusing.state.takes = false;
+  await fireEvent.press(screen.getByTestId('walk-deed-0'));
+  await waitFor(() =>
+    expect(screen.getByTestId('walk-chosen').props.children).toBe('Ring the bell. The scene could not show it.'),
+  );
+  expect(refusing.said).toEqual([['direct', RING]]);
+});
+
+test('in a scene held by the pause the recording begins once the scene has gone on', async () => {
+  const both = { ...opened.body, tap: { ...TAP, hold: 'pause', clip: true } };
+  const { said, calls } = await waiting({ 'POST /v1/walk/act': [acted(0, 30)] }, both);
+  await waitFor(() => expect(lastDid(calls)).toBe('~|||sound=none,held=pause'));
+  await fireEvent.press(screen.getByTestId('walk-deed-0'));
+  await waitFor(() => expect(said).toEqual([['pause'], ['direct', RING], ['resume'], ['record']]));
 });
 

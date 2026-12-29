@@ -31,7 +31,8 @@
 import { HappyOysterModel } from '@reactor-models/happy-oyster';
 
 import type { Traveller, WorldNeeds } from './oyster';
-import { listen } from './sound';
+import { record, type Take } from './record';
+import { type Ear, listen } from './sound';
 import { BUILT_BY_PAGE, type MomentWords, refusalCode, type WorldWords } from './walk';
 
 export type { Traveller, WorldGo, WorldNeeds, WorldWatch } from './oyster';
@@ -46,6 +47,26 @@ const BUILD_PATIENCE = 150_000;
 const ACT_FOR = 1200;
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Recording a scene as its page shows it: the picture the page holds, and the sound
+ * tracks that came for it. One recording at a time, begun when it is asked for.
+ */
+function taking(video: unknown, ear: Ear): Pick<Traveller, 'record' | 'recorded'> {
+  let take: Take | null = null;
+  return {
+    record: () => {
+      const shown = (video as { srcObject?: { getVideoTracks?: () => unknown[] } | null } | null)?.srcObject;
+      take ??= record(shown?.getVideoTracks?.() ?? [], ear.tracks());
+      return take !== null;
+    },
+    recorded: async () => {
+      const taken = take;
+      take = null;
+      return taken ? taken.stop() : null;
+    },
+  };
+}
 
 /** Ask the model for something: nothing when it did it, or the vendor's short code for why not. */
 async function asked(of: () => Promise<unknown>): Promise<string> {
@@ -197,6 +218,7 @@ async function joined(needs: WorldNeeds, ear: ReturnType<typeof listen>): Promis
     sound: ear.set,
     pause: () => asked(() => model.pause()),
     resume: () => asked(() => model.resume()),
+    ...taking(needs.video, ear),
     leave: async () => {
       over = true;
       if (acting) clearTimeout(acting);
@@ -248,9 +270,11 @@ type Loops = { __sceneSound?: boolean; __sceneSoundTo?: RTCPeerConnection };
 
 /**
  * For the browser test alone: where it asks (``__sceneSound``), two of the browser's own
- * connections joined to each other inside the page, with a silent sound track sent from
- * one to the other. It is how the watching for sound (src/lib/sound.ts) is run against a
- * real browser. What comes back ends it.
+ * connections joined to each other inside the page, with a faint tone sent from one to
+ * the other, and played as the vendor's kit plays a scene's sound: through a player of
+ * its own, begun at the next click or touch where the browser will not begin it at once.
+ * It is how the watching for sound (src/lib/sound.ts) and the recording of a clip
+ * (src/lib/record.ts) are run against a real browser. What comes back ends it.
  */
 async function soundFor(page: Loops): Promise<() => void> {
   if (!page.__sceneSound) return () => undefined;
@@ -258,12 +282,22 @@ async function soundFor(page: Loops): Promise<() => void> {
   const out = audio.createMediaStreamDestination();
   const tone = audio.createOscillator();
   const quiet = audio.createGain();
-  quiet.gain.value = 0;
+  quiet.gain.value = 0.02;
   tone.connect(quiet);
   quiet.connect(out);
   tone.start();
   const from = new RTCPeerConnection();
   const to = new RTCPeerConnection();
+  from.onicecandidate = (found) => void (found.candidate && to.addIceCandidate(found.candidate).catch(() => undefined));
+  to.onicecandidate = (found) => void (found.candidate && from.addIceCandidate(found.candidate).catch(() => undefined));
+  const player = new Audio();
+  const play = () => void player.play().catch(() => undefined);
+  to.addEventListener('track', (arrived) => {
+    player.srcObject = new MediaStream([arrived.track]);
+    void player.play().catch(() => {
+      for (const name of ['click', 'touchstart']) document.addEventListener(name, play, { once: true });
+    });
+  });
   for (const track of out.stream.getTracks()) from.addTrack(track, out.stream);
   const offer = await from.createOffer();
   await from.setLocalDescription(offer);
@@ -273,6 +307,8 @@ async function soundFor(page: Loops): Promise<() => void> {
   await from.setRemoteDescription(answer);
   page.__sceneSoundTo = to;
   return () => {
+    player.pause();
+    player.srcObject = null;
     from.close();
     to.close();
     void audio.close();
@@ -373,6 +409,7 @@ async function standIn({ video, words, watch }: WorldNeeds): Promise<Traveller> 
       show();
       return '';
     },
+    ...taking(element, ear),
     leave: async () => {
       unloop();
       ear.close();

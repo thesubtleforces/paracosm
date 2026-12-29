@@ -100,6 +100,11 @@ function afterwards(chose: string, story: boolean, told: string): string {
   return `The moment went by, and nothing was chosen.${still} You can close this page.`;
 }
 const NO_ACTS = 'This scene cannot be played on this page. Nothing was started, and nothing was taken for it.';
+/** What is said of the clip of an act, while the game is being handed it and once it has sent it on. */
+const CLIP_WORDS = {
+  sending: 'A clip of it is on its way to your chat. Keep this page open a moment.',
+  sent: 'A clip of it is in your chat.',
+};
 const NOT_HERE = 'This page opens from the game. Tap “Step inside” there, and it brings you back here.';
 
 export type WalkWorldProps = {
@@ -157,6 +162,9 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
   const keeping = useRef<ReturnType<typeof setInterval> | null>(null);
   const [still, setStill] = useState(false);
   const frame = useRef<Frame | null>(null);
+  // A clip of the act (``tap.clip``): recorded in this browser from when the act is
+  // shown, and handed to the game as the scene ends, which sends it to the player's chat.
+  const [clip, setClip] = useState<'' | 'sending' | 'sent'>('');
   /** The scene shows its own picture again: nothing more is kept. */
   const letGo = useCallback(() => {
     if (keeping.current) clearInterval(keeping.current);
@@ -215,10 +223,17 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
       const travelling = traveller.current;
       traveller.current = null;
       if (phaseNow.current !== 'stopped') go(toPhase);
+      // What was recorded of the act is taken before the picture is let go of.
+      const taken = travelling ? await travelling.recorded() : null;
       if (travelling) await travelling.leave();
       await api
         .walkLeave(opened.token, stepNow.current, whyNow.current, didLine(did.current), placeNow.current)
         .catch(() => undefined);
+      if (taken) {
+        // The scene is over at the game by now: the clip is handed over, and sent on.
+        setClip('sending');
+        setClip((await api.walkClip(opened.token, taken)) ? 'sent' : '');
+      }
     },
     [api, go, opened.token],
   );
@@ -276,7 +291,10 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
             did.current.refused[stuck] = (did.current.refused[stuck] ?? 0) + 1;
           } else letGo();
         }
-        setShown(took === false || stuck ? 'no' : 'yes');
+        const showing = took !== false && !stuck;
+        setShown(showing ? 'yes' : 'no');
+        // The act is being shown from here: where a clip of it is kept, it is recorded.
+        if (showing && tap.clip) traveller.current?.record();
       } catch (error) {
         // The game did not take it, so nothing was chosen. A scene that is over says so,
         // and so does a story that was answered where it is told, a moment before: the
@@ -818,6 +836,7 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
               <>
                 <Title>You are back</Title>
                 <Body testID="walk-status">{afterwards(deed?.label ?? '', tap?.story === true, told)}</Body>
+                {clip ? <Muted testID="walk-clip">{CLIP_WORDS[clip]}</Muted> : null}
               </>
             ) : null}
             {phase === 'over' && !directed ? (

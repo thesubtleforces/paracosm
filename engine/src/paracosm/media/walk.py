@@ -52,7 +52,7 @@ from paracosm.ids import WALK as WALK_ID
 from paracosm.ids import is_id, new_id
 from paracosm.llm.base import LLMError
 from paracosm.llm.costs import BudgetExceeded
-from paracosm.media import retired
+from paracosm.media import act_clip, retired
 from paracosm.media.config import BUILT, DIRECTED, WalkConfig, kind_of, load_media
 from paracosm.media.fal import KEY_ENV as FAL_KEY_ENV
 from paracosm.media.fal import MediaError
@@ -184,6 +184,11 @@ _KEPT_GONE = (
     " The place the vendor had kept from an earlier try could not be opened, and its page"
     " built it again."
 )
+# What became of the clip a scene's page recorded of its act: sent to the chat of whoever
+# played it, recorded with no chat to send it to, or not a clip at all. What it was (its
+# length and size) is written after the word, for the two that were one.
+CLIP_SENT, CLIP_UNSENT, CLIP_BAD = "sent", "unsent", "bad"
+CLIP_WITHIN = 600.0  # how long after a scene is over its page may still hand its clip over
 # What became of the model's own pause, where a moment was to be held by it.
 HELDS = {
     "pause": " The moment was held by the model's own pause.",
@@ -254,6 +259,7 @@ class Walk:
     deed_at: float | None = None
     seq: int | None = None  # a scene at a story's last decision: the turn that put it
     put: str | None = None  # ... and what that turn put: each choice's key and its flag
+    clip: str | None = None  # what became of the clip its page recorded of the act
     place_key: str | None = None  # what its built place is known by here, once it is started
     place_kept: bool = False  # this start opened a place kept from an earlier one
 
@@ -275,7 +281,7 @@ def _walk(row: Any) -> Walk:
         created_at=float(row["created_at"]), page_step=row["page_step"],
         page_why=row["page_why"], vendor_state=row["vendor_state"], page_in=row["page_in"],
         page_did=row["page_did"], model=row["model"], deed=row["deed"], deed_at=row["deed_at"],
-        seq=row["seq"], put=row["put"],
+        seq=row["seq"], put=row["put"], clip=row["clip"],
         place_key=row["place_key"], place_kept=bool(row["place_kept"]),
     )  # fmt: skip
 
@@ -1368,8 +1374,11 @@ class Walks:
             # What it asks, and the acts to tap. How long it waits is said as it plays.
             # ``story`` says a tap there is an answer to a story, which then goes on.
             # ``hold`` says the page is to hold the moment with the model's own pause.
+            # ``clip`` says the page is to record the act, for the game to send on.
             held = {"hold": "pause"} if self.svc.config.scenes_hold == "pause" else {}
-            return {**opened, "tap": {**scene.to_tap(), "story": walk.seq is not None, **held}}
+            kept = {"clip": True} if self._clip_wanted(walk) else {}
+            tap = {**scene.to_tap(), "story": walk.seq is not None, **held, **kept}
+            return {**opened, "tap": tap}
         # What there is to do there, where the scene has such a thing: the page says so
         # before the place opens and while it is walked in.
         to_do = scene.to_do_there() if isinstance(scene, World) else None
@@ -1788,6 +1797,78 @@ class Walks:
             received_at=self.svc.clock.now(),
             origin=dict(self.e.deliverers[table.platform].origin(table.external_id)),
         ))  # fmt: skip
+
+    # -- a clip of the act, recorded where it played -----------------------------------------------
+
+    def _chat_of(self, walk: Walk) -> tuple[Any, str] | None:
+        """Where a scene's player reads the game, if that is a chat a clip can be sent to:
+        the deliverer and the chat. The maker's test scene is the maker's own chat."""
+        if walk.means == "maker":
+            owner = self.svc.config.owner_telegram_id
+            return (self.e.deliverers.get("telegram"), str(owner)) if owner is not None else None
+        table = self.svc.identities.get_table(walk.table_id)
+        if table is None or table.platform != "telegram":
+            return None
+        return self.e.deliverers[table.platform], str(table.external_id)
+
+    def _clip_wanted(self, walk: Walk) -> bool:
+        """Whether a scene's page is asked to record its act. The maker's test scene is,
+        chat or none: what was recorded is said either way. A player's is where there is
+        a chat to send it to."""
+        if not self.svc.config.scenes_keep_clips:
+            return False
+        return walk.means == "maker" or self._chat_of(walk) is not None
+
+    def clip(self, token: str, data: bytes) -> dict[str, Any]:
+        """The scene's page hands over what its browser recorded of the act. It is made
+        into an ordinary video file and sent to the chat of whoever played it, once, and
+        nothing of it is kept here. The answer says whether it was sent."""
+        walk = self._by_page(token)
+        now = self.svc.clock.now()
+        played = walk.live_at is not None and walk.deed is not None
+        if not self._clip_wanted(walk) or self._runs(walk).kind != DIRECTED or not played:
+            raise WalkRefused("no_clip", "no clip is kept of this scene", 409)
+        if walk.status in RUNNING or now - (walk.deed_at or now) > CLIP_WITHIN:
+            raise WalkRefused("no_clip", "a clip is handed over as its scene ends", 409)
+        with self.svc.db.tx() as conn:
+            # One clip for one scene: whichever hand-over is first is the one that counts.
+            took = conn.execute(
+                "UPDATE walks SET clip = ? WHERE id = ? AND clip IS NULL", (CLIP_BAD, walk.id)
+            ).rowcount
+        if took != 1:
+            raise WalkRefused("no_clip", "a clip of this scene was handed over already", 409)
+        try:
+            made = act_clip.read(data)
+        except act_clip.NotAClip as wrong:
+            self._log("walk.clip", walk, kept="bad", why=str(wrong)[:80])
+            raise WalkRefused("not_a_clip", "that is not a clip of a scene", 422) from None
+        sent = self._send_clip(walk, made)
+        became = CLIP_SENT if sent else CLIP_UNSENT
+        self._set(walk.id, clip=f"{became}: {made.words}")
+        self._log("walk.clip", walk, kept=became, seconds=round(made.seconds, 1))
+        return {"kept": sent}
+
+    def _send_clip(self, walk: Walk, made: act_clip.ActClip) -> bool:
+        """Send a clip to the chat of whoever played its scene, behind whatever the game
+        is telling them there. False when there is no such chat, or it could not be sent."""
+        where = self._chat_of(walk)
+        if where is None:
+            return False
+        sender, chat = where
+        words = self._t("walk.clip_tried" if walk.means == "maker" else "walk.clip")
+
+        def send() -> bool:
+            sent: bool = sender.film(chat, "your-act.mp4", made.data, words)
+            return sent
+
+        try:
+            if walk.means == "maker":
+                return send()
+            # A player's story is going on to its ending in the same chat: the clip takes
+            # its turn behind that, and never lands in the middle of it.
+            return bool(self._queue(walk.table_id, send))
+        except Exception:
+            return False  # a clip that may not have arrived is not sent twice
 
     def _keep_place(self, walk: Walk, place: Any) -> None:
         """Write down the vendor's name for the place a running scene has built, as its
@@ -2612,6 +2693,20 @@ def _sound(row: Any) -> str:
     return SOUNDS.get(_said(row)[3].get("sound", ""), "")
 
 
+def _clip(row: Any) -> str:
+    """What became of the clip a scene's page recorded of its act. Nothing, where its page
+    handed none over."""
+    became, _, what = str(row["clip"] or "").partition(": ")
+    whose = "your chat" if row["means"] == "maker" else "its player's chat"
+    if became == CLIP_SENT:
+        return f" A clip of the act was sent to {whose} ({what})."
+    if became == CLIP_UNSENT:
+        return f" A clip of the act was recorded ({what}), and was not sent to a chat."
+    if became == CLIP_BAD:
+        return " Its page handed over a recording that was not a clip the game could send."
+    return ""
+
+
 def _buttons(row: Any) -> str:
     """What a scene's buttons did, as its page counted it: what the world listed in its own
     spelling, what was pressed, and what the model would not take. Nothing, for a scene
@@ -2697,7 +2792,7 @@ def fate(row: Any) -> str:
     if opened_in:
         own = f"{own} {opened_in}"
     # A directed scene has acts and no buttons of a world's kind: one or the other is said.
-    did = (_tapped(row) or _buttons(row)) + _sound(row)
+    did = (_tapped(row) or _buttons(row)) + _sound(row) + _clip(row)
     if status == DONE:
         return f"{head}: played. {spent}.{own}{did}"
     if row["live_at"] is not None:

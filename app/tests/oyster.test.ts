@@ -347,3 +347,64 @@ test('the name the vendor gives a place is handed on once the place is there, be
   }
 });
 
+test('a scene is recorded from the picture its page holds and the sound that came for it', async () => {
+  // The browser's own recorder and stream, stood in for where the browser keeps them.
+  const made: { tracks: unknown[]; kind: string }[] = [];
+  const browser = globalThis as Record<string, unknown>;
+  const before = { MediaRecorder: browser.MediaRecorder, MediaStream: browser.MediaStream, RTC: page.RTCPeerConnection };
+  class Stream {
+    constructor(public tracks: unknown[]) {}
+  }
+  class Recorder {
+    static isTypeSupported = (kind: string) => kind === 'video/mp4;codecs=avc1,opus' || kind === 'video/mp4;codecs=avc1';
+    state = 'recording';
+    ondataavailable: ((event: { data: Blob }) => void) | null = null;
+    onstop: (() => void) | null = null;
+    onerror = null;
+    constructor(stream: Stream, how: { mimeType: string }) {
+      made.push({ tracks: stream.tracks, kind: how.mimeType });
+    }
+    start() {}
+    stop() {
+      this.state = 'inactive';
+      this.ondataavailable?.({ data: new Blob(['the act']) });
+      this.onstop?.();
+    }
+  }
+  Object.assign(browser, { MediaRecorder: Recorder, MediaStream: Stream });
+  page.RTCPeerConnection = MockConnection;
+  try {
+    const picture = { kind: 'video' };
+    const watch = { onStep: jest.fn(), onTrouble: jest.fn(), onVerbs: jest.fn(), onRefused: jest.fn(), onOver: jest.fn() };
+    const scene = await travel({
+      go: { jwt: 'a.token.for-one-scene', session: 'sess-1' },
+      words: MOMENT,
+      video: { srcObject: { getVideoTracks: () => [picture] } },
+      still: async () => new Blob(),
+      watch,
+    });
+    // Nothing is handed over by a scene that was not being recorded.
+    expect(await scene.recorded()).toBeNull();
+    const sound = { kind: 'audio', enabled: true, readyState: 'live' };
+    new (page.RTCPeerConnection as unknown as new () => MockConnection)().hears.forEach((hear) => hear({ track: sound }));
+    expect(scene.record()).toBe(true);
+    expect(made).toEqual([{ tracks: [picture, sound], kind: 'video/mp4;codecs=avc1,opus' }]);
+    // Asked again while it records, it is the one recording still.
+    expect(scene.record()).toBe(true);
+    expect(made).toHaveLength(1);
+    const clip = await scene.recorded();
+    expect(clip).toBeInstanceOf(Blob);
+    expect((clip as Blob).size).toBe(7);
+    // And once it is handed over there is nothing more to hand over.
+    expect(await scene.recorded()).toBeNull();
+    await scene.leave();
+    // A page with no picture to record says it cannot.
+    const blind = await aMoment();
+    expect(blind.scene.record()).toBe(false);
+    expect(await blind.scene.recorded()).toBeNull();
+  } finally {
+    Object.assign(browser, { MediaRecorder: before.MediaRecorder, MediaStream: before.MediaStream });
+    page.RTCPeerConnection = before.RTC;
+  }
+});
+

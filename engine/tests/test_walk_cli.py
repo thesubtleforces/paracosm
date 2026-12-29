@@ -243,18 +243,27 @@ def test_the_maker_may_try_the_directed_scene_while_stories_keep_theirs(desk: Te
         "The vendor keeps the place a try builds. Your next try opens it again, and is spared "
         "the half minute of building: about $1.80 less. `paracosm walks` says when a try did."
     )
-    assert held_by_words in whole and kept_place in whole
+    kept_clip = (
+        "Your browser records the act as it plays, and the game sends you the clip in your "
+        "chat with the bot. To have nothing recorded: paracosm set scenes.keep_clips false"
+    )
+    assert held_by_words in whole and kept_place in whole and kept_clip in whole
     assert "held by the model's own pause" not in whole
-    desk.svc.config = replace(desk.svc.config, scenes_hold="pause", scenes_keep_places=False)
+    desk.svc.config = replace(
+        desk.svc.config, scenes_hold="pause", scenes_keep_places=False, scenes_keep_clips=False
+    )
     code, other = desk.run("try", count="act")
     other = " ".join(other.split())
     assert code == 0 and held_by_words not in other and "The vendor keeps the place" not in other
+    assert "records the act" not in other
     assert (
         "The moment is held by the model's own pause: the picture stands still a few seconds "
         "after it opens, and goes on at your tap. To have it held by its words alone, as it "
         "first was: paracosm set scenes.hold words"
     ) in other
-    desk.svc.config = replace(desk.svc.config, scenes_hold="words", scenes_keep_places=True)
+    desk.svc.config = replace(
+        desk.svc.config, scenes_hold="words", scenes_keep_places=True, scenes_keep_clips=True
+    )
     # The scene stories are given is as it was, and so is trying it.
     code, plain = desk.run("try")
     assert code == 0 and "about $2.92 at the vendor" in " ".join(plain.split())

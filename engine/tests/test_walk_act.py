@@ -286,7 +286,8 @@ def test_the_page_is_handed_what_the_moment_asks_and_its_acts(stage: Acts) -> No
         "resolution": "720p",
     }  # fmt: skip
     tap = opened["tap"]
-    assert sorted(tap) == ["asks", "deeds", "story"] and tap["story"] is False
+    # ``clip``: the maker's test scene is asked to record its act (test_walk_clips.py).
+    assert sorted(tap) == ["asks", "clip", "deeds", "story"] and tap["story"] is False
     assert tap["asks"] == "The rope is in your hands. Ring the bell, or leave it silent?"
     assert tap["deeds"] == [{"label": deed.label, "does": deed.does} for deed in TRY_MOMENT.deeds]
     # Which choice an act stands for is the game's own, and no page is told it.

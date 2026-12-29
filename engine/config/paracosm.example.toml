@@ -77,6 +77,7 @@ outage_hours = 4         # down for longer than this, every plan gets the days b
 # at = "ending"          # "ending": a story's last place, to walk around in once it is over. "decision": its last moment, where each choice is a button in the scene and the one you tap is your answer (`paracosm walks try act` opens one to try first)
 # hold = "words"         # what keeps a scene at a decision waiting for the tap. "words": the scene is told to wait, in its own words. "pause": the model itself is paused once its opening shot is on the screen, and goes on at the tap (try it with `paracosm walks try act` if she does not wait)
 # keep_places = true     # the vendor keeps a place it built for a scene. true: a second start of the same scene opens it, with no half minute of building (your own test scene too, every time after the first). false: every start builds afresh
+# keep_clips = true      # a clip of the act a player taps in a scene at a decision. true: their own browser records those seconds (the vendor keeps no recording), and the game sends the clip to their chat and keeps nothing of it. false: nothing is recorded
 
 [maps]                   # a story's map: its places as one picture, lit in the app as each is reached
 # drawn = true           # true: drawn on this machine for each starter story when its plan is written (about a cent each) and shown to whoever plays, and for a story a player describes where their plan gives pictures; false: none, and the app lists the places a story has been

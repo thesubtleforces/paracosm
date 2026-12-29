@@ -55,8 +55,9 @@ export type Deed = { label: string; does: string };
  * ``story`` says the scene is a story's last decision: the act tapped there is the player's
  * answer, and the story goes on from it where it is told. ``pause`` says the moment is to be
  * held by the model's own pause, which the page asks for, and not by its words alone.
+ * ``clip`` says the page is to record the act, and hand the clip to the game to send on.
  */
-export type Tap = { asks: string; deeds: Deed[]; story: boolean; pause: boolean };
+export type Tap = { asks: string; deeds: Deed[]; story: boolean; pause: boolean; clip: boolean };
 
 export const MOST_DEEDS = 4;
 
@@ -66,7 +67,13 @@ export const MOST_DEEDS = 4;
  * is no acts at all, and the page then says the scene cannot be played.
  */
 export function tapFrom(said: unknown): Tap | null {
-  const given = (said ?? {}) as { asks?: unknown; deeds?: unknown; story?: unknown; hold?: unknown };
+  const given = (said ?? {}) as {
+    asks?: unknown;
+    deeds?: unknown;
+    story?: unknown;
+    hold?: unknown;
+    clip?: unknown;
+  };
   const listed = Array.isArray(given.deeds) ? given.deeds : [];
   const deeds: Deed[] = [];
   for (const one of listed as { label?: unknown; does?: unknown }[]) {
@@ -77,7 +84,13 @@ export function tapFrom(said: unknown): Tap | null {
   }
   if (deeds.length < 2 || deeds.length > MOST_DEEDS) return null;
   const asks = typeof given.asks === 'string' ? given.asks.trim().slice(0, 200) : '';
-  return { asks, deeds, story: given.story === true, pause: given.hold === 'pause' };
+  return {
+    asks,
+    deeds,
+    story: given.story === true,
+    pause: given.hold === 'pause',
+    clip: given.clip === true,
+  };
 }
 
 /**

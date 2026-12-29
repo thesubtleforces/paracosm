@@ -84,6 +84,9 @@ class Config:
     # A place the vendor built for a scene is kept there. True: a later start of the same
     # scene opens it, and is spared the half minute of building. False: every start builds.
     scenes_keep_places: bool = True
+    # The vendor keeps no recording of a scene at a decision. True: the player's own
+    # browser records the seconds of their act, and the game sends the clip to their chat.
+    scenes_keep_clips: bool = True
     # A story's map: its places as one picture, lit in the app as each is reached. Drawn
     # on this machine for the starter stories when their plans are written, and for a
     # story a player describes where their plan gives pictures. False: no map is drawn or
@@ -207,6 +210,10 @@ def build_config(raw: Mapping[str, Any], *, home: Path | None = None) -> Config:
         (raw.get("scenes") or {}).get("keep_places", True), "scenes.keep_places"
     )
 
+    scenes_keep_clips = _as_bool(
+        (raw.get("scenes") or {}).get("keep_clips", True), "scenes.keep_clips"
+    )
+
     maps_drawn = _as_bool((raw.get("maps") or {}).get("drawn", True), "maps.drawn")
 
     cfg_home = home or Path(os.environ.get("PARACOSM_HOME") or raw.get("home", "data"))
@@ -220,6 +227,7 @@ def build_config(raw: Mapping[str, Any], *, home: Path | None = None) -> Config:
         scenes_at=scenes_at,
         scenes_hold=scenes_hold,
         scenes_keep_places=scenes_keep_places,
+        scenes_keep_clips=scenes_keep_clips,
         maps_drawn=maps_drawn,
         owner_telegram_id=owner_id,
         maintenance=_as_bool(switches.get("maintenance", False), "switches.maintenance"),

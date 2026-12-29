@@ -570,6 +570,11 @@ class TelegramDeliverer:
             found = found[-1]  # a photo comes back in several sizes: the last is the largest
         return str(found.get("file_id") or "") if isinstance(found, dict) else ""
 
+    def film(self, chat: str, name: str, data: bytes, caption: str = "") -> bool:
+        """Send a clip that is held as its bytes, as a message of its own. Whether it was
+        sent: a send whose fate is unknown raises, as for any media."""
+        return self.media(chat, "video", Upload(name, data, "video/mp4"), caption) is not None
+
     # -- internals ---------------------------------------------------------------------------
 
     def _edit(

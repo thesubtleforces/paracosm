@@ -112,6 +112,7 @@ EVENTS: frozenset[str] = frozenset(
         "walk.entered",
         "walk.started",
         "walk.acted",
+        "walk.clip",
         "walk.ended",
         "walk.failed",
         "walk.refused",

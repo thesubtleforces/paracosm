@@ -67,6 +67,13 @@ export type Traveller = {
   pause: () => Promise<string>;
   /** Let a paused scene go on. It answers, the same way, once the picture plays again. */
   resume: () => Promise<string>;
+  /**
+   * Begin recording the scene as it plays from now, picture and sound, in this browser
+   * (src/lib/record.ts). False where the browser cannot record a clip a chat plays.
+   */
+  record: () => boolean;
+  /** Stop recording: the clip, or nothing when none was being recorded. */
+  recorded: () => Promise<Blob | null>;
   leave: () => Promise<void>;
 };
 

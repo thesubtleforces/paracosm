@@ -648,6 +648,25 @@ export class Api {
     return (await this.call<Acted>('POST', '/v1/walk/act', { token, deed })).body;
   }
 
+  /**
+   * Hand the game the clip this browser recorded of a directed scene's act: the file
+   * itself, by the page's own token. True when the game has sent it on to the player's
+   * chat. Anything else (no chat to send it to, a file the game cannot use, no way
+   * through) is simply no clip.
+   */
+  async walkClip(token: string, clip: Blob): Promise<boolean> {
+    try {
+      const response = await this.fetcher(`${this.base}/v1/walk/clip`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'video/mp4', Authorization: `Bearer ${token}`, 'X-App-Version': APP_VERSION },
+        body: clip,
+      });
+      return ((await response.json()) as { kept?: unknown }).kept === true;
+    } catch {
+      return false;
+    }
+  }
+
   /** The page is leaving, or has given up. It says where it had got to, and what its
    *  buttons did. */
   async walkLeave(token: string, at = '', why = '', did = '', place = ''): Promise<void> {

@@ -440,6 +440,68 @@ could not be opened, and its page built it again."
 **Not known.** Whether a place opened again plays the same opening shot: it is the same
 place, and each time it is played is a new telling.
 
+### A clip of the act, kept
+
+**Why here.** The vendor keeps no recording of a directed scene: its picture goes from
+the model's maker straight to the player's browser. So the only place a clip of the act
+can be made is that browser. (Bought from the model's maker directly, every scene is
+recorded there, and this would not be needed.)
+
+**What happens**, for a scene whose page is told to keep a clip (`tap.clip`):
+
+1. When the act begins to be shown (after the sentence, and after the scene has gone on,
+   where it was paused), the page starts the browser's own recorder on the picture it
+   holds and the sound tracks that came for it (`app/src/lib/record.ts`).
+2. As the scene ends the recorder is stopped, before the picture is let go of, and the
+   game is told the scene is over, as always.
+3. Then the page hands the file to the game (`POST /v1/walk/clip`), by its own token.
+4. The game makes an ordinary video file of it and sends it to the chat of whoever
+   played, with one line: "Your last act, as it played." A player's story is going on to
+   its ending in the same chat, so the clip takes its turn behind that.
+5. Nothing of it is kept by the game. What became of it is a word on the scene's row.
+
+**The kind of file.** A phone's chat app plays H.264. The recorder is asked for that,
+with AAC sound where the browser can record it and the sound it can record where it
+cannot, and for the picture alone where the browser cannot put the sound in such a file.
+A browser that can record none of these records nothing. A browser records in pieces, as
+the vendor does, so the game's own rewriting (`media/mp4.py`) makes the ordinary file.
+
+**What is handed over is anybody's bytes.** It is read as a recording or turned away
+(`media/act_clip.py`): at most 16 megabytes, between one second and ninety, with a
+picture a chat plays and nothing else in it. One file for one scene, only for a scene
+that is over and in which an act was tapped, within ten minutes of the tap. It goes to
+the chat of the player whose scene it was and to nobody else.
+
+| Who | Is asked to record | Is sent the clip |
+| --- | --- | --- |
+| A player in a Telegram chat of their own | Yes | In that chat |
+| A player in the app | No | The app has nowhere to be sent it yet |
+| The maker's own test scene | Yes | In the maker's chat with the bot, where there is one |
+
+`paracosm set scenes.keep_clips false` has nothing recorded.
+
+**What the page says**, once the scene is over: "A clip of it is on its way to your
+chat. Keep this page open a moment.", then "A clip of it is in your chat." A clip that
+was not sent is not spoken of.
+
+**What the maker reads afterwards:** "A clip of the act was sent to its player's chat (19
+seconds, 1280 by 720, with sound).", or "A clip of the act was recorded (...), and was not
+sent to a chat.", or "Its page handed over a recording that was not a clip the game could
+send."
+
+**Checked for real, as far as a machine here can.** Chromium's own recorder was run on
+a drawn picture with a tone: its H.264 recordings, with sound and without, are rewritten
+by the game into files that load and play in the browser with the same length, size and
+sound. Two of them are the tests' fixtures. In the browser play-through the page records
+its stand-in scene for real and the game reads the file. One thing learnt there: a
+browser puts a sound track in a recording only while that sound is being played, which
+is how the vendor's kit plays it.
+
+**Not known.** Whether a phone records a scene well while it plays it. What Safari's
+recorder hands over (a file in one piece is taken as it is, and one in pieces is
+rewritten as any other). Whether a clip with the other kind of sound plays with its sound
+in Telegram on an iPhone.
+
 ## Two kinds of scene
 
 The model that runs a scene decides what kind it is, and the game works out which from the
@@ -817,9 +879,14 @@ test runs these commands, and must not start a scene anywhere real.
   sale there.
 - The longer cutscene in the app.
 - The vendor's showpiece model, at many times the price.
-- Buying the world model from Alibaba Cloud directly, at about three fifths of the
-  reseller's price, with a recording of every scene to go by. It needs an Alibaba Cloud
-  account and its own half of the engine: the maker chose the reseller first.
+- Buying the models from Alibaba Cloud directly. It would give a last act scripted beat
+  by beat, with voices and a narrator, the story's own faces held, and a recording of
+  every scene. It needs an Alibaba Cloud account, which the maker could not open on 15
+  December and will try again (Review 14), and its own half of the engine.
+- A walk on the vendor's new world model (version 1.5), in place of the one it retired on
+  27 December. The maker chose the last act and no walk (Review 14).
+- A speaking character. After launch (Review 14).
+- A kept clip for a player in the app: the app has nowhere to be sent one yet.
 - Having Telegram itself open a scene's link in the phone's browser. A bot cannot say
   how a link in a chat is opened; a Mini App can, and a scene's link is not one.
 - Limiting where the vendors' code on the scene's page may send anything. It runs on the

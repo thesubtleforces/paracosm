@@ -59,7 +59,7 @@ with the full pilot plan, so you see the real costs.
 | Have a table's private answers back in front of everyone | At a table, a player's own questions (`/sheet`, `/help`, `/report`, `/terms`, `/privacy`) are asked and answered where only they can see, since 28 December. If a table has trouble with it: `paracosm set telegram.private_answers false`, then `paracosm doctor --live --fix` |
 | See a scene as one message under its picture, before any player does | `paracosm try scene` sends a sample to your own chat with the bot three ways and prints what Telegram made of each. If all three say yes: `paracosm set telegram.rich_scenes maker` sets every scene that way in your own chat alone (`all` for every private chat, `off` to go back). If one says no, nothing should be switched on: paste the lines back to Claude |
 | Have an ending's clip put into the ending's picture, as one photo that moves | `paracosm set telegram.live_endings maker` does it in your own chat alone; finish a story on a plan that makes clips and look. `all` does it for everyone, `off` goes back to a picture and a clip. Nobody has seen one yet |
-| See a roll drawn in a chat, before any player does | `paracosm try roll` sends three sample rolls to your own chat with the bot (one that works, one that is close, one that fails) and changes nothing. If you want them: `paracosm set telegram.roll_drawn maker` draws every roll in your own chat alone, `all` in every private chat, `off` goes back to a line of words. Private chats only: Telegram does not take such a message in a group yet |
+| See a roll drawn in a chat, before any player does | `paracosm try roll` sends three sample rolls to your own chat with the bot (one that works, one that is close, one that fails) and changes nothing. If you want them: `paracosm set telegram.roll_drawn maker` draws every roll in your own chat alone, `all` in every private chat, `off` goes back to a line of words. Private chats only: Telegram does not take such a message in a group yet. |
 | Let up to ten people in at once, with no link to send | Open `https://t.me/botinvite/<your bot>` in your own Telegram (the game prints the address whenever you make an invitation) and pick them. Telegram tells the game who you picked; each is let in and gets the welcome, as if they had pressed Start. It works for the account the game knows as its maker, and for nobody else. Not yet seen on a real bot: Telegram added it in November 2026, and it was built from Telegram's documentation |
 | Let a group in | Add the bot to the group, then send `/allowhere` there yourself. The group is then told how a table plays: choosing a story, taking a seat by tapping a hero, and that the game reads only commands, taps and replies to its own messages. Leave the bot's group privacy on in @BotFather: the game is built for it, and `paracosm doctor` fails without it |
 | Say you have played a short and a full-length story to the end | `paracosm gates say played_both yes` |
@@ -354,6 +354,11 @@ know as its maker:
   Adventure, which builds a small world once and then lets it be walked. The game and
   its page were rebuilt for it. **Nothing of that model has been run for real yet**: the
   first scene opened with `paracosm walks try` is the first.
+- **The vendor retired that model on 27 December.** A scene to walk in can no longer be
+  started. The game noticed too late to say so beforehand; it now reads the vendor's
+  notices, tells you when a model is going and when it is gone, and stops offering a
+  scene that cannot open (`paracosm walks` says how things stand). The scene at a
+  story's last decision, below, runs on a model of its own and is not affected.
 
 **The scene at a story's last decision (built 25 December; nobody has seen one play).**
 The first real scene a player walked in had nothing to do in it, was hard to steer, and
@@ -365,9 +370,20 @@ has. In order:
 
 ```sh
 paracosm walks try act              # one test scene, yours alone: about $2.80, $3.85 at most
+paracosm set scenes.hold pause      # only if she does not wait for your tap: the model's own pause holds the moment
 paracosm set scenes.at decision     # stories offer it, in place of the place to walk in
 paracosm set scenes.at ending       # back to the place to walk in
 ```
+
+Since 29 December a try does four things more, none of which has been seen to play
+(`docs/design/WALK.md`, "More of what its model offers"):
+
+| | | To turn it off |
+| --- | --- | --- |
+| Sound | A scene that has sound shows "Tap for sound" until the page is touched. A tap on an act is such a tap | |
+| A cheaper next try | The vendor keeps the place a try builds. The next try opens it and is spared the building: about $1.50 less | `paracosm set scenes.keep_places false` |
+| A clip of your act | Your browser records the act as it plays, and the game sends you the clip in your chat with the bot | `paracosm set scenes.keep_clips false` |
+| What you can read afterwards | `paracosm walks` says which act was tapped and when, when the scene showed it, whether it had sound, whether the pause held, and what became of the clip | |
 
 | | |
 | --- | --- |
