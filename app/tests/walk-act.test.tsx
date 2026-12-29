@@ -748,6 +748,17 @@ test('a model that will not pause has nothing kept of its picture, and one that 
   }
 });
 
+test('the name the vendor gives a scene’s place is handed on to the game, and as the page leaves', async () => {
+  const { calls, state } = await waiting();
+  await pause(150);
+  expect(sent(calls, '/v1/walk/beat').some((beat) => 'place' in beat)).toBe(false); // none heard, none said
+  await act(async () => state.needs?.watch.onPlace?.('wld_a-kept-place-0001'));
+  await waitFor(() => expect(sent(calls, '/v1/walk/beat').at(-1)).toMatchObject({ place: 'wld_a-kept-place-0001' }));
+  await fireEvent.press(screen.getByTestId('walk-leave'));
+  await waitFor(() => expect(sent(calls, '/v1/walk/leave').length).toBeGreaterThan(0));
+  expect(sent(calls, '/v1/walk/leave')[0]).toMatchObject({ place: 'wld_a-kept-place-0001' });
+});
+
 test('a page that is left before the pause is asked for never asks', async () => {
   const { said } = await waiting({}, held, false, SLOW);
   await fireEvent.press(screen.getByTestId('walk-leave'));

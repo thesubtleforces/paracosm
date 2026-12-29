@@ -2329,6 +2329,11 @@ def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
                   f"is left {config.act_seconds} seconds to play.")  # fmt: skip
             print(f"The game must be running. It costs you about ${price * config.usual:.2f} at "
                   f"the vendor, and ${most:.2f} at most.")  # fmt: skip
+            if svc.config.scenes_keep_places:
+                saved = price * config.build_seconds
+                print("The vendor keeps the place a try builds. Your next try opens it again, and")
+                print(f"is spared the half minute of building: about ${saved:.2f} less.")
+                print("`paracosm walks` says when a try did.")
             print("Nobody has seen one of these play yet, so say what you saw: whether she")
             print("waited for you, how soon after your tap she moved, and whether she did what")
             print("the button said. `paracosm walks` says which act was tapped and when, when the")

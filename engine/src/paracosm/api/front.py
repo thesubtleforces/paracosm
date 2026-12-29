@@ -581,9 +581,11 @@ class AppFrontend:
             # buttons did (``did``, a count in one fixed form). Each is checked where it
             # is written down; anything else it sends there is dropped.
             if step == "beat":
+                # ``place``: the vendor's name for the place the scene built, which only
+                # its page hears, so that a later start can open the same place.
                 beating: dict[str, Any] = walks.beat(
                     token, body.get("live") is True, body.get("at"), body.get("why"),
-                    body.get("did"),
+                    body.get("did"), body.get("place"),
                 )  # fmt: skip
                 return beating
             if step == "act":
@@ -591,7 +593,7 @@ class AppFrontend:
                 acted: dict[str, Any] = walks.act(token, body.get("deed"))
                 return acted
             left: dict[str, Any] = walks.leave(
-                token, body.get("at"), body.get("why"), body.get("did")
+                token, body.get("at"), body.get("why"), body.get("did"), body.get("place")
             )
             return left
         except WalkRefused as refused:

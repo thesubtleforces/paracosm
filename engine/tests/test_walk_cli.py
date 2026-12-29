@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -228,6 +229,32 @@ def test_the_maker_may_try_the_directed_scene_while_stories_keep_theirs(desk: Te
     assert "about $3.20 at the vendor, and $4.40 at most" in whole
     assert "Nobody has seen one of these play yet, so say what you saw" in whole
     assert "like a photograph" not in whole and "It plays for" not in whole
+    # What the maker can read afterwards, and the two things one command each can change:
+    # what holds the moment, and whether a later try opens the place this one builds.
+    assert (
+        "`paracosm walks` says which act was tapped and when, when the scene showed it, and "
+        "whether it had sound."
+    ) in whole
+    held_by_words = (
+        "If she does not wait for your tap, one command has the model's own pause hold the "
+        "moment instead: paracosm set scenes.hold pause"
+    )
+    kept_place = (
+        "The vendor keeps the place a try builds. Your next try opens it again, and is spared "
+        "the half minute of building: about $1.80 less. `paracosm walks` says when a try did."
+    )
+    assert held_by_words in whole and kept_place in whole
+    assert "held by the model's own pause" not in whole
+    desk.svc.config = replace(desk.svc.config, scenes_hold="pause", scenes_keep_places=False)
+    code, other = desk.run("try", count="act")
+    other = " ".join(other.split())
+    assert code == 0 and held_by_words not in other and "The vendor keeps the place" not in other
+    assert (
+        "The moment is held by the model's own pause: the picture stands still a few seconds "
+        "after it opens, and goes on at your tap. To have it held by its words alone, as it "
+        "first was: paracosm set scenes.hold words"
+    ) in other
+    desk.svc.config = replace(desk.svc.config, scenes_hold="words", scenes_keep_places=True)
     # The scene stories are given is as it was, and so is trying it.
     code, plain = desk.run("try")
     assert code == 0 and "about $2.92 at the vendor" in " ".join(plain.split())

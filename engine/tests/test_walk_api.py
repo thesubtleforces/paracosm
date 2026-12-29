@@ -13,7 +13,7 @@ from paracosm.app import Services, build_services
 from paracosm.clock import FakeClock
 from paracosm.config import load_config
 from paracosm.media.config import load_media
-from paracosm.media.walk import DONE, LIVE, try_link
+from paracosm.media.walk import DONE, LIVE, PLACE_KV, try_link
 from test_api import Client
 from test_media import ALICE
 from test_walk import SITE, Stage
@@ -129,6 +129,25 @@ def test_a_page_says_which_act_was_tapped_and_is_told_how_long_it_has_to_play(
     assert (status, nobody["error"]) == (401, "signed_out")
     status, same = page.call("POST", "/v1/walk/act", {"deed": 0, "token": opened["token"]})
     assert status == 200 and same["deed"] == 1
+
+
+def test_a_page_hands_on_the_name_the_vendor_gave_the_place_it_built(
+    stage: Stage, page: Client
+) -> None:
+    stage.walks.shows = frozenset(("keys", "world", "directed"))
+    link = try_link(stage.svc.db, stage.svc.clock, load_media().act, SITE)
+    _, opened = page.call("POST", "/v1/walk/open", {"pass": link.split("#", 1)[1]})
+    page.token = opened["token"]
+    page.call("POST", "/v1/walk/enter", {"can": ["world", "directed"]})
+    kept = PLACE_KV + stage.walk().place_key
+    status, _ = page.call("POST", "/v1/walk/beat", {"at": "built", "place": "wld_0123456789abcdef"})
+    assert status == 200 and stage.svc.db.kv_get(kept) == "wld_0123456789abcdef"
+    # Anything that is not a name is dropped, over this door as at the game's own.
+    status, _ = page.call("POST", "/v1/walk/beat", {"at": "built", "place": {"name": "x" * 20}})
+    assert status == 200 and stage.svc.db.kv_get(kept) == "wld_0123456789abcdef"
+    leaving = {"at": "started", "place": "wld_fedcba9876543210"}
+    status, _ = page.call("POST", "/v1/walk/leave", leaving)
+    assert status == 200 and stage.svc.db.kv_get(kept) == "wld_fedcba9876543210"
 
 
 def test_the_pages_routes_are_those_five_and_nothing_else(stage: Stage, page: Client) -> None:

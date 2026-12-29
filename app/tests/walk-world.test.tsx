@@ -368,9 +368,13 @@ test('a new try counts its own buttons, and a page that is closed says what they
     const { state, calls } = await building();
     await act(async () => {
       state.needs?.watch.onVerbs(['attack', 'crouch']);
+      // Its place was built, and the vendor gave it a name, before the try came to nothing.
+      state.needs?.watch.onPlace?.('wld_the-first-try-0001');
       state.fails?.(Object.assign(new Error('the picture was refused'), { code: '403005' }));
     });
     await waitFor(() => expect(screen.getByText('The scene is not open')).toBeTruthy());
+    // The game is handed the name as the try is given up: its next start can open that place.
+    expect(sent(calls, '/v1/walk/leave').at(-1)).toMatchObject({ place: 'wld_the-first-try-0001' });
     await fireEvent.press(screen.getByTestId('walk-again'));
     await waitFor(() => expect(world.travel).toHaveBeenCalledTimes(2));
     await act(async () => {
@@ -384,9 +388,15 @@ test('a new try counts its own buttons, and a page that is closed says what they
     const live = sent(calls, '/v1/walk/beat').filter((beat) => beat.live === true);
     expect(live.length).toBeGreaterThan(0);
     expect(live.every((beat) => beat.did === undefined || beat.did === '~|||sound=none')).toBe(true);
+    // Nor has it named its place yet: the first try's name is not handed on as this one's.
+    expect(live.every((beat) => !('place' in beat))).toBe(true);
     await act(async () => {
       state.needs?.watch.onVerbs(['attack']);
+      state.needs?.watch.onPlace?.('wld_the-second-try-02');
     });
+    await waitFor(() =>
+      expect(sent(calls, '/v1/walk/beat').at(-1)).toMatchObject({ place: 'wld_the-second-try-02' }),
+    );
     await fireEvent(screen.getByTestId('walk-verb-attack'), 'pressIn');
     // The page is closed under the player's thumb: its parting word carries the count.
     expect(beacon).not.toHaveBeenCalled();
@@ -394,7 +404,12 @@ test('a new try counts its own buttons, and a page that is closed says what they
     expect(beacon).toHaveBeenCalledTimes(1);
     const [url, body] = beacon.mock.calls[0];
     expect(url).toBe('http://game/v1/walk/leave');
-    expect(JSON.parse(body)).toEqual({ token: 'page-token', at: 'picture', did: 'attack|Attack=1||sound=none' });
+    expect(JSON.parse(body)).toEqual({
+      token: 'page-token',
+      at: 'picture',
+      did: 'attack|Attack=1||sound=none',
+      place: 'wld_the-second-try-02',
+    });
   } finally {
     if (had) Object.defineProperty(globalThis, 'navigator', had);
     else delete (globalThis as { navigator?: unknown }).navigator;

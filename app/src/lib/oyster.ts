@@ -27,6 +27,11 @@ export type WorldWatch = {
   /** The world ended by itself, or the page lost it. */
   onOver: () => void;
   /**
+   * The vendor's name for the place the scene has built or opened. The vendor keeps a
+   * built place, and opens it again by this name and no other way.
+   */
+  onPlace?: (name: string) => void;
+  /**
    * A directed scene's own timeline of what it has been told, as its model keeps it: each
    * sentence with the seconds of picture it is shown in. Handed on as it came.
    */

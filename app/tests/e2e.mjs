@@ -1003,7 +1003,8 @@ try {
   check(JSON.parse(chat.asked.find(([step]) => step === 'enter')[1]).in === 'telegram', 'the game is told that the page is inside Telegram');
   await inChat.getByTestId('walk-leave').click();
   await inChat.getByText('You are back').waitFor();
-  stood = await scenesStand(/your test scene: played\. \d+ seconds at the vendor, \$[\d.]+\. It was opened in the browser inside Telegram\./);
+  // It is the maker's second try of the same place, so it opened the place the first one built.
+  stood = await scenesStand(/your test scene: played\. \d+ seconds at the vendor, \$[\d.]+\. It opened the place the vendor had kept from an earlier try, with no building\. It was opened in the browser inside Telegram\./);
   check(true, "and the maker's line for the scene says so: that is how it is learned where scenes play");
   await chat.context.close();
 
@@ -1192,6 +1193,22 @@ try {
   }), 'and once the scene is over the browser’s own constructor is back as it was');
   await shot(moment, '18-moment-over');
   await act.context.close();
+
+  // -- a place the vendor built is kept there, and the next try opens it ------------------------------
+  // The scene's page is the only one that hears the vendor's name for the place it built,
+  // so it hands the name on. The maker's next try of the same moment is started with that
+  // name, and nothing is built for it.
+  const triedAgain = maker('walks', 'try', 'act');
+  check(/The vendor keeps the place a try builds\. Your next try opens it again, and is spared the half minute of building: about \$[\d.]+ less\./.test(triedAgain.replace(/\s+/g, ' ')),
+    'the maker is told a later try is spared the building, and about how much that is');
+  const next = await visit('203.0.113.13', { hasTouch: true });
+  await next.page.goto(linkIn(triedAgain));
+  await next.page.getByTestId('walk-deed-0').waitFor();
+  await next.page.getByTestId('walk-leave').tap();
+  await next.page.getByText('The moment went by', { exact: false }).waitFor();
+  stood = await scenesStand(/It opened the place the vendor had kept from an earlier try, with no building\. No act was tapped\./);
+  check(stood.includes('Held at the vendor now: 0 of'), 'the next try opens the place the first one built, and the maker can read that it did');
+  await next.context.close();
 
   // -- the face of a hero of their own ------------------------------------------------------------
   // On a plan that keeps characters recognisable, a hero made of a sentence is drawn a

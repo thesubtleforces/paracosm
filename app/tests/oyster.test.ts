@@ -13,11 +13,18 @@ const mockRefusals: unknown[] = [];
 const mockMade: Record<string, unknown>[] = [];
 const mockBuilt: Record<string, unknown>[] = [];
 const mockTold: string[] = [];
-const mockKit: { phase: string; accepts: boolean; says: ((state: unknown) => void) | null; joins: boolean } = {
+const mockKit: {
+  phase: string;
+  accepts: boolean;
+  says: ((state: unknown) => void) | null;
+  joins: boolean;
+  place: unknown;
+} = {
   phase: 'ready',
   accepts: true,
   says: null,
   joins: true,
+  place: undefined,
 };
 
 // The kit is packed for a browser's bundler and has no form this test runner can load:
@@ -26,7 +33,7 @@ jest.mock(
   '@reactor-models/happy-oyster',
   () => ({
     HappyOysterModel: class {
-      worldState = { phase: mockKit.phase };
+      worldState = { phase: mockKit.phase, encrypted_world_id: mockKit.place };
       constructor(options: Record<string, unknown>) {
         mockMade.push(options);
       }
@@ -86,6 +93,7 @@ async function aWorld() {
     onRefused: jest.fn(),
     onOver: jest.fn(),
     onTold: jest.fn(),
+    onPlace: jest.fn(),
   };
   const world = await travel({
     go: { jwt: 'a.token.for-one-scene', session: 'sess-1' },
@@ -112,6 +120,7 @@ async function aMoment(words: Record<string, string> = MOMENT) {
     onRefused: jest.fn(),
     onOver: jest.fn(),
     onTold: jest.fn(),
+    onPlace: jest.fn(),
   };
   const scene = await travel({
     go: { jwt: 'a.token.for-one-scene', session: 'sess-1' },
@@ -315,5 +324,26 @@ test('a directed scene is paused and let go on by the kit’s own word, and a re
   expect(await scene.pause()).toBe('ACTION_UNAVAILABLE');
   mockRefusals.push(new Error('resumeTravel timeout: playback did not become ready within 30s'));
   expect(await scene.resume()).toBe('unknown');
+});
+
+test('the name the vendor gives a place is handed on once the place is there, before the scene begins', async () => {
+  mockKit.place = 'wld_9f3c2a7e5b1d4c6f8a0b';
+  try {
+    const { watch } = await aMoment();
+    expect(watch.onPlace).toHaveBeenCalledTimes(1);
+    expect(watch.onPlace).toHaveBeenCalledWith('wld_9f3c2a7e5b1d4c6f8a0b');
+    const steps = watch.onStep.mock.calls.map(([step]) => step);
+    const order = [...watch.onStep.mock.invocationCallOrder, ...watch.onPlace.mock.invocationCallOrder];
+    // After "built", and before "started".
+    expect(watch.onPlace.mock.invocationCallOrder[0]).toBeGreaterThan(order[steps.indexOf('built')]);
+    expect(watch.onPlace.mock.invocationCallOrder[0]).toBeLessThan(order[steps.indexOf('started')]);
+    // A model that names no place, or names it with anything but a word, has none handed on.
+    for (const none of [undefined, null, '', 7, { id: 'wld_x' }]) {
+      mockKit.place = none;
+      expect((await aMoment()).watch.onPlace).not.toHaveBeenCalled();
+    }
+  } finally {
+    mockKit.place = undefined;
+  }
 });
 

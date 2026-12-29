@@ -175,6 +175,8 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
   // How far this try has got, and the vendor's own code for whatever last stood in the way.
   const stepNow = useRef<Step | ''>('');
   const whyNow = useRef('');
+  // The vendor's name for the place this try built or opened: handed on to the game.
+  const placeNow = useRef('');
   // What this try's buttons did: what the world listed, what was pressed, what was refused.
   const did = useRef<Did>(nothingDone());
   // What each thumb, and the keyboard, is asking for. A thumb on a stick comes first.
@@ -215,7 +217,7 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
       if (phaseNow.current !== 'stopped') go(toPhase);
       if (travelling) await travelling.leave();
       await api
-        .walkLeave(opened.token, stepNow.current, whyNow.current, didLine(did.current))
+        .walkLeave(opened.token, stepNow.current, whyNow.current, didLine(did.current), placeNow.current)
         .catch(() => undefined);
     },
     [api, go, opened.token],
@@ -325,6 +327,7 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
           // A new try: nothing is known of it yet.
           stepNow.current = 'join';
           whyNow.current = '';
+          placeNow.current = '';
           did.current = nothingDone();
           setVerbs([]);
           endsAt.current = Date.now() + answer.left * 1000;
@@ -348,6 +351,9 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
               },
               onRefused: (code) => {
                 did.current.refused[code] = (did.current.refused[code] ?? 0) + 1;
+              },
+              onPlace: (name) => {
+                placeNow.current = name;
               },
               onTold: (timeline) => {
                 // When the scene shows the act it was told: its own word, kept for the maker.
@@ -381,7 +387,9 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
         if (!here) return;
         const refused = error instanceof ApiError;
         if (!refused) whyNow.current = whyAfter(whyNow.current, codeOf(error));
-        await api.walkLeave(opened.token, stepNow.current, whyNow.current).catch(() => undefined);
+        await api
+          .walkLeave(opened.token, stepNow.current, whyNow.current, '', placeNow.current)
+          .catch(() => undefined);
         // The game's own word is final. Trouble on the way to the picture may be tried again.
         stop(refused ? asSentence(error.message, NOT_HERE) : DID_NOT_START, !refused, !refused);
       }
@@ -403,6 +411,7 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
           stepNow.current,
           whyNow.current,
           didLine(did.current),
+          placeNow.current,
         )
         .then((beat) => {
           // The game's own word on why it is over (its story was answered where it is
@@ -481,9 +490,10 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
         const at = stepNow.current ? { at: stepNow.current } : {};
         const why = stepNow.current && whyNow.current ? { why: whyNow.current } : {};
         const told = didLine(did.current);
+        const place = placeNow.current;
         web.navigator?.sendBeacon?.(
           `${API_URL}/v1/walk/leave`,
-          JSON.stringify({ token: opened.token, ...at, ...why, ...(told ? { did: told } : {}) }),
+          JSON.stringify({ token: opened.token, ...at, ...why, ...(told ? { did: told } : {}), place }),
         );
       }
     };

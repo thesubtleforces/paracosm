@@ -174,6 +174,16 @@ SOUNDS = {
     "on": " It had sound.",
     "off": " It had sound, and its player turned it off.",
 }
+# A place the vendor built is kept there, and is opened again by the name the vendor gave
+# it. The scene's page is the only one that hears that name, so it hands it on. It is
+# taken only as a name can look, and is kept under what the place was built from.
+PLACE_RE = re.compile(r"[A-Za-z0-9_+/=.:~-]{8,512}")
+PLACE_KV = "walk:place:"
+_KEPT_PLACE = " It opened the place the vendor had kept from an earlier try, with no building."
+_KEPT_GONE = (
+    " The place the vendor had kept from an earlier try could not be opened, and its page"
+    " built it again."
+)
 # What became of the model's own pause, where a moment was to be held by it.
 HELDS = {
     "pause": " The moment was held by the model's own pause.",
@@ -244,6 +254,8 @@ class Walk:
     deed_at: float | None = None
     seq: int | None = None  # a scene at a story's last decision: the turn that put it
     put: str | None = None  # ... and what that turn put: each choice's key and its flag
+    place_key: str | None = None  # what its built place is known by here, once it is started
+    place_kept: bool = False  # this start opened a place kept from an earlier one
 
 
 def _hash(secret: str) -> str:
@@ -264,6 +276,7 @@ def _walk(row: Any) -> Walk:
         page_why=row["page_why"], vendor_state=row["vendor_state"], page_in=row["page_in"],
         page_did=row["page_did"], model=row["model"], deed=row["deed"], deed_at=row["deed_at"],
         seq=row["seq"], put=row["put"],
+        place_key=row["place_key"], place_kept=bool(row["place_kept"]),
     )  # fmt: skip
 
 
@@ -411,6 +424,19 @@ def did_parts(did: Any) -> tuple[str, str, str, dict[str, str]] | None:
         notes[key], last = value, at
     listed, pressed, refused = count.split("|")
     return listed, pressed, refused, notes
+
+
+def place_key(model: str, asked: Mapping[str, Any], still: bytes) -> str:
+    """What a built place is known by here: the model it was built on, and the words, the
+    settings and the picture it was built from. Any of them changed is another place."""
+    told = json.dumps({"model": model, "asked": asked}, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(told.encode("utf-8") + hashlib.sha256(still).digest()).hexdigest()[:32]
+
+
+def page_place(place: Any) -> str:
+    """The vendor's name for a built place, as a page hands it on: as a name can look, or
+    nothing."""
+    return place if isinstance(place, str) and PLACE_RE.fullmatch(place) else ""
 
 
 def page_did(did: Any) -> dict[str, str]:
@@ -1526,14 +1552,20 @@ class Walks:
             raise WalkRefused(
                 "gone", "this scene's picture cannot be opened on. Nothing was taken", 409
             )
+        # A place the vendor built for this scene before, and kept, is opened again by
+        # its name: nothing is built, and no picture is handed over.
+        key = place_key(config.model, asked_of(scene, config), still) if scene.kind in BUILT else ""
+        keeps = bool(key) and self.svc.config.scenes_keep_places
+        kept = (self.svc.db.kv_get(PLACE_KV + key) or "") if keeps else ""
         try:
-            file_id = self.reactor.create_file("still.jpg", still, kind)
+            file_id = "" if kept else self.reactor.create_file("still.jpg", still, kind)
             token = self.reactor.mint_token(
                 config.model, lasts=config.longest + 300, session_seconds=config.longest
             )
             session = self.reactor.create_session(
-                config.model, token=token, files=[file_id], **starting(scene, file_id, config)
-            )
+                config.model, token=token, files=[file_id] if file_id else [],
+                **starting(scene, file_id, config, kept),
+            )  # fmt: skip
         except VendorBusy as busy:
             return {"status": "wait", "ahead": 0, "again_in": int(busy.retry_after or 6)}
         except VendorError as failed:
@@ -1561,10 +1593,11 @@ class Walks:
                 "UPDATE walks SET status = ?, tries = ?, session_id = ?, session_made = ?, "
                 "token = ?, waiting_since = NULL, live_at = NULL, page_live = NULL, "
                 "page_step = NULL, page_why = NULL, page_did = NULL, vendor_state = NULL, "
-                "deed = NULL, deed_at = NULL, page_in = ?, "
+                "deed = NULL, deed_at = NULL, page_in = ?, place_key = ?, place_kept = ?, "
                 "page_seen = ?, ends_at = ?, updated_at = ? "
                 "WHERE id = ? AND status = ? AND page_hash = ?",
-                (ENTERED, walk.tries + 1, session.id, now, token.jwt, where, now,
+                (ENTERED, walk.tries + 1, session.id, now, token.jwt, where,
+                 key if keeps else None, 1 if kept else None, now,
                  now + config.attach_seconds + walk.cap_seconds, now, walk.id, READY, page),
             ).rowcount  # fmt: skip
         if taken != 1:
@@ -1592,15 +1625,17 @@ class Walks:
         return go
 
     def beat(
-        self, token: str, live: bool = False, at: Any = "", why: Any = "", did: Any = ""
-    ) -> dict[str, Any]:
+        self, token: str, live: bool = False, at: Any = "", why: Any = "", did: Any = "",
+        place: Any = "",
+    ) -> dict[str, Any]:  # fmt: skip
         """The page says it is still there, whether its picture is moving, how far it has
-        got and what its buttons have done. It is told how long the scene has left, or
-        that it is over."""
+        got and what its buttons have done, and hands on the vendor's name for the place
+        the scene built. It is told how long the scene has left, or that it is over."""
         walk = self._by_page(token)
         now = self.svc.clock.now()
         if walk.status not in RUNNING:
             return self._over(walk)
+        self._keep_place(walk, place)
         fields: dict[str, Any] = {"page_seen": now, **page_says(at, why), **page_did(did)}
         ends = walk.ends_at or now
         first = live and walk.page_live is None
@@ -1754,12 +1789,23 @@ class Walks:
             origin=dict(self.e.deliverers[table.platform].origin(table.external_id)),
         ))  # fmt: skip
 
-    def leave(self, token: str, at: Any = "", why: Any = "", did: Any = "") -> dict[str, Any]:
+    def _keep_place(self, walk: Walk, place: Any) -> None:
+        """Write down the vendor's name for the place a running scene has built, as its
+        page hands it on, under what the place was built from: a later start of the same
+        scene opens it by that name."""
+        name = page_place(place)
+        if name and walk.place_key and self.svc.db.kv_get(PLACE_KV + walk.place_key) != name:
+            self.svc.db.kv_set(PLACE_KV + walk.place_key, name)
+
+    def leave(
+        self, token: str, at: Any = "", why: Any = "", did: Any = "", place: Any = ""
+    ) -> dict[str, Any]:
         """The player has left, or the page has given up: the scene is ended now. A page
         that gives up says where it had got to, which is how a scene that never played
         can be placed afterwards; one that played says what its buttons did."""
         walk = self._by_page(token)
         if walk.status in RUNNING:
+            self._keep_place(walk, place)
             said = {**page_says(at, why), **page_did(did)}
             if said:
                 self._set_if(walk, **said)
@@ -1957,6 +2003,12 @@ class Walks:
                 fields["status"], say = EXPIRED, ""
             names = ", ".join(f"{name} = ?" for name in fields)
             conn.execute(f"UPDATE walks SET {names} WHERE id = ?", (*fields.values(), walk.id))
+            # A kept place that was opened and did not play is not opened again: the next
+            # start builds afresh. And a player's scene that has no start left has no use
+            # for its place. The maker's own test scene keeps its place from try to try.
+            spent = fields["status"] != READY and walk.means != "maker"
+            if walk.place_key and (spent or (walk.place_kept and not played)):
+                conn.execute("DELETE FROM kv WHERE key = ?", (PLACE_KV + walk.place_key,))
             if played and reason in (MODERATED, RAN_DRY):
                 self._give_back(walk)
         if reason == RAN_DRY:
@@ -2458,14 +2510,17 @@ def asked_of(scene: Place, config: WalkConfig) -> dict[str, Any]:
     return scene.for_page()
 
 
-def starting(scene: Place, file_id: str, config: WalkConfig) -> dict[str, Any]:
+def starting(scene: Place, file_id: str, config: WalkConfig, kept: str = "") -> dict[str, Any]:
     """What a scene is started with at the vendor, before any page has joined it.
 
     A world is told to build itself, from its paragraph and its picture, and so is a
     directed scene, whose picture is its first frame as it stands. The building is on the
     vendor's clock, so it begins the moment the scene is made and not when its page has
-    found its way in. A picture kept moving by its words is given both, and waits for its
-    page to tell it to begin."""
+    found its way in. A place the vendor has ``kept`` from an earlier start is opened by
+    its name instead, and there is nothing to build. A picture kept moving by its words is
+    given both, and waits for its page to tell it to begin."""
+    if scene.kind in BUILT and kept:
+        return {"commands": [{"command": "attach_world", "data": {"encrypted_world_id": kept}}]}
     if scene.kind in BUILT:
         asked = asked_of(scene, config)
         data = {**asked, "first_frame_image": {"upload_id": file_id}}
@@ -2633,6 +2688,10 @@ def fate(row: Any) -> str:
         spent = f"{tries} starts in all, {spent}"
     by_page, why = _page_code(row)
     own = _BUILT_BY_PAGE if by_page else ""
+    if row["place_kept"]:
+        # A start that opened a kept place has nothing to build: where its page built the
+        # place all the same, the kept one was not there to open.
+        own = _KEPT_GONE if by_page else _KEPT_PLACE
     # Where it was opened, when that was not a browser of the phone's own.
     opened_in = PAGE_INS.get(str(row["page_in"] or ""), "")
     if opened_in:

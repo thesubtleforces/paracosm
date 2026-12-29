@@ -156,6 +156,9 @@ async function joined(needs: WorldNeeds, ear: ReturnType<typeof listen>): Promis
     await built(model);
   }
   watch.onStep('built');
+  // The place has a name now, whether it was built just now or opened from keeping.
+  const named = (model.worldState as { encrypted_world_id?: unknown } | null)?.encrypted_world_id;
+  if (typeof named === 'string' && named) watch.onPlace?.(named);
   watch.onStep('started');
   await model.startTravel();
 
@@ -294,6 +297,7 @@ async function standIn({ video, words, watch }: WorldNeeds): Promise<Traveller> 
   watch.onStep('building');
   await pause(700);
   watch.onStep('built');
+  watch.onPlace?.('wld_a-stand-in-place');
   watch.onStep('started');
   const canvas = document.createElement('canvas');
   canvas.width = 640;

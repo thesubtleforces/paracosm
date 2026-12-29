@@ -302,6 +302,15 @@ class Vendor:
                 raise HttpError(400, '{"error": "invalid_request", "message": "file"}')
         starting = json.loads(extra.get("starting_input") or "{}")
         for command in starting.get("commands") or []:
+            # A place built before is opened by the name it was given then, and nothing
+            # else is said with it.
+            if command.get("command") == "attach_world":
+                named = command.get("data") or {}
+                if list(named) != ["encrypted_world_id"] or not isinstance(
+                    named["encrypted_world_id"], str
+                ):
+                    raise HttpError(400, '{"error": "invalid_request", "message": "attach_world"}')
+                continue
             # A world is told to build itself as the session is made. Its maker reads a
             # description of a certain length, in one of two views, and a picture that
             # was handed over for this session.

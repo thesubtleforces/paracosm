@@ -405,6 +405,41 @@ came after, and may read "Tap for sound" again once the act begins.
 "The model would not pause: the moment was held by its words alone.", or "The model
 paused and would not go on, so the act was not shown."
 
+### A place the vendor built, opened again
+
+**Why.** Half of what a try costs is building: the vendor's clock runs for the 30 to 45
+seconds its model takes to build the place from the picture and the words, $1.05 to $1.60.
+A start that came to nothing built it again from nothing each time. The vendor keeps
+every place it builds, and opens one again by its name.
+
+**Whose name it is.** The model tells the name to the scene's page and to nobody else:
+there is no list to ask for. So the page hands it on, with each word that it is still
+there and as it leaves (`place`). The game takes only what a name can look like, and
+keeps it under what the place was built from: the model, the words, the settings and the
+picture (`place_key` in `media/walk.py`). Change any of them and it is another place.
+
+**A start** looks under that for a kept name. With one, the scene is started by opening
+the place (`attach_world`), with no picture handed over and nothing to build. Without
+one it builds, as before.
+
+| What happened | The kept name |
+| --- | --- |
+| A start built its place and did not play | Kept: that place was built and paid for, and the next start opens it |
+| A start opened a kept place and did not play | Forgotten: the next start builds afresh, whatever the reason was |
+| The vendor no longer has it | The page finds no place, builds it itself as it always could, and hands on the new name |
+| A player's scene has no start left, or has played | Forgotten: there is no later start to open it for |
+| The maker's test scene played | Kept: the next `paracosm walks try act` opens it |
+
+So the most a kept place can cost is one start that did not play. `paracosm set
+scenes.keep_places false` has every start build afresh.
+
+**What the maker reads afterwards:** "It opened the place the vendor had kept from an
+earlier try, with no building.", or "The place the vendor had kept from an earlier try
+could not be opened, and its page built it again."
+
+**Not known.** Whether a place opened again plays the same opening shot: it is the same
+place, and each time it is played is a new telling.
+
 ## Two kinds of scene
 
 The model that runs a scene decides what kind it is, and the game works out which from the
