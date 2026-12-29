@@ -424,6 +424,16 @@ def test_when_the_scene_showed_the_act_and_how_its_sound_stood_are_said(stage: A
             " browsers keep a scene silent until its page is touched."
         ),
         "~|||shown=8-12": f"{tapped} The scene showed it from 8 to 12 seconds of its own picture.",
+        # The model's own word for how the sentence stands is said as its word, and no more
+        # is made of it: its maker lists no such words for this kind of scene.
+        "~|||sound=on,shown=12-16,mark=executed": (
+            f"{tapped} The scene showed it from 12 to 16 seconds of its own picture. The"
+            ' model\'s last word on that sentence was "executed". It had sound.'
+        ),
+        "~|||shown=?,mark=pending": (
+            f"{tapped} The scene took the sentence, and named no time for showing it. The"
+            ' model\'s last word on that sentence was "pending".'
+        ),
         "~|||sound=off": f"{tapped} It had sound, and its player turned it off.",
         # A page from before this was built says none of it, and the line is as it was.
         "~||": tapped,

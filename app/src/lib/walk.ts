@@ -571,15 +571,19 @@ export const MOST_LISTED = 12;
 /**
  * What a page may note of a scene, and nothing else: how its sound stood (one of SOUNDS,
  * below); the seconds of its own picture in which a directed scene showed the act it was
- * told ("12-16", or "?" when it named none); and what became of the model's own pause,
- * where the moment was to be held by it ("pause": it held; "no": the model would not;
- * "stuck": it paused and would not go on). The game takes these forms and no other.
+ * told ("12-16", or "?" when it named none); the model's own word for how that sentence
+ * stood when the page last heard, in small letters ("executed", "pending": the model's
+ * maker does not list them for this kind of scene, so it is carried as it came and read
+ * by a person); and what became of the model's own pause, where the moment was to be held
+ * by it ("pause": it held; "no": the model would not; "stuck": it paused and would not go
+ * on). The game takes these forms and no other.
  */
-export const NOTES = ['sound', 'shown', 'held'] as const;
+export const NOTES = ['sound', 'shown', 'mark', 'held'] as const;
 export type Note = (typeof NOTES)[number];
 const NOTED: Record<Note, RegExp> = {
   sound: /^(none|came|on|off)$/,
   shown: /^(\?|\d{1,3}-\d{1,3})$/,
+  mark: /^[a-z_]{1,16}$/,
   held: /^(pause|no|stuck)$/,
 };
 
@@ -620,6 +624,18 @@ export function didLine(did: Did): string {
   if (did.listed === null && !pressed && !refused && !noted) return '';
   const listed = did.listed === null ? '~' : did.listed.join(',') || '-';
   return `${listed}|${pressed}|${refused}${noted ? `|${noted}` : ''}`;
+}
+
+/**
+ * The model's own word for how the sentence it was last told stands, from the timeline it
+ * keeps, in small letters: "executed". Nothing where it gives none, or one that is not a
+ * plain word.
+ */
+export function markFrom(said: unknown): string {
+  const told = Array.isArray(said) ? said : [];
+  const last = told[told.length - 1] as { status?: unknown } | null | undefined;
+  const word = last && typeof last === 'object' && typeof last.status === 'string' ? last.status.toLowerCase() : '';
+  return NOTED.mark.test(word) ? word : '';
 }
 
 // -- a scene's sound --------------------------------------------------------------------------

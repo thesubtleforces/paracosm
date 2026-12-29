@@ -16,6 +16,7 @@ import {
   isWorld,
   keepFrame,
   type Opened,
+  markFrom,
   shownFrom,
   soundLabel,
   soundNow,
@@ -128,7 +129,7 @@ function standIn() {
   return { said, state };
 }
 
-const QUICK = { beat: 60, tick: 20, settle: 40, keep: 10 };
+const QUICK = { beat: 60, tick: 20, settle: 40, keep: 10, rest: 0 };
 const pause = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 const sent = (calls: { url: string; body?: unknown }[], path: string) =>
   calls.filter((c) => c.url.endsWith(path)).map((c) => c.body as Record<string, unknown>);
@@ -602,9 +603,23 @@ test('the seconds in which the scene shows the act are kept for the game, in the
   await waitFor(() => expect(screen.queryByTestId('walk-chosen')).not.toBeNull());
   await told([
     { instruction: 'An opening.', start_time: 0, end_time: 4, status: 'executed' },
-    { instruction: RING, start_time: 12.2, end_time: 16, status: 'pending' },
+    { instruction: RING, start_time: 12.2, end_time: 16, status: 'PENDING' },
   ]);
-  await waitFor(() => expect(lastDid(calls)).toBe('~|||sound=none,shown=12-16'));
+  // With them goes the model's own word for how that sentence stands, as it last said.
+  await waitFor(() => expect(lastDid(calls)).toBe('~|||sound=none,shown=12-16,mark=pending'));
+  await told([
+    { instruction: 'An opening.', start_time: 0, end_time: 4, status: 'executed' },
+    { instruction: RING, start_time: 12.2, end_time: 16, status: 'EXECUTED' },
+  ]);
+  await waitFor(() => expect(lastDid(calls)).toBe('~|||sound=none,shown=12-16,mark=executed'));
+});
+
+test('the model’s word for a sentence is carried only as a plain word of its own', () => {
+  expect(markFrom([{ status: 'EXECUTED' }])).toBe('executed');
+  expect(markFrom([{ status: 'executed' }, { status: 'un_known' }])).toBe('un_known');
+  for (const odd of ['', 'two words', 'done.', 'a'.repeat(17), '已执行', 7, null, undefined, {}])
+    expect(markFrom([{ status: odd }])).toBe('');
+  for (const nothing of [null, undefined, 'told', {}, [], [null], ['x']]) expect(markFrom(nothing)).toBe('');
 });
 
 test('a timeline is read as the last sentence’s own seconds, and as nothing when it has none', () => {
@@ -655,13 +670,33 @@ test('a moment set to be held by the pause asks for it once, when its opening sh
   expect(said).toEqual([['pause']]);
 });
 
-test('a tap on a paused moment tells the scene its sentence, and then lets it go on', async () => {
+test('a tap on a paused moment lets the scene go on, and tells it its sentence once it is running', async () => {
   const { said, calls } = await waiting({ 'POST /v1/walk/act': [acted(1)] }, held);
   await waitFor(() => expect(lastDid(calls)).toBe('~|||sound=none,held=pause'));
   await fireEvent.press(screen.getByTestId('walk-deed-1'));
-  await waitFor(() => expect(said).toEqual([['pause'], ['direct', LEAVE], ['resume']]));
+  await waitFor(() => expect(said).toEqual([['pause'], ['resume'], ['direct', LEAVE]]));
   expect(screen.getByTestId('walk-chosen').props.children).toBe('Leave it silent');
   expect(sent(calls, '/v1/walk/act')).toEqual([{ token: 'page-token', deed: 1 }]);
+});
+
+test('a pause that has only just held is given its rest before the scene is asked to go on', async () => {
+  const RESTED = { ...QUICK, rest: 400 };
+  const { said, calls } = await waiting({ 'POST /v1/walk/act': [acted(0)] }, held, false, RESTED);
+  await waitFor(() => expect(lastDid(calls)).toBe('~|||sound=none,held=pause'));
+  await fireEvent.press(screen.getByTestId('walk-deed-0'));
+  // The game has the choice at once. The scene is left alone until the rest is over.
+  await waitFor(() => expect(sent(calls, '/v1/walk/act')).toHaveLength(1));
+  await pause(150);
+  expect(said).toEqual([['pause']]);
+  await waitFor(() => expect(said).toEqual([['pause'], ['resume'], ['direct', RING]]), { timeout: 2000 });
+  await screen.unmount();
+  // One that held long before the tap goes on at once.
+  const later = await waiting({ 'POST /v1/walk/act': [acted(0)] }, held, false, RESTED);
+  await waitFor(() => expect(lastDid(later.calls)).toBe('~|||sound=none,held=pause'));
+  await pause(450);
+  await fireEvent.press(screen.getByTestId('walk-deed-0'));
+  await pause(150);
+  expect(later.said).toEqual([['pause'], ['resume'], ['direct', RING]]);
 });
 
 test('a tap that comes before the pause is asked for needs none: the scene simply goes on', async () => {
@@ -673,19 +708,19 @@ test('a tap that comes before the pause is asked for needs none: the scene simpl
   expect(lastDid(calls)).toBe('~|||sound=none'); // and nothing is said of a pause there never was
 });
 
-test('a tap while the pause is on its way tells the scene at once, and lets it go on once it has stopped', async () => {
+test('a tap while the pause is on its way is the game’s at once, and the scene’s once it has stopped and gone on', async () => {
   let stopped: (refused: string) => void = () => undefined;
-  const { said, state } = await waiting({ 'POST /v1/walk/act': [acted(0)] }, held, false, SLOW);
+  const { said, calls, state } = await waiting({ 'POST /v1/walk/act': [acted(0)] }, held, false, SLOW);
   state.pauses = new Promise((resolve) => {
     stopped = resolve;
   });
   await waitFor(() => expect(said).toEqual([['pause']]));
   await fireEvent.press(screen.getByTestId('walk-deed-0'));
-  await waitFor(() => expect(said).toEqual([['pause'], ['direct', RING]]));
+  await waitFor(() => expect(sent(calls, '/v1/walk/act')).toEqual([{ token: 'page-token', deed: 0 }]));
   await pause(80);
-  expect(said).toEqual([['pause'], ['direct', RING]]); // a scene still stopping is not told to go on
+  expect(said).toEqual([['pause']]); // a scene still stopping is not told to go on, nor anything else
   await act(async () => stopped(''));
-  await waitFor(() => expect(said).toEqual([['pause'], ['direct', RING], ['resume']]));
+  await waitFor(() => expect(said).toEqual([['pause'], ['resume'], ['direct', RING]]));
 });
 
 test('a model that will not pause leaves the moment to its words, and the game is told', async () => {
@@ -707,7 +742,7 @@ test('a paused scene that will not go on says the act could not be shown, and th
   await waitFor(() =>
     expect(screen.getByTestId('walk-chosen').props.children).toBe('Ring the bell. The scene could not show it.'),
   );
-  expect(said).toEqual([['pause'], ['direct', RING], ['resume']]);
+  expect(said).toEqual([['pause'], ['resume']]); // and a scene that is not running is told nothing
   await waitFor(() => expect(lastDid(calls)).toBe('~||RESUME_TIMEOUT=1|sound=none,held=stuck'));
   expect(sent(calls, '/v1/walk/act')).toEqual([{ token: 'page-token', deed: 0 }]);
 });
@@ -720,7 +755,7 @@ test('the picture is kept from the asking until the scene goes on, and no longer
     await waitFor(() => expect(lastDid(calls)).toBe('~|||sound=none,held=pause'));
     await waitFor(() => expect(keeps.mock.calls.length).toBeGreaterThan(3)); // and it goes on being kept while paused
     await fireEvent.press(screen.getByTestId('walk-deed-0'));
-    await waitFor(() => expect(said).toEqual([['pause'], ['direct', RING], ['resume']]));
+    await waitFor(() => expect(said).toEqual([['pause'], ['resume'], ['direct', RING]]));
     await pause(40);
     const kept = keeps.mock.calls.length;
     await pause(120);
@@ -926,6 +961,6 @@ test('in a scene held by the pause the recording begins once the scene has gone 
   const { said, calls } = await waiting({ 'POST /v1/walk/act': [acted(0, 30)] }, both);
   await waitFor(() => expect(lastDid(calls)).toBe('~|||sound=none,held=pause'));
   await fireEvent.press(screen.getByTestId('walk-deed-0'));
-  await waitFor(() => expect(said).toEqual([['pause'], ['direct', RING], ['resume'], ['record']]));
+  await waitFor(() => expect(said).toEqual([['pause'], ['resume'], ['direct', RING], ['record']]));
 });
 

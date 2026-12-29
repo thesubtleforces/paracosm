@@ -348,6 +348,12 @@ know as its maker:
   the day at $30 in all. Both limits are part of the build, not settings of yours: say
   if you want them changed. `paracosm walks` lists the last scenes and says how far each
   one got.
+- **When the vendor asks to be paid, it is one of three things, and it does not say
+  which.** The account has no credit left (add credit). Or the key the game holds has
+  reached a spending limit of its own, which adding credit does not lift (make a new
+  key at the vendor, then `paracosm walks on --again`). Or billing is not set up there.
+  The game closes scenes when it meets that answer and tells you all three, once.
+  `paracosm walks on` opens scenes again when it is put right.
 - **Scenes run on a different model from the one first built.** On the maker's machine
   the first model's scenes loaded and could not be played. Every model the vendor offers
   was then tried, the maker played each on the vendor's own site, and chose HappyOyster

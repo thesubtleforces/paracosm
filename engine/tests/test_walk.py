@@ -459,13 +459,16 @@ def test_a_page_says_what_its_buttons_did_in_one_form_and_no_other(stage: Stage)
     for noted in ("~|||sound=none", "-|||sound=came", "attack|Attack=1|x=2|sound=on,shown=12-16",
                   "~|||sound=off,shown=?", "~|||shown=0-4", "-||unknown=1|shown=?",
                   "~|||held=pause", "~|||sound=on,held=no", "~|||shown=?,held=pause",
-                  "-||x=1|sound=none,shown=3-7,held=stuck"):  # fmt: skip
+                  "~|||shown=12-16,mark=executed", "~|||mark=pending,held=pause",
+                  "-||x=1|sound=none,shown=3-7,mark=un_known,held=stuck"):  # fmt: skip
         stage.walks.beat(page, live=True, at="picture", did=noted)
         assert stage.walk().page_did == noted
     for made_up in ("~|||", "~|||sound=loud", "~|||shown=12-16,sound=on", "~|||sound=on,sound=off",
                     "~|||shown=1234-1238", "~|||shown=12", "~|||sound=on|more", "~|||sound=on,",
                     "~|||sound=on,shown=12-16,x=1", "~|||heard=yes", "~||| sound=on",
                     "~|||held=yes", "~|||held=pause,sound=on", "~|||held=pause,held=no",
+                    "~|||mark=EXECUTED", "~|||mark=", "~|||mark=two words", "~|||mark=done.",
+                    "~|||mark=" + "a" * 17, "~|||held=pause,mark=done", "~|||mark=a,shown=1-2",
                     "~|||sound", "~|||=on", "~|||sound=", "~||||sound=on",
                     "~|sound=on"):  # fmt: skip
         stage.walks.beat(page, live=True, at="picture", did=made_up)
@@ -1177,12 +1180,17 @@ def test_an_account_with_no_credit_closes_scenes_and_the_maker_is_told_once(stag
     assert stage.svc.switches.get("walks") is False and funds.dry(stage.svc)
     assert alarms(stage) == [{"alarm": "vendor_funds", "where": "start"}]
     # The maker is told once, with the one thing to do.
+    # The vendor gives that answer for three things, each put right another way, and does
+    # not say which: all three are said, and not only the first.
     told = funds.tell(stage.svc)
     assert told == (
-        "The video vendor refused to start a scene: the game's account there has no credit "
-        "left. Scenes to step into are closed, and a clip is made the short way, until "
-        "there is credit again. Add credit at the vendor, then `paracosm walks on` opens "
-        "scenes again."
+        "The video vendor refused to start a scene, answering that payment is required. "
+        "Scenes to step into are closed, and a clip is made the short way, until that is put "
+        "right. It gives that answer for three things and does not say which. The account "
+        "has no credit left: add credit there. Or the key the game holds has reached a "
+        "spending limit of its own, which adding credit does not lift: make a new key there "
+        "and give it to the game with `paracosm walks on --again`. Or billing is not set up "
+        "there yet: finish it. Then `paracosm walks on` opens scenes again."
     )
     assert funds.tell(stage.svc) is None
     # Found again before the maker has done anything, it is not written down again.
@@ -1197,7 +1205,9 @@ def test_an_account_with_no_credit_closes_scenes_and_the_maker_is_told_once(stag
     assert stage.walks.enter(page)["status"] == "go"
     # So the next time is told anew, and says what found it out.
     funds.ran_dry(stage.svc, "clip")
-    assert str(funds.tell(stage.svc)).startswith("The video vendor refused to make a longer clip: ")
+    assert str(funds.tell(stage.svc)).startswith(
+        "The video vendor refused to make a longer clip, answering that payment is required. "
+    )
     assert alarms(stage)[-1] == {"alarm": "vendor_funds", "where": "clip"}
     assert funds.tell(stage.svc) is None and funds.dry(stage.svc)
 
@@ -1214,7 +1224,7 @@ def test_scenes_that_were_never_open_are_not_said_to_have_been_closed(stage: Sta
     assert funds.back(stage.svc)
     stage.svc.switches.set("walks", True)
     funds.ran_dry(stage.svc, "clip")
-    assert closed_by_the_vendor() == ["the video vendor's account has no credit"]
+    assert closed_by_the_vendor() == ["the video vendor asks to be paid"]
     assert stage.svc.switches.get("walks") is False
 
 

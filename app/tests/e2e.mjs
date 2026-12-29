@@ -1148,11 +1148,11 @@ try {
   await moment.getByTestId('walk-deed-0').tap();
   const tappedAt = Date.now();
   await moment.getByTestId('walk-chosen').waitFor();
-  await moment.waitForFunction(() => (globalThis.__sceneSaid || []).length === 3, null, { timeout: 5000 });
-  const toldScene = (await momentSaid())[1];
+  await moment.waitForFunction(() => (globalThis.__sceneSaid || []).length === 3, null, { timeout: 12000 });
+  check((await momentSaid())[1][0] === 'resume', 'a tap lets the paused scene go on');
+  const toldScene = (await momentSaid())[2];
   check(toldScene[0] === 'direct' && /^The woman in the grey coat hauls down hard on the rope/.test(toldScene[1]),
-    `a tap tells the scene the act's own sentence (${toldScene[1].slice(0, 48)}…)`);
-  check((await momentSaid())[2][0] === 'resume', 'and then lets the paused scene go on');
+    `and tells it the act's own sentence once it is running (${toldScene[1].slice(0, 48)}…)`);
   await moment.waitForFunction(() => {
     const kept = document.querySelector('[data-testid="walk-still"]');
     const video = document.querySelector('video');
@@ -1183,9 +1183,9 @@ try {
   await until(() => act.times('leave') >= 1);
   await moment.waitForFunction(() => ((globalThis.__sceneSaid || []).at(-1) || [])[0] === 'leave', null, { timeout: 5000 });
   check(true, 'and the game is told, and the picture let go');
-  stood = await scenesStand(/your test scene: played\. \d+ seconds at the vendor, \$[\d.]+\. Act 1 was tapped, \d+ seconds in\. The scene showed it from \d+ to \d+ seconds of its own picture\. The moment was held by the model's own pause\. It had sound\. A clip of the act was recorded \((\d+) seconds, 640 by 360, with sound\), and was not sent to a chat\./);
+  stood = await scenesStand(/your test scene: played\. \d+ seconds at the vendor, \$[\d.]+\. Act 1 was tapped, \d+ seconds in\. The scene showed it from \d+ to \d+ seconds of its own picture\. The model's last word on that sentence was "executed"\. The moment was held by the model's own pause\. It had sound\. A clip of the act was recorded \((\d+) seconds, 640 by 360, with sound\), and was not sent to a chat\./);
   check(stood.includes('Held at the vendor now: 0 of'),
-    'the maker can read which act was tapped and when, when the scene showed it, that its pause held and that it had sound, and nothing was left running');
+    'the maker can read which act was tapped and when, when the scene showed it and what the model said of it, that its pause held and that it had sound, and nothing was left running');
   // A clip of the act: the page's own browser recorded it as it played, picture and sound,
   // and handed the file to the game as the scene ended. The game made an ordinary video
   // file of it and read it back. This game has no chat to send it to, and says so.

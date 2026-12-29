@@ -51,6 +51,7 @@ import {
   nothingDone,
   type OpenedBuilt,
   sentAs,
+  markFrom,
   shownFrom,
   type Sound,
   soundLabel,
@@ -75,13 +76,17 @@ type Phase = 'waiting' | 'connecting' | 'building' | 'opening' | 'live' | 'over'
 type Picture = { srcObject: unknown; videoWidth?: number; videoHeight?: number };
 
 /** How often the page does things, in milliseconds. A test gives shorter ones. */
-export type WorldTiming = { beat: number; tick: number; settle: number; keep: number };
+export type WorldTiming = { beat: number; tick: number; settle: number; keep: number; rest: number };
 
 const TIMING: WorldTiming = {
   beat: 5000, // how often the page says it is still here
   tick: 500, // how often the clock on the screen is brought up to date
   settle: 1500, // how long a moment's opening shot is on the screen before its pause is asked for
   keep: 150, // how often the picture is kept while a pause is on its way
+  // How long a pause that has held is left alone before the scene is asked to go on. The
+  // model's maker has its own phone kits wait this long: its servers are still putting a
+  // paused scene away. The kit for the web does not wait, so the page does.
+  rest: 3000,
 };
 const MOST_WAITS = 150; // about ten minutes in the line
 
@@ -159,6 +164,7 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
   // whenever the scene sends none (a paused one does not) the last frame kept is shown.
   const pausing = useRef<Promise<void> | null>(null);
   const paused = useRef(false);
+  const heldAt = useRef(0); // when the pause held
   const keeping = useRef<ReturnType<typeof setInterval> | null>(null);
   const [still, setStill] = useState(false);
   const frame = useRef<Frame | null>(null);
@@ -277,12 +283,16 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
         choice.current = answer.deed;
         setChosen(answer.deed);
         endsAt.current = Date.now() + answer.left * 1000;
-        const took = await traveller.current?.direct(tap.deeds[answer.deed].does);
-        // A moment held by the model's pause goes on now. A scene takes a sentence while
-        // it is paused, and while its pause is still on the way: that one is let finish.
+        // A moment held by the model's pause goes on first, and is told its sentence once
+        // it is running. The model's maker has its phone kits keep a sentence given during
+        // a pause until the scene runs again; its kit for the web sends one at once, and
+        // does not say whether the model took it. So the page keeps it. A pause still on
+        // its way is let finish, and one that has only just held is given its rest.
         await pausing.current;
         let stuck = '';
         if (paused.current) {
+          const rest = heldAt.current + timing.rest - Date.now();
+          if (rest > 0) await new Promise((resolve) => setTimeout(resolve, rest));
           stuck = (await traveller.current?.resume()) ?? '';
           paused.current = false;
           if (stuck) {
@@ -291,7 +301,8 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
             did.current.refused[stuck] = (did.current.refused[stuck] ?? 0) + 1;
           } else letGo();
         }
-        const showing = took !== false && !stuck;
+        const took = stuck ? false : await traveller.current?.direct(tap.deeds[answer.deed].does);
+        const showing = took !== false;
         setShown(showing ? 'yes' : 'no');
         // The act is being shown from here: where a clip of it is kept, it is recorded.
         if (showing && tap.clip) traveller.current?.record();
@@ -308,7 +319,7 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
         }
       }
     },
-    [api, leave, letGo, opened.token, tap],
+    [api, leave, letGo, opened.token, tap, timing],
   );
 
   // -- waiting for a place, joining the scene, its world being built ------------------------------
@@ -377,6 +388,9 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
                 // When the scene shows the act it was told: its own word, kept for the maker.
                 const shown = choice.current === null ? '' : shownFrom(timeline);
                 if (shown) did.current.notes.shown = shown;
+                // And how the model itself says that sentence stands, as it last said.
+                const mark = shown ? markFrom(timeline) : '';
+                if (mark) did.current.notes.mark = mark;
               },
               onOver: () => {
                 if (!here) return;
@@ -492,6 +506,7 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
       pausing.current = travelling.pause().then((refused) => {
         pausing.current = null;
         paused.current = !refused;
+        heldAt.current = Date.now();
         did.current.notes.held = refused ? 'no' : 'pause';
         if (refused) letGo(); // nothing was paused: the picture never stopped
       });

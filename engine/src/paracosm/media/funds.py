@@ -8,6 +8,13 @@ trying the longer clip at every ending. Nobody was told.
 
 Now the first sign of it closes scenes, and the maker is told once, with the one thing to
 do. The longer clip is not tried while the account is dry: a clip is made the short way.
+
+The vendor's refusal to start anything ("402, payment required") is given for three
+things, and its answer does not say which (its pages, read in full on 29 December 2026):
+the account has no credit, the key has reached a spending limit of its own, or billing
+is not set up. Each is put right another way, and adding credit does not lift a key's
+limit. So a refusal is told with all three. A scene the vendor ends for want of credit
+while it plays names its own reason, and is told as that.
 """
 
 from __future__ import annotations
@@ -23,6 +30,13 @@ WHERE = {
     "scene": "The video vendor ended a scene while it was playing",
     "clip": "The video vendor refused to make a longer clip",
 }
+# What a refusal to start anything can mean, and what puts each right.
+REMEDIES = (
+    "It gives that answer for three things and does not say which. The account has no credit "
+    "left: add credit there. Or the key the game holds has reached a spending limit of its "
+    "own, which adding credit does not lift: make a new key there and give it to the game "
+    "with `paracosm walks on --again`. Or billing is not set up there yet: finish it."
+)
 
 
 def refused_for_funds(failed: BaseException) -> bool:
@@ -38,7 +52,7 @@ def ran_dry(svc: Services, where: str) -> None:
     svc.db.kv_set(KEY, where)
     svc.events.log("alarm.raised", alarm="vendor_funds", where=where)
     # (Scenes that were not open stay as they were: a switch notes only a change.)
-    svc.switches.set(WALKS, False, by="vendor", reason="the video vendor's account has no credit")
+    svc.switches.set(WALKS, False, by="vendor", reason="the video vendor asks to be paid")
 
 
 def dry(svc: Services) -> bool:
@@ -53,10 +67,32 @@ def tell(svc: Services) -> str | None:
     if where not in WHERE:
         return None
     svc.db.kv_set(KEY, f"told {where}")
+    if where == "scene":
+        return (
+            f"{WHERE[where]}: the game's account there has no credit left. Scenes to step "
+            "into are closed, and a clip is made the short way, until there is credit again. "
+            "Add credit at the vendor, then `paracosm walks on` opens scenes again."
+        )
     return (
-        f"{WHERE[where]}: the game's account there has no credit left. Scenes to step into "
-        "are closed, and a clip is made the short way, until there is credit again. Add "
-        "credit at the vendor, then `paracosm walks on` opens scenes again."
+        f"{WHERE[where]}, answering that payment is required. Scenes to step into are "
+        f"closed, and a clip is made the short way, until that is put right. {REMEDIES} "
+        "Then `paracosm walks on` opens scenes again."
+    )
+
+
+def standing(svc: Services) -> str | None:
+    """The words for the maker who asks how scenes stand, while the account is dry."""
+    where = (svc.db.kv_get(KEY) or "").removeprefix("told ")
+    if where not in WHERE:
+        return None
+    if where == "scene":
+        return (
+            "The video vendor's account has no credit left: nothing can be started there. "
+            "Add credit at the vendor, then `paracosm walks on`."
+        )
+    return (
+        "The video vendor will start nothing for the game: it answers that payment is "
+        f"required. {REMEDIES} Then `paracosm walks on`."
     )
 
 

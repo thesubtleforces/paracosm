@@ -37,10 +37,12 @@ except read-only questions to its catalogue, which start nothing and cost nothin
 | The reseller's kit for a speaking character | `@reactor-models/happy-oyster-acting` 0.1.2: guide | 25 November |
 | The model maker's own kit | `@happy-oyster/js-sdk` 0.3.0: guide, types, and a line-by-line comparison with 0.1.5 | **New, 23 December** |
 | The reseller's live catalogue | Every model's state and price, and the newest command list of each of the four HappyOyster models | 28 December |
-| The reseller's documentation | HappyOyster overview, reference, prompt guide and release notes; retirements; billing; limits; content rules; recordings; sessions; the platform's release notes. Its tutorial, sign-in page and questions page were searched, not read end to end | 28 December |
+| The reseller's documentation | HappyOyster overview, reference, prompt guide and release notes; retirements; billing; limits; content rules; recordings; sessions; the platform's release notes. Its tutorial, sign-in page and questions page were searched, not read end to end on the 28th, and were read in full on the 29th with the rest of the reseller's pages: its kit's reference (the class, its types, its events, its React parts, the typed kits), tracks, commands and messages, file uploads, stepped sessions, the pages of its three other models, and every entry of its release notes | 28 and 29 December |
 | The reseller's reference app | The HappyOyster template in `reactor-team/create-reactor-app`: its guide, its guide for coding agents, and the code for all four modes | **Changed 22 December** |
 | The cookbook the maker named | `reactor-team/reactor-cookbook`: eight changes since 11 December, none about these models. It now says the per-model examples live in the reference app above | 27 December |
-| The model maker's documentation | All 67 HappyOyster pages at Alibaba Cloud Model Studio: its user guide, the four model pages, the overview, and the references for Adventure, Directing and Acting. The Android kit's two pages were not read, and the iPhone kit's reference was read for its guide only | 28 December |
+| The model maker's documentation | All 67 HappyOyster pages at Alibaba Cloud Model Studio: its user guide, the four model pages, the overview, and the references for Adventure, Directing and Acting. The Android kit's two pages and the iPhone and web kits' references were not read in full on the 28th. They were on the 29th: they are where the maker says how a pause is meant to be used | 28 and 29 December |
+| The model maker's own example app | `Future-Living-Lab/happyoyster-sdk-demo-web` (a public repository, last changed 23 December): its guide, all of its code, and its small server with that server's own reference pages | **Read 29 December** |
+| The registry the kits are published in | Every published version of the reseller's kit for this model: 1.0.1 of 23 September is still the newest | 29 December |
 
 ## What changed at the vendor since 15 December
 
@@ -176,6 +178,32 @@ under "More of what its model offers":
 | Buying the model from its maker directly (a scripted scene with voices and a narrator, faces held, every scene recorded)? | "I will try the account again." When the maker says the account is open, the scripted last act is built for them to try beside this one |
 | A speaking character? | After launch |
 
+## Read in full on 29 December, and what it changed
+
+The owner asked that every canonical page be read. Two readers went through what had
+been searched and not read end to end (above), and the model maker's own example app.
+What follows is what that changed in the game. The rest confirmed what was built.
+
+| Found | Where | What was done |
+| --- | --- | --- |
+| A sentence given during a pause is kept by the maker's phone kits until the scene runs again, and the call answers "not accepted" meanwhile. The web kit sends it at once and does not pass on whether the model took it | The iPhone kit's reference; the web kit's own code | **The page's order was wrong for a scene held by the pause, and is changed.** It told the scene its sentence and then let it go on. It now lets it go on and tells it once it runs. A scene held by its words, as the game ships, was never affected |
+| After a pause has held, the maker's Android kit waits out three seconds before it lets the scene go on: its servers are still putting the paused scene away. The web kit does not wait | The Android kit's guide | The page waits them out itself |
+| The reseller's "payment required" answer has three causes and does not say which: no credit, a key that has reached its own spending limit, billing never set up. Adding credit does not lift a key's limit | The reseller's page on limits | **The game named only the first.** Its three messages to the maker now say all three, with what puts each right |
+| Each sentence in a scene's timeline has the model's own word for how it stands. The maker lists the words for its newer world model only | The example app's server reference | The word is carried to `paracosm walks` as it came. The first real scene will show what the words are |
+| The maker makes four videos of every finished scene (plain, watermarked, with the sentences shown, and both). They are fetched with the account's main key | The example app's server reference | Nothing: through the reseller that key is the reseller's. It is what "every scene is recorded" means under "What is on offer only from the model maker", and why the page records the clip itself |
+| A scripted scene is exactly 45 steps of about four seconds, three minutes in all, with at most six people, each with a voice and a picture, and a narrator. It takes no sentences while it plays. Its steps can be rewritten while it plays, by the game's server | The example app's server reference | Written into the tracker's item for the scripted last act: a tap would rewrite the steps still to come |
+| A scene can be wound back to a step, about four seconds apart, and goes on from there | The web kit's reference | Left: nobody has asked to see an act twice. It needs a paused scene, so it would cost a pause and a going on |
+| The maker's example app has no button for sound, holds nothing on the screen while paused, does not pause when its page is hidden, and has no handling for a browser inside another app | Its code | Nothing to copy. The page does each of these itself |
+| The reseller's kit for this model has not changed since 23 September. The model maker's own kit has moved two versions on since, and the maker can switch an old kit off from afar | The registry; the web kit's reference | Nothing can be done from here. A page whose kit is switched off says so by the kit's own code (`10010002`) in what `paracosm walks` shows |
+
+Where the pages disagree with each other, the game does not lean on either side:
+
+| | The game |
+| --- | --- |
+| Whether a page that leaves ends its scene (the reseller's kit reference says a page that joined a scene by its name leaves it running) | Ends every scene itself, from the server |
+| Whether billing starts when a scene is made or when it is ready | Books what the vendor reports for each scene |
+| Whether a sentence is taken during a pause (the web kit: yes; the iPhone kit: kept until running) | Tells the scene only when it is running |
+
 ## Looked at and left
 
 | What | Why not |
@@ -196,7 +224,9 @@ under "More of what its model offers":
   models as well, so it does not depend on it.
 - Anything on 1.5. Nothing of it was started.
 - Whether the model pauses and goes on as its kit's code says, and how the picture looks
-  across the join.
+  across the join. Whether three seconds' rest after a pause is enough on the web, as it
+  is in the maker's Android kit.
+- What words the model uses for how a sentence stands in a directed scene.
 - Whether a kept place opens again, and whether it plays the same opening shot.
 - Whether a phone records a scene well while it plays it, and what a clip recorded by
   Safari is. Chromium's was run for real: see `docs/design/WALK.md`, "A clip of the act,

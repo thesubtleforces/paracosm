@@ -1898,10 +1898,11 @@ def _video_vendor(svc: Services, key: str) -> Reactor:
 def _rehearsal_advice(failed: str, answer: str) -> str:
     """What to do when the game's own half of a scene does not run: the vendor's answer,
     read for the maker."""
+    from paracosm.media.funds import REMEDIES
+
     status = answer.split(" ", 1)[0]
     if status == "402":
-        return ("The vendor says its account has no funds. Add to its balance in the vendor's "
-                "dashboard, then run this again.")  # fmt: skip
+        return f"The vendor answers that payment is required. {REMEDIES} Then run this again."
     if status == "429":
         return ("The vendor has no place free just now, or its limit on new scenes in a minute "
                 "was reached. Run this again in a minute.")  # fmt: skip
@@ -2396,9 +2397,9 @@ def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
     else:
         state = "open" if svc.switches.get(WALKS_SWITCH) else "closed"
     print(f"Scenes: {state}.")
-    if funds.dry(svc):
-        print("The video vendor's account has no credit left: nothing can be started there. "
-              "Add credit at the vendor, then `paracosm walks on`.")  # fmt: skip
+    dry = funds.standing(svc)
+    if dry:
+        print(dry)
     _say_models_retired(svc)
     _say_who_is_offered(svc, os.environ, offered)
     print(f"Held at the vendor now: {found['held']} of {found['places']} places. Built and "

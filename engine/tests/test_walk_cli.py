@@ -169,6 +169,19 @@ def test_an_account_with_no_credit_is_said_where_the_maker_looks_and_opening_cle
     assert "Scenes: closed." in whole
     assert ("The video vendor's account has no credit left: nothing can be started there. Add "
             "credit at the vendor, then `paracosm walks on`.") in whole  # fmt: skip
+    # A refusal to start anything is not known to be for want of credit: the vendor answers
+    # the same for a key that has reached its own limit, and for billing never set up.
+    funds.back(desk.svc)
+    funds.ran_dry(desk.svc, "start")
+    assert funds.tell(desk.svc) is not None  # told once already: how it stands is still said
+    refused = " ".join(desk.run()[1].split())
+    assert (
+        "The video vendor will start nothing for the game: it answers that payment is "
+        "required. It gives that answer for three things and does not say which."
+    ) in refused
+    assert "give it to the game with `paracosm walks on --again`" in refused
+    assert "billing is not set up there yet: finish it. Then `paracosm walks on`." in refused
+    assert "has no credit left: nothing can be started" not in refused
     # Opening scenes again is the maker saying it is put right: it is forgotten.
     code, said = desk.run("on", KEY)
     assert (
@@ -346,7 +359,11 @@ def test_a_scene_this_machine_cannot_start_gets_no_link_and_the_vendors_answer(
     assert code == 1
     assert "  yes  a token was made" in said
     assert "  NO   could not start a scene with that token: 402" in said
-    assert "The vendor says its account has no funds." in said
+    assert (
+        "The vendor answers that payment is required. It gives that answer for three things "
+        "and does not say which."
+    ) in " ".join(said.split())
+    assert "paracosm walks on --again" in said and "Then run this again." in said
     assert "No link was made: a scene cannot be started from this machine yet." in said
     assert desk.svc.db.query("SELECT 1 FROM walks") == []  # nothing to open, so nothing made
     assert "/walk#" not in said

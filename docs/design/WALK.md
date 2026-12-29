@@ -351,9 +351,17 @@ has been tapped (`shown=12-16`, or `shown=?` for a sentence it took and named no
 for). Set beside when the tap came, it says how long the act took to be shown, which was
 going to be judged by eye.
 
+With the seconds goes the model's own word for how that sentence stands, as the page
+last heard it (`mark=executed`). The model's maker lists such words for its newer world
+model and says only that older models "retain their existing instruction states", so
+for this kind of scene they are not known. The word is carried as it came, in small
+letters, and said to the maker as the model's word. Nothing is decided by it. The first
+real scene will show what the words are; if one of them plainly means "not done", the
+page can then say so to a player honestly, as it does for a sentence the scene refused.
+
 **What the maker reads afterwards** (`paracosm walks`): "played. 62 seconds at the
 vendor, $2.17. Act 1 was tapped, 9 seconds in. The scene showed it from 12 to 16 seconds
-of its own picture. It had sound."
+of its own picture. The model's last word on that sentence was "executed". It had sound."
 
 Both ride in the page's count of what its buttons did, as a last part with its own few
 forms (`NOTES` in `media/walk.py`): a page can still say nothing the game would have to
@@ -374,8 +382,18 @@ nothing of pausing.
 | --- | --- |
 | Pausing | Answers only once the scene has really stopped. It may be asked only of a scene that is running |
 | While paused | The connection that carries the picture is dropped. No picture is sent, and no sound |
-| A sentence | Is taken by a scene that is running or paused |
+| A sentence | Is sent to the model at once, by a scene that is running or paused. Whether the model took it is in its answer, and the kit for the web does not pass that on |
 | Going on | Makes the connection again, and answers once the picture plays. It may be asked only of a scene that is paused |
+
+**What the model's maker does in its own kits for phones** (its pages for them, read in
+full on 29 December; the web kit's page says none of this):
+
+| | |
+| --- | --- |
+| A sentence given during a pause | Is kept by the kit, the last one only, and sent when the scene is running again. The call answers "not accepted" until then |
+| Going on soon after a pause | The kit waits until three seconds have passed since the pause held: the maker's servers are still putting the paused scene away |
+| Going on that fails | Is tried three times, a second, two and three apart |
+| Pausing again | Not within three seconds of going on |
 
 **What the page does**, for a scene the game says to hold by the pause:
 
@@ -383,19 +401,31 @@ nothing of pausing.
 2. The pause is asked for. While it is on its way the page keeps the picture, a frame at
    a time, on a canvas of the picture's own size. When the scene stops sending a picture,
    the last frame kept is shown in its place.
-3. At the tap the game is told first, as always. Then the scene is told the act's
-   sentence, and then to go on. A pause still on its way is let finish first: a scene
-   that is stopping cannot be told to go on.
-4. When the picture plays again the kept frame is taken away.
+3. At the tap the game is told first, as always. A pause still on its way is let finish:
+   a scene that is stopping cannot be told to go on. A pause that held less than three
+   seconds ago is given the rest of them.
+4. The scene is told to go on. When the picture plays again the kept frame is taken away.
+5. Then, running, the scene is told the act's sentence.
+
+**The order was the other way round as first built** (28 December: the sentence, then
+going on), because the web kit takes a sentence from a paused scene. It was changed the
+next day, on reading what the maker's own phone kits do. A sentence sent during a pause
+may not be taken, and the web kit would not have said so: the act would simply not have
+happened. Told once the scene runs, a sentence stands exactly as it does in a scene held
+by its words, which is the case every part of this was built for first. The going on is
+tried once, not three times: a scene has a minute in all, and a try that times out has
+used a quarter of it.
 
 A tap that comes before the pause is asked for needs none. A model that will not pause
 leaves the moment to its words. A scene that pauses and will not go on cannot show the
-act: the page says so, and the choice stands, because the game had it first.
+act: it is told nothing more, the page says so, and the choice stands, because the game
+had it first.
 
 **What it does not change.** Every second is billed: the vendor charges for the scene
 being open, paused or not. The wait for a tap and the time an act is given are the
 game's, as before. An act now starts about three seconds later than its tap, the time
-it takes to go on: if it is cut short, `act_seconds` is the setting.
+it takes to go on, and up to three more for a tap that follows the pause at once: if it
+is cut short, `act_seconds` is the setting.
 
 **Sound.** Going on brings a new connection, and with it a new sound track, which a
 browser is asked about afresh. So the sound's button counts a tap only for the track it
@@ -653,7 +683,7 @@ serves that version is not known; nothing is built on it.
 | The game offers nobody a kind of scene its own pages cannot show | The web build says which kinds it shows in a small file (`site/can.json`, written from the page's own list when it is built). An engine brought up to date ahead of its pages offers and starts nothing, and `paracosm walks` says why | `test_an_engine_ahead_of_its_pages_offers_and_starts_no_scene` |
 | Only the game's own scenes can close scenes | In the daily check each of the vendor's sessions is one the game booked, one the game's own key started and the game did not book, or other use of the account. Only the second closes scenes. Other use is counted and shown, and closes nothing | `test_other_use_of_the_vendors_account_is_counted_apart_and_closes_nothing`, `test_a_scene_the_games_own_key_started_and_the_game_never_booked_closes_scenes` |
 | A model the vendor retires is noticed, said once, and its scene is no longer offered | On 27 December the vendor retired the model the walked scene ran on, after five days' notice in its list of models, in a header on every scene it started, and on its own pages. The game read none of them, and went on offering a scene that could not open. Each is now read: the list a few times a day, the header on every start, and a `410` on a start. A scene whose model is gone is offered to nobody; scenes as a whole stay open, because each kind runs on a model of its own (`media/retired.py`) | `test_retired.py` |
-| An account with no credit closes scenes, and the maker is told | The owner's first scene was ended early by the vendor, with its own reason for it: the game's account there had run dry. After that the vendor refused every start, the game went on offering scenes that "could not be started just now", and a longer clip was tried and refused at every ending. Nobody was told. Now the first sign of it (a start refused for want of funds, a scene the vendor ends for it, a longer clip refused for it) closes scenes and is written down once (`media/funds.py`). The running game tells the maker within five minutes, with the one thing to do. A scene cut short this way is given back to its player. No longer clip is tried while the account is dry. `paracosm walks on` is the maker saying there is credit again | `test_an_account_with_no_credit_closes_scenes_and_the_maker_is_told_once`, `test_a_scene_cut_short_because_the_account_ran_dry_is_given_back_and_the_maker_told` |
+| An account with no credit closes scenes, and the maker is told | The owner's first scene was ended early by the vendor, with its own reason for it: the game's account there had run dry. After that the vendor refused every start, the game went on offering scenes that "could not be started just now", and a longer clip was tried and refused at every ending. Nobody was told. Now the first sign of it (a start refused for want of funds, a scene the vendor ends for it, a longer clip refused for it) closes scenes and is written down once (`media/funds.py`). The running game tells the maker within five minutes, with the one thing to do. A scene cut short this way is given back to its player. No longer clip is tried while the account is dry. `paracosm walks on` is the maker saying there is credit again. A start that is refused is not known to be for want of credit: the vendor answers "payment required" for a key that has reached its own spending limit and for billing never set up as well, and does not say which (its pages, read in full on 29 December). So a refusal is told with all three and what puts each right; a scene the vendor ends while it plays names its own reason, and is told as that | `test_an_account_with_no_credit_closes_scenes_and_the_maker_is_told_once`, `test_a_scene_cut_short_because_the_account_ran_dry_is_given_back_and_the_maker_told` |
 | It ships off | The `walks` switch; the single scene and Architect are not on sale | `test_with_the_switch_off_nothing_is_offered_opened_or_started` |
 
 The drill runs the same rules under load: `paracosm drill --scenes 120 --faults`, and

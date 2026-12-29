@@ -160,6 +160,10 @@ DID_RE = re.compile(
 NOTES = {
     "sound": re.compile(r"none|came|on|off"),
     "shown": re.compile(r"\?|\d{1,3}-\d{1,3}"),
+    # The model's own word for how the sentence it was told stands ("executed"). Its maker
+    # lists no such words for a directed scene, so it is carried as it came, in small
+    # letters, and said to the game's maker as the model's word and nothing more.
+    "mark": re.compile(r"[a-z_]{1,16}"),
     "held": re.compile(r"pause|no|stuck"),
 }
 # How a scene's sound stood, as its page could know it. The sound is played by the
@@ -2755,6 +2759,8 @@ def _tapped(row: Any) -> str:
     elif shown:
         start, end = shown.split("-")
         told += f" The scene showed it from {start} to {end} seconds of its own picture."
+    if notes.get("mark"):
+        told += f' The model\'s last word on that sentence was "{notes["mark"]}".'
     return told + held
 
 
