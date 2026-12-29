@@ -22,8 +22,12 @@ fi
 # The game is told where its pages are, as an installed one is: it reads from them which
 # kinds of scene they can show, and offers nobody a kind they cannot. The maker's own
 # commands, run by the test beside the game, read the same settings.
-printf '[access]\nmode = "open"\n[api]\nsite = "http://127.0.0.1:%s"\npages = "%s"\n' "$port" "$pages" \
-  > "$work/paracosm.toml"
+# A scene at a decision is held by the model's own pause here, and not by its words alone
+# as the game ships: that is the way with more of the page in it (the pause asked for, the
+# last picture kept on the screen, the scene let go on at the tap), and only a browser
+# shows a kept picture. The other way is held by the screens' own tests.
+printf '[access]\nmode = "open"\n[api]\nsite = "http://127.0.0.1:%s"\npages = "%s"\n[scenes]\nhold = "pause"\n' \
+  "$port" "$pages" > "$work/paracosm.toml"
 # The face of one of the two people in the demonstration story's plan, as an update leaves
 # it on a machine with a picture key: beside the plan, named from what it was drawn from.
 # The other has none, so that both are seen: a face, and the arch that stands in for one.

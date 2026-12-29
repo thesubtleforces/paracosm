@@ -50,8 +50,18 @@ export type Traveller = {
   direct: (sentence: string) => Promise<boolean>;
   /** Whether a sound track has reached the page for this scene (src/lib/sound.ts). */
   hasSound: () => boolean;
+  /** How many sound tracks have come so far: a new one is a new question to the browser. */
+  soundNth: () => number;
   /** Turn the scene's sound off, or on again. */
   sound: (on: boolean) => void;
+  /**
+   * Hold a directed scene still with the model's own pause. It answers once the scene has
+   * really stopped, which takes a few seconds: with nothing when it did, or with the
+   * vendor's short code for why it would not. The picture is not sent while it is paused.
+   */
+  pause: () => Promise<string>;
+  /** Let a paused scene go on. It answers, the same way, once the picture plays again. */
+  resume: () => Promise<string>;
   leave: () => Promise<void>;
 };
 

@@ -25,6 +25,12 @@ export type SoundScope = { RTCPeerConnection?: unknown };
 export type Ear = {
   /** Whether a sound track has reached the page, and has not ended. */
   heard: () => boolean;
+  /**
+   * How many sound tracks have come so far. A scene that drops its connection and makes
+   * another (a paused one does) brings a new track, which the browser is asked about
+   * afresh: a tap from before it proves nothing of it.
+   */
+  nth: () => number;
   /** The sound tracks that are here now. */
   tracks: () => SoundTrack[];
   /** Turn the scene's sound off, or on again: for the tracks here, and any still to come. */
@@ -43,10 +49,12 @@ export function listen(scope: SoundScope = globalThis as SoundScope): Ear {
   const here = new Set<SoundTrack>();
   let on = true;
   let open = true;
+  let came = 0;
   const take = (event: Heard) => {
     const track = event?.track;
     if (!open || !track || track.kind !== 'audio') return;
     if (!on) track.enabled = false;
+    if (!here.has(track)) came += 1;
     here.add(track);
   };
   let watched: unknown = null;
@@ -68,6 +76,7 @@ export function listen(scope: SoundScope = globalThis as SoundScope): Ear {
   const tracks = () => [...here].filter((track) => track.readyState !== 'ended');
   return {
     heard: () => tracks().length > 0,
+    nth: () => came,
     tracks,
     set: (next) => {
       on = next;

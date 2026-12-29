@@ -53,6 +53,16 @@ jest.mock(
       async connect() {
         if (!mockKit.joins) throw Object.assign(new Error('no way in'), { code: 'UNAUTHORIZED' });
       }
+      async pause() {
+        mockTold.push('(pause)');
+        const refusal = mockRefusals.shift();
+        if (refusal) throw refusal;
+      }
+      async resume() {
+        mockTold.push('(resume)');
+        const refusal = mockRefusals.shift();
+        if (refusal) throw refusal;
+      }
       async startTravel() {}
       async stop() {}
       async disconnect() {}
@@ -247,12 +257,16 @@ test('a scene’s sound is watched for from before the page joins until it leave
     const { scene: world } = await aMoment();
     expect(page.RTCPeerConnection).not.toBe(MockConnection);
     expect(world.hasSound()).toBe(false);
+    expect(world.soundNth()).toBe(0);
     // The vendor's code opens its connection, and a sound track arrives on it.
     const opened = new (page.RTCPeerConnection as unknown as new () => MockConnection)();
     expect(opened).toBeInstanceOf(MockConnection);
     const track = { kind: 'audio', enabled: true, readyState: 'live' };
     opened.hears.forEach((hear) => hear({ track }));
     expect(world.hasSound()).toBe(true);
+    expect(world.soundNth()).toBe(1);
+    opened.hears.forEach((hear) => hear({ track: { kind: 'audio', enabled: true, readyState: 'live' } }));
+    expect(world.soundNth()).toBe(2); // a second track, as a scene that goes on after a pause brings
     world.sound(false);
     expect(track.enabled).toBe(false);
     world.sound(true);
@@ -289,5 +303,17 @@ test('a directed scene’s own timeline of what it was told is handed on as it c
   mockKit.says?.({ user_instructions: timeline, character_actions: ['jump'] });
   expect(walked.watch.onTold).not.toHaveBeenCalled();
   expect(walked.watch.onVerbs).toHaveBeenLastCalledWith(['jump']);
+});
+
+test('a directed scene is paused and let go on by the kit’s own word, and a refusal is its short code', async () => {
+  const { scene } = await aMoment();
+  expect(await scene.pause()).toBe('');
+  expect(await scene.resume()).toBe('');
+  expect(mockTold).toEqual(['(pause)', '(resume)']);
+  // The model will not: the page is handed the vendor's code for why, and nothing is thrown.
+  mockRefusals.push(Object.assign(new Error('Travel.pause is unavailable in this state'), { code: 'ACTION_UNAVAILABLE' }));
+  expect(await scene.pause()).toBe('ACTION_UNAVAILABLE');
+  mockRefusals.push(new Error('resumeTravel timeout: playback did not become ready within 30s'));
+  expect(await scene.resume()).toBe('unknown');
 });
 

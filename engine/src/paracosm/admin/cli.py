@@ -2331,7 +2331,19 @@ def cmd_walks(args: argparse.Namespace, svc: Services) -> int:
                   f"the vendor, and ${most:.2f} at most.")  # fmt: skip
             print("Nobody has seen one of these play yet, so say what you saw: whether she")
             print("waited for you, how soon after your tap she moved, and whether she did what")
-            print("the button said. `paracosm walks` says which act was tapped, and when.")
+            print("the button said. `paracosm walks` says which act was tapped and when, when the")
+            print("scene showed it, and whether it had sound.")
+            if svc.config.scenes_hold == "pause":
+                print("The moment is held by the model's own pause: the picture stands still a few")
+                print(
+                    "seconds after it opens, and goes on at your tap. To have it held by its words"
+                )
+                print("alone, as it first was: paracosm set scenes.hold words")
+            else:
+                print(
+                    "If she does not wait for your tap, one command has the model's own pause hold"
+                )
+                print("the moment instead: paracosm set scenes.hold pause")
             print("Open it in your phone's own browser (Safari or Chrome), as for any scene. Its")
             print("world takes about half a minute to build, and that half minute is billed.")
             return 0

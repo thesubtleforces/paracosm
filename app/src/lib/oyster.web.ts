@@ -47,6 +47,16 @@ const ACT_FOR = 1200;
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+/** Ask the model for something: nothing when it did it, or the vendor's short code for why not. */
+async function asked(of: () => Promise<unknown>): Promise<string> {
+  try {
+    await of();
+    return '';
+  } catch (refused) {
+    return refusalCode(codeIn(refused));
+  }
+}
+
 /** A list the vendor sent, or none: what it sends is read, never trusted to be there. */
 const listed = (found: unknown): unknown[] => (Array.isArray(found) ? found : []);
 
@@ -180,7 +190,10 @@ async function joined(needs: WorldNeeds, ear: ReturnType<typeof listen>): Promis
       }
     },
     hasSound: ear.heard,
+    soundNth: ear.nth,
     sound: ear.set,
+    pause: () => asked(() => model.pause()),
+    resume: () => asked(() => model.resume()),
     leave: async () => {
       over = true;
       if (acting) clearTimeout(acting);
@@ -305,9 +318,12 @@ async function standIn({ video, words, watch }: WorldNeeds): Promise<Traveller> 
     else pen.fillText(`walk ${held.way} · look ${held.gaze} · ${held.action}`, 24, 100);
   };
   draw();
-  const drawing = setInterval(draw, 100);
-  element.srcObject = canvas.captureStream(10);
-  void element.play?.().catch(() => undefined);
+  let drawing = setInterval(draw, 100);
+  const show = () => {
+    element.srcObject = canvas.captureStream(10);
+    void element.play?.().catch(() => undefined);
+  };
+  show();
   // What a real world lists, in the spelling it lists it in. A directed scene lists nothing.
   const offered = setTimeout(
     () => watch.onVerbs(isMoment(words) ? [] : ['dash', 'jump', 'crouch', 'attack', 'open_close_door']),
@@ -336,7 +352,23 @@ async function standIn({ video, words, watch }: WorldNeeds): Promise<Traveller> 
       return true;
     },
     hasSound: ear.heard,
+    soundNth: ear.nth,
     sound: ear.set,
+    // As a real scene does: a pause takes a moment, and then no picture is sent at all.
+    pause: async () => {
+      said.push(['pause']);
+      await pause(600);
+      clearInterval(drawing);
+      element.srcObject = null;
+      return '';
+    },
+    resume: async () => {
+      said.push(['resume']);
+      await pause(600);
+      drawing = setInterval(draw, 100);
+      show();
+      return '';
+    },
     leave: async () => {
       unloop();
       ear.close();

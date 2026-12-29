@@ -82,11 +82,17 @@ test('a sound track that arrives is heard of, and a picture’s track is not', (
   expect(ear.heard()).toBe(true);
   expect(ear.tracks()).toEqual([track]);
   // The same track told of twice is one track, and one that has ended is not sound.
+  expect(ear.nth()).toBe(1);
   one.arrives(track);
   expect(ear.tracks()).toHaveLength(1);
+  expect(ear.nth()).toBe(1);
   track.readyState = 'ended';
   expect(ear.heard()).toBe(false);
   expect(ear.tracks()).toEqual([]);
+  // A new track, as a scene that makes a new connection brings, is counted as a new one.
+  one.arrives(sound());
+  expect(ear.heard()).toBe(true);
+  expect(ear.nth()).toBe(2);
   ear.close();
 });
 

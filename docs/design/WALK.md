@@ -143,8 +143,8 @@ story.
 **What to look for in a try.**
 
 - Does she wait? If she rings the bell, or walks off, before a tap, the wait is not held
-  by its words, and the scene should be paused on its first frame until a tap (the model
-  has a pause).
+  by its words. One command has the model's own pause hold it instead:
+  `paracosm set scenes.hold pause` ("The model's own pause, held ready", below).
 - How long after the tap does she move? If it is more than a few seconds, the act needs
   longer than twenty to play.
 - Does she do what the button said, and only that?
@@ -356,8 +356,54 @@ vendor, $2.17. Act 1 was tapped, 9 seconds in. The scene showed it from 12 to 16
 of its own picture. It had sound."
 
 Both ride in the page's count of what its buttons did, as a last part with its own few
-forms (`DID_RE` in `media/walk.py`): a page can still say nothing the game would have to
+forms (`NOTES` in `media/walk.py`): a page can still say nothing the game would have to
 take on trust as words.
+
+### The model's own pause, held ready
+
+**Why.** A moment waits because its words say so: "From 0 to 180 seconds, she stays in
+place, waiting." Nobody has seen whether that holds. The model's maker asks, in its own
+guide, for a story in which no silence lasts two seconds, so it may not. The model has a
+pause, and the maker asked for it to be ready: `paracosm set scenes.hold pause`. As the
+game ships a moment is held by its words (`scenes.hold = "words"`), and the page is told
+nothing of pausing.
+
+**What the vendor's code does**, read from the kit as installed:
+
+| | |
+| --- | --- |
+| Pausing | Answers only once the scene has really stopped. It may be asked only of a scene that is running |
+| While paused | The connection that carries the picture is dropped. No picture is sent, and no sound |
+| A sentence | Is taken by a scene that is running or paused |
+| Going on | Makes the connection again, and answers once the picture plays. It may be asked only of a scene that is paused |
+
+**What the page does**, for a scene the game says to hold by the pause:
+
+1. The opening shot is left on the screen a second and a half.
+2. The pause is asked for. While it is on its way the page keeps the picture, a frame at
+   a time, on a canvas of the picture's own size. When the scene stops sending a picture,
+   the last frame kept is shown in its place.
+3. At the tap the game is told first, as always. Then the scene is told the act's
+   sentence, and then to go on. A pause still on its way is let finish first: a scene
+   that is stopping cannot be told to go on.
+4. When the picture plays again the kept frame is taken away.
+
+A tap that comes before the pause is asked for needs none. A model that will not pause
+leaves the moment to its words. A scene that pauses and will not go on cannot show the
+act: the page says so, and the choice stands, because the game had it first.
+
+**What it does not change.** Every second is billed: the vendor charges for the scene
+being open, paused or not. The wait for a tap and the time an act is given are the
+game's, as before. An act now starts about three seconds later than its tap, the time
+it takes to go on: if it is cut short, `act_seconds` is the setting.
+
+**Sound.** Going on brings a new connection, and with it a new sound track, which a
+browser is asked about afresh. So the sound's button counts a tap only for the track it
+came after, and may read "Tap for sound" again once the act begins.
+
+**What the maker reads afterwards:** "The moment was held by the model's own pause.", or
+"The model would not pause: the moment was held by its words alone.", or "The model
+paused and would not go on, so the act was not shown."
 
 ## Two kinds of scene
 

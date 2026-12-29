@@ -45,6 +45,10 @@ PEOPLE_FACES = ("everyone", "plans", "off")
 # to walk around in) or at its last decision (the moment itself, where a tapped act is the
 # player's answer).
 SCENES_AT = ("ending", "decision")
+# What keeps a directed scene's moment waiting for its player's tap: its own words ("stays
+# in place, waiting"), or the model's own pause, which the scene's page asks for once the
+# opening shot is on the screen, and ends at the tap.
+SCENES_HOLD = ("words", "pause")
 # The most scenes to step into a month that the pilot's plan may give each player. A scene
 # costs the maker about three dollars, so the number is the maker's to set, and it has a ceiling.
 MAX_PILOT_WALKS = 30
@@ -76,6 +80,7 @@ class Config:
     # met, for players whose plan keeps characters recognisable. "off": none.
     people_faces: str = "everyone"
     scenes_at: str = "ending"
+    scenes_hold: str = "words"
     # A story's map: its places as one picture, lit in the app as each is reached. Drawn
     # on this machine for the starter stories when their plans are written, and for a
     # story a player describes where their plan gives pictures. False: no map is drawn or
@@ -188,6 +193,13 @@ def build_config(raw: Mapping[str, Any], *, home: Path | None = None) -> Config:
             'is over) or "decision" (its last moment, where the act you tap is your answer)'
         )
 
+    scenes_hold = (raw.get("scenes") or {}).get("hold", "words")
+    if scenes_hold not in SCENES_HOLD:
+        raise ConfigError(
+            'scenes.hold must be "words" (a moment waits because its words say so) or '
+            '"pause" (the model itself is paused until an act is tapped)'
+        )
+
     maps_drawn = _as_bool((raw.get("maps") or {}).get("drawn", True), "maps.drawn")
 
     cfg_home = home or Path(os.environ.get("PARACOSM_HOME") or raw.get("home", "data"))
@@ -199,6 +211,7 @@ def build_config(raw: Mapping[str, Any], *, home: Path | None = None) -> Config:
         pilot_walks=pilot_walks,
         people_faces=people_faces,
         scenes_at=scenes_at,
+        scenes_hold=scenes_hold,
         maps_drawn=maps_drawn,
         owner_telegram_id=owner_id,
         maintenance=_as_bool(switches.get("maintenance", False), "switches.maintenance"),

@@ -88,7 +88,10 @@ function standIn() {
               return true;
             },
             hasSound: () => false,
+            soundNth: () => 0,
             sound: () => undefined,
+            pause: async () => '',
+            resume: async () => '',
             leave: async () => {
               state.left += 1;
             },

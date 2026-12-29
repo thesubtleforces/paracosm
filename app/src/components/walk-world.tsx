@@ -36,6 +36,7 @@ import {
   codeOf,
   type Did,
   didLine,
+  type Frame,
   type Gaze,
   gazeFrom,
   gazeOfKeys,
@@ -44,6 +45,7 @@ import {
   isMoveKey,
   isPicture,
   JUMP,
+  keepFrame,
   keyOf,
   listedFrom,
   nothingDone,
@@ -73,11 +75,13 @@ type Phase = 'waiting' | 'connecting' | 'building' | 'opening' | 'live' | 'over'
 type Picture = { srcObject: unknown; videoWidth?: number; videoHeight?: number };
 
 /** How often the page does things, in milliseconds. A test gives shorter ones. */
-export type WorldTiming = { beat: number; tick: number };
+export type WorldTiming = { beat: number; tick: number; settle: number; keep: number };
 
 const TIMING: WorldTiming = {
   beat: 5000, // how often the page says it is still here
   tick: 500, // how often the clock on the screen is brought up to date
+  settle: 1500, // how long a moment's opening shot is on the screen before its pause is asked for
+  keep: 150, // how often the picture is kept while a pause is on its way
 };
 const MOST_WAITS = 150; // about ten minutes in the line
 
@@ -143,7 +147,22 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
   // since it came. A scene with no sound has no button for it.
   const [sound, setSound] = useState<Sound>('none');
   const wantsSound = useRef(true);
-  const touched = useRef(false);
+  const touchedAt = useRef(0); // which sound track the last tap came after: 0 for none
+  // A moment held by the model's own pause (``tap.pause``): the pause being asked for,
+  // until it is answered; whether the model is paused; and the picture kept meanwhile.
+  // From the asking until the scene goes on, the picture is kept a frame at a time, and
+  // whenever the scene sends none (a paused one does not) the last frame kept is shown.
+  const pausing = useRef<Promise<void> | null>(null);
+  const paused = useRef(false);
+  const keeping = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [still, setStill] = useState(false);
+  const frame = useRef<Frame | null>(null);
+  /** The scene shows its own picture again: nothing more is kept. */
+  const letGo = useCallback(() => {
+    if (keeping.current) clearInterval(keeping.current);
+    keeping.current = null;
+    setStill(false);
+  }, []);
   // A phone on its side has room between its two sticks for the world's own actions, and
   // shows the picture nearly twice as large. Upright, they go above the sticks.
   const screen = useWindowDimensions();
@@ -206,7 +225,8 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
   const tune = useCallback(() => {
     const travelling = traveller.current;
     if (!travelling) return;
-    const now = soundNow(travelling.hasSound(), wantsSound.current, touched.current);
+    const touched = touchedAt.current === travelling.soundNth();
+    const now = soundNow(travelling.hasSound(), wantsSound.current, touched);
     did.current.notes.sound = now;
     setSound(now);
   }, []);
@@ -241,7 +261,20 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
         setChosen(answer.deed);
         endsAt.current = Date.now() + answer.left * 1000;
         const took = await traveller.current?.direct(tap.deeds[answer.deed].does);
-        setShown(took === false ? 'no' : 'yes');
+        // A moment held by the model's pause goes on now. A scene takes a sentence while
+        // it is paused, and while its pause is still on the way: that one is let finish.
+        await pausing.current;
+        let stuck = '';
+        if (paused.current) {
+          stuck = (await traveller.current?.resume()) ?? '';
+          paused.current = false;
+          if (stuck) {
+            // It will not go on: the act cannot be shown, and its last picture stays.
+            did.current.notes.held = 'stuck';
+            did.current.refused[stuck] = (did.current.refused[stuck] ?? 0) + 1;
+          } else letGo();
+        }
+        setShown(took === false || stuck ? 'no' : 'yes');
       } catch (error) {
         // The game did not take it, so nothing was chosen. A scene that is over says so,
         // and so does a story that was answered where it is told, a moment before: the
@@ -255,7 +288,7 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
         }
       }
     },
-    [api, leave, opened.token, tap],
+    [api, leave, letGo, opened.token, tap],
   );
 
   // -- waiting for a place, joining the scene, its world being built ------------------------------
@@ -410,7 +443,7 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
     // A tap before any sound came proves nothing: the browser is asked when the sound is.
     const tapped = () => {
       if (!traveller.current?.hasSound()) return;
-      touched.current = true;
+      touchedAt.current = traveller.current.soundNth();
       tune();
     };
     for (const name of ['click', 'touchstart']) web.addEventListener?.(name, tapped);
@@ -418,6 +451,27 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
       for (const name of ['click', 'touchstart']) web.removeEventListener?.(name, tapped);
     };
   }, [phase, tune]);
+
+  // -- a moment held by the model's own pause ---------------------------------------------------------
+
+  useEffect(() => {
+    if (phase !== 'live' || !tap?.pause) return undefined;
+    // The opening shot is given a moment on the screen first. A tap that comes before
+    // the pause is asked for needs none: the scene simply goes on.
+    setTimeout(() => {
+      const travelling = traveller.current;
+      if (!travelling || choice.current !== null) return;
+      keeping.current = setInterval(() => setStill(!keepFrame(video.current, frame.current)), timing.keep);
+      pausing.current = travelling.pause().then((refused) => {
+        pausing.current = null;
+        paused.current = !refused;
+        did.current.notes.held = refused ? 'no' : 'pause';
+        if (refused) letGo(); // nothing was paused: the picture never stopped
+      });
+    }, timing.settle);
+    // A page that is left has no scene to ask anything of, and keeps nothing more.
+    return letGo;
+  }, [letGo, phase, tap, timing]);
 
   // -- a page that is closed takes its scene with it ------------------------------------------------
 
@@ -557,6 +611,27 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
         })
       : null;
 
+  // The frame kept for a paused scene, over the picture and of its shape: shown only
+  // while the scene sends none.
+  const keep = useCallback((found: Frame | null) => {
+    frame.current = found;
+  }, []);
+  const kept =
+    Platform.OS === 'web'
+      ? createElement('canvas', {
+          ref: keep,
+          'data-testid': 'walk-still',
+          style: {
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            objectFit: 'contain',
+            display: still ? 'block' : 'none',
+          },
+        })
+      : null;
+
   // The world's own actions, a button each, and the one thing to do before them.
   const buttons = buttonsFor(verbs, aim);
   const actions = buttons.length ? (
@@ -584,7 +659,7 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
         accessibilityLabel={sound === 'on' ? 'Turn the sound off' : 'Turn the sound on'}
         onPress={() => {
           wantsSound.current = sound !== 'on';
-          touched.current = true;
+          touchedAt.current = traveller.current?.soundNth() ?? 0;
           traveller.current?.sound(wantsSound.current);
           tune();
         }}>
@@ -649,6 +724,7 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
   return (
     <View style={styles.stage}>
       {picture}
+      {kept}
       {phase === 'live' && moment ? moment : null}
       {phase === 'live' && !moment ? (
         <View style={styles.hud} pointerEvents="box-none">

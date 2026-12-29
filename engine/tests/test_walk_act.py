@@ -440,6 +440,51 @@ def test_when_the_scene_showed_the_act_and_how_its_sound_stood_are_said(stage: A
     assert recent(stage.svc.db)[0].endswith(" No act was tapped. No sound reached its page.")
 
 
+def test_a_moment_is_held_by_its_words_unless_the_maker_asks_for_the_models_pause(
+    stage: Acts,
+) -> None:
+    # As the game ships, the page is told nothing of holding: the moment's words hold it.
+    tap = stage.walks.open(stage.trying())["tap"]
+    assert "hold" not in tap
+    # Set to the model's own pause, the page is told to ask for it.
+    stage.svc.config = replace(stage.svc.config, scenes_hold="pause")
+    opened = stage.walks.open(stage.trying())
+    assert opened["tap"]["hold"] == "pause"
+    assert {key: value for key, value in opened["tap"].items() if key != "hold"} == tap
+    # And what became of the pause is said to the maker, in the page's own word for it:
+    # after the act that was tapped, and for a moment nobody tapped as well.
+    page = opened["token"]
+    stage.walks.enter(page, CAN)
+    stage.walks.beat(page, live=True, at="picture")
+    stage.clock.advance(12)
+    stage.walks.act(page, 1)
+    stage.walks.leave(page, did="~|||sound=on,shown=4-8,held=pause")
+    tapped = " Act 2 was tapped, 12 seconds in."
+    shown = " The scene showed it from 4 to 8 seconds of its own picture."
+    told = {
+        "~|||sound=on,shown=4-8,held=pause": (
+            f"{tapped}{shown} The moment was held by the model's own pause. It had sound."
+        ),
+        "~|||held=no": (
+            f"{tapped} The model would not pause: the moment was held by its words alone."
+        ),
+        "-||TIMEOUT=1|held=stuck": (
+            f"{tapped} The scene would not take the sentence for it (TIMEOUT)."
+            " The model paused and would not go on, so the act was not shown."
+        ),
+    }
+    for did, words in told.items():
+        with stage.svc.db.tx() as conn:
+            conn.execute("UPDATE walks SET page_did = ?", (did,))
+        assert recent(stage.svc.db)[0].endswith(words), did
+    again, _ = stage.waiting()
+    stage.walks.leave(again, did="~|||sound=none,held=pause")
+    assert recent(stage.svc.db)[0].endswith(
+        " No act was tapped. The moment was held by the model's own pause."
+        " No sound reached its page."
+    )
+
+
 def test_an_act_tapped_as_the_wait_runs_out_is_still_left_its_time_to_play(stage: Acts) -> None:
     page, _ = stage.waiting()
     stage.pass_time(44, page=page, every=4)

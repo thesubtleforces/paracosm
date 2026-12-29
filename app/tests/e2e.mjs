@@ -1098,12 +1098,31 @@ try {
   check(await moment.getByTestId('walk-stick').count() === 0 && await moment.getByTestId('look-stick').count() === 0
     && await moment.getByTestId('walk-jump').count() === 0 && await moment.getByTestId('walk-left').count() === 0,
     'there is nothing to steer with, and no clock runs on the screen');
-  check(await moment.evaluate(() => {
-    const video = document.querySelector('video');
-    return Boolean(video) && video.videoWidth >= 64 && !video.paused;
-  }), 'its picture is playing while it waits');
+  // This game holds a moment with the model's own pause. The page asks for it once the
+  // opening shot has been on the screen a moment; a paused scene sends no picture at all,
+  // and the page shows the last one it kept in its place.
   const momentSaid = () => moment.evaluate(() => globalThis.__sceneSaid || []);
-  check((await momentSaid()).length === 0 && act.times('act') === 0, 'until an act is tapped the scene is told nothing, and so is the game');
+  const pictureNow = () => moment.evaluate(() => {
+    const video = document.querySelector('video');
+    const kept = document.querySelector('[data-testid="walk-still"]');
+    const shown = Boolean(kept) && getComputedStyle(kept).display !== 'none';
+    let drawn = false;
+    if (kept && kept.width >= 64) {
+      const [red, green, blue] = kept.getContext('2d').getImageData(kept.width / 2, kept.height / 2, 1, 1).data;
+      drawn = red + green + blue > 0;
+    }
+    return { sent: Boolean(video?.srcObject), shown, drawn, wide: kept ? kept.width : 0, high: kept ? kept.height : 0 };
+  });
+  await moment.waitForFunction(() => (globalThis.__sceneSaid || []).length === 1, null, { timeout: 8000 });
+  check((await momentSaid())[0][0] === 'pause' && act.times('act') === 0,
+    'once its opening shot has settled the scene is asked to hold still, and until an act is tapped it is told nothing else, and the game nothing');
+  await moment.waitForFunction(() => {
+    const kept = document.querySelector('[data-testid="walk-still"]');
+    return kept && getComputedStyle(kept).display !== 'none' && !document.querySelector('video').srcObject;
+  }, null, { timeout: 8000 });
+  const heldStill = await pictureNow();
+  check(!heldStill.sent && heldStill.shown && heldStill.drawn && heldStill.wide === 640 && heldStill.high === 360,
+    `paused, the scene sends no picture, and the page shows the last one it kept, at the picture's own size (${heldStill.wide}x${heldStill.high})`);
   const upright = {};
   for (const id of ['walk-asks', 'walk-deed-0', 'walk-deed-1', 'walk-leave', 'walk-sound']) upright[id] = await moment.getByTestId(id).boundingBox();
   const onScreen = (box, wide, high) => box && box.x >= 0 && box.y >= 0 && box.x + box.width <= wide && box.y + box.height <= high;
@@ -1125,11 +1144,19 @@ try {
   await moment.waitForTimeout(300);
 
   await moment.getByTestId('walk-deed-0').tap();
+  const tappedAt = Date.now();
   await moment.getByTestId('walk-chosen').waitFor();
-  await moment.waitForFunction(() => (globalThis.__sceneSaid || []).length === 1, null, { timeout: 5000 });
-  const toldScene = (await momentSaid())[0];
+  await moment.waitForFunction(() => (globalThis.__sceneSaid || []).length === 3, null, { timeout: 5000 });
+  const toldScene = (await momentSaid())[1];
   check(toldScene[0] === 'direct' && /^The woman in the grey coat hauls down hard on the rope/.test(toldScene[1]),
     `a tap tells the scene the act's own sentence (${toldScene[1].slice(0, 48)}…)`);
+  check((await momentSaid())[2][0] === 'resume', 'and then lets the paused scene go on');
+  await moment.waitForFunction(() => {
+    const kept = document.querySelector('[data-testid="walk-still"]');
+    const video = document.querySelector('video');
+    return getComputedStyle(kept).display === 'none' && video.videoWidth >= 64 && !video.paused;
+  }, null, { timeout: 8000 });
+  check(true, 'once it goes on its picture plays again, and the kept one is taken away');
   const steps = act.asked.map(([step]) => step);
   check(act.times('act') === 1 && JSON.parse(act.asked[steps.indexOf('act')][1]).deed === 0,
     'and the game was told which act was tapped: once, by its place in the list');
@@ -1148,16 +1175,15 @@ try {
   check((await tracksOn()).join() === 'true', 'and on again');
   await shot(moment, '17-moment-chosen');
   // The act is left its time to play, which is the game's to say: twenty seconds.
-  const tappedAt = Date.now();
   await moment.getByText('You chose: Ring the bell.', { exact: false }).waitFor({ timeout: 45000 });
   const played = Math.round((Date.now() - tappedAt) / 1000);
   check(played >= 15 && played <= 30, `the scene ends by itself once its act has had its time to play (${played} seconds)`);
   await until(() => act.times('leave') >= 1);
   await moment.waitForFunction(() => ((globalThis.__sceneSaid || []).at(-1) || [])[0] === 'leave', null, { timeout: 5000 });
   check(true, 'and the game is told, and the picture let go');
-  stood = await scenesStand(/your test scene: played\. \d+ seconds at the vendor, \$[\d.]+\. Act 1 was tapped, \d+ seconds in\. The scene showed it from \d+ to \d+ seconds of its own picture\. It had sound\./);
+  stood = await scenesStand(/your test scene: played\. \d+ seconds at the vendor, \$[\d.]+\. Act 1 was tapped, \d+ seconds in\. The scene showed it from \d+ to \d+ seconds of its own picture\. The moment was held by the model's own pause\. It had sound\./);
   check(stood.includes('Held at the vendor now: 0 of'),
-    'the maker can read which act was tapped and when, when the scene showed it and that it had sound, and nothing was left running');
+    'the maker can read which act was tapped and when, when the scene showed it, that its pause held and that it had sound, and nothing was left running');
   check(await moment.evaluate(() => {
     const made = new RTCPeerConnection();
     const own = Object.getPrototypeOf(made) === RTCPeerConnection.prototype && RTCPeerConnection.name === 'RTCPeerConnection';

@@ -53,9 +53,10 @@ export type Deed = { label: string; does: string };
 /**
  * What a directed scene puts to its player: what it asks, and the acts to choose between.
  * ``story`` says the scene is a story's last decision: the act tapped there is the player's
- * answer, and the story goes on from it where it is told.
+ * answer, and the story goes on from it where it is told. ``pause`` says the moment is to be
+ * held by the model's own pause, which the page asks for, and not by its words alone.
  */
-export type Tap = { asks: string; deeds: Deed[]; story: boolean };
+export type Tap = { asks: string; deeds: Deed[]; story: boolean; pause: boolean };
 
 export const MOST_DEEDS = 4;
 
@@ -65,7 +66,7 @@ export const MOST_DEEDS = 4;
  * is no acts at all, and the page then says the scene cannot be played.
  */
 export function tapFrom(said: unknown): Tap | null {
-  const given = (said ?? {}) as { asks?: unknown; deeds?: unknown; story?: unknown };
+  const given = (said ?? {}) as { asks?: unknown; deeds?: unknown; story?: unknown; hold?: unknown };
   const listed = Array.isArray(given.deeds) ? given.deeds : [];
   const deeds: Deed[] = [];
   for (const one of listed as { label?: unknown; does?: unknown }[]) {
@@ -76,7 +77,7 @@ export function tapFrom(said: unknown): Tap | null {
   }
   if (deeds.length < 2 || deeds.length > MOST_DEEDS) return null;
   const asks = typeof given.asks === 'string' ? given.asks.trim().slice(0, 200) : '';
-  return { asks, deeds, story: given.story === true };
+  return { asks, deeds, story: given.story === true, pause: given.hold === 'pause' };
 }
 
 /**
@@ -269,6 +270,36 @@ export function isPicture(video: { videoWidth?: number; videoHeight?: number } |
  */
 export function wordCounts(platform: string, video: Parameters<typeof isPicture>[0]): boolean {
   return platform !== 'web' || isPicture(video);
+}
+
+/** A canvas, as far as keeping a frame on it goes. */
+export type Frame = {
+  width: number;
+  height: number;
+  getContext: (kind: '2d') => { drawImage: (from: unknown, x: number, y: number) => void } | null;
+};
+
+/**
+ * Keep the picture as it is this moment, on a canvas of its own size: what is shown while
+ * a paused scene sends no picture. False when there is no picture to keep, and the canvas
+ * is then left holding the last one there was.
+ */
+export function keepFrame(video: Parameters<typeof isPicture>[0], canvas: Frame | null | undefined): boolean {
+  if (!isPicture(video)) return false;
+  const picture = video as { videoWidth: number; videoHeight: number };
+  try {
+    // No canvas, one that cannot be drawn on, a picture that cannot be read: whatever
+    // fails here, nothing was kept.
+    const sheet = canvas as Frame;
+    const pen = sheet.getContext('2d') as NonNullable<ReturnType<Frame['getContext']>>;
+    // Setting a canvas's size wipes it, so it is set only when it is not the picture's.
+    if (sheet.width !== picture.videoWidth) sheet.width = picture.videoWidth;
+    if (sheet.height !== picture.videoHeight) sheet.height = picture.videoHeight;
+    pen.drawImage(picture, 0, 0);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -526,12 +557,18 @@ export const MOST_LISTED = 12;
 
 /**
  * What a page may note of a scene, and nothing else: how its sound stood (one of SOUNDS,
- * below), and the seconds of its own picture in which a directed scene showed the act it
- * was told ("12-16", or "?" when it named none). The game takes these forms and no other.
+ * below); the seconds of its own picture in which a directed scene showed the act it was
+ * told ("12-16", or "?" when it named none); and what became of the model's own pause,
+ * where the moment was to be held by it ("pause": it held; "no": the model would not;
+ * "stuck": it paused and would not go on). The game takes these forms and no other.
  */
-export const NOTES = ['sound', 'shown'] as const;
+export const NOTES = ['sound', 'shown', 'held'] as const;
 export type Note = (typeof NOTES)[number];
-const NOTED: Record<Note, RegExp> = { sound: /^(none|came|on|off)$/, shown: /^(\?|\d{1,3}-\d{1,3})$/ };
+const NOTED: Record<Note, RegExp> = {
+  sound: /^(none|came|on|off)$/,
+  shown: /^(\?|\d{1,3}-\d{1,3})$/,
+  held: /^(pause|no|stuck)$/,
+};
 
 export function nothingDone(): Did {
   return { listed: null, pressed: {}, refused: {}, notes: {} };

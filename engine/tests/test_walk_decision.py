@@ -117,6 +117,16 @@ def test_the_maker_says_where_a_story_offers_its_scene(
     path.write_text('[access]\nmode = "open"\n[scenes]\nat = "the middle"\n')
     with pytest.raises(ConfigError, match='scenes.at must be "ending"'):
         load_config(path, home=home)
+    # What holds a scene at a decision until the tap is a setting of its own, and one
+    # command's to change: the scene's words, as it first was, or the model's own pause.
+    assert "scenes.hold" in settings.known()
+    path.write_text('[access]\nmode = "open"\n')
+    assert load_config(path, home=home).scenes_hold == "words"
+    path.write_text('[access]\nmode = "open"\n[scenes]\nhold = "pause"\n')
+    assert load_config(path, home=home).scenes_hold == "pause"
+    path.write_text('[access]\nmode = "open"\n[scenes]\nhold = "tightly"\n')
+    with pytest.raises(ConfigError, match='scenes.hold must be "words"'):
+        load_config(path, home=home)
 
 
 # -- the offer -------------------------------------------------------------------------------------

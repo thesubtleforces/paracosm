@@ -149,14 +149,19 @@ WHY_RE = re.compile(r"[A-Za-z0-9_.:-]{1,40}")
 # "~|||sound=on,shown=12-16".
 _VERB = r"[A-Za-z][A-Za-z_ ]{1,31}"
 _CODE = r"[A-Za-z0-9_.:-]{1,40}"
-_SOUND = r"sound=(?:none|came|on|off)"
-_SHOWN = r"shown=(?:\?|\d{1,3}-\d{1,3})"
 DID_RE = re.compile(
     rf"(?:~|-|(?:{_VERB}|\?)(?:,(?:{_VERB}|\?)){{0,11}})"
     rf"\|(?:{_VERB}=\d{{1,3}}(?:,{_VERB}=\d{{1,3}}){{0,7}})?"
     rf"\|(?:{_CODE}=\d{{1,3}}(?:,{_CODE}=\d{{1,3}}){{0,3}})?"
-    rf"(?:\|(?:{_SOUND}(?:,{_SHOWN})?|{_SHOWN}))?"
 )
+# What a page may note, in the order it notes them, each in its own few forms: how the
+# sound stood; when a directed scene showed its act; and what became of the model's own
+# pause, where the scene's moment was to be held by it (HELDS, below).
+NOTES = {
+    "sound": re.compile(r"none|came|on|off"),
+    "shown": re.compile(r"\?|\d{1,3}-\d{1,3}"),
+    "held": re.compile(r"pause|no|stuck"),
+}
 # How a scene's sound stood, as its page could know it. The sound is played by the
 # vendor's own code and never by the page, which can tell only whether a sound track came,
 # and whether its page was touched after that: a browser may keep a page silent until it is.
@@ -168,6 +173,12 @@ SOUNDS = {
     ),
     "on": " It had sound.",
     "off": " It had sound, and its player turned it off.",
+}
+# What became of the model's own pause, where a moment was to be held by it.
+HELDS = {
+    "pause": " The moment was held by the model's own pause.",
+    "no": " The model would not pause: the moment was held by its words alone.",
+    "stuck": " The model paused and would not go on, so the act was not shown.",
 }
 # Where a page may say it was opened, when not in a browser of the phone's own.
 PAGE_INS = {
@@ -381,9 +392,30 @@ def page_says(at: Any, why: Any) -> dict[str, str]:
     return {"page_step": at, "page_why": code}
 
 
+def did_parts(did: Any) -> tuple[str, str, str, dict[str, str]] | None:
+    """A page's count, taken apart: what its world listed, what was pressed, what the model
+    refused, and what the page noted of the scene itself. None, for anything that is not
+    in the one form: the count, and then at most one note of each kind, in their order."""
+    if not isinstance(did, str):
+        return None
+    count, noted = did.rsplit("|", 1) if did.count("|") == 3 else (did, None)
+    if not DID_RE.fullmatch(count):
+        return None
+    notes: dict[str, str] = {}
+    last = -1
+    for one in noted.split(",") if noted is not None else ():
+        key, _, value = one.partition("=")
+        at = list(NOTES).index(key) if key in NOTES else -1
+        if at <= last or not NOTES[key].fullmatch(value):
+            return None
+        notes[key], last = value, at
+    listed, pressed, refused = count.split("|")
+    return listed, pressed, refused, notes
+
+
 def page_did(did: Any) -> dict[str, str]:
     """What a page may say its buttons did: the count in its one form, or nothing."""
-    return {"page_did": did} if isinstance(did, str) and DID_RE.fullmatch(did) else {}
+    return {"page_did": did} if did_parts(did) is not None else {}
 
 
 # A scene with no story behind it, for the maker's own test: a starter world's opening
@@ -1309,7 +1341,9 @@ class Walks:
         if isinstance(scene, Moment):
             # What it asks, and the acts to tap. How long it waits is said as it plays.
             # ``story`` says a tap there is an answer to a story, which then goes on.
-            return {**opened, "tap": {**scene.to_tap(), "story": walk.seq is not None}}
+            # ``hold`` says the page is to hold the moment with the model's own pause.
+            held = {"hold": "pause"} if self.svc.config.scenes_hold == "pause" else {}
+            return {**opened, "tap": {**scene.to_tap(), "story": walk.seq is not None, **held}}
         # What there is to do there, where the scene has such a thing: the page says so
         # before the place opens and while it is walked in.
         to_do = scene.to_do_there() if isinstance(scene, World) else None
@@ -2515,12 +2549,7 @@ def _said(row: Any) -> tuple[str, str, str, dict[str, str]]:
     """A page's count, taken apart: what its world listed, what was pressed, what the model
     refused, and what the page noted of the scene itself. Nothing in each, for a scene
     whose page said nothing in the one form."""
-    said = str(row["page_did"] or "")
-    if not DID_RE.fullmatch(said):
-        return "", "", "", {}
-    listed, pressed, refused, *noted = said.split("|")
-    notes = dict(one.split("=") for one in noted[0].split(",")) if noted else {}
-    return listed, pressed, refused, notes
+    return did_parts(row["page_did"]) or ("", "", "", {})
 
 
 def _sound(row: Any) -> str:
@@ -2557,8 +2586,10 @@ def _tapped(row: Any) -> str:
     the act's number and nothing of its words. Nothing, for a scene of another kind."""
     if kind_of(str(row["model"] or "")) != DIRECTED:
         return ""
+    # What became of the model's own pause, where the moment was to be held by it.
+    held = HELDS.get(_said(row)[3].get("held", ""), "")
     if row["deed"] is None:
-        return " No act was tapped."
+        return f" No act was tapped.{held}"
     waited = float(row["deed_at"] or 0.0) - float(row["page_live"] or row["deed_at"] or 0.0)
     told = f" Act {int(row['deed']) + 1} was tapped, {max(0, round(waited))} seconds in."
     # Its page counts one thing: a sentence the scene would not take, by the vendor's own
@@ -2574,7 +2605,7 @@ def _tapped(row: Any) -> str:
     elif shown:
         start, end = shown.split("-")
         told += f" The scene showed it from {start} to {end} seconds of its own picture."
-    return told
+    return told + held
 
 
 def _page_code(row: Any) -> tuple[bool, str]:

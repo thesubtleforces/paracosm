@@ -7,8 +7,20 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 
 import WalkScreen from '@/app/walk';
 import * as oyster from '@/lib/oyster';
+import * as pageWalk from '@/lib/walk';
 import * as projector from '@/lib/projector';
-import { CAN, isBuilt, isDirected, isWorld, type Opened, shownFrom, soundLabel, soundNow, tapFrom } from '@/lib/walk';
+import {
+  CAN,
+  isBuilt,
+  isDirected,
+  isWorld,
+  keepFrame,
+  type Opened,
+  shownFrom,
+  soundLabel,
+  soundNow,
+  tapFrom,
+} from '@/lib/walk';
 
 import { game } from './support';
 
@@ -56,14 +68,21 @@ function standIn() {
     left: number;
     opens: (() => void) | null;
     takes: boolean;
-    /** Whether a sound track has reached the page. */
+    /** Whether a sound track has reached the page, and how many have come so far. */
     sound: boolean;
+    nth: number;
+    /** What the model answers when asked to pause, and to go on: nothing, or why not. */
+    pauses: Promise<string>;
+    resumes: string;
   } = {
     needs: null,
     left: 0,
     opens: null,
     takes: true,
     sound: false,
+    nth: 1,
+    pauses: Promise.resolve(''),
+    resumes: '',
   };
   world.travel.mockImplementation(
     (needs) =>
@@ -80,7 +99,16 @@ function standIn() {
               return state.takes;
             },
             hasSound: () => state.sound,
+            soundNth: () => state.nth,
             sound: (on) => void said.push(['sound', on]),
+            pause: () => {
+              said.push(['pause']);
+              return state.pauses;
+            },
+            resume: async () => {
+              said.push(['resume']);
+              return state.resumes;
+            },
             leave: async () => {
               state.left += 1;
             },
@@ -90,7 +118,7 @@ function standIn() {
   return { said, state };
 }
 
-const QUICK = { beat: 60, tick: 20 };
+const QUICK = { beat: 60, tick: 20, settle: 40, keep: 10 };
 const pause = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 const sent = (calls: { url: string; body?: unknown }[], path: string) =>
   calls.filter((c) => c.url.endsWith(path)).map((c) => c.body as Record<string, unknown>);
@@ -99,7 +127,12 @@ const sent = (calls: { url: string; body?: unknown }[], path: string) =>
  * Open a directed scene and bring it to where its picture is open and its moment waits.
  * ``sound``: whether a sound track has reached its page by then.
  */
-async function waiting(more: Answers = {}, body: Record<string, unknown> = opened.body, sound = false) {
+async function waiting(
+  more: Answers = {},
+  body: Record<string, unknown> = opened.body,
+  sound = false,
+  timing: Record<string, number> = QUICK,
+) {
   const shown = standIn();
   shown.state.sound = sound;
   const made = game({
@@ -109,7 +142,7 @@ async function waiting(more: Answers = {}, body: Record<string, unknown> = opene
     'POST /v1/walk/leave': [done, done],
     ...more,
   });
-  await render(<WalkScreen api={made.api} pass={PASS} wait={async () => undefined} timing={QUICK} />);
+  await render(<WalkScreen api={made.api} pass={PASS} wait={async () => undefined} timing={timing} />);
   await waitFor(() => expect(world.travel).toHaveBeenCalled());
   await act(async () => {
     shown.state.needs?.watch.onStep('ready');
@@ -152,7 +185,10 @@ test('the page says it can show a directed scene, and knows one when it is hande
 });
 
 test('what may be tapped is shown only in the shape the page can show', () => {
-  expect(tapFrom(TAP)).toEqual({ ...TAP, story: false });
+  expect(tapFrom(TAP)).toEqual({ ...TAP, story: false, pause: false });
+  // The model's own pause holds a moment only where the game says so, in its one word.
+  expect(tapFrom({ ...TAP, hold: 'pause' })?.pause).toBe(true);
+  for (const other of ['words', 'Pause', true, 1, null]) expect(tapFrom({ ...TAP, hold: other })?.pause).toBe(false);
   // A scene that is a story's last decision says so, and nothing else is taken for it.
   expect(tapFrom({ ...TAP, story: true })?.story).toBe(true);
   expect(tapFrom({ ...TAP, story: 'yes' })?.story).toBe(false);
@@ -160,6 +196,7 @@ test('what may be tapped is shown only in the shape the page can show', () => {
   expect(tapFrom({ deeds: [{ label: ' A ', does: ' x. ' }, { label: 'B', does: 'y.' }], more: 1 })).toEqual({
     asks: '',
     story: false,
+    pause: false,
     deeds: [
       { label: 'A', does: 'x.' },
       { label: 'B', does: 'y.' },
@@ -565,5 +602,202 @@ test('a timeline is read as the last sentence’s own seconds, and as nothing wh
   expect(shownFrom([{ start_time: -1, end_time: 3 }])).toBe('?');
   expect(shownFrom([{ start_time: 996, end_time: 1000 }])).toBe('?');
   for (const nothing of [null, undefined, 'told', {}, [], [null], ['x']]) expect(shownFrom(nothing)).toBe('');
+});
+
+test('a new sound track is a new question to the browser: a tap from before it proves nothing', async () => {
+  const { state } = await waiting({}, opened.body, true);
+  await waitFor(() => expect(screen.queryByText('Tap for sound')).not.toBeNull());
+  await fireEvent.press(screen.getByTestId('walk-sound'));
+  expect(screen.getByText('Sound on')).toBeTruthy();
+  // The scene drops its connection and makes another, as a paused one does when it goes on.
+  state.nth = 2;
+  await waitFor(() => expect(screen.queryByText('Tap for sound')).not.toBeNull());
+  await fireEvent.press(screen.getByTestId('walk-sound'));
+  expect(screen.getByText('Sound on')).toBeTruthy();
+});
+
+// -- a moment held by the model's own pause -----------------------------------------------------------
+
+const held = { ...opened.body, tap: { ...TAP, hold: 'pause' } };
+const SLOW = { ...QUICK, settle: 150 }; // room to say what the model will answer before it is asked
+
+test('as the game ships a moment is held by its words: the model is never asked to pause', async () => {
+  const { said } = await waiting({ 'POST /v1/walk/act': [acted(0)] });
+  await pause(150);
+  expect(said).toEqual([]);
+  await fireEvent.press(screen.getByTestId('walk-deed-0'));
+  await waitFor(() => expect(said).toEqual([['direct', RING]]));
+  await pause(80);
+  expect(said).toEqual([['direct', RING]]); // and there is nothing to let go on
+});
+
+test('a moment set to be held by the pause asks for it once, when its opening shot has settled', async () => {
+  const { said, calls } = await waiting({}, held, false, SLOW);
+  await pause(60);
+  expect(said).toEqual([]); // not the instant the picture opens: the opening shot is seen first
+  await waitFor(() => expect(said).toEqual([['pause']]));
+  await waitFor(() => expect(lastDid(calls)).toBe('~|||sound=none,held=pause'));
+  await pause(200);
+  expect(said).toEqual([['pause']]);
+});
+
+test('a tap on a paused moment tells the scene its sentence, and then lets it go on', async () => {
+  const { said, calls } = await waiting({ 'POST /v1/walk/act': [acted(1)] }, held);
+  await waitFor(() => expect(lastDid(calls)).toBe('~|||sound=none,held=pause'));
+  await fireEvent.press(screen.getByTestId('walk-deed-1'));
+  await waitFor(() => expect(said).toEqual([['pause'], ['direct', LEAVE], ['resume']]));
+  expect(screen.getByTestId('walk-chosen').props.children).toBe('Leave it silent');
+  expect(sent(calls, '/v1/walk/act')).toEqual([{ token: 'page-token', deed: 1 }]);
+});
+
+test('a tap that comes before the pause is asked for needs none: the scene simply goes on', async () => {
+  const { said, calls } = await waiting({ 'POST /v1/walk/act': [acted(0)] }, held, false, SLOW);
+  await fireEvent.press(screen.getByTestId('walk-deed-0'));
+  await waitFor(() => expect(said).toEqual([['direct', RING]]));
+  await pause(300);
+  expect(said).toEqual([['direct', RING]]);
+  expect(lastDid(calls)).toBe('~|||sound=none'); // and nothing is said of a pause there never was
+});
+
+test('a tap while the pause is on its way tells the scene at once, and lets it go on once it has stopped', async () => {
+  let stopped: (refused: string) => void = () => undefined;
+  const { said, state } = await waiting({ 'POST /v1/walk/act': [acted(0)] }, held, false, SLOW);
+  state.pauses = new Promise((resolve) => {
+    stopped = resolve;
+  });
+  await waitFor(() => expect(said).toEqual([['pause']]));
+  await fireEvent.press(screen.getByTestId('walk-deed-0'));
+  await waitFor(() => expect(said).toEqual([['pause'], ['direct', RING]]));
+  await pause(80);
+  expect(said).toEqual([['pause'], ['direct', RING]]); // a scene still stopping is not told to go on
+  await act(async () => stopped(''));
+  await waitFor(() => expect(said).toEqual([['pause'], ['direct', RING], ['resume']]));
+});
+
+test('a model that will not pause leaves the moment to its words, and the game is told', async () => {
+  const { said, calls, state } = await waiting({ 'POST /v1/walk/act': [acted(0)] }, held, false, SLOW);
+  state.pauses = Promise.resolve('PAUSE_UNAVAILABLE');
+  await waitFor(() => expect(lastDid(calls)).toBe('~|||sound=none,held=no'));
+  await fireEvent.press(screen.getByTestId('walk-deed-0'));
+  await waitFor(() => expect(said).toEqual([['pause'], ['direct', RING]]));
+  await pause(80);
+  expect(said).toEqual([['pause'], ['direct', RING]]); // nothing was paused, so nothing is let go on
+  expect(screen.getByTestId('walk-chosen').props.children).toBe('Ring the bell');
+});
+
+test('a paused scene that will not go on says the act could not be shown, and the choice still stands', async () => {
+  const { said, calls, state } = await waiting({ 'POST /v1/walk/act': [acted(0)] }, held, false, SLOW);
+  state.resumes = 'RESUME_TIMEOUT';
+  await waitFor(() => expect(lastDid(calls)).toBe('~|||sound=none,held=pause'));
+  await fireEvent.press(screen.getByTestId('walk-deed-0'));
+  await waitFor(() =>
+    expect(screen.getByTestId('walk-chosen').props.children).toBe('Ring the bell. The scene could not show it.'),
+  );
+  expect(said).toEqual([['pause'], ['direct', RING], ['resume']]);
+  await waitFor(() => expect(lastDid(calls)).toBe('~||RESUME_TIMEOUT=1|sound=none,held=stuck'));
+  expect(sent(calls, '/v1/walk/act')).toEqual([{ token: 'page-token', deed: 0 }]);
+});
+
+test('the picture is kept from the asking until the scene goes on, and no longer', async () => {
+  const keeps = jest.spyOn(pageWalk, 'keepFrame');
+  try {
+    const { said, calls } = await waiting({ 'POST /v1/walk/act': [acted(0)] }, held, false, SLOW);
+    expect(keeps).not.toHaveBeenCalled(); // nothing is kept of a scene that is simply playing
+    await waitFor(() => expect(lastDid(calls)).toBe('~|||sound=none,held=pause'));
+    await waitFor(() => expect(keeps.mock.calls.length).toBeGreaterThan(3)); // and it goes on being kept while paused
+    await fireEvent.press(screen.getByTestId('walk-deed-0'));
+    await waitFor(() => expect(said).toEqual([['pause'], ['direct', RING], ['resume']]));
+    await pause(40);
+    const kept = keeps.mock.calls.length;
+    await pause(120);
+    expect(keeps.mock.calls.length).toBe(kept);
+  } finally {
+    keeps.mockRestore();
+  }
+});
+
+test('a model that will not pause has nothing kept of its picture, and one that will not go on keeps it', async () => {
+  const keeps = jest.spyOn(pageWalk, 'keepFrame');
+  try {
+    const refused = await waiting({}, held, false, SLOW);
+    refused.state.pauses = Promise.resolve('PAUSE_UNAVAILABLE');
+    await waitFor(() => expect(lastDid(refused.calls)).toBe('~|||sound=none,held=no'));
+    await pause(40);
+    const kept = keeps.mock.calls.length;
+    await pause(120);
+    expect(keeps.mock.calls.length).toBe(kept);
+    await screen.unmount();
+    keeps.mockClear();
+    // A scene that paused and will not go on: its last picture is all there is to show.
+    const stuck = await waiting({ 'POST /v1/walk/act': [acted(0)] }, held);
+    stuck.state.resumes = 'RESUME_TIMEOUT';
+    await waitFor(() => expect(lastDid(stuck.calls)).toBe('~|||sound=none,held=pause'));
+    await fireEvent.press(screen.getByTestId('walk-deed-0'));
+    await waitFor(() => expect(lastDid(stuck.calls)).toBe('~||RESUME_TIMEOUT=1|sound=none,held=stuck'));
+    const then = keeps.mock.calls.length;
+    await waitFor(() => expect(keeps.mock.calls.length).toBeGreaterThan(then + 2));
+    // Until the page is left.
+    await fireEvent.press(screen.getByTestId('walk-leave'));
+    await waitFor(() => expect(screen.queryByTestId('walk-status')).not.toBeNull());
+    await pause(40);
+    const last = keeps.mock.calls.length;
+    await pause(120);
+    expect(keeps.mock.calls.length).toBe(last);
+  } finally {
+    keeps.mockRestore();
+  }
+});
+
+test('a page that is left before the pause is asked for never asks', async () => {
+  const { said } = await waiting({}, held, false, SLOW);
+  await fireEvent.press(screen.getByTestId('walk-leave'));
+  await waitFor(() => expect(screen.queryByTestId('walk-status')).not.toBeNull());
+  await pause(300);
+  expect(said).toEqual([]);
+});
+
+test('a frame is kept on a canvas of the picture’s own size, and only when there is a picture', () => {
+  const drawn: unknown[][] = [];
+  const sized: string[] = [];
+  const size = { width: 300, height: 150 };
+  const canvas = {
+    get width() {
+      return size.width;
+    },
+    set width(wide: number) {
+      sized.push(`width=${wide}`);
+      size.width = wide;
+    },
+    get height() {
+      return size.height;
+    },
+    set height(high: number) {
+      sized.push(`height=${high}`);
+      size.height = high;
+    },
+    getContext: () => ({ drawImage: (...given: unknown[]) => void drawn.push(given) }),
+  };
+  const video = { videoWidth: 1280, videoHeight: 720 };
+  expect(keepFrame(video, canvas)).toBe(true);
+  expect(sized).toEqual(['width=1280', 'height=720']);
+  expect(drawn).toEqual([[video, 0, 0]]);
+  // Kept again, the canvas is not sized again: sizing one wipes it.
+  expect(keepFrame(video, canvas)).toBe(true);
+  expect(sized).toHaveLength(2);
+  expect(drawn).toHaveLength(2);
+  // No picture, a black speck where one should be, or nothing to keep it on: nothing is
+  // drawn, and what was kept stays.
+  expect(keepFrame({ videoWidth: 2, videoHeight: 2 }, canvas)).toBe(false);
+  expect(keepFrame({}, canvas)).toBe(false);
+  expect(keepFrame(null, canvas)).toBe(false);
+  expect(keepFrame(video, null)).toBe(false);
+  expect(keepFrame(video, { ...size, getContext: () => null })).toBe(false);
+  const fails = () => {
+    throw new Error('a canvas that cannot be drawn on');
+  };
+  expect(keepFrame(video, { ...size, getContext: fails })).toBe(false);
+  expect(keepFrame(video, { ...size, getContext: () => ({ drawImage: fails }) })).toBe(false);
+  expect(drawn).toHaveLength(2);
+  expect(sized).toHaveLength(2);
 });
 

@@ -457,12 +457,17 @@ def test_a_page_says_what_its_buttons_did_in_one_form_and_no_other(stage: Stage)
     # Last may come what the page noted of the scene itself: how its sound stood, and when a
     # directed scene showed its act. Each has its own few forms, in that order, and no other.
     for noted in ("~|||sound=none", "-|||sound=came", "attack|Attack=1|x=2|sound=on,shown=12-16",
-                  "~|||sound=off,shown=?", "~|||shown=0-4", "-||unknown=1|shown=?"):  # fmt: skip
+                  "~|||sound=off,shown=?", "~|||shown=0-4", "-||unknown=1|shown=?",
+                  "~|||held=pause", "~|||sound=on,held=no", "~|||shown=?,held=pause",
+                  "-||x=1|sound=none,shown=3-7,held=stuck"):  # fmt: skip
         stage.walks.beat(page, live=True, at="picture", did=noted)
         assert stage.walk().page_did == noted
     for made_up in ("~|||", "~|||sound=loud", "~|||shown=12-16,sound=on", "~|||sound=on,sound=off",
                     "~|||shown=1234-1238", "~|||shown=12", "~|||sound=on|more", "~|||sound=on,",
-                    "~|||sound=on,shown=12-16,x=1", "~|||heard=yes", "~||| sound=on"):  # fmt: skip
+                    "~|||sound=on,shown=12-16,x=1", "~|||heard=yes", "~||| sound=on",
+                    "~|||held=yes", "~|||held=pause,sound=on", "~|||held=pause,held=no",
+                    "~|||sound", "~|||=on", "~|||sound=", "~||||sound=on",
+                    "~|sound=on"):  # fmt: skip
         stage.walks.beat(page, live=True, at="picture", did=made_up)
         assert stage.walk().page_did == noted, made_up
     # It is said once more as the page leaves.
