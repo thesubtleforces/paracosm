@@ -10,6 +10,11 @@ the main changes are listed.
 
 ## 29 December 2026
 
+- `fc86268` Your approval of the seventeen lines a player reads around the scene at a
+  story's last decision is written into the game, each marked where it is kept and all
+  listed in docs/design/WALK.md. One thing was put right on the way: while a clip was being
+  sent, the scene's page said it could be closed in the line above the one asking for it to
+  be kept open. It now says so only once the clip has gone.
 - `01ab6f0` A roll can have a small bar under its words, the one you chose to have while
   Telegram refuses the drawn roll: the die's twenty faces in a row, pale where it fails,
   dark where it works, solid where it fell. paracosm try roll sends three samples to your
