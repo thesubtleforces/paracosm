@@ -532,6 +532,42 @@ recorder hands over (a file in one piece is taken as it is, and one in pieces is
 rewritten as any other). Whether a clip with the other kind of sound plays with its sound
 in Telegram on an iPhone.
 
+### The words a player reads, approved (29 December 2026)
+
+Every new line to a player is a draft until the maker has read it. On 29 December the
+maker was put each of these, one at a time, and approved all of them as written.
+
+| Where a player reads it | The words |
+| --- | --- |
+| In the story's chat, while the moment is prepared | "The moment is being set for you to step into: about a minute. I will say here when it is ready. The choices above stay as they are: answer here if you would rather." |
+| In the chat, when it is ready | "🌄 The moment is set. Step inside and do it yourself: it opens once, in your browser, and the act you tap there is your answer. Or answer here, as ever." |
+| In the chat, only if a scene is ever sold singly | "Step into this moment and do it yourself: the act you tap there is your answer. 250 Stars, once." (the price is the price list's) |
+| When there is no scene to open | "There is no moment to step into just now. A story has one: its last decision." |
+| When the decision was answered in the chat first | "This moment has been answered in the game. The story has gone on from it." |
+| When the story has moved on | "That moment is no longer set: the story has moved since. Where it still waits on its decision, step inside from under it." |
+| When it belongs to a story put aside | "This moment belongs to a story you have put aside. Open that story again, and step inside from there." |
+| When the last move is still waiting to be told | "Your last move in the game is still waiting to be told. Tap Try again there first, then step inside." |
+| When the moment could not be prepared | "The moment could not be set this time. Nothing was taken for it. The choices above are as they were: answer here." |
+| When the scene did not start | "The scene did not start. Nothing was taken for it: open it again from here, or answer above." |
+| When the player comes back having tapped nothing | "You are back, and nothing was chosen. The moment is still yours: answer above." |
+| On the sound's button | "Tap for sound", "Sound on", "Sound off" |
+| Under the clip of the act, in the player's chat | "Your last act, as it played." |
+| On the scene's page, while the clip is sent | "A clip of it is on its way to your chat. Keep this page open a moment." |
+| On the scene's page, once it is sent | "A clip of it is in your chat." |
+
+The entry about the clip in the draft privacy notice was approved to stand in that draft.
+The notice as a whole is still a draft, and is read with the other legal words before the
+game opens to the public.
+
+Found while the lines were being put to the maker, and fixed the same day: while a clip
+was on its way the page said "You can close this page." in the line above "Keep this page
+open a moment." It now says that it can be closed only once the clip has been sent, or
+could not be.
+
+Not yet put to the maker: the rest of what the scene's own page says (what was chosen,
+that a moment went by, that a scene could not show an act). They are on the screen in the
+maker's own try, which is the place to judge them.
+
 ## Two kinds of scene
 
 The model that runs a scene decides what kind it is, and the game works out which from the

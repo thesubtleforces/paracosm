@@ -655,7 +655,10 @@ export function soundNow(has: boolean, wanted: boolean, touched: boolean): Sound
   return touched ? 'on' : 'came';
 }
 
-/** What the sound's button says: nothing for a scene with no sound. */
+/**
+ * What the sound's button says: nothing for a scene with no sound. The three labels were
+ * read and approved by the maker on 29 December 2026.
+ */
 export function soundLabel(sound: Sound): string {
   return { none: '', came: 'Tap for sound', on: 'Sound on', off: 'Sound off' }[sound];
 }

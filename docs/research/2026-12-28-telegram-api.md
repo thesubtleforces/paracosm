@@ -70,7 +70,7 @@ picture of each roll sent as a photograph.
 | Who is sent it | Nobody, as the game ships. `paracosm try roll` sends three samples to the maker's own chat and changes nothing. `paracosm set telegram.roll_bar maker` then puts it under every roll in the maker's own chat alone, `all` in every private chat, `off` takes it away |
 | A table | Has none. Its rolls are several to a round |
 | Beside the drawn roll | Where both are asked for and Telegram takes a drawing, the drawing stands in place of the words and the bar. Where it refuses, as now, the roll is said in words with its bar |
-| Its explanation | One sentence, added to what the Game Master says of a player's first roll, and only where there is a bar: "The bar under a roll is the die's twenty faces: the pale ones fail, the dark ones work, and the solid one is where it fell." A draft, like every new line to players |
+| Its explanation | One sentence, added to what the Game Master says of a player's first roll, and only where there is a bar: "The bar under a roll is the die's twenty faces: the pale ones fail, the dark ones work, and the solid one is where it fell." The owner read and approved it on 29 December |
 | Not known | How the four characters look in each Telegram app and each phone's own type. That is what the three samples are for |
 
 ## The versions, newest first

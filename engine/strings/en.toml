@@ -354,7 +354,8 @@ continue_locked = "Continuing a story is not open yet."
 tap = "Tap one. Or tell me what you'd rather do. The menu is a courtesy, never a cage."
 type = "You can say it your own way, too. Try typing: {suggestion}"
 dice = "The number on a choice is your chance that it works. The die is real, I set what you needed before it left my hand, and I do not fudge. ROLLS shows every one."
-# Said with it, where a roll has its bar under its words (telegram.roll_bar). A draft.
+# Said with it, where a roll has its bar under its words (telegram.roll_bar). The maker
+# read and approved it on 29 December 2026.
 bar = "The bar under a roll is the die's twenty faces: the pale ones fail, the dark ones work, and the solid one is where it fell."
 # The first time something typed is done with no roll. "Typed moves worked with no dice
 # roll: intended?" (the private test). It is, and now it says so, once.
@@ -868,7 +869,8 @@ done = "You are back. The story is as you left it."
 resting = "Scenes are resting for today. Yours is kept: open it tomorrow."
 not_today = "A scene would not start for you three times today. Nothing was taken for any of them, and yours is kept. It is most often the connection: try again tomorrow, or on another network."
 # A scene at a story's last decision: the moment itself, where the act that is tapped is
-# the player's answer. (Drafts: the maker has not read these yet.)
+# the player's answer. (The maker read and approved these on 29 December 2026: the eleven
+# lines from `staging` to `unanswered`, and `clip`, the line under a clip of the act.)
 staging = "The moment is being set for you to step into: about a minute. I will say here when it is ready. The choices above stay as they are: answer here if you would rather."
 act_ready = "🌄 The moment is set. Step inside and do it yourself: it opens once, in your browser, and the act you tap there is your answer. Or answer here, as ever."
 no_decision = "There is no moment to step into just now. A story has one: its last decision."

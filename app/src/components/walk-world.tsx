@@ -98,14 +98,20 @@ const PASSING = 10;
  * What a directed scene says when it is over: what was chosen, and where a story goes on
  * from it. ``told`` is the game's own word, when it would not take the tap.
  */
-function afterwards(chose: string, story: boolean, told: string): string {
-  if (told) return `${told} You can close this page.`;
-  if (chose) return `You chose: ${chose}. ${story ? 'The story goes on in the game. ' : ''}You can close this page.`;
+function afterwards(chose: string, story: boolean, told: string, stay = false): string {
+  // While a clip of the act is on its way the page asks, in its next line, to be kept open
+  // a moment. It does not say in the same breath that it can be closed.
+  const close = stay ? '' : ' You can close this page.';
+  if (told) return `${told}${close}`;
+  if (chose) return `You chose: ${chose}.${story ? ' The story goes on in the game.' : ''}${close}`;
   const still = story ? ' It is still yours to answer, in the game.' : '';
-  return `The moment went by, and nothing was chosen.${still} You can close this page.`;
+  return `The moment went by, and nothing was chosen.${still}${close}`;
 }
 const NO_ACTS = 'This scene cannot be played on this page. Nothing was started, and nothing was taken for it.';
-/** What is said of the clip of an act, while the game is being handed it and once it has sent it on. */
+/**
+ * What is said of the clip of an act, while the game is being handed it and once it has
+ * sent it on. Both lines were read and approved by the maker on 29 December 2026.
+ */
 const CLIP_WORDS = {
   sending: 'A clip of it is on its way to your chat. Keep this page open a moment.',
   sent: 'A clip of it is in your chat.',
@@ -850,7 +856,9 @@ export default function WalkWorld({ opened, api, wait, tested, inside = '', ...p
             {phase === 'over' && directed ? (
               <>
                 <Title>You are back</Title>
-                <Body testID="walk-status">{afterwards(deed?.label ?? '', tap?.story === true, told)}</Body>
+                <Body testID="walk-status">
+                  {afterwards(deed?.label ?? '', tap?.story === true, told, clip === 'sending')}
+                </Body>
                 {clip ? <Muted testID="walk-clip">{CLIP_WORDS[clip]}</Muted> : null}
               </>
             ) : null}

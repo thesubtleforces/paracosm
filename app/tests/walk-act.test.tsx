@@ -909,8 +909,11 @@ test('while the clip is being handed over the page says so, and asks to be kept 
   expect(screen.getByTestId('walk-clip').props.children).toBe(
     'A clip of it is on its way to your chat. Keep this page open a moment.',
   );
+  // A page that asks to be kept open does not say, in the line above, that it can be closed.
+  expect(screen.getByTestId('walk-status').props.children).toBe('You chose: Ring the bell.');
   await act(async () => answer(true));
   expect(screen.getByTestId('walk-clip').props.children).toBe('A clip of it is in your chat.');
+  expect(screen.getByTestId('walk-status').props.children).toBe('You chose: Ring the bell. You can close this page.');
 });
 
 test('a clip the game could not send on is not said to be anywhere', async () => {
