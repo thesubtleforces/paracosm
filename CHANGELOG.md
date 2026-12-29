@@ -10,6 +10,16 @@ the main changes are listed.
 
 ## 29 December 2026
 
+- `0e2a58b` paracosm try roll now says what Telegram's refusal means. Since 13 November 2026
+  Telegram takes a drawn roll from no ordinary bot, has given no date for their return, and
+  offers nothing to apply for. Nothing is wrong with your bot, and rolls stay a line of
+  words. Run it again another week. (paracosm try scene worked on your bot, all three ways.)
+- `4b75f42` A scene at a story's last decision now keeps a clip of the act that was tapped.
+  The browser that plays the scene records it, and the game sends it to the chat of whoever
+  played: yours for a test scene, a player's own behind their ending. The game keeps no
+  copy. paracosm walks says what became of it, and paracosm set scenes.keep_clips false has
+  nothing recorded. It was run on a real browser's recording here; it has not been seen from
+  a phone or in Telegram yet.
 - `d1ba65a` Trying a scene is cheaper from the second time on. The vendor keeps the place it
   builds for a scene, and a later start of the same scene opens it with nothing built: your
   own test scene on every try after the first (about a dollar and a half less each), and a
