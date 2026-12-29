@@ -10,6 +10,14 @@ the main changes are listed.
 
 ## 29 December 2026
 
+- `f020a07` Three things from reading the rest of the scene vendors' pages. With paracosm
+  set scenes.hold pause, a tap now lets the paused scene go on first and tells it its
+  sentence once it is running, and not within three seconds of the pause: that is how the
+  model's maker does it in its own phone kits, and the order built the day before could have
+  lost the act without a word. When the video vendor asks to be paid, the game now says the
+  three things that can mean (no credit, a key at its own spending limit, billing not set
+  up) and what puts each right, where it named only the first. And paracosm walks adds the
+  model's own word for how it took the act's sentence.
 - `0e2a58b` paracosm try roll now says what Telegram's refusal means. Since 13 November 2026
   Telegram takes a drawn roll from no ordinary bot, has given no date for their return, and
   offers nothing to apply for. Nothing is wrong with your bot, and rolls stay a line of
