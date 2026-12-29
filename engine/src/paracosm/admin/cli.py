@@ -1970,7 +1970,7 @@ def cmd_try(args: argparse.Namespace, svc: Services) -> int:
     """Send the maker a sample of a new kind of Telegram message, in their own chat with
     the bot, to be looked at on a real phone. Nothing about the game is changed."""
     from paracosm.telegram.client import TelegramError, TelegramTimeout, TelegramUnreachable
-    from paracosm.telegram.widgets import SAMPLE_ROLLS, roll_message
+    from paracosm.telegram.widgets import SAMPLE_ROLLS, SWITCHED_OFF, roll_message
 
     owner, token = svc.config.owner_telegram_id, svc.config.bot_token
     if owner is None or not token:
@@ -1985,6 +1985,18 @@ def cmd_try(args: argparse.Namespace, svc: Services) -> int:
             sample = roll_message(roll, html.escape(line, quote=False))
             client.call("sendWidget", {"chat_id": int(owner), **sample}, timeout=15.0)
     except TelegramError as exc:
+        if SWITCHED_OFF in exc.description:
+            print(
+                "Telegram is not taking a drawn roll from any ordinary bot at the moment. It "
+                "switched them\noff for every bot on 13 November 2026 and has not said when "
+                "they come back. Nothing is\nwrong with your bot, and there is nothing to "
+                "apply for or to set."
+            )
+            print(
+                "Nothing is changed: rolls stay a line of words. To see whether Telegram "
+                "takes them again,\nrun this once more another week: paracosm try roll"
+            )
+            return 1
         print("Telegram would not take a drawn roll. It said: " + exc.description[:200])
         print("Nothing is changed: rolls stay a line of words.")
         return 1

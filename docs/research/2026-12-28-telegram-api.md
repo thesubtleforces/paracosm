@@ -17,6 +17,41 @@ the reason beside each.
 build has no bot of its own. Everything was built from Telegram's documentation and
 tested against the game's stand-in for Telegram.
 
+**Corrected on 29 December, after the owner's first real run.** Two of the three things
+that waited for a phone were tried on the owner's own bot.
+
+| Tried | What Telegram did |
+| --- | --- |
+| `paracosm try scene` | All three ways work: a scene sent as one rich message, a scene put in place of a waiting line (the one thing Telegram's pages did not settle), and its picture put into the same message |
+| `paracosm try roll` | Refused: `Bad Request: INPUT_MEDIA_WIDGET_NOT_ALLOWED` |
+
+**The drawn roll cannot be sent by any ordinary bot at present, and this note was wrong
+to offer it as ready to try.** Telegram's pages say a widget can be sent to a private
+chat, and do not list that refusal; they said so on 28 December and say so today. This
+note went by them. The people who keep the Bot API say otherwise in their own tracker
+(tdlib/telegram-bot-api, issue 947), which a search for the method's name finds at once
+and which was not searched for then:
+
+| When | What they said |
+| --- | --- |
+| 13 November 2026 | "currently, general bots aren't allowed to use widgets even in private chats" |
+| 17 November | Not for owners with Premium either |
+| 21 November | Whether ordinary bots will be allowed again "is unknown at this point". Whether there is a way to apply or qualify: "There is no" |
+| 24 November | "Currently, it is impossible to enable widgets in production" |
+| 10 December | "Widgets still can't be used in production" |
+
+Widgets were opened to every bot on 9 November and closed four days later, after
+reports that a widget could run code on the phone or computer that showed it. Telegram's
+founder disputes those reports. Widgets already in chats still work.
+
+What this changes in the game: nothing a player sees. The drawn roll was built switched
+off, a roll Telegram refuses is said in words, and the stand-in Telegram now refuses as
+the real one does so that this stays tested. `paracosm try roll` says what the refusal
+is, and that nothing is wrong with the bot. It costs nothing to run again another week.
+
+The lesson kept: a thing built from a vendor's pages alone is searched for by its
+method's name in the vendor's own tracker before it is offered, not after.
+
 ## The versions, newest first
 
 | Version | Date | What it added, in brief |
@@ -84,8 +119,8 @@ board; and an ending's picture and clip as one photo that moves (10.0).
 | Asked | Answer | Where it stands |
 | --- | --- | --- |
 | Private answers at a table | "Yes, personal ones": a player's own sheet, the help, a report of a scene, the terms and the privacy note are for whoever asked. What the table shares (the goal, the recap, the rolls) stays in front of everyone | **Built.** The table's command menu marks those five as their sender's own, so Telegram shows the command to nobody else, and the game answers where only the asker can see, in one message. A button under such an answer (a report's two) is answered the same way. A command sent in front of the table, as an older app sends it, is answered in front of it as before, and so is anything Telegram will not send privately. `paracosm set telegram.private_answers false`, then `paracosm doctor --live --fix`, takes the marks away again. Telegram gives a bot fifteen seconds to answer such a command, and does not promise the answer arrives |
-| The roll, drawn in a chat | "Send one to my chat first": built switched off, with one command that sends a sample to the maker's own chat | **Built, switched off.** `paracosm try roll` sends three samples to the maker's chat and changes nothing. `paracosm set telegram.roll_drawn maker` then draws every roll in the maker's own chat alone, `all` in every private chat. The drawing is 1,129 bytes of the 4,096 Telegram allows. It stands above its scene, with today's line of words as its caption, and the scene does not say the roll again. Where Telegram will not take it, the roll is said in words as before. Never at a table |
-| A scene as one message under its picture | "Build it for me to try": switched off for players, with one setting that turns it on in the maker's own chat alone | **Built, switched off.** `paracosm try scene` sends a sample scene to the maker's chat the three ways the game would have to, and says what Telegram made of each: a scene sent whole, a scene put in place of a waiting line (how the game puts every scene, and the one thing Telegram's pages do not settle), and its picture put into the same message. `paracosm set telegram.rich_scenes maker` then sets every scene and ending that way in the maker's own chat alone, `all` in every private chat. The place is a heading, the telling is in paragraphs, where the story stands is the footer, and the buttons are under it as before; the picture goes into the scene's own message, over its words, when it is drawn. A scene Telegram will not set that way arrives as it always did, and a picture it will not put there follows the scene as a message of its own. Never at a table |
+| The roll, drawn in a chat | "Send one to my chat first": built switched off, with one command that sends a sample to the maker's own chat | **Built, switched off, and refused by Telegram for now** (29 December: see the correction at the top). `paracosm try roll` sends three samples to the maker's chat and changes nothing. `paracosm set telegram.roll_drawn maker` then draws every roll in the maker's own chat alone, `all` in every private chat. The drawing is 1,129 bytes of the 4,096 Telegram allows. It stands above its scene, with today's line of words as its caption, and the scene does not say the roll again. Where Telegram will not take it, the roll is said in words as before. Never at a table |
+| A scene as one message under its picture | "Build it for me to try": switched off for players, with one setting that turns it on in the maker's own chat alone | **Built, switched off. Tried on the owner's bot on 29 December: all three ways work.** `paracosm try scene` sends a sample scene to the maker's chat the three ways the game would have to, and says what Telegram made of each: a scene sent whole, a scene put in place of a waiting line (how the game puts every scene, and the one thing Telegram's pages do not settle), and its picture put into the same message. `paracosm set telegram.rich_scenes maker` then sets every scene and ending that way in the maker's own chat alone, `all` in every private chat. The place is a heading, the telling is in paragraphs, where the story stands is the footer, and the buttons are under it as before; the picture goes into the scene's own message, over its words, when it is drawn. A scene Telegram will not set that way arrives as it always did, and a picture it will not put there follows the scene as a message of its own. Never at a table |
 | An old scene keeps the choice that was made | Yes | **Built.** In a chat of one, the scene left behind keeps the one button that was tapped, greyed, and loses the rest. A table's buttons are everyone's, so a table's scene keeps none: its round line says who chose what. Where Telegram refuses such a button the scene is left bare, as before |
 | A coloured deciding button | Yes | **Built.** A choice an ending turns on has a coloured button, and no other button has. The colour is the one Telegram calls primary, the app's own accent, and never green or red: a decision is not right or wrong |
 | Dates in each reader's own clock | Yes | **Built.** Where a plan's or a payment's line says a date ("it renews on", "it starts afresh on", "it runs to"), a chat is sent Telegram's own date: each reader sees the day by their own clock and in their own language, and an older app shows the game's words, "14 January". The line carries the moment beside its words between marks that mean something to the game alone; only Telegram's HTML turns them into its date. The app, a terminal, a packed story, a button, a toast and everything about money are given the words, and the real client will not put a mark on the wire. "The next one opens in two days" was already said with no clock to get wrong, and is as it was |

@@ -6,6 +6,15 @@ with it. Telegram takes at most 32,768 bytes of HTML, and 4,096 once its server 
 compressed them, and Python's zlib counts exactly as that server does. In the autumn of
 2026 a widget can be sent only to a private chat, and cannot be forwarded.
 
+**Since 13 November 2026 Telegram takes a widget from no ordinary bot at all**, in a
+private chat or anywhere. It answers ``INPUT_MEDIA_WIDGET_NOT_ALLOWED``. Its own pages
+still say a private chat works and do not list that answer. The people who keep its Bot
+API say so in their own tracker (tdlib/telegram-bot-api, issue 947): there is no date for
+their return, and nothing a bot can apply for. The game's maker met it on 29 December,
+the first time a drawn roll was sent to a real chat. So the drawn roll stays switched
+off, and where it is switched on a roll is said in words, as it is wherever Telegram
+will not take a drawing.
+
 The one widget here is the roll: the die's twenty faces in a row as the app draws them,
 the face it landed on standing tall, and the arch lit when the roll works. It carries no
 words. The words are the caption under it, which is also all that an older Telegram app
@@ -23,6 +32,8 @@ from typing import Any
 from paracosm.paths import WIDGETS_DIR
 
 MAX_HTML, MAX_PACKED, MAX_STATE = 32_768, 4_096, 1_024
+# Telegram's answer while it takes widgets from no ordinary bot (see above).
+SWITCHED_OFF = "INPUT_MEDIA_WIDGET_NOT_ALLOWED"
 ROLL_HEIGHT = 70  # its height in a chat, told to the app before the widget has loaded
 # Three rolls for the maker to look at on a real phone: one that works, one that is close
 # and one that fails, each with the line of words a real one would have under it.

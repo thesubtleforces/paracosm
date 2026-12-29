@@ -165,6 +165,9 @@ class FakeTelegram:
         self.privacy_mode = privacy_mode
         self.knows_disabled_buttons = True  # False: a Telegram from before Bot API 10.3
         self.knows_widgets = True  # False: a Telegram from before Bot API 10.4
+        # False: Telegram as it has been since 13 November 2026, taking a widget from no
+        # ordinary bot.
+        self.takes_widgets = True
         self.knows_ephemeral = True  # False: a Telegram from before Bot API 10.2
         self.knows_rich = True  # False: a Telegram from before Bot API 10.1
         self.rich_from_plain = True  # False: a plain message cannot be edited into a rich one
@@ -806,6 +809,8 @@ class FakeTelegram:
         """A message that holds a small drawing (Bot API 10.4), held to Telegram's limits."""
         if not self.knows_widgets:
             raise TelegramError("sendWidget", 404, "Not Found: method not found")
+        if not self.takes_widgets:
+            raise TelegramError("sendWidget", 400, "Bad Request: INPUT_MEDIA_WIDGET_NOT_ALLOWED")
         chat = self._chat_for_send(args, "sendWidget")
         if chat.type != "private":
             raise TelegramError("sendWidget", 400, "Bad Request: WIDGET_CHAT_INVALID")

@@ -113,7 +113,7 @@ def test_nothing_is_drawn_until_the_game_is_told_to(services: Services) -> None:
     assert all(method != "sendWidget" for method, _ in bench.tg.calls)
 
 
-@pytest.mark.parametrize("trouble", ["older", "timeout", "unreachable"])
+@pytest.mark.parametrize("trouble", ["older", "switched off", "timeout", "unreachable"])
 def test_a_roll_telegram_will_not_draw_is_said_in_words_as_before(
     services: Services, trouble: str
 ) -> None:
@@ -122,6 +122,8 @@ def test_a_roll_telegram_will_not_draw_is_said_in_words_as_before(
     bench.tap(ALICE, ALICE, 0)
     if trouble == "older":
         bench.tg.knows_widgets = False
+    elif trouble == "switched off":  # Telegram as it is since 13 November 2026
+        bench.tg.takes_widgets = False
     else:
         bench.tg.fail_next("sendWidget", "timeout_before" if trouble == "timeout" else trouble)
     before = len(bench.scenes(ALICE))
@@ -298,6 +300,21 @@ def test_one_command_sends_the_maker_three_rolls_and_changes_nothing(
     made[0].knows_widgets = False  # a Telegram that will not have it says so, in its words
     assert cli.cmd_try(asked, owned) == 1
     assert "would not take a drawn roll. It said: Not Found" in capsys.readouterr().out
+
+    # Telegram as the maker met it on 29 December 2026: it takes a drawing from no ordinary
+    # bot. That is said for what it is, and not as something wrong with this bot.
+    made[0].knows_widgets, made[0].takes_widgets = True, False
+    assert cli.cmd_try(asked, owned) == 1
+    said = " ".join(capsys.readouterr().out.split())
+    assert said == (
+        "Telegram is not taking a drawn roll from any ordinary bot at the moment. It switched "
+        "them off for every bot on 13 November 2026 and has not said when they come back. "
+        "Nothing is wrong with your bot, and there is nothing to apply for or to set. Nothing "
+        "is changed: rolls stay a line of words. To see whether Telegram takes them again, "
+        "run this once more another week: paracosm try roll"
+    )
+    assert not [m for m in made[0].bot_messages(ALICE)[3:] if m.widget]
+    made[0].takes_widgets = True
 
     assert cli.cmd_try(asked, services) == 2  # a game that does not know whose chat to use
     assert "does not know which chat is yours" in capsys.readouterr().err
