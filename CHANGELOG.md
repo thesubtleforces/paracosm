@@ -8,6 +8,14 @@ list, and `paracosm update` says what is new since the version that machine had.
 The private test began on 12 December 2026. Before the first line with today's date, only
 the main changes are listed.
 
+## 29 December 2026
+
+- `164d95e` If the woman in a directed scene does not wait for your tap, one command has the
+  model's own pause hold the moment instead: paracosm set scenes.hold pause. The picture
+  then stands still a few seconds after it opens and goes on at the tap, and paracosm walks
+  says whether the pause held. As the game ships nothing changes: a moment is held by its
+  words.
+
 ## 28 December 2026
 
 - `6486a11` A directed scene's sound has a button of its own: "Tap for sound" on a page
