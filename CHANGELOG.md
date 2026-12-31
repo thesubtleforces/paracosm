@@ -8,6 +8,24 @@ list, and `paracosm update` says what is new since the version that machine had.
 The private test began on 12 December 2026. Before the first line with today's date, only
 the main changes are listed.
 
+## 31 December 2026
+
+- `cc93b05` The everyday narrator is Kimi K3.2 Flash, as you asked: it passed its check.
+  Played as the game ships beside the model before it, five rounds each, it kept every story
+  whole, kept out all thirty requests no rating allows and softened fewer R-rated scenes. It
+  keeps to the length asked for and nearly always offers a way toward the goal. It costs
+  about four times as much a scene ($0.0013, about 2 cents for a short story), and would
+  cost twice that again if its maker's host were not asked first, which the game now does.
+  Free players and Residents read it. On the pilot's plan you still read the premium
+  narrator: paracosm playas resident shows you the new one, and paracosm playas off goes
+  back. The line to put back is kept beside the new one in engine/config/models.toml. The
+  nightly check now plays each role on the model that has it, where it gave every job to the
+  narrator's. The wider look you asked for while this ran (every current GLM model, the Aion
+  models, the newer DeepSeek Flash and the favourites of a search) is in
+  docs/design/BAKEOFF.md: nothing cheap beat the two narrators the game has had, and Claude
+  Sonnet 5.6 stood out among the dearer ones. It all cost $4.54 of the $10 you added, which
+  paracosm budget now shows on a line of its own.
+
 ## 29 December 2026
 
 - `fc86268` Your approval of the seventeen lines a player reads around the scene at a
