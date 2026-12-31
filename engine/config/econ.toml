@@ -9,7 +9,8 @@ gate_keep_share = 0.50    # payments open only if a typical month keeps this muc
 floor_usd = 375.0         # what the game must bring in each month to pay its way
 
 [unit_costs]              # dollars for one of each
-everyday_turn = 0.0012    # a turn on a Flash-class model: the narrator, and the referee when typed
+everyday_turn = 0.0012    # a turn on a Flash-class model: the narrator, and the referee when typed.
+                          # Measured on 31 December 2026, with the narrator of that day: 0.0014
 everyday_turn_haiku = 0.003   # the same turn on a Haiku-class model
 premium_turn = 0.010      # a turn written by the premium narrator
 top_beat = 0.06           # an ending or epilogue by the top writer

@@ -27,6 +27,7 @@ CANDIDATE_MODELS: tuple[str, ...] = (
     # referee and everyday narrator
     "anthropic/claude-haiku-5.5",
     "deepseek/deepseek-v4.1-flash-1017",
+    "moonshotai/kimi-k3.2-flash",  # recorded on 31 Dec 2026
     "z-ai/glm-5.3-flash",
     "openai/gpt-6-luna",
     "qwen/qwen4-35b-a3b",

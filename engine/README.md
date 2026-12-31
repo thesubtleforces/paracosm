@@ -66,7 +66,7 @@ story from your own description; `/new` puts the current story back on the shelf
 | `run` | Run the Telegram bot (needs `PARACOSM_BOT_TOKEN`) |
 | `worlds` | List the starter worlds; `worlds build` writes their hidden plans |
 | `models` | Show each model's route and each role's chain; `--ping` calls each once |
-| `bakeoff` | Give every candidate model the same work and compare them; `--quick` is the nightly check of the model in use; `--dry-run` costs nothing |
+| `bakeoff` | Give every candidate model the same work and compare them; `--quick` is the nightly check of the models in use, each in its own role; `--dry-run` costs nothing |
 | `budget` | Spending against each budget line; `budget export <file.csv>` for the books |
 | `plans` | The price list as the game reads it, the money switches, and who is paying |
 | `econ` | What each plan costs to serve and what it leaves: `--defaults` from the stated assumptions, `--measured` from the cost log. Exits 1 if the gate for taking payments does not hold |

@@ -49,6 +49,7 @@ payment_tests = 10
 nightly = 6
 reserve = 16
 free_play = 50           # a rolling 30 days; the eight lines above are the one-time seed
+ad_hoc = 10              # added by the owner on top of the seed, for one piece of work
 
 [free_play]              # what free play may cost once the launch period is over
 launch_days = 90         # until then it is budgets.free_play above

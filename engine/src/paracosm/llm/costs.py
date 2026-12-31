@@ -12,7 +12,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from paracosm.clock import Clock, SystemClock
-from paracosm.config import SEED_LINES
+from paracosm.config import ONE_TIME_LINES, SEED_LINES
 from paracosm.store.db import MainDB
 
 THRESHOLDS = (0.5, 0.8, 1.0)
@@ -106,8 +106,9 @@ class Ledger:
         return worked_out() if worked_out is not None else self.budgets.get(budget)
 
     def window_days(self, budget: str) -> int | None:
-        """Seed lines are one-time. Every other line counts a rolling 30 days."""
-        return None if budget in SEED_LINES else ROLLING_WINDOW_DAYS
+        """The seed's lines, and what the owner added on top of it, are one-time. Every
+        other line counts a rolling 30 days."""
+        return None if budget in ONE_TIME_LINES else ROLLING_WINDOW_DAYS
 
     def _since(self, budget: str) -> float:
         days = self.window_days(budget)

@@ -73,6 +73,12 @@ def _openrouter(
     avoid = spec.get("avoid_hosts", [])
     if not isinstance(avoid, list) or not all(isinstance(host, str) for host in avoid):
         raise ModelConfigError(f"model {name}: avoid_hosts is a list of host names")
+    first = spec.get("first_hosts", [])
+    if not isinstance(first, list) or not all(isinstance(host, str) for host in first):
+        raise ModelConfigError(f"model {name}: first_hosts is a list of host names")
+    if first:
+        # Asked first, in this order. The model's other hosts still answer when these cannot.
+        provider["order"] = list(first)
     return OpenAICompat(
         model,
         name=name,

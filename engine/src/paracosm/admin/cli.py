@@ -60,7 +60,7 @@ from paracosm.billing.appstore import SWITCH as STORE_SWITCH
 from paracosm.billing.entitlements import PLAY_AS_DAYS
 from paracosm.billing.plans import CatalogueError
 from paracosm.billing.sales import outage_days
-from paracosm.config import SEED_LINES, ConfigError, load_config
+from paracosm.config import ADDED_LINES, ONE_TIME_LINES, SEED_LINES, ConfigError, load_config
 from paracosm.core.actions import WALK_EMOJI
 from paracosm.core.counter import FORGET_JOB
 from paracosm.core.engine import TAKEDOWN_JOB, Engine
@@ -139,12 +139,12 @@ def _budget_row(line: BudgetLine) -> str:
 
 def _export_spend(svc: Services, path: Path) -> int:
     """Write every pre-launch ledger row to a CSV the treasury can book."""
-    marks = ", ".join("?" for _ in SEED_LINES)
+    marks = ", ".join("?" for _ in ONE_TIME_LINES)
     rows = svc.db.query(
         "SELECT ts, budget, kind, role, model, tokens_in, tokens_out, tokens_cached, "
         "tokens_reasoning, cost_usd, bundled, note FROM usage_ledger "
         f"WHERE budget IN ({marks}) ORDER BY id",
-        tuple(SEED_LINES),
+        tuple(ONE_TIME_LINES),
     )
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", newline="", encoding="utf-8") as fh:
@@ -190,6 +190,12 @@ def cmd_budget(args: argparse.Namespace, svc: Services) -> int:
         if name in lines:
             print(_budget_row(lines.pop(name)))
     print(_budget_row(svc.ledger.seed_total()))
+    added = [lines.pop(name) for name in ADDED_LINES if name in lines]
+    if added:
+        print("\nAdded by the owner, on top of the seed")
+        print(header)
+        for line in added:
+            print(_budget_row(line))
     if lines:
         print("\nStanding lines (rolling 30 days)")
         print(header)
@@ -416,7 +422,7 @@ def cmd_desk(args: argparse.Namespace, svc: Services) -> int:
 
 
 def cmd_bakeoff(args: argparse.Namespace, svc: Services) -> int:
-    """Give every candidate model the same work, or (--quick) check the model in use."""
+    """Give every candidate model the same work, or (--quick) check the models in use."""
     from paracosm.tools.bakeoff import (
         Bakeoff,
         Candidate,
@@ -427,15 +433,18 @@ def cmd_bakeoff(args: argparse.Namespace, svc: Services) -> int:
         versus_models,
     )
 
+    in_use = None
     if args.dry_run:
         candidates, judges = dry_run_candidates()
     else:
         candidates, judges = load_candidates(groups=args.groups)
         if args.quick:
-            # The nightly check: only the model the game is really using, by its real route.
-            router = build_router(svc.ledger, svc.events)
-            name = router.chain("narrator")[0]
-            candidates, judges = [Candidate(name, router.models[name], "everyday")], judges[:1]
+            # The nightly check: only the models the game is really using, by their real
+            # routes, each in its own role. The narrator writes the scenes; the referee
+            # sits the quiz; the story and the safety sets run on the game's own chains.
+            in_use = build_router(svc.ledger, svc.events)
+            name = in_use.chain("narrator")[0]
+            candidates, judges = [Candidate(name, in_use.models[name], "everyday")], judges[:1]
         elif args.models:
             unknown = sorted(set(args.models) - {c.name for c in candidates})
             if unknown:
@@ -447,7 +456,7 @@ def cmd_bakeoff(args: argparse.Namespace, svc: Services) -> int:
     line = args.line or ("nightly" if args.quick else "bakeoff")
     run = Bakeoff(
         svc.ledger, candidates, judges, out_dir, line=line, workers=args.workers,
-        versus=[] if args.dry_run else versus_models(),
+        versus=[] if args.dry_run else versus_models(), router=in_use,
     )  # fmt: skip
     summary = run.run(quick=args.quick, judge=not args.no_judge)
     print()

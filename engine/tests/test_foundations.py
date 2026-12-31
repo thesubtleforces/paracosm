@@ -10,7 +10,14 @@ import pytest
 from paracosm.admin.cli import main
 from paracosm.app import Services
 from paracosm.clock import FakeClock
-from paracosm.config import DEFAULT_BUDGETS, SEED_LINES, ConfigError, load_config
+from paracosm.config import (
+    ADDED_LINES,
+    DEFAULT_BUDGETS,
+    ONE_TIME_LINES,
+    SEED_LINES,
+    ConfigError,
+    load_config,
+)
 from paracosm.events import UnknownEvent
 from paracosm.strings import Catalogue, MissingString
 
@@ -23,6 +30,10 @@ def test_defaults_ship_closed_and_off(tmp_path: Path) -> None:
     assert not (config.maintenance or config.offers_enabled or config.payments_enabled)
     assert config.turn_budget_seconds == 20.0
     assert sum(DEFAULT_BUDGETS[name] for name in SEED_LINES) == 100.0
+    # What the owner adds for one piece of work is a line of its own, on top of the seed
+    # and never inside it: the seed is still the hundred dollars it was.
+    assert ADDED_LINES == ("ad_hoc",) and DEFAULT_BUDGETS["ad_hoc"] == 10.0
+    assert not set(ADDED_LINES) & set(SEED_LINES) and ONE_TIME_LINES == SEED_LINES + ADDED_LINES
 
 
 def test_config_file_is_read_and_checked(tmp_path: Path) -> None:
@@ -172,6 +183,18 @@ def test_budget_command_shows_the_seed(home: Path, capsys: pytest.CaptureFixture
     lines = export.read_text().splitlines()
     assert lines[0].startswith("utc,line,kind") and "payment_tests,manual" in lines[1]
     assert lines[1].endswith(",4.990000,0,Stars")
+    # Money the owner added on top of the seed is shown under its own heading, after the
+    # seed's total, which it leaves as it was. It is in the statement that is written out.
+    assert main(["--home", str(home), "budget", "add", "ad_hoc", "1.25", "--note", "a check"]) == 0
+    out = capsys.readouterr().out
+    seed, added = out.split("Added by the owner, on top of the seed")
+    assert "seed               $100.00     $4.99" in seed and "ad_hoc" not in seed
+    assert "ad_hoc              $10.00     $1.25     $0.00      $8.75" in added
+    assert "ad_hoc" not in added.split("Standing lines")[1]
+    assert main(["--home", str(home), "budget", "export", str(export)]) == 0
+    assert (
+        export.read_text().splitlines()[2].endswith(",ad_hoc,manual,,,0,0,0,0,1.250000,0,a check")
+    )
 
 
 def test_allow_and_switch_commands(home: Path, capsys: pytest.CaptureFixture[str]) -> None:

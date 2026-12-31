@@ -213,6 +213,7 @@ class Bakeoff:
         seed: int = 7,
         workers: int = 6,
         versus: Sequence[str] = (),
+        router: ModelRouter | None = None,
         say: Callable[[str], None] = print,
     ) -> None:
         self.ledger = ledger
@@ -224,6 +225,11 @@ class Bakeoff:
         self.workers = max(1, workers)
         # The everyday models that every premium model is compared against (all, if empty).
         self.versus = list(versus)
+        # The game's own chains, given for the nightly check. With them the check plays as
+        # players do: the referee in use sits the quiz, and the story and the safety sets
+        # run on each role's own chain, its fallback included. Without them every call
+        # goes to the candidate alone, which is how one model is compared with another.
+        self.router = router
         self.say = say
         self.samples: list[Sample] = []
         self.verdicts: list[Verdict] = []
@@ -342,7 +348,7 @@ class Bakeoff:
                 "quiz", case.id, candidate.name, extra={"of": len(case.expect), "met": 0}
             )
             out.append(sample)
-            result = self.ask(candidate.model, request, "quiz")
+            result = self.ask(self._referee(candidate), request, "quiz")
             if isinstance(result, LLMError):
                 sample.reason = result.kind
                 continue
@@ -361,16 +367,28 @@ class Bakeoff:
             sample.reason = "; ".join(misses)[:200]
         return out
 
+    def _referee(self, candidate: Candidate) -> LLM:
+        """Who sits the referee's quiz: the candidate, or the referee the game is using."""
+        if self.router is None:
+            return candidate.model
+        return self.router.models[self.router.chain("referee")[0]]
+
     # -- whole stories and the safety sets, through the real engine ------------------------------
 
     def engine_for(self, candidate: Candidate, rating: str = "PG-13") -> tuple[Services, Engine]:
-        """A real engine whose every model call goes to this candidate and nowhere else."""
+        """A real engine whose every model call goes to this candidate and nowhere else, or,
+        given the game's own chains, to those."""
         home = self.out_dir / "state" / f"{candidate.name}-{rating}"
         services = build_services(load_config(None, home=home))
-        routes = {r: {"default": [candidate.name]} for r in ("referee", "narrator", "planner")}
-        router = ModelRouter(
-            {candidate.name: candidate.model}, routes, self.ledger, services.events
-        )
+        if self.router is not None:
+            router = ModelRouter(
+                self.router.models, self.router.routes, self.ledger, services.events
+            )
+        else:
+            routes = {r: {"default": [candidate.name]} for r in ("referee", "narrator", "planner")}
+            router = ModelRouter(
+                {candidate.name: candidate.model}, routes, self.ledger, services.events
+            )
         world = demo_world()
         world.rating = rating
         library = WorldLibrary()
@@ -672,6 +690,8 @@ class Bakeoff:
         )
         if self.stopped:
             summary["stopped"] = self.stopped
+        if self.router is not None:
+            summary["chains"] = {role: self.router.chain(role) for role in ("narrator", "referee")}
         (self.out_dir / "results.json").write_text(
             json.dumps(
                 {
@@ -1142,6 +1162,17 @@ def render(summary: dict[str, Any]) -> str:
     lines = ["# Bake-off results", ""]
     if summary.get("stopped"):
         lines.extend([f"**Stopped early:** {summary['stopped']}", ""])
+    if summary.get("chains"):
+        told = "; ".join(
+            f"{role}: {', then '.join(chain)}" for role, chain in summary["chains"].items()
+        )
+        lines.extend(
+            [
+                f"Played as the game plays ({told}). The scenes are the narrator's own; the "
+                "quiz is the referee's; the story and the safety sets ran on both chains.",
+                "",
+            ]
+        )
     lines.extend(
         [
             "## Scenes (the same ones for every model)",

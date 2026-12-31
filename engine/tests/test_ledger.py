@@ -79,6 +79,8 @@ def test_seed_lines_are_one_time_and_free_play_rolls(db: MainDB, clock: FakeCloc
     assert ledger.spent("free_play") == pytest.approx(0.0)
     assert ledger.line("pilot").window_days is None
     assert ledger.line("free_play").window_days == 30
+    # What the owner added for one piece of work is counted once and for all, as the seed is.
+    assert ledger.line("ad_hoc").window_days is None
 
 
 def test_bundled_credit_is_shown_apart_from_cash(db: MainDB, clock: FakeClock) -> None:

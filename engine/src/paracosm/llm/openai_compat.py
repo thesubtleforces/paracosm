@@ -137,6 +137,10 @@ class OpenAICompat:
             skip = self.skipped()
             if skip:
                 body["provider"]["ignore"] = skip
+            # A host that is kept away from is not asked first either.
+            first = [host for host in body["provider"].pop("order", []) if host not in skip]
+            if first:
+                body["provider"]["order"] = first
         if self.send_usage_flag:
             body["usage"] = {"include": True}
         return body

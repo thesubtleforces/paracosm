@@ -24,6 +24,9 @@ DEFAULT_BUDGETS: dict[str, float] = {
     "nightly": 6.0,
     "reserve": 16.0,
     "free_play": 50.0,
+    # Money the owner added for one piece of work, on top of the seed. 31 December 2026:
+    # $10 to check a new everyday narrator and, with it, a wider field of models.
+    "ad_hoc": 10.0,
 }
 
 # Lines that make up the one-time $100 seed. free_play is a standing monthly line.
@@ -37,6 +40,11 @@ SEED_LINES: tuple[str, ...] = (
     "nightly",
     "reserve",
 )
+
+# One-time lines that are not part of the seed: what the owner added on top of it.
+ADDED_LINES: tuple[str, ...] = ("ad_hoc",)
+# Every line that is counted once and for all, and not over a rolling month.
+ONE_TIME_LINES: tuple[str, ...] = SEED_LINES + ADDED_LINES
 
 ACCESS_MODES = ("allowlist", "open")
 # Who is shown the face of someone their story has introduced (``media/faces.py``).

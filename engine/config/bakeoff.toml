@@ -3,7 +3,7 @@
 # recorded from the models themselves on 12 Dec 2026 (tests/fixtures/openrouter).
 
 [groups.everyday]   # referee and everyday narrator: what free play runs on
-models = ["haiku", "deepseek-flash", "glm-flash", "gpt-luna", "qwen", "grok-45"]
+models = ["haiku", "deepseek-flash", "kimi-flash", "glm-flash", "gpt-luna", "qwen", "grok-45"]
 
 [groups.premium]    # the narrator a paid plan would offer
 models = ["kimi", "sonnet", "glm", "gemini-hydrogen", "grok-47", "gpt-sol"]

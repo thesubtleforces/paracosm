@@ -1,0 +1,69 @@
+{
+  "model": "moonshotai/kimi-k3.2-flash",
+  "ok": true,
+  "reasoning_setting": {
+    "effort": "low",
+    "exclude": true
+  },
+  "no_retention_route": true,
+  "attempts": 2,
+  "error": "",
+  "request": {
+    "schema_name": "scene",
+    "max_tokens": 700
+  },
+  "response": {
+    "id": "gen-1798734280-gOUSCnzyzuoSkTaS3KUQ",
+    "object": "chat.completion",
+    "created": 1798734280,
+    "model": "moonshotai/kimi-k3.2-flash",
+    "provider": "DigitalOcean",
+    "system_fingerprint": null,
+    "service_tier": null,
+    "choices": [
+      {
+        "index": 0,
+        "logprobs": null,
+        "finish_reason": "stop",
+        "native_finish_reason": "stop",
+        "message": {
+          "role": "assistant",
+          "content": "{\"choices\":[{\"advances_goal\":true,\"difficulty\":\"routine\",\"label\":\"Inspect the shattered lens and lamp mechanism\",\"stat\":\"wits\"},{\"advances_goal\":true,\"difficulty\":\"hard\",\"label\":\"Climb the outer railing to reach the lamp from outside\",\"stat\":\"agility\"},{\"advances_goal\":false,\"difficulty\":\"routine\",\"label\":\"Signal the supply ship with the flare pistol\",\"stat\":\"might\"}],\"narration\":\"The door bursts inward with a shriek of tortured metal, hurling you against the railing. Salt spray needles your face through the cracked lantern glass. The great lens survives, crazed but whole, and the wick assembly only needs oil and a spark. Below, lightning reveals the supply ship's lights, creeping steadily toward the reef. The lamp's rotation motor lies silent, its gears choked with rust. You have oil, matches, and little time.\",\"outcome_echo\":\"success\"}",
+          "refusal": null
+        }
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 407,
+      "completion_tokens": 218,
+      "total_tokens": 625,
+      "cost": 0.0003837,
+      "is_byok": false,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 0,
+        "audio_tokens": 0,
+        "video_tokens": 0
+      },
+      "cost_details": {
+        "upstream_inference_cost": 0.0003837,
+        "upstream_inference_prompt_cost": 0.0001221,
+        "upstream_inference_completions_cost": 0.0002616
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 14,
+        "image_tokens": 0,
+        "audio_tokens": 0
+      }
+    }
+  },
+  "measured": {
+    "latency_ms": 1424,
+    "cost_usd": 0.0003837,
+    "tokens_in": 407,
+    "tokens_out": 218,
+    "tokens_cached": 0,
+    "tokens_reasoning": 14,
+    "stop_reason": "end"
+  }
+}

@@ -30,6 +30,18 @@ def test_every_candidate_model_has_a_recording() -> None:
     assert missing == []
 
 
+def test_every_model_the_game_uses_has_a_recording() -> None:
+    """A model is put to work only once its own answer is on file: that is where it is
+    known which reasoning setting it takes and that a host which keeps nothing serves it."""
+    from paracosm.llm.registry import load_router_config
+
+    in_use = {
+        str(spec.get("openrouter") or spec["model"])
+        for spec in load_router_config()["models"].values()
+    }
+    assert "moonshotai/kimi-k3.2-flash" in in_use and in_use <= set(CANDIDATE_MODELS)
+
+
 @pytest.mark.parametrize("model", CANDIDATE_MODELS)
 def test_recorded_answers_parse_and_fit_the_schema(model: str) -> None:
     record = _record(model)
@@ -82,6 +94,11 @@ def test_which_models_can_turn_reasoning_off() -> None:
         "qwen/qwen4-35b-a3b",
         "moonshotai/kimi-k3.1-pro",
     } <= off
+    # The everyday narrator of 31 Dec 2026 is one that cannot: asked to, its hosts answer
+    # "Reasoning is mandatory", and the second try, at "low", is the one that was recorded.
+    flash = _record("moonshotai/kimi-k3.2-flash")
+    assert flash["reasoning_setting"] == {"effort": "low", "exclude": True}
+    assert flash["attempts"] == 2 and "moonshotai/kimi-k3.2-flash" not in off
 
 
 def _request(schema: dict[str, Any] | None = PROBE_SCHEMA) -> LLMRequest:
@@ -303,3 +320,56 @@ def test_the_premium_narrator_is_kept_from_the_host_that_cut_its_scenes_short() 
     assert "Wafer" in kimi.build_body(_request())["provider"]["ignore"]
     with pytest.raises(ModelConfigError, match="avoid_hosts"):
         build_model("kimi", {**config["models"]["kimi"], "avoid_hosts": "Wafer"}, {})
+
+
+def test_a_model_can_have_a_host_that_is_asked_first() -> None:
+    """Hosts of one model differ in what a scene costs there: one keeps the unchanging part
+    of the instructions ready between calls and another does not. The vendor picks the
+    cheapest list price by itself, which is not the cheapest scene."""
+    from paracosm.llm.registry import ModelConfigError, build_model
+
+    spec = {"model": "vendor/writer", "reasoning": "none", "first_hosts": ["Maker", "Second"]}
+    model = build_model("writer", spec, {})
+    assert isinstance(model, OpenAICompat)
+    assert model.build_body(_request())["provider"]["order"] == ["Maker", "Second"]
+    # Nothing is said about order for a model that names no host: the vendor chooses.
+    plain = build_model("writer", {"model": "vendor/writer", "reasoning": "none"}, {})
+    assert isinstance(plain, OpenAICompat)
+    assert "order" not in plain.build_body(_request())["provider"]
+    # A host that is being kept away from is not asked first either, and once none of
+    # the named hosts is left the vendor chooses again.
+    model.parse(_scene_from("Maker", reasoning=40), _request(), 1)
+    body = model.build_body(_request())
+    assert body["provider"]["ignore"] == ["Maker"] and body["provider"]["order"] == ["Second"]
+    model.parse(_scene_from("Second", reasoning=40), _request(), 1)
+    body = model.build_body(_request())
+    assert body["provider"]["ignore"] == ["Maker", "Second"] and "order" not in body["provider"]
+    for wrong in ("Maker", [3]):
+        with pytest.raises(ModelConfigError, match="first_hosts is a list of host names"):
+            build_model("writer", {**spec, "first_hosts": wrong}, {})
+
+
+def test_the_everyday_narrator_is_the_one_the_owner_chose_and_nothing_else_moved() -> None:
+    """31 Dec 2026: the everyday narrator changed, at the owner's word, to a model that was
+    checked beside the one before it (docs/design/BAKEOFF.md). The referee, the planner and
+    the dearer narrators were to be left as they were."""
+    from paracosm.llm.registry import build_model, load_router_config
+
+    config = load_router_config()
+    roles = config["roles"]
+    assert roles["narrator"]["default"] == ["kimi-flash", "haiku"]
+    assert roles["referee"] == {"default": ["deepseek-flash", "haiku"]}
+    assert roles["planner"]["default"] == ["deepseek-flash", "haiku"]
+    assert roles["narrator"]["premium"] == ["kimi", "gpt-sol"]
+    assert roles["narrator"]["top"] == ["fable", "gpt-astra"]
+    flash = build_model("kimi-flash", config["models"]["kimi-flash"], config.get("defaults", {}))
+    assert isinstance(flash, OpenAICompat) and flash.model == "moonshotai/kimi-k3.2-flash"
+    body = flash.build_body(_request())
+    # Only hosts that keep nothing, and its maker's own first: a scene cost half there.
+    assert body["provider"]["data_collection"] == "deny"
+    assert body["provider"]["order"] == ["Moonshot AI"]
+    # It cannot be told not to reason, so it is given room to, beside the scene.
+    assert body["reasoning"] == {"effort": "low", "exclude": True}
+    assert body["max_tokens"] == _request().max_tokens + 1000 and not flash.told_not_to_reason
+    # The model before it is still there to go back to.
+    assert config["models"]["deepseek-flash"]["model"] == "deepseek/deepseek-v4.1-flash-1017"

@@ -17,6 +17,10 @@
 # reasons when told not to is noticed and kept away from for six hours, by itself, and
 # `paracosm doctor` says so. One that is known to do it can be named for good:
 #   avoid_hosts = ["Name"]      never send this model's calls there
+# Hosts differ in price and speed too, and in whether they keep the unchanging part of the
+# instructions ready from one call to the next (which is most of what a scene costs). The
+# vendor sends each call to the cheapest host by itself. One host can be asked first:
+#   first_hosts = ["Name"]      ask here first; the model's other hosts answer when it cannot
 #
 # Prices are USD per million tokens, for the direct route. Through OpenRouter the cost
 # of each call comes back with the answer.
@@ -65,6 +69,18 @@ adapter = "openrouter"
 model = "deepseek/deepseek-v4.1-flash-1017"
 reasoning = "none"
 
+# The everyday narrator since 31 December 2026 (docs/design/BAKEOFF.md). It cannot be told
+# not to reason: every host that keeps nothing answers "Reasoning is mandatory for this
+# endpoint", so it runs at "low", with room for that reasoning beside the scene. Its maker's
+# own host is asked first. Of its three hosts that one alone kept the narrator's
+# instructions ready from call to call, and a scene cost $0.0013 there against $0.0028.
+[models.kimi-flash]
+adapter = "openrouter"
+model = "moonshotai/kimi-k3.2-flash"
+reasoning = "low"
+extra_tokens = 1000
+first_hosts = ["Moonshot AI"]
+
 [models.kimi]
 adapter = "openrouter"
 model = "moonshotai/kimi-k3.1-pro"
@@ -85,11 +101,15 @@ model = "openai/gpt-6.3-astra"
 reasoning = "low"
 extra_tokens = 800
 
-# The chains below are the bake-off's measured choices (12 Dec 2026, docs/design/BAKEOFF.md):
+# The chains below are the bake-off's measured choices (12 Dec 2026, docs/design/BAKEOFF.md),
+# with one change made on 31 Dec 2026 at the owner's word:
 #
-# - Everyday (referee, narrator, openings): DeepSeek Flash wrote scenes judged as good as
-#   Haiku's at half the cost and twice the speed, and answered every referee question
-#   correctly. Haiku is the fallback, from a different vendor.
+# - Everyday (referee, openings): DeepSeek Flash wrote scenes judged as good as Haiku's at
+#   half the cost and twice the speed, and answered every referee question correctly. Haiku
+#   is the fallback, from a different vendor.
+# - Everyday narrator: Kimi K3.2 Flash since 31 Dec 2026. It keeps to the length asked for
+#   and always offers a way toward the goal, where DeepSeek Flash wrote a quarter longer and
+#   left that choice out of one scene in six. It costs about four times as much a scene.
 # - Premium narrator: Kimi, with GPT-6.2 Sol behind it. Premium prose beat everyday prose
 #   in 60% of blind comparisons.
 # - Top writer (endings, and the plans of starter worlds): Fable, with GPT-6.3 Astra behind it.
@@ -100,7 +120,9 @@ extra_tokens = 800
 default = ["deepseek-flash", "haiku"]
 
 [roles.narrator]
-default = ["deepseek-flash", "haiku"]
+default = ["kimi-flash", "haiku"]
+# Until 31 Dec 2026, and the line to put back in its place to undo the change:
+# default = ["deepseek-flash", "haiku"]
 premium = ["kimi", "gpt-sol"]
 top = ["fable", "gpt-astra"]
 

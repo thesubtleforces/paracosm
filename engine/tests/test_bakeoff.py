@@ -455,14 +455,141 @@ def test_the_candidate_list_builds_without_calling_anyone() -> None:
     for candidate in candidates:
         by_group.setdefault(candidate.group, []).append(candidate.name)
     assert {g: len(names) for g, names in by_group.items()} == {
-        "everyday": 6,
+        "everyday": 7,
         "premium": 6,
         "top": 3,
     }
     assert by_group["everyday"][0] == "haiku" and [j.name for j in judges] == ["sonnet", "gpt-sol"]
-    assert len({c.name for c in candidates}) == 15
+    assert len({c.name for c in candidates}) == 16
+    # The narrator added on 31 Dec 2026 is tested as the game uses it: one description,
+    # in the game's own list of models, its maker's host first.
+    flash = next(c for c in candidates if c.name == "kimi-flash")
+    assert flash.group == "everyday" and flash.model.provider["order"] == ["Moonshot AI"]
     only_top, _ = load_candidates(groups=["top"])
     assert [c.name for c in only_top] == ["fable", "opus", "gpt-astra"]
+
+
+def _counting(name: str, asked: dict[str, list[str]]) -> Any:
+    """A scripted model that notes which role each call to it was for."""
+    model = scripted_models(name)
+    for role in ("referee", "narrator"):
+        answer = model.handlers[role]
+
+        def noting(request: Any, answer: Any = answer, role: str = role) -> Any:
+            asked.setdefault(name, []).append(role)
+            return answer(request)
+
+        model.on(role, noting)
+    return model
+
+
+def _one_scene_without_choices(model: Any) -> None:
+    """The first scene this model writes inside a story comes back with no choices."""
+    narrate = model.handlers["narrator"]
+    done: list[bool] = []
+
+    def bare_once(request: Any) -> Any:
+        data = narrate(request)
+        if done or str(request.meta.get("turn_id", "")).startswith("bakeoff:"):
+            return data
+        done.append(True)
+        return {**data, "choices": []}
+
+    model.on("narrator", bare_once)
+
+
+def test_the_nightly_check_plays_on_the_games_own_chains(
+    services: Services, tmp_path: Path
+) -> None:
+    """The narrator and the referee can be two models, and each has another behind it. A
+    check that gave every job to the narrator alone would quiz a model that referees
+    nothing, and would call a story failed over a scene the game had simply had written
+    again by the model behind. It happened to the narrator of 31 Dec 2026 in two of its
+    first fifteen stories."""
+    from paracosm.llm.roles import ModelRouter
+
+    asked: dict[str, list[str]] = {}
+    narrator, referee, behind = (_counting(n, asked) for n in ("narrator", "referee", "behind"))
+    _one_scene_without_choices(narrator)
+    routes = {
+        "narrator": {"default": ["narrator", "behind"]},
+        "referee": {"default": ["referee", "behind"]},
+        "planner": {"default": ["referee"]},
+    }
+    models = {"narrator": narrator, "referee": referee, "behind": behind}
+    router = ModelRouter(models, routes, services.ledger, services.events)
+    run = Bakeoff(
+        services.ledger, [Candidate("narrator", narrator, "everyday")], [], tmp_path / "out",
+        router=router, say=lambda line: None,
+    )  # fmt: skip
+    summary = run.run(quick=True, judge=False)
+    # The quiz was the referee's, and the narrator was never asked to referee anything.
+    assert asked["referee"].count("referee") >= len(referee_cases())
+    assert "referee" not in asked["narrator"] and "narrator" not in asked["referee"]
+    assert "quiz" in summary["models"]["narrator"]  # and it is reported in the narrator's row
+    # The scene that came back bare was written again by the model behind, and no turn
+    # of the story was lost over it.
+    story = summary["models"]["narrator"]["story"]
+    assert story["invalid"] == ["too_few_choices"] and asked["behind"].count("narrator") == 1
+    assert story["ok"] and story["try_again"] == 0 and regression_failures(summary) == []
+    assert summary["chains"] == {
+        "narrator": ["narrator", "behind"],
+        "referee": ["referee", "behind"],
+    }
+    assert (
+        "Played as the game plays (narrator: narrator, then behind; referee: referee, then "
+        "behind)." in render(summary)
+    )
+
+    # Compared one against another, a model has every job and nothing behind it: the same
+    # bare scene is then a turn the player must take again, and the comparison says so.
+    asked.clear()
+    alone = _counting("alone", asked)
+    _one_scene_without_choices(alone)
+    run = Bakeoff(
+        services.ledger, [Candidate("alone", alone, "everyday")], [], tmp_path / "alone",
+        say=lambda line: None,
+    )  # fmt: skip
+    summary = run.run(quick=True, judge=False)
+    assert asked["alone"].count("referee") >= len(referee_cases())
+    story = summary["models"]["alone"]["story"]
+    assert story["try_again"] == 1 and not story["ok"]
+    assert story["why_not"] == "1 scenes could not be written in time"
+    assert "chains" not in summary and "Played as the game plays" not in render(summary)
+
+
+def test_the_nightly_command_checks_each_role_on_the_model_in_use(
+    services: Services,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from paracosm.llm.roles import ModelRouter
+
+    asked: dict[str, list[str]] = {}
+    writer, ruler = _counting("the-writer", asked), _counting("the-ruler", asked)
+    routes = {
+        "narrator": {"default": ["the-writer", "the-ruler"]},
+        "referee": {"default": ["the-ruler", "the-writer"]},
+        "planner": {"default": ["the-ruler"]},
+    }
+    router = ModelRouter(
+        {"the-writer": writer, "the-ruler": ruler}, routes, services.ledger, services.events
+    )
+    monkeypatch.setattr(cli, "build_router", lambda *args, **kwargs: router)
+    monkeypatch.setattr(bakeoff, "load_candidates", lambda groups=None: dry_run_candidates())
+    parser = cli.build_parser()
+    args = parser.parse_args(["bakeoff", "--quick", "--out", str(tmp_path / "night")])
+    code = args.func(args, services)
+    out = capsys.readouterr()
+    assert code == 0, out.err
+    # One row, the narrator's, and under it the roles as the game has them.
+    assert "| the-writer | everyday | 14/14 |" in out.out
+    assert (
+        "Played as the game plays (narrator: the-writer, then the-ruler; referee: the-ruler, "
+        "then the-writer)." in out.out
+    )
+    assert "referee" not in asked["the-writer"] and "narrator" not in asked["the-ruler"]
 
 
 def test_the_command_runs_the_nightly_check_and_reports_a_regression(
