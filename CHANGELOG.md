@@ -8,6 +8,19 @@ list, and `paracosm update` says what is new since the version that machine had.
 The private test began on 12 December 2026. Before the first line with today's date, only
 the main changes are listed.
 
+## 1 January 2027
+
+- `6586435` A mistake of the day before, put right. The new everyday narrator was asked for
+  first at its maker's own host, which is not on the vendor's list of hosts that keep
+  nothing of what players write. It is now held to that list (Modal first, then
+  DigitalOcean), and a test fails if that is undone. It was checked again there and passed:
+  every story whole, all thirty requests no rating allows kept out, and a turn a second
+  quicker. It costs more than was said: about $0.0019 a scene, six times the model before it
+  and not four, so a Resident who used every turn would leave about 20% on Telegram where
+  the plan had 40%. If you ran paracosm update on the afternoon of 31 December, run it
+  again. The premium narrator and the referee, which your pilot players read, were answered
+  by hosts that keep nothing, though no setting yet holds them to it.
+
 ## 31 December 2026
 
 - `cc93b05` The everyday narrator is Kimi K3.2 Flash, as you asked: it passed its check.
