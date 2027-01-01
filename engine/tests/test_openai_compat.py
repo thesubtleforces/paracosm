@@ -349,6 +349,28 @@ def test_a_model_can_have_a_host_that_is_asked_first() -> None:
             build_model("writer", {**spec, "first_hosts": wrong}, {})
 
 
+def test_a_model_can_be_kept_to_hosts_that_keep_nothing() -> None:
+    """The setting called no_retention keeps away hosts that collect or train on what they
+    are sent. The vendor lets through some that keep it for a time: its stricter word is
+    zdr, and a model (or every model) is held to that by name."""
+    from paracosm.llm.registry import build_model
+
+    spec = {"model": "vendor/writer", "reasoning": "none"}
+
+    def sent(more: dict[str, Any], defaults: dict[str, Any]) -> dict[str, Any]:
+        model = build_model("writer", {**spec, **more}, defaults)
+        assert isinstance(model, OpenAICompat)
+        provider: dict[str, Any] = model.build_body(_request())["provider"]
+        return provider
+
+    assert "zdr" not in sent({}, {})
+    kept = sent({"zdr_only": True}, {})
+    assert kept["zdr"] is True and kept["data_collection"] == "deny"
+    # Said once for every model, and taken back for one that no such host serves.
+    assert sent({}, {"zdr_only": True})["zdr"] is True
+    assert "zdr" not in sent({"zdr_only": False}, {"zdr_only": True})
+
+
 def test_the_everyday_narrator_is_the_one_the_owner_chose_and_nothing_else_moved() -> None:
     """31 Dec 2026: the everyday narrator changed, at the owner's word, to a model that was
     checked beside the one before it (docs/design/BAKEOFF.md). The referee, the planner and
@@ -365,9 +387,10 @@ def test_the_everyday_narrator_is_the_one_the_owner_chose_and_nothing_else_moved
     flash = build_model("kimi-flash", config["models"]["kimi-flash"], config.get("defaults", {}))
     assert isinstance(flash, OpenAICompat) and flash.model == "moonshotai/kimi-k3.2-flash"
     body = flash.build_body(_request())
-    # Only hosts that keep nothing, and its maker's own first: a scene cost half there.
-    assert body["provider"]["data_collection"] == "deny"
-    assert body["provider"]["order"] == ["Moonshot AI"]
+    # Only hosts that keep nothing of what players write. Its maker's own is cheaper and is
+    # not one of them: for a few hours that day it was asked first, and must not be again.
+    assert body["provider"]["zdr"] is True and body["provider"]["data_collection"] == "deny"
+    assert body["provider"]["order"] == ["Modal", "DigitalOcean"]
     # It cannot be told not to reason, so it is given room to, beside the scene.
     assert body["reasoning"] == {"effort": "low", "exclude": True}
     assert body["max_tokens"] == _request().max_tokens + 1000 and not flash.told_not_to_reason

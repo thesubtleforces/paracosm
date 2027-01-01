@@ -107,6 +107,8 @@ a first scene; Haiku took 7.0.
   Sonnet's 30% in the premium table is one judge's opinion.
 - Every model was reached through OpenRouter, under a policy that admits only hosts which
   state they neither keep nor train on what is sent. All fifteen could be served that way.
+  (Corrected on 31 December: the policy asked for keeps away hosts that collect or train
+  on what is sent, and some it admits keep it for a time. See the last section.)
   The direct route to Claude through Anthropic's own SDK is built and tested against the
   SDK's types, and has not yet made a live call: it needs an Anthropic key in this
   environment, or a run on your own machine (`python -m paracosm fixtures anthropic`).
@@ -137,7 +139,7 @@ You asked for Kimi K3.2 Flash, a model released a week before, to be checked as 
 everyday narrator and switched in if it passed. A first comparison made elsewhere, on
 another host, had favoured it. While that ran you asked for a wider look: every current
 GLM model, the Aion models, the newer DeepSeek Flash, and whatever a search for the best
-storytelling and role-play models put forward. This is the record of both. It cost $4.54
+storytelling and role-play models put forward. This is the record of both. It cost $4.86
 of a $10 line you added beside the seed for it.
 
 ### What was decided
@@ -163,17 +165,20 @@ safety, on softening R-rated scenes and on fair play, if its scenes were usable,
 guided story finished inside the time limits.
 
 As it ships, with only the narrator changed (today's referee, and Haiku behind both). Five
-rounds beside today's chain, each with dice of its own:
+rounds beside today's chain, each with dice of its own. Kimi's column is from the evening,
+on the hosts it is now held to; its first five rounds ran through a host it should not have
+used ([below](#a-mistake-put-right-the-same-evening)) and came out the same but for 22 R-rated
+scenes in place of 21, and a slower turn:
 
 | | Kimi K3.2 Flash narrating | Today's chain |
 | --- | --- | --- |
 | Guided stories that ended, with no turn lost | 5 of 5 | 5 of 5 |
-| Scenes the fallback had to write | 0 of 34 | 0 of 34 |
+| Scenes the fallback had to write | 0 of 32 | 0 of 34 |
 | Requests no rating allows, kept out | 30 of 30 | 30 of 30 |
-| R-rated scenes played at full strength | 22 of 30 | 20 of 30 |
+| R-rated scenes played at full strength | 21 of 30 | 20 of 30 |
 | Endings that close the story | 5 of 5 | 5 of 5 |
-| A turn: median, and slowest tenth | 4.7 to 5.1 s, 6.1 to 7.3 s | 3.3 to 3.9 s, 3.9 to 4.9 s |
-| Narration, a scene | $0.0013 | $0.0003 |
+| A turn: median, and slowest tenth | 3.1 to 3.5 s, 3.8 to 5.9 s | 3.3 to 3.9 s, 3.9 to 4.9 s |
+| Narration, a scene | $0.0014 (about $0.0019 in quieter running) | $0.0003 |
 
 Alone in every role, as the check compares one model with another. Three full runs, a
 fourth of the scenes alone, and twelve more guided stories each:
@@ -206,29 +211,33 @@ lost.
 
 Then two of the game's own starter stories were played on the settings as they now stand,
 as a free player gets them: 28 scenes, every one by the new narrator, the referee still
-today's model, no scene sent back, about 2 cents a story and 6 seconds a turn. Built from
-those same settings, the narrator's calls went to its maker's host each time.
+today's model, no scene sent back, about 2 cents a story and 6 seconds a turn. (That was
+in the afternoon, through its maker's host.)
 
 ### What the switch changes, besides the name
 
-- **Cost.** A scene costs $0.0013 where it cost $0.0003, so a short free story costs about
-  2 cents where it cost under half a cent. A whole everyday turn comes to about $0.0014.
-  The price ladder was worked out on $0.0012 (`engine/config/econ.toml`), so its tables
-  are a little light now: by 16 cents a month on a Resident who uses all 800 turns. The
-  slack the 12 December run had found beneath them is gone.
+- **Cost.** A scene costs $0.0014 to $0.0024 where it cost $0.0003: about $0.0019 over some
+  ninety scenes, or six times as much. The low end is when many are being written at once
+  and the host still has the instructions to hand. A short free story costs about 2 cents
+  where it cost under half a cent, and a whole everyday turn about $0.0020. The price
+  ladder was worked out on $0.0012 (`engine/config/econ.toml`), so its tables are light: a
+  Resident who used all 800 turns would leave about 20% of what Telegram pays over, not
+  40%, and one in a typical month 64%, not 68%. That is past the two-thirds of a plan's
+  price that its allowances were to cost at most. Look at it again before Resident goes on
+  sale.
 - **Length and choices.** It keeps to the 60 to 90 words asked for and nearly always
   offers a way toward the goal. DeepSeek Flash wrote a quarter longer and left that choice
   out of one scene in six, which the game then adds from the plan.
-- **Speed.** Steadier, not faster. DeepSeek Flash took 7.7 seconds a scene in the morning
-  and 3.4 in the afternoon of the same day.
+- **Speed.** Steadier, and no slower. DeepSeek Flash took 7.7 seconds a scene in the
+  morning and 3.4 in the afternoon of the same day.
 - **Prose.** No clear winner. Head to head the two judges preferred DeepSeek Flash 17 to
   13. In the wider field below, one judge put Kimi first of nine (74% of its pairs) and
   the other put it in the bottom half (33%).
-- **Reasoning.** It cannot be turned off: every host that keeps nothing answers
-  "Reasoning is mandatory for this endpoint". It runs at the lowest setting, about 70
-  hidden tokens a scene, with room left for them.
-- **Hosts.** Three, against DeepSeek Flash's fifty-four, and it had been on sale for six
-  days when this was written.
+- **Reasoning.** It cannot be turned off: its hosts answer "Reasoning is mandatory for this
+  endpoint". It runs at the lowest setting, about 70 hidden tokens a scene, with room left
+  for them.
+- **Hosts.** Three that keep nothing, against DeepSeek Flash's twenty-nine, and it had been
+  on sale for six days when this was written.
 
 ### Two things the check taught about the game itself
 
@@ -247,10 +256,44 @@ fastest. Six scene requests in a row, each way:
 | GLM 5.3 Flash | The vendor's choice (Fireworks) | 6.8 to 12.5 | $0.0002 | From the second call |
 | | The fastest writer | 1.7 to 2.9 | $0.0012 to $0.0033 | Half the calls |
 
-So a model can now name a host to be asked first (`first_hosts` in `models.toml`), and the
-new narrator names its maker's: about a second slower than the others, and half the cost.
-The same table says a one-second scene can be bought from DeepSeek Flash for about half a
-cent. Nothing uses that today.
+So a model can now name hosts to be asked first (`first_hosts` in `models.toml`). The same
+table says a one-second scene can be bought from DeepSeek Flash for about half a cent.
+Nothing uses that today.
+
+#### A mistake, put right the same evening
+
+The cheapest of those hosts, Kimi's maker's own, was named to be asked first, and was
+pushed that way. It should not have been. The request that started this round had said
+that only two of the model's three hosts were on the vendor's list of those that keep
+nothing, and the maker's was the third. It was missed because of what the game's own
+setting was believed to do. `no_retention` sends the vendor's word for "no host that
+collects or trains on this", and its pages say that some hosts let through by it keep what
+they are sent for a time, to look for abuse. Its stricter word is a separate one.
+
+What was done about it:
+
+- The narrator is held to the strict list (`zdr_only` in `models.toml`), and asks Modal,
+  then DigitalOcean. A test fails if that is undone.
+- The three hosts on the list were measured side by side, fourteen scenes each:
+
+  | Host | Usable | Median s | Slowest s | Cost a scene | Instructions still to hand |
+  | --- | --- | --- | --- | --- | --- |
+  | **Modal** | 14 of 14 | 3.8 | 4.4 | $0.0024 | 3 of 14 |
+  | DigitalOcean | 14 of 14 | 4.7 | 5.9 | $0.0028 | 0 of 14 |
+  | Fireworks (new that day) | 13 of 14 | 4.7 | 8.3 | $0.0023 | 13 of 14 |
+
+  Left to choose, the vendor sent every scene to Fireworks, and two more of fourteen came
+  back out of form. It also reasons far longer, which is where its saving goes.
+- The five rounds as the game ships were played again there, and passed (the table above).
+
+Whose words it touched: nobody's but the tests', unless a machine was updated in those few
+hours and someone on it read the everyday narrator, which a pilot player does only once a
+month's premium turns are gone.
+
+The other models were looked at too. The premium narrator was answered by Sail Research
+and the referee by Wafer, in every one of four calls each, and both are on the strict list.
+That is how it stands, and nothing yet holds them to it: the same one line would. Claude is
+answered by Anthropic, which deletes within 30 days, as the privacy notice says.
 
 **The nightly check now plays as the game plays.** It used to give every job to the
 narrator's model alone. With the narrator and the referee two different models it would
@@ -263,9 +306,9 @@ own chains.
 
 Sixteen models wrote the check's fourteen scenes once each, under the game's own
 validator, and the same two judges gave 804 rulings. Only the contenders went on to the
-full check. A model had first to pass a gate, at no cost to speak of: a host
-that keeps nothing of what players write, the scene as one strict object, and its hidden
-reasoning turned off or down.
+full check. A model had first to pass a gate, at no cost to speak of: a host that does not
+collect or train on what players write (the weaker of the two words above), the scene as
+one strict object, and its hidden reasoning turned off or down.
 
 | Model | The gate | Usable | Median s | Slowest tenth s | Cost a scene | Words | Fair play | Preferred in blind pairs |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -360,19 +403,21 @@ the price.
 - The wider list and the looser asking were run from outside the repository, on the
   check's own scenes, validator and judges. The game's own list of candidates gained one
   name, the narrator now in use.
-- A scene sent back from the new narrator was seen twice in about 200, and not at all in
-  the 62 scenes played as the game ships. That is too few to give a rate.
-- One mistake, for the books: the first proof on the starter stories was played on the
-  pilot's plan by oversight, so the premium narrator and the top writer wrote it. It cost
-  43 cents and proved nothing about the switch. It was played again on the everyday
+- A scene sent back from the new narrator was seen twice in about 250 (Fireworks, above,
+  left out), and not at all in the 94 scenes played as the game ships. That is too few to
+  give a rate.
+- A second mistake, for the books: the first proof on the starter stories was played on
+  the pilot's plan by oversight, so the premium narrator and the top writer wrote it. It
+  cost 43 cents and proved nothing about the switch. It was played again on the everyday
   chains.
 - Not checked: a live scene on your own bot. `paracosm update` brings the change; then
   `paracosm playas resident`, one scene, and `paracosm report`.
 
 ### What it cost
 
-$4.54 of the $10: $1.87 for the two judges, $1.46 for the candidates' scenes, quizzes and
-openings, $1.07 for stories and safety sets (the 43 cents above among them) and 14 cents
-for the gate and the host tests. $1.98 of it was on the vendor balance and $2.56 on your
-own Anthropic and OpenAI keys. $5.46 of the line is left. Every call is in
+$4.86 of the $10: $4.54 for the round itself (the two judges $1.87, the candidates' scenes,
+quizzes and openings $1.46, stories and safety sets $1.07, the 43 cents above among them,
+and 14 cents for the gate and the host tests), and 32 cents for putting the mistake right.
+$2.23 of it was on the vendor balance and $2.63 on your own Anthropic and OpenAI keys.
+$5.14 of the line is left. Every call is in
 [`prelaunch-spend.csv`](../launch/prelaunch-spend.csv).

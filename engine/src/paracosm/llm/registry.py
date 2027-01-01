@@ -70,6 +70,11 @@ def _openrouter(
     provider: dict[str, Any] = {"require_parameters": True}
     if bool(spec.get("no_retention", defaults.get("no_retention", True))):
         provider["data_collection"] = "deny"
+    if bool(spec.get("zdr_only", defaults.get("zdr_only", False))):
+        # Only hosts on the vendor's own list of those that store nothing once they have
+        # answered. The line above is weaker than it sounds: it keeps away the hosts that
+        # train on what they are sent, and lets through some that keep it for a time.
+        provider["zdr"] = True
     avoid = spec.get("avoid_hosts", [])
     if not isinstance(avoid, list) or not all(isinstance(host, str) for host in avoid):
         raise ModelConfigError(f"model {name}: avoid_hosts is a list of host names")

@@ -462,9 +462,9 @@ def test_the_candidate_list_builds_without_calling_anyone() -> None:
     assert by_group["everyday"][0] == "haiku" and [j.name for j in judges] == ["sonnet", "gpt-sol"]
     assert len({c.name for c in candidates}) == 16
     # The narrator added on 31 Dec 2026 is tested as the game uses it: one description,
-    # in the game's own list of models, its maker's host first.
+    # in the game's own list of models, and kept to hosts that keep nothing.
     flash = next(c for c in candidates if c.name == "kimi-flash")
-    assert flash.group == "everyday" and flash.model.provider["order"] == ["Moonshot AI"]
+    assert flash.group == "everyday" and flash.model.provider["zdr"] is True
     only_top, _ = load_candidates(groups=["top"])
     assert [c.name for c in only_top] == ["fable", "opus", "gpt-astra"]
 

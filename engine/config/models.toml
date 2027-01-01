@@ -22,11 +22,17 @@
 # vendor sends each call to the cheapest host by itself. One host can be asked first:
 #   first_hosts = ["Name"]      ask here first; the model's other hosts answer when it cannot
 #
+# What a host does with what players write is the vendor's to say, in two strengths:
+#   no_retention = true         no host that collects or trains on it. Some that are let
+#                               through keep it for a time all the same, to look for abuse
+#   zdr_only = true             only hosts on the vendor's list of those that keep nothing
+#                               once they have answered ("zero data retention")
+#
 # Prices are USD per million tokens, for the direct route. Through OpenRouter the cost
 # of each call comes back with the answer.
 
 [defaults]
-no_retention = true      # only hosts that neither keep nor train on what players write
+no_retention = true      # no host that collects or trains on what players write (see above)
 claude_route = "auto"    # auto | direct | openrouter
 
 [models.haiku]
@@ -70,16 +76,21 @@ model = "deepseek/deepseek-v4.1-flash-1017"
 reasoning = "none"
 
 # The everyday narrator since 31 December 2026 (docs/design/BAKEOFF.md). It cannot be told
-# not to reason: every host that keeps nothing answers "Reasoning is mandatory for this
-# endpoint", so it runs at "low", with room for that reasoning beside the scene. Its maker's
-# own host is asked first. Of its three hosts that one alone kept the narrator's
-# instructions ready from call to call, and a scene cost $0.0013 there against $0.0028.
+# not to reason: its hosts answer "Reasoning is mandatory for this endpoint", so it runs at
+# "low", with room for that reasoning beside the scene.
+#
+# zdr_only matters here more than anywhere. Its maker's own host is the cheapest a scene and
+# is not on the list of hosts that keep nothing, and for a few hours on 31 December it was
+# asked first by mistake. Of the three that are on the list, Modal was the quickest and
+# wrote every scene whole; Fireworks, which the vendor picks by itself, broke the scene's
+# form in 3 of 28.
 [models.kimi-flash]
 adapter = "openrouter"
 model = "moonshotai/kimi-k3.2-flash"
 reasoning = "low"
 extra_tokens = 1000
-first_hosts = ["Moonshot AI"]
+zdr_only = true
+first_hosts = ["Modal", "DigitalOcean"]
 
 [models.kimi]
 adapter = "openrouter"
@@ -109,7 +120,7 @@ extra_tokens = 800
 #   is the fallback, from a different vendor.
 # - Everyday narrator: Kimi K3.2 Flash since 31 Dec 2026. It keeps to the length asked for
 #   and always offers a way toward the goal, where DeepSeek Flash wrote a quarter longer and
-#   left that choice out of one scene in six. It costs about four times as much a scene.
+#   left that choice out of one scene in six. It costs about six times as much a scene.
 # - Premium narrator: Kimi, with GPT-6.2 Sol behind it. Premium prose beat everyday prose
 #   in 60% of blind comparisons.
 # - Top writer (endings, and the plans of starter worlds): Fable, with GPT-6.3 Astra behind it.
