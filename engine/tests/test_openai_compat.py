@@ -349,6 +349,20 @@ def test_a_model_can_have_a_host_that_is_asked_first() -> None:
             build_model("writer", {**spec, "first_hosts": wrong}, {})
 
 
+def test_a_model_can_be_kept_to_hosts_that_are_named() -> None:
+    from paracosm.llm.registry import ModelConfigError, build_model
+
+    spec = {"model": "vendor/writer", "reasoning": "none"}
+    plain = build_model("writer", spec, {})
+    held = build_model("writer", {**spec, "only_hosts": ["Maker", "Second"]}, {})
+    assert isinstance(plain, OpenAICompat) and isinstance(held, OpenAICompat)
+    assert "only" not in plain.build_body(_request())["provider"]
+    assert held.build_body(_request())["provider"]["only"] == ["Maker", "Second"]
+    for wrong in ("Maker", [3]):
+        with pytest.raises(ModelConfigError, match="only_hosts is a list of host names"):
+            build_model("writer", {**spec, "only_hosts": wrong}, {})
+
+
 def test_a_model_can_be_kept_to_hosts_that_keep_nothing() -> None:
     """The setting called no_retention keeps away hosts that collect or train on what they
     are sent. The vendor lets through some that keep it for a time: its stricter word is
@@ -375,8 +389,8 @@ def test_what_players_write_goes_to_hosts_that_keep_nothing() -> None:
     """The owner's word, 2 January 2027. The privacy notice says it of the hosts behind
     every model that is not Claude, so each of those the game asks first is held to the
     vendor's list by name. The ones that stand in when those are down are Claude, whose
-    maker the notice speaks of apart, and GPT, which has no host on that list without a
-    note that it may keep text to look for abuse: no setting can promise it there."""
+    maker the notice speaks of apart, and GPT. No host of GPT's keeps nothing, so the
+    notice names the two companies that may answer, and the game asks nobody else."""
     from paracosm.llm.registry import build_model, load_router_config
 
     config = load_router_config()
@@ -390,6 +404,10 @@ def test_what_players_write_goes_to_hosts_that_keep_nothing() -> None:
         assert model.build_body(_request())["provider"]["zdr"] is True, name
     rest = {name for tiers in roles.values() for chain in tiers.values() for name in chain} - held
     assert rest == {"haiku", "sonnet", "fable", "gpt-sol", "gpt-astra"}
+    for name in ("gpt-sol", "gpt-astra"):
+        stand_in = build_model(name, models[name], config["defaults"])
+        assert isinstance(stand_in, OpenAICompat)
+        assert stand_in.build_body(_request())["provider"]["only"] == ["OpenAI", "Azure"], name
 
 
 def test_the_everyday_narrator_is_the_one_the_owner_chose_and_nothing_else_moved() -> None:

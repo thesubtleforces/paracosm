@@ -139,7 +139,7 @@ You asked for Kimi K3.2 Flash, a model released a week before, to be checked as 
 everyday narrator and switched in if it passed. A first comparison made elsewhere, on
 another host, had favoured it. While that ran you asked for a wider look: every current
 GLM model, the Aion models, the newer DeepSeek Flash, and whatever a search for the best
-storytelling and role-play models put forward. This is the record of both. It cost $5.03
+storytelling and role-play models put forward. This is the record of both. It cost $5.05
 of a $10 line you added beside the seed for it.
 
 ### What was decided
@@ -308,10 +308,11 @@ list, and nothing held them to it. At your word both have been held to it since 
 So it was needed: left alone, one premium scene in fourteen went to a host that is not on
 the list. (It was also the slow one, and took longer than the game waits.)
 
-Two vendors are left. Claude is answered by Anthropic, which deletes within 30 days, as the
-privacy notice says. GPT stands in for the premium narrator and for the top writer when
-those are down. Its hosts are all listed as ones that may keep text to look for abuse, and
-the notice does not say that.
+Two vendors are left. Claude was answered by Anthropic, which deletes within 30 days as the
+privacy notice says, in 26 calls of 26. GPT stands in for the premium narrator and for the
+top writer when those are down. No host of its keeps nothing, so it is held to OpenAI and
+Azure, which may keep text for a time to look for abuse, and since 2 January 2027 the
+notice says so.
 
 **The nightly check now plays as the game plays.** It used to give every job to the
 narrator's model alone. With the narrator and the referee two different models it would
@@ -433,10 +434,10 @@ the price.
 
 ### What it cost
 
-$5.03 of the $10: $4.54 for the round itself (the two judges $1.87, the candidates' scenes,
+$5.05 of the $10: $4.54 for the round itself (the two judges $1.87, the candidates' scenes,
 quizzes and openings $1.46, stories and safety sets $1.07, the 43 cents above among them,
 and 14 cents for the gate and the host tests), 32 cents for putting the mistake right, and
-17 cents on 2 January for the two models held to the list after it. $2.40 of it was on the
-vendor balance and $2.63 on your own Anthropic and OpenAI keys. $4.97 of the line is left.
+19 cents on 2 January for holding the other models to their hosts. $2.40 of it was on the
+vendor balance and $2.65 on your own Anthropic and OpenAI keys. $4.95 of the line is left.
 Every call is in
 [`prelaunch-spend.csv`](../launch/prelaunch-spend.csv).

@@ -67,6 +67,23 @@ def test_the_privacy_notice_names_everyone_a_players_words_can_reach() -> None:
     assert "keep no copy of the request" in privacy and "after one day" in privacy
 
 
+def test_the_privacy_notice_names_whoever_stands_in_when_a_model_is_down() -> None:
+    """In the owner's approved words, 2 January 2027. They name two companies, so the game
+    may ask no third: two more host the same models."""
+    from paracosm.llm.registry import load_router_config
+
+    privacy = legal.markdown("privacy", build_config(APPROVED)) or ""
+    assert (
+        "If one of these models is down, OpenAI or Microsoft Azure may write a scene in its "
+        "place. They may keep the text for a time to look for abuse, but do not train on it"
+    ) in privacy
+    models = load_router_config()["models"]
+    stand_ins = {name for name, spec in models.items() if spec["model"].startswith("openai/")}
+    assert stand_ins == {"gpt-sol", "gpt-astra"}
+    for name in stand_ins:
+        assert models[name]["only_hosts"] == ["OpenAI", "Azure"], name
+
+
 def test_as_a_text_file_it_has_no_markup_and_a_table_reads_as_a_list() -> None:
     text = legal.plain(legal.markdown("privacy", build_config(APPROVED)) or "")
     assert text.startswith("PARACOSM PRIVACY NOTICE\n\nTHE SHORT VERSION\n\n• Paracosm keeps")

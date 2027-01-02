@@ -28,8 +28,9 @@
 #   zdr_only = true             only hosts on the vendor's list of those that keep nothing
 #                               once they have answered ("zero data retention")
 # Since 2 January 2027 the second is asked for every model here but Claude and GPT. Claude's
-# maker deletes what it is sent within 30 days. GPT's hosts are all marked as ones that may
-# keep it to look for abuse, so the setting could promise nothing there.
+# maker deletes what it is sent within 30 days. GPT only stands in, and has no host that
+# keeps nothing, so it is held to the two companies the privacy notice names for it:
+#   only_hosts = ["Name"]       nobody else is asked, even when these are down
 #
 # Prices are USD per million tokens, for the direct route. Through OpenRouter the cost
 # of each call comes back with the answer.
@@ -110,12 +111,14 @@ adapter = "openrouter"
 model = "openai/gpt-6.2-sol"
 reasoning = "low"
 extra_tokens = 400
+only_hosts = ["OpenAI", "Azure"]   # named in docs/legal/privacy.md: change both or neither
 
 [models.gpt-astra]
 adapter = "openrouter"
 model = "openai/gpt-6.3-astra"
 reasoning = "low"
 extra_tokens = 800
+only_hosts = ["OpenAI", "Azure"]   # named in docs/legal/privacy.md: change both or neither
 
 # The chains below are the bake-off's measured choices (12 Dec 2026, docs/design/BAKEOFF.md),
 # with one change made on 31 Dec 2026 at the owner's word:

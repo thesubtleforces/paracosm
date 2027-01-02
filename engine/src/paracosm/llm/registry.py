@@ -63,6 +63,13 @@ def _price(name: str, spec: Mapping[str, Any]) -> Price | None:
         raise ModelConfigError(f"model {name}: price needs input and output numbers") from exc
 
 
+def _hosts(name: str, spec: Mapping[str, Any], setting: str) -> list[str]:
+    hosts = spec.get(setting, [])
+    if not isinstance(hosts, list) or not all(isinstance(host, str) for host in hosts):
+        raise ModelConfigError(f"model {name}: {setting} is a list of host names")
+    return hosts
+
+
 def _openrouter(
     name: str, model: str, reasoning: dict[str, Any] | None, spec: Mapping[str, Any],
     defaults: Mapping[str, Any],
@@ -75,13 +82,10 @@ def _openrouter(
         # answered. The line above is weaker than it sounds: it keeps away the hosts that
         # train on what they are sent, and lets through some that keep it for a time.
         provider["zdr"] = True
-    avoid = spec.get("avoid_hosts", [])
-    if not isinstance(avoid, list) or not all(isinstance(host, str) for host in avoid):
-        raise ModelConfigError(f"model {name}: avoid_hosts is a list of host names")
-    first = spec.get("first_hosts", [])
-    if not isinstance(first, list) or not all(isinstance(host, str) for host in first):
-        raise ModelConfigError(f"model {name}: first_hosts is a list of host names")
-    if first:
+    if only := _hosts(name, spec, "only_hosts"):
+        # Nobody else, whoever is down: these are the companies the privacy notice names.
+        provider["only"] = list(only)
+    if first := _hosts(name, spec, "first_hosts"):
         # Asked first, in this order. The model's other hosts still answer when these cannot.
         provider["order"] = list(first)
     return OpenAICompat(
@@ -90,7 +94,7 @@ def _openrouter(
         reasoning=reasoning,
         provider=provider,
         extra_tokens=int(spec.get("extra_tokens", 0)),
-        avoid=avoid,
+        avoid=_hosts(name, spec, "avoid_hosts"),
     )
 
 
