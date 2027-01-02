@@ -10,6 +10,11 @@ the main changes are listed.
 
 ## 2 January 2027
 
+- `a71aaa4` In a chat, no choice is cut off any more. Each one is written out in full in the
+  message, with its chance, and what it risks is said right under them. The buttons are one
+  row below, with the same numbers and signs. A choice at a table still says who has taken
+  it. The buttons that begin a story had their last words cut too, which were your age: they
+  now read Begin (I am 18 or over), under the story's name.
 - `fa58d2d` The privacy notice now says who may stand in when a model is down, in the words
   you approved: OpenAI or Microsoft Azure, who may keep the text for a time to look for
   abuse and do not train on it. It is in the game, in the app and on the site. Two more
