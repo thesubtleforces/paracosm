@@ -10,6 +10,10 @@ the main changes are listed.
 
 ## 2 January 2027
 
+- `fa58d2d` The privacy notice now says who may stand in when a model is down, in the words
+  you approved: OpenAI or Microsoft Azure, who may keep the text for a time to look for
+  abuse and do not train on it. It is in the game, in the app and on the site. Two more
+  companies host the same models, so the game is now held to the two that are named.
 - `3c8e8b5` As you asked, the premium narrator and the referee are now held to hosts that
   keep nothing of what players write, as the everyday narrator has been since yesterday.
   Nothing you would notice changes: the same scenes, speed and cost with it and without. It
