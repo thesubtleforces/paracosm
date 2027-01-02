@@ -139,7 +139,7 @@ You asked for Kimi K3.2 Flash, a model released a week before, to be checked as 
 everyday narrator and switched in if it passed. A first comparison made elsewhere, on
 another host, had favoured it. While that ran you asked for a wider look: every current
 GLM model, the Aion models, the newer DeepSeek Flash, and whatever a search for the best
-storytelling and role-play models put forward. This is the record of both. It cost $4.86
+storytelling and role-play models put forward. This is the record of both. It cost $5.03
 of a $10 line you added beside the seed for it.
 
 ### What was decided
@@ -290,10 +290,28 @@ Whose words it touched: nobody's but the tests', unless a machine was updated in
 hours and someone on it read the everyday narrator, which a pilot player does only once a
 month's premium turns are gone.
 
-The other models were looked at too. The premium narrator was answered by Sail Research
-and the referee by Wafer, in every one of four calls each, and both are on the strict list.
-That is how it stands, and nothing yet holds them to it: the same one line would. Claude is
-answered by Anthropic, which deletes within 30 days, as the privacy notice says.
+The other models were looked at too. That evening the premium narrator was answered by Sail
+Research and the referee by Wafer, in every one of four calls each. Both are on the strict
+list, and nothing held them to it. At your word both have been held to it since 2 January
+2027, by the same one line. Run side by side with it and without it:
+
+| | Held to the list | Not held |
+| --- | --- | --- |
+| Premium narrator: fixed scenes usable | 14 of 14 | 14 of 14 |
+| A scene: median, slowest | 4.2 s, 6.2 s | 4.6 s, 20.8 s |
+| A scene, cost | $0.0055 | $0.0062 |
+| Answered by | Sail Research, 14 | Sail Research, 13; Thinking Machines, 1 |
+| Referee: the quiz | 53 of 56 | 53 of 56 |
+| Openings usable | 3 of 3 | 3 of 3 |
+| Answered by | Wafer, 23 | Wafer, 23 |
+
+So it was needed: left alone, one premium scene in fourteen went to a host that is not on
+the list. (It was also the slow one, and took longer than the game waits.)
+
+Two vendors are left. Claude is answered by Anthropic, which deletes within 30 days, as the
+privacy notice says. GPT stands in for the premium narrator and for the top writer when
+those are down. Its hosts are all listed as ones that may keep text to look for abuse, and
+the notice does not say that.
 
 **The nightly check now plays as the game plays.** It used to give every job to the
 narrator's model alone. With the narrator and the referee two different models it would
@@ -415,9 +433,10 @@ the price.
 
 ### What it cost
 
-$4.86 of the $10: $4.54 for the round itself (the two judges $1.87, the candidates' scenes,
+$5.03 of the $10: $4.54 for the round itself (the two judges $1.87, the candidates' scenes,
 quizzes and openings $1.46, stories and safety sets $1.07, the 43 cents above among them,
-and 14 cents for the gate and the host tests), and 32 cents for putting the mistake right.
-$2.23 of it was on the vendor balance and $2.63 on your own Anthropic and OpenAI keys.
-$5.14 of the line is left. Every call is in
+and 14 cents for the gate and the host tests), 32 cents for putting the mistake right, and
+17 cents on 2 January for the two models held to the list after it. $2.40 of it was on the
+vendor balance and $2.63 on your own Anthropic and OpenAI keys. $4.97 of the line is left.
+Every call is in
 [`prelaunch-spend.csv`](../launch/prelaunch-spend.csv).

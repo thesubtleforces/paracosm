@@ -27,6 +27,9 @@
 #                               through keep it for a time all the same, to look for abuse
 #   zdr_only = true             only hosts on the vendor's list of those that keep nothing
 #                               once they have answered ("zero data retention")
+# Since 2 January 2027 the second is asked for every model here but Claude and GPT. Claude's
+# maker deletes what it is sent within 30 days. GPT's hosts are all marked as ones that may
+# keep it to look for abuse, so the setting could promise nothing there.
 #
 # Prices are USD per million tokens, for the direct route. Through OpenRouter the cost
 # of each call comes back with the answer.
@@ -70,10 +73,11 @@ effort = "low"
 extra_tokens = 800
 price = { input = 8.00, output = 40.00, cached_input = 0.20, cache_write = 10.00 }
 
-[models.deepseek-flash]
+[models.deepseek-flash]   # the referee, and the writer of openings and everyday plans
 adapter = "openrouter"
 model = "deepseek/deepseek-v4.1-flash-1017"
 reasoning = "none"
+zdr_only = true
 
 # The everyday narrator since 31 December 2026 (docs/design/BAKEOFF.md). It cannot be told
 # not to reason: its hosts answer "Reasoning is mandatory for this endpoint", so it runs at
@@ -92,10 +96,11 @@ extra_tokens = 1000
 zdr_only = true
 first_hosts = ["Modal", "DigitalOcean"]
 
-[models.kimi]
+[models.kimi]             # the premium narrator, which pilot players read
 adapter = "openrouter"
 model = "moonshotai/kimi-k3.1-pro"
 reasoning = "none"
+zdr_only = true
 # Seen on 13 Dec 2026: this host reasons whatever it is told (about 800 hidden tokens a
 # scene), and the scene came back cut off. Nineteen other hosts did not.
 avoid_hosts = ["Wafer"]

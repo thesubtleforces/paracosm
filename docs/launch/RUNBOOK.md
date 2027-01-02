@@ -651,8 +651,8 @@ On 31 December you added $10 beside the seed, for one piece of work: checking a 
 everyday narrator and, with it, a wider field of models
 ([what it found](../design/BAKEOFF.md#31-december-2026-a-new-everyday-narrator-and-a-wider-look)).
 It has a line of its own, `ad_hoc`, which `paracosm budget` shows under its own heading
-and which is in none of the totals above. $4.86 of it was spent, $2.23 on your keys and
-$2.63 from the bundled credit, and $5.14 is left. Its calls are in the same file as the
+and which is in none of the totals above. $5.03 of it was spent, $2.40 on your keys and
+$2.63 from the bundled credit, and $4.97 is left. Its calls are in the same file as the
 seed's.
 
 From here the spending is on your server, in its own ledger: `paracosm budget` shows it

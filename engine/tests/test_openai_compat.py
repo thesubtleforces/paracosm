@@ -371,6 +371,27 @@ def test_a_model_can_be_kept_to_hosts_that_keep_nothing() -> None:
     assert "zdr" not in sent({"zdr_only": False}, {"zdr_only": True})
 
 
+def test_what_players_write_goes_to_hosts_that_keep_nothing() -> None:
+    """The owner's word, 2 January 2027. The privacy notice says it of the hosts behind
+    every model that is not Claude, so each of those the game asks first is held to the
+    vendor's list by name. The ones that stand in when those are down are Claude, whose
+    maker the notice speaks of apart, and GPT, which has no host on that list without a
+    note that it may keep text to look for abuse: no setting can promise it there."""
+    from paracosm.llm.registry import build_model, load_router_config
+
+    config = load_router_config()
+    models, roles = config["models"], config["roles"]
+    first = {chain[0] for tiers in roles.values() for chain in tiers.values()}
+    held = {name for name in first if models[name]["adapter"] == "openrouter"}
+    assert held == {"deepseek-flash", "kimi-flash", "kimi"}
+    for name in held:
+        model = build_model(name, models[name], config["defaults"])
+        assert isinstance(model, OpenAICompat)
+        assert model.build_body(_request())["provider"]["zdr"] is True, name
+    rest = {name for tiers in roles.values() for chain in tiers.values() for name in chain} - held
+    assert rest == {"haiku", "sonnet", "fable", "gpt-sol", "gpt-astra"}
+
+
 def test_the_everyday_narrator_is_the_one_the_owner_chose_and_nothing_else_moved() -> None:
     """31 Dec 2026: the everyday narrator changed, at the owner's word, to a model that was
     checked beside the one before it (docs/design/BAKEOFF.md). The referee, the planner and
