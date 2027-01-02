@@ -8,6 +8,16 @@ list, and `paracosm update` says what is new since the version that machine had.
 The private test began on 12 December 2026. Before the first line with today's date, only
 the main changes are listed.
 
+## 2 January 2027
+
+- `3c8e8b5` As you asked, the premium narrator and the referee are now held to hosts that
+  keep nothing of what players write, as the everyday narrator has been since yesterday.
+  Nothing you would notice changes: the same scenes, speed and cost with it and without. It
+  was needed, though. Left alone, one premium scene in fourteen went to a host that is not
+  on that list, so the line below this one was too sure of itself. One gap is left in the
+  draft privacy notice: when the premium narrator or the top writer is down, GPT stands in,
+  and its hosts may keep text for a while to look for abuse. Run paracosm update to have it.
+
 ## 1 January 2027
 
 - `6586435` A mistake of the day before, put right. The new everyday narrator was asked for
