@@ -916,7 +916,6 @@ class Engine:
         story, where it begins one (a card a friend passed on), and ``hook`` is that
         story's own two lines: they stand under its name, after the Game Master has said
         who is speaking."""
-        label = self._t("lobby.begin_world", title=title) if title else self._t("lobby.begin")
         ready = self._t("lobby.ready_world", title=title) if title else self._t("lobby.ready")
         lines = [self.welcome(), "", lead or ready]
         if hook:
@@ -926,7 +925,7 @@ class Engine:
             Reply(
                 kind="card",
                 text="\n".join(lines),
-                choices=(Choice(key=key, label=label, emoji="▶️"),),
+                choices=(Choice(key=key, label=self._t("lobby.begin"), emoji="▶️"),),
             )
         )
 

@@ -140,7 +140,9 @@ WHEREABOUTS_HEAD = (
 )
 MAX_CHOICES = 4
 MIN_CHOICES = 2
-MAX_LABEL = 60
+# A choice's words. Until they were written out in the message this was 60, what a button
+# could hold, and a longer one lost its end before anything showed it.
+MAX_LABEL = 100
 
 
 class SceneInvalid(ValueError):

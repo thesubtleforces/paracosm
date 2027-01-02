@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from helpers import Bench, FixedDice, make_bench
+from helpers import Bench, FixedDice, button_for, choices, make_bench
 from paracosm.app import Services
 from paracosm.clock import FakeClock
 from paracosm.game.demo import demo_spine, demo_world
@@ -73,15 +73,16 @@ def bench(services: Services) -> Bench:
 
 
 def press(bench: Bench, user: int, label: str, chat: int = GROUP) -> str:
-    """Tap the newest button whose text contains ``label``. Returns the word on the button
-    that Telegram shows the player in answer (empty if there was none)."""
+    """Tap the newest button whose text contains ``label``, or that of the newest choice
+    whose words do. Returns the word on the button that Telegram shows the player in
+    answer (empty if there was none)."""
     for message in reversed(bench.tg.bot_messages(chat)):
-        for button in message.buttons():
-            if label in button.get("text", "") and "callback_data" in button:
-                update = bench.tg.user_taps(chat, user, message.message_id, button["callback_data"])
-                bench.pump()
-                answer = bench.tg.callback_answers.get(update["callback_query"]["id"], {})
-                return str(answer.get("text", ""))
+        button = button_for(message, label)
+        if button is not None:
+            update = bench.tg.user_taps(chat, user, message.message_id, button["callback_data"])
+            bench.pump()
+            answer = bench.tg.callback_answers.get(update["callback_query"]["id"], {})
+            return str(answer.get("text", ""))
     raise AssertionError(f"no button reading {label!r} in chat {chat}")
 
 
@@ -198,9 +199,9 @@ def test_only_the_host_begins_and_scene_one_opens_the_first_round(bench: Bench) 
     assert "🎯 Goal: Relight the lamp" in first.text
     assert "Chapter 1 of 3 · 0 of 2 lamp faults found" in first.text
     assert "Round 1. Everyone picks a move" in first.text
+    assert choices(first)[0] == "1 🧗 Climb to the lamp room"  # no chance: each has their own
     labels = [b["text"] for b in first.buttons()]
-    assert labels[0].startswith("1  🧗 Climb to the lamp room") and len(labels) == 5
-    assert labels[-2:] == ["✍️ Say it your way", "✖️ Soften"]
+    assert labels == ["1 🧗", "2 🔎", "3 🎒", "✍️ Say it your way", "✖️ Soften"]
     assert len(fake(bench).calls) == calls  # Scene 1 is pre-written: no model wrote it
     state = bench.state(GROUP)
     assert state.round is not None and state.round.number == 1 and "gathering" not in state.notes
@@ -247,11 +248,10 @@ def test_a_round_resolves_once_when_everyone_has_moved(services: Services) -> No
     begin(bench, BOB)
     messages = len(bench.tg.bot_messages(GROUP))
 
-    # A table's buttons are shared and every hero's chance differs, so they carry none:
+    # A table's choices are shared and every hero's chance differs, so they carry none:
     # each player is told their own, in the line only they see. What is at risk is the
-    # same for everyone, and stands above the buttons.
-    words = [found["text"] for found in scene(bench).buttons()]
-    assert "1  🧗 Climb to the lamp room" in words and not any("%" in word for word in words)
+    # same for everyone, and stands under the choices.
+    assert "1 🧗 Climb to the lamp room" in choices(scene(bench)) and "%" not in scene(bench).text
     assert "If it goes wrong: choice 1 gets you hurt · choice 2 costs you time" in scene(bench).text
     word = press(bench, ALICE, "Climb to the lamp room")
     assert word == (
@@ -1053,7 +1053,7 @@ def test_a_choice_somebody_has_taken_says_so_and_can_still_be_taken(bench: Bench
     press(bench, BOB, "Search the keeper's quarters")
 
     def offered() -> list[str]:
-        return [b["text"] for b in scene(bench).buttons() if b["text"][:1].isdigit()]
+        return choices(scene(bench))
 
     taken = [label for label in offered() if "Search the keeper's quarters" in label]
     assert len(taken) == 1 and taken[0].endswith("Search the keeper's quarters · Tobias")
@@ -1070,7 +1070,7 @@ def test_a_move_changed_moves_its_mark_with_it(bench: Bench) -> None:
     press(bench, BOB, "Search the keeper's quarters")
     press(bench, BOB, "Climb to the lamp room")
 
-    labels = [b["text"] for b in scene(bench).buttons() if b["text"][:1].isdigit()]
+    labels = choices(scene(bench))
     assert [label for label in labels if "·" in label] == [
         next(label for label in labels if "Climb to the lamp room" in label)
     ]

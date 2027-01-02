@@ -214,8 +214,9 @@ ready = "Your story is ready."
 ready_world = "Your story is ready: {title}."
 # A story being carried on, when the terms have changed since they last agreed to them.
 goes_on = "{title} goes on from where it ended."
+# The story is named in the message over it, and not here: a phone cuts a button off at
+# about forty characters, and with a title in it the part that was cut was the age.
 begin = "Begin (I am 18 or over)"
-begin_world = "Begin {title} (I am 18 or over)"
 card = "{emoji} {title} · {genre}\n{pitch}"
 card_plain = "{emoji} {title}\n{pitch}"
 none_ready = "Nothing is on my shelf yet. I am still unpacking."
@@ -270,7 +271,7 @@ by_referee = "the referee, before the roll"
 
 [risk]
 # What the choices under a scene could cost, said before one is tapped. In a chat it is
-# one line above the buttons, and names each choice by the number on its button. It used
+# one line under the choices, and names each by the number it has on its button. It used
 # to read "At risk: 2 time · 3 trouble", and in the private test "2 time" was read as an
 # amount of time.
 line = "If it goes wrong: {risks}"
@@ -449,7 +450,8 @@ round_closing = "Round {n}. Moved: {moved}. The dice are rolling."
 locked_in = "{name}: {label}. You can change your move until the round closes."
 locked_in_chance = "{name}: {label}. Your chance that it works: {chance}%. You can change your move until the round closes."
 declared = "✍️ {name}: {label}"
-# A choice somebody has already taken this round, on its button: it can still be taken.
+# A choice somebody has already taken this round, where it is written out: it can still be
+# taken.
 taken = "{label} · {who}"
 # Said after anything a table must answer in words: only a reply reaches me in a group.
 reply_here = "Reply to this message with it."

@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 
+from helpers import choices
 from paracosm.app import Services, build_services
 from paracosm.clock import FakeClock
 from paracosm.config import ConfigError, load_config
@@ -144,7 +145,11 @@ def test_a_storys_last_decision_offers_the_scene_under_its_own_choices(stage: Fi
     put = stage.choices()
     assert 2 <= len(put) <= 4
     # Its own choices first, as they were, and the scene after them.
-    assert all(want in label for want, label in zip(put, labels, strict=False))
+    written = choices(scene)
+    assert all(want in said for want, said in zip(put, written, strict=True))
+    assert [label.split(" ", 1)[0] for label in labels[: len(put)]] == [
+        said.split(" ", 1)[0] for said in written
+    ]
     assert labels[len(put)] == "🌄 Step inside"
     state = stage.bench.state(ALICE)
     assert decision(state) == [(choice.key, choice.label) for choice in state.pending]

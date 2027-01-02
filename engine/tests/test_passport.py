@@ -135,7 +135,7 @@ def test_a_friend_who_opens_the_card_lands_on_that_story(bench: Bench) -> None:
     bench.say(BOB, BOB, f"/start {code}")
     opened = bench.last(BOB)
     assert "A friend sent you this story: The Drowned Light." in opened.text
-    assert [b["text"] for b in opened.buttons()] == ["▶️ Begin The Drowned Light (I am 18 or over)"]
+    assert [b["text"] for b in opened.buttons()] == ["▶️ Begin (I am 18 or over)"]
     bench.tap(BOB, BOB, 0)
     assert bench.state(BOB).title == "The Drowned Light"
     bob = bench.services.identities.find_player("telegram", BOB)

@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from helpers import Bench, FixedDice, make_bench, make_engine
+from helpers import Bench, FixedDice, choices, make_bench, make_engine
 from paracosm.api.front import shape
 from paracosm.app import Services
 from paracosm.clock import FakeClock
@@ -1018,12 +1018,12 @@ def test_the_first_typed_move_that_needs_no_roll_says_that_none_was_owed(
     bench.say(ALICE, ALICE, "examine the lamp mechanism")
     assert "The die is real" in bench.scenes(ALICE)[-1].text
 
-    # It is about what was typed. A choice that is tapped and not rolled for said so on
-    # its button, by carrying no chance. A question is not a move. Nor is something
+    # It is about what was typed. A choice that is tapped and not rolled for said so
+    # where it was written, by carrying no chance. A question is not a move. Nor is something
     # that cannot be done at all.
     bench.say(bob, bob, "/start")
     bench.tap(bob, bob, 0)
-    assert bench.scenes(bob)[-1].buttons()[2]["text"] == "3  🎒 Pick up the keeper's lantern"
+    assert choices(bench.scenes(bob)[-1])[2] == "3 🎒 Pick up the keeper's lantern"
     bench.tap(bob, bob, 2)
     assert "No dice for that one" not in bench.scenes(bob)[-1].text
     bench.say(bob, bob, "what is in the room?")

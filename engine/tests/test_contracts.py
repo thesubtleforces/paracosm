@@ -26,6 +26,7 @@ from paracosm.game.models import (
 from paracosm.game.narrator import (
     FINALE_WORDS_MAX,
     LEAD_LABEL,
+    MAX_LABEL,
     MAX_PICTURE,
     MAX_WHEREABOUTS,
     MAX_WHO,
@@ -191,6 +192,19 @@ def checked(data: dict[str, Any], state: CampaignState, hero: Character, res: Re
 
 
 # -- narrator: what is accepted, repaired and refused ---------------------------------------
+
+
+def test_a_choice_of_many_words_is_kept_whole() -> None:
+    """It was shortened to sixty characters so that a button could hold it, before anything
+    showed it. Only one that runs on and on is cut now, and at a word."""
+    state, hero = fresh()
+    long = "Take the lantern down the iron stair and ask who cut the wick so short, and why"
+    told = scene()
+    told["choices"][0]["label"] = long
+    told["choices"][1]["label"] = "Call out that you have a knife " * 6
+    first, second = checked(told, state, hero, rolled(state, hero, 15)).choices
+    assert 60 < len(long) <= MAX_LABEL and first.label == long
+    assert len(second.label) <= MAX_LABEL and second.label.endswith(" knife Call…")
 
 
 def test_a_good_scene_passes_with_its_choices_committed() -> None:
@@ -897,7 +911,7 @@ def test_choices_are_bounded_whatever_the_model_claims() -> None:
     assert strike.attack is False  # there is no threat to attack
     assert impossible.difficulty == "heroic"  # a menu never offers "legendary"
     assert impossible.sets_flag == "spared_brine"
-    assert walk.stat is None and walk.risk == "none" and len(walk.label) <= 60
+    assert walk.stat is None and walk.risk == "none" and len(walk.label) <= MAX_LABEL
     # A kind off the list is put right and costs nothing: the plain mark, and no emoji of
     # the narrator's own ever reaches a button.
     assert (walk.kind, walk.emoji) == ("other", "▫️") and "kind_unknown" in draft.repairs

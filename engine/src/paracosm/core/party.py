@@ -821,8 +821,8 @@ class Party:
 
     @staticmethod
     def _taken(state: CampaignState) -> dict[str, list[str]]:
-        """Which of the scene's choices have been taken this round, and by which heroes
-        (their first names: a button is one short line)."""
+        """Which of the scene's choices have been taken this round, and by which heroes,
+        by their first names."""
         taken: dict[str, list[str]] = {}
         for declared in state.round.declared if state.round is not None else ():
             hero = state.seat(declared.seat)

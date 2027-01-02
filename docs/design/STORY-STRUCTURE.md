@@ -147,9 +147,17 @@ struck down saves them only if it is made on its mark.
   own sheet by the same code that will roll it (`mechanics.choice_chance`): their skill,
   a threat's defence in a fight, the worse of two dice when they are wounded. A choice
   that is not rolled for shows no number.
-- **What the choices risk.** In a chat, one line above the buttons, because a Telegram
-  button is a single short line and a phone cuts a long one off. It names each choice
-  by the number on its button and says what it would cost: "If it goes wrong: choice 2
+- **In a chat the choices are written out in the message,** whole, each with its chance,
+  and their buttons are one row under it with a number and a sign on each (`2 🧠`). A
+  Telegram button is one line that cannot wrap, and a phone shows about forty characters
+  of it: of 872 choices narrators really wrote, 7% lost words there and 35% lost words or
+  the chance. In the message they wrap, whatever size of text the reader has set. They come
+  last in it, right over their buttons; a hint comes before them. A choice may run to 100
+  characters, where the game itself used to cut it at 60. (Until 2 January 2027
+  the words were on the buttons. A phone of the maker's own showed "Thread the standing
+  glass, the sho…".) The app's buttons wrap, and carry their words as they always did.
+- **What the choices risk.** In a chat, one line under the choices. It names each by the
+  number on its button and says what it would cost: "If it goes wrong: choice 2
   gets you hurt · choice 3 costs you time". (Until 21 December it read "At risk: 2 harm
   · 3 time", and in the private test "2 time" was taken for an amount.) In the app, on
   each button ("Climb to the bell chamber · 45% · risks harm").
@@ -170,7 +178,7 @@ struck down saves them only if it is made on its mark.
   had worked. Four ways of saying it were drawn from how other story games show a roll
   (what was tried first; the same with the strength and chance kept; the outcome first;
   the odds as a word in place of a percentage), and the maker chose the first. The
-  chance is still on each button before the tap, and the roll log keeps everything.
+  chance is still on each choice before the tap, and the roll log keeps everything.
 - **The first roll of a first story explains itself, once.** So does the first typed
   move that is done with no roll: "No dice for that one. I only roll when something is
   at risk." A tester who typed three moves and saw no dice asked whether the game had
@@ -183,7 +191,7 @@ struck down saves them only if it is made on its mark.
   player is ("Best at Wits: sharp eyes, quick thinking"), where a hero is chosen, in a
   chat and in the app, and on the sheet, which gives each strength a line of its own
   with what comes most easily first.
-- **At a table** a button is shared and every hero's chance differs, so buttons carry no
+- **At a table** a choice is shared and every hero's chance differs, so choices carry no
   number: each player is told their own when they move, in the line only they see.
 - **A player who hides the dice** (`ooc: hide dice`) is shown no numbers at all.
 - **ROLLS keeps everything,** in the same words and then in full: what was tried, the

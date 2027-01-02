@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import random
 import re
 from collections.abc import Mapping, Sequence
@@ -172,14 +173,40 @@ class Bench:
         return True
 
     def tap_label(self, chat_id: int, user_id: int, label: str) -> None:
-        """Tap the newest button whose words contain ``label``."""
+        """Tap the newest button whose words contain ``label``, or that of the newest
+        choice whose words do."""
         for message in reversed(self.tg.bot_messages(chat_id)):
-            for found in message.buttons():
-                if label in found["text"] and "callback_data" in found:
-                    self.tg.user_taps(chat_id, user_id, message.message_id, found["callback_data"])
-                    self.pump()
-                    return
+            found = button_for(message, label)
+            if found is not None:
+                self.tg.user_taps(chat_id, user_id, message.message_id, found["callback_data"])
+                self.pump()
+                return
         raise AssertionError(f"no button says {label!r}")
+
+
+# A scene's choices are written out in its message, and their buttons carry a number and a
+# sign: "<b>2 🔎</b> Search the keeper's quarters · 75%", over a button that reads "2 🔎".
+_WRITTEN = re.compile(r"<b>(\d+)((?: [^<]*)?)</b> ([^<\n]*)")
+
+
+def choices(message: FakeMessage) -> list[str]:
+    """The choices a scene writes out, each as it reads: "2 🔎 Search the quarters · 75%"."""
+    return [html.unescape("".join((key, sign, " ", said))) for key, sign, said in
+            _WRITTEN.findall(message.text)]  # fmt: skip
+
+
+def button_for(message: FakeMessage, label: str) -> dict[str, Any] | None:
+    """The button whose own words contain ``label``, or the one under the choice that
+    does: found as a reader finds it, by the number the two share."""
+    live = [found for found in message.buttons() if "callback_data" in found]
+    for found in live:
+        if label in found["text"]:
+            return found
+    for said in choices(message):
+        if label in said:
+            number = said.split(" ", 1)[0]
+            return next((b for b in live if b["text"].split(" ", 1)[0] == number), None)
+    return None
 
 
 def as_read(text: str) -> str:

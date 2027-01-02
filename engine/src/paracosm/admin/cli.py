@@ -2051,7 +2051,7 @@ def _try_scene(svc: Services, client: BotAPI, owner: int) -> int:
     """Send the maker a sample scene as a rich message, the three ways the game would have
     to: whole, put in place of a waiting line, and with its picture put into it. Telegram's
     pages do not say whether the second is allowed, so each step says what came of it."""
-    from paracosm.core.actions import Reply
+    from paracosm.core.actions import Choice, Reply
     from paracosm.paths import WORLDS_DIR
     from paracosm.telegram.client import TelegramError, TelegramTimeout, TelegramUnreachable, Upload
     from paracosm.telegram.render import PICTURE, PICTURE_BLOCK, render_rich
@@ -2065,6 +2065,10 @@ def _try_scene(svc: Services, client: BotAPI, owner: int) -> int:
             "does not call up."
         ),
         status_line="Chapter 1 of 3 · 1 of 3 steps · 2 nights to the spring tide",
+        choices=(
+            Choice(key="1", label="Count the tally against the log", emoji="🔎", chance=75),
+            Choice(key="2", label="Ask Orla what the strokes are", emoji="🗣", chance=60),
+        ),
         extra={
             "place": "The lamp room",
             "goal_line": "Find out why the light went dark",
@@ -2073,10 +2077,11 @@ def _try_scene(svc: Services, client: BotAPI, owner: int) -> int:
     )
     html_ = render_rich(sample)
     name = svc.db.kv_get(BOT_NAME_KEY) or "telegram"
-    markup = inline_keyboard([
-        [url_button("1  🔎 Count the tally against the log · 75%", f"https://t.me/{name}")],
-        [url_button("2  🗣 Ask Orla what the strokes are · 60%", f"https://t.me/{name}")],
-    ])  # fmt: skip
+    # As a scene's choices are: written out in the message, over a row of short buttons.
+    # These two open the bot's own chat, because there is no story here to move.
+    markup = inline_keyboard(
+        [[url_button(f"{c.key} {c.emoji}", f"https://t.me/{name}") for c in sample.choices]]
+    )
     pictures = sorted(WORLDS_DIR.glob("*/opening.jpg"))
     steps: list[tuple[str, str]] = []
 

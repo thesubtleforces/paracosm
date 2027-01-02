@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from helpers import Bench, make_bench
+from helpers import Bench, choices, make_bench
 from paracosm.admin import cli
 from paracosm.app import Services
 from paracosm.clock import FakeClock
@@ -60,10 +60,10 @@ def test_a_rich_scene_says_what_the_plain_one_says_and_sets_it_as_a_page() -> No
     assert "<p>Wind leans on the glass, and 2 &lt; 3.</p>" in rich
     assert "<p>Below, <b>Orla Finch</b> stops on the stair.</p>" in rich
     assert "<blockquote>" not in rich
-    # Where the story stands closes the message, as its footer.
-    assert rich.endswith(
-        "<footer>Chapter 1 of 3 · 1 of 3 steps<br>If it goes wrong: choice 1 gets you hurt</footer>"
-    )
+    # The choices written out, what they risk under them, and where the story stands last
+    # of all, as the message's footer.
+    assert "<p><b>1" in rich and "</p><p>If it goes wrong: choice 1 gets you hurt</p>" in rich
+    assert rich.endswith("<footer>Chapter 1 of 3 · 1 of 3 steps</footer>")
     opening = replace(SCENE, extra={**SCENE.extra, "title": "The Drowned Light",
                                     "premise": "You keep a light that has gone dark."})  # fmt: skip
     assert render_rich(opening).index("<h2>The Drowned Light</h2>") < render_rich(opening).index(
@@ -290,8 +290,16 @@ def test_one_command_tells_the_maker_what_their_telegram_will_take(
     assert "3. Its picture put into the same message, over its words: yes" in said
     assert "paracosm set telegram.rich_scenes maker" in said and "Nothing is changed" in said
     whole, put = (m for m in fake.bot_messages(ALICE) if m.rich)
-    assert not whole.pictured and put.pictured and len(put.buttons()) == 2
+    assert not whole.pictured and put.pictured
     assert "Orla Finch" in put.text and "<footer>" in put.text
+    # It is what a player would be sent: the choices written out, over one row of buttons.
+    for sent in (whole, put):
+        assert choices(sent) == [
+            "1 🔎 Count the tally against the log · 75%",
+            "2 🗣 Ask Orla what the strokes are · 60%",
+        ]
+        rows = (sent.reply_markup or {})["inline_keyboard"]
+        assert [[found["text"] for found in row] for row in rows] == [["1 🔎", "2 🗣"]]
 
     fake.rich_from_plain = False  # the thing Telegram's pages do not settle
     assert cli.cmd_try(asked, owned) == 1

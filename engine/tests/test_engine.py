@@ -4,17 +4,21 @@ from __future__ import annotations
 
 import html
 import json
+import re
+from dataclasses import replace
 from typing import Any
 
 import pytest
 
-from helpers import Bench, FixedDice, make_bench, make_engine
+from helpers import Bench, FixedDice, choices, make_bench, make_engine
 from paracosm.app import Services
 from paracosm.clock import FakeClock
 from paracosm.core.actions import Choice, Reply, parse_callback
 from paracosm.core.deadline import Deadline
 from paracosm.game.demo import demo_spine, demo_world
+from paracosm.game.mechanics import MAX_TRIED
 from paracosm.game.models import RISKS, STATS, SUCCESSES, PendingChoice, load_state
+from paracosm.game.narrator import MAX_LABEL, PARTY_FINALE_WORDS_MAX
 from paracosm.game.places import found_places, place_now
 from paracosm.game.verbs import is_ooc
 from paracosm.game.worlds import new_campaign_state
@@ -23,7 +27,7 @@ from paracosm.llm.costs import Usage
 from paracosm.llm.fakes import fake_narrator, fake_referee, scripted_models
 from paracosm.paths import PROMPTS_DIR
 from paracosm.store.tables import TurnRow
-from paracosm.telegram.render import render_reply
+from paracosm.telegram.render import render_reply, render_text
 
 ALICE, BOB, MALLORY = 111, 222, 666
 GROUP = -5001
@@ -73,7 +77,13 @@ def test_one_tap_from_the_card_to_scene_one_with_the_goal_in_view(bench: Bench) 
     # A first story teaches by playing.
     assert "Tap one. Or tell me what you'd rather do." in scene.text
     labels = [b["text"] for b in scene.buttons()]
-    assert labels[0].startswith("1  🧗") and labels[-1] == "🎭 Play someone else"
+    assert labels == ["1 🧗", "2 🔎", "3 🎒", "🎭 Play someone else"]
+    # The first three in one row, in the order they are written out over it.
+    rows = (scene.reply_markup or {})["inline_keyboard"]
+    assert [len(row) for row in rows] == [3, 1]
+    assert [said.split(" ", 2)[:2] for said in choices(scene)] == [
+        label.split(" ") for label in labels[:3]
+    ]
     assert len(labels) == 4
     # Scene 1 is pre-written: no model was called to show it.
     assert len(bench.engine.models.models["fake"].calls) == calls_before  # type: ignore[attr-defined]
@@ -221,7 +231,7 @@ def test_a_newcomer_who_types_an_idea_first_is_one_tap_from_their_story(bench: B
 def test_a_link_straight_into_a_world_still_takes_the_confirming_tap(bench: Bench) -> None:
     bench.say(ALICE, ALICE, "/start drowned-light")
     card = bench.last(ALICE)
-    assert [b["text"] for b in card.buttons()] == ["▶️ Begin The Drowned Light (I am 18 or over)"]
+    assert [b["text"] for b in card.buttons()] == ["▶️ Begin (I am 18 or over)"]
     assert bench.state_or_none(ALICE) is None
     bench.tap(ALICE, ALICE, 0)
     assert "the lighthouse stands over you" in bench.scenes(ALICE)[-1].text
@@ -465,7 +475,6 @@ def test_the_story_just_ended_can_be_told_again_from_its_ending(bench: Bench) ->
 
 def test_an_ending_written_before_the_end_was_marked_still_shows_its_name() -> None:
     from paracosm.core.actions import Reply
-    from paracosm.telegram.render import render_text
 
     old = Reply(kind="ending", text="It is done.", extra={"title": "The Light Returns"})
 
@@ -806,7 +815,7 @@ def test_a_story_with_a_ship_in_it_is_not_stopped_by_the_word_engine(services: S
         bench.tap(ALICE, ALICE, 0)
         scene = bench.scenes(ALICE)[-1]
         assert "You check the engine: the coupling has burnt clean through." in scene.text
-        assert "Strip the engine for parts" in scene.buttons()[0]["text"]
+        assert "Strip the engine for parts" in choices(scene)[0]
         assert bench.state(ALICE).turn == turn
     assert services.events.count("turn.invalid_output") == 0
     assert services.events.count("turn.over_budget") == 0
@@ -1094,24 +1103,24 @@ def test_code_rendered_commands_cost_nothing_and_change_nothing(bench: Bench) ->
 
 def test_a_choice_says_its_chance_and_a_scene_says_what_is_at_risk(services: Services) -> None:
     """A risky choice used to look like any other, and its odds were a surprise. Now each
-    button says the chance that it works, worked out from the hero's own sheet, and one
-    line above the buttons says what they could cost, naming each by its button's number."""
+    says the chance that it works, worked out from the hero's own sheet, and one line
+    under them says what they could cost, naming each by its button's number."""
     bench = make_bench(services, allow=[ALICE], dice=FixedDice([8, 5, 15, 2]))
     bench.tg.add_user(ALICE, "Alice")
     begin_story(bench)
     opening = bench.scenes(ALICE)[-1]
-    assert [found["text"] for found in opening.buttons()][:3] == [
-        "1  🧗 Climb to the lamp room · 70%",  # Agility +1 against an ordinary 11
-        "2  🔎 Search the keeper's quarters · 75%",  # Wits +2
-        "3  🎒 Pick up the keeper's lantern",  # not rolled for: it simply works
+    assert choices(opening) == [
+        "1 🧗 Climb to the lamp room · 70%",  # Agility +1 against an ordinary 11
+        "2 🔎 Search the keeper's quarters · 75%",  # Wits +2
+        "3 🎒 Pick up the keeper's lantern",  # not rolled for: it simply works
     ]
-    # Under where the story stands, as one block, and never on a button.
     assert "<i>Chapter 1 of 3 · 0 of 2 lamp faults found · " in opening.text
-    # "At risk: 1 harm · 2 time" was read as two of something. Each is named as a choice.
+    # Under the choices, and never on a button. "At risk: 1 harm · 2 time" was read as two
+    # of something, so each is named as a choice.
     assert (
-        "</i>\nIf it goes wrong: choice 1 gets you hurt · choice 2 costs you time\n\n"
-        in opening.text
-    )
+        "<b>3 🎒</b> Pick up the keeper's lantern\n\n"
+        "If it goes wrong: choice 1 gets you hurt · choice 2 costs you time\n\n"
+    ) in opening.text
 
     # A near miss: the climb works, and the harm it risked is paid all the same.
     bench.tap(ALICE, ALICE, 0)
@@ -1122,15 +1131,16 @@ def test_a_choice_says_its_chance_and_a_scene_says_what_is_at_risk(services: Ser
     state = bench.state(ALICE)
     assert state.chapters[0].objectives[0].done == 1 and state.seats[0].hp == 5
     assert "1 of 2 lamp faults found" in climbed.text
-    # Wounded, the hero tests the body on the worse of two dice, and the button says so:
+    # Wounded, the hero tests the body on the worse of two dice, and the choice says so:
     # a hard test of Might is an even chance sound, and one in four hurt.
     assert "wounded" in state.seats[0].conditions
-    assert [found["text"] for found in climbed.buttons()] == [
-        "1  👣 Follow the strongest lead · 75%",
-        "2  ⚔️ Force the issue, whatever it costs · 25%",
-        "3  💤 Wait and watch a moment",
-        "4  🤝 Settle the matter of spared brine · 65%",
+    assert choices(climbed) == [
+        "1 👣 Follow the strongest lead · 75%",
+        "2 ⚔️ Force the issue, whatever it costs · 25%",
+        "3 💤 Wait and watch a moment",
+        "4 🤝 Settle the matter of spared brine · 65%",
     ]
+    assert [found["text"] for found in climbed.buttons()] == ["1 👣", "2 ⚔️", "3 💤", "4 🤝"]
     assert "If it goes wrong: choice 2 gets you hurt · choice 4 brings trouble" in climbed.text
 
     # The log says the same in the same words, and then the sum in full.
@@ -1148,7 +1158,7 @@ def test_a_choice_says_its_chance_and_a_scene_says_what_is_at_risk(services: Ser
     assert "so are the chances and risks on choices" in bench.last(ALICE).text
     bench.say(ALICE, ALICE, "look")
     quiet = bench.scenes(ALICE)[-1]
-    assert not any("%" in found["text"] for found in quiet.buttons())
+    assert choices(quiet) and "%" not in quiet.text
     assert "If it goes wrong" not in quiet.text and "🎲" not in quiet.text
 
 
@@ -1262,9 +1272,11 @@ def test_only_a_deciding_choice_has_a_coloured_button() -> None:
     assert old.choices[0].decides is False
 
 
-def test_a_long_choice_keeps_its_chance_on_the_button() -> None:
-    """A Telegram button is one line of 64 characters. The label gives way, never the odds."""
-    long = "Thread the standing glass by the short way through the hills"
+def test_a_choice_is_written_out_whole_however_long_it_is() -> None:
+    """From the maker's own phone: "Thread the standing glass, the sho…". A button is one
+    line and a phone shows some forty characters of it, so one choice in three lost its
+    last words, or its chance. The words are in the message, where they wrap."""
+    long = "Thread the standing glass by the short way through the hills & out <again>"
     reply = Reply(
         kind="scene", text="x", status_line="Chapter 1 of 3",
         choices=(
@@ -1275,16 +1287,54 @@ def test_a_long_choice_keeps_its_chance_on_the_button() -> None:
     )  # fmt: skip
     text, markup = render_reply(reply)
     assert markup is not None
-    first, second = (row[0]["text"] for row in markup["inline_keyboard"])
-    assert len(first) <= 64 and first.endswith("… · 45%") and first.startswith("1  🧭 Thread the")
-    assert second == "2  ⏳ Wait"
-    assert text.endswith("<i>Chapter 1 of 3</i>\nIf it goes wrong: choice 1 gets you hurt")
+    assert [[b["text"] for b in row] for row in markup["inline_keyboard"]] == [["1 🧭", "2 ⏳"]]
+    written = (
+        "<b>1 🧭</b> Thread the standing glass by the short way through the hills &amp; out "
+        "&lt;again&gt; · 45%\n<b>2 ⏳</b> Wait\n\n"
+        "If it goes wrong: choice 1 gets you hurt"
+    )
+    assert text.endswith(f"<i>Chapter 1 of 3</i>\n\n{written}")
+    # They stand right over their buttons: a hint comes before them, and after them only
+    # the line that goes on from them.
+    told = render_text(replace(reply, hint="Tap one.", free_text_hint="…or say it."))
+    assert told.endswith(f"<i>Tap one.</i>\n\n{written}\n\n…or say it.")
+    # A message that puts the same choices again (a question answered) writes them too, and
+    # one that puts none says nothing of what they would risk.
+    assert render_text(replace(reply, kind="notice")).endswith(written)
+    assert "goes wrong" not in render_text(replace(reply, kind="notice", choices=()))
     # A reply saved before choices carried a chance reads back with none.
     old = reply.to_json()
     for choice in old["choices"]:
         del choice["chance"], choice["risk"]
     assert [c.chance for c in Reply.from_json(old).choices] == [None, None]
     assert Reply.from_json(reply.to_json()) == reply
+
+
+def test_the_longest_scene_there_can_be_fits_in_one_message() -> None:
+    """Telegram refuses a message of more than 4,096 characters, and a refused scene is one
+    nobody reads. This is six players at a table, each with a roll, at the longest finale
+    a narrator may write, in the longest words one was ever seen to use (6.56 characters
+    each with its space, over 2,675 tellings), with every choice as long as it can be."""
+    telling = ("lantern " * 400)[: int(PARTY_FINALE_WORDS_MAX * 6.56)]
+    roll = f"🎲 Bartholomew Kell: {'t' * MAX_TRIED}: needed 15, rolled 13. "
+    roll += "Close: it works, at a cost."
+    taken = " · " + ", ".join(["Bartholomew"] * 6)
+    reply = Reply(
+        kind="scene", text=telling, dice_line="\n".join([roll] * 6),
+        status_line=f"Chapter 3 of 3 · 2 of 3 {'s' * 48} · 12 {'u' * 12} until {'v' * 40}",
+        choices=tuple(
+            Choice(key=str(n), label="c" * MAX_LABEL + (taken if n == 1 else ""), emoji="🗣️")
+            for n in range(1, 5)
+        ),
+        extra={
+            "choice_seq": 4, "place": "p" * 60, "goal_line": "🎯 Goal: " + "g" * 130,
+            "risk_line": "If it goes wrong: "
+            + " · ".join(f"choice {n} gets you hurt" for n in range(1, 5)),
+            "round_line": "r" * 160,
+        },
+    )  # fmt: skip
+    read = html.unescape(re.sub(r"</?[a-z]+>", "", render_text(reply)))
+    assert 3600 < len(read.encode("utf-16-le")) // 2 <= 4096  # counted as Telegram counts
 
 
 def test_an_ending_says_how_the_dice_went_in_plain_words(services: Services) -> None:

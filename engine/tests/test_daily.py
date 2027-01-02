@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
-from helpers import Bench, FixedDice, make_bench
+from helpers import Bench, FixedDice, button_for, make_bench
 from paracosm.admin import stats
 from paracosm.admin.cli import main
 from paracosm.app import Services, build_services
@@ -74,7 +74,7 @@ def move(bench: Bench, user: int, mercy: bool = False) -> None:
     keeper when it is offered, which leads to the other ending."""
     told = bench.scenes(user)[-1]
     numbered = [b for b in told.buttons() if b["text"][:1].isdigit()]
-    kind = next((b for b in numbered if "Settle the matter" in b["text"]), None) if mercy else None
+    kind = button_for(told, "Settle the matter") if mercy else None
     bench.tg.user_taps(user, user, told.message_id, (kind or numbered[0])["callback_data"])
     bench.pump()
 
@@ -204,7 +204,7 @@ def test_a_friend_who_opens_the_link_begins_todays_chapter_after_one_tap(bench: 
     approve(bench.services, "The First Night")
     bench.say(MAKER, MAKER, "/start daily")  # someone who has never played
     card = bench.last(MAKER)
-    assert [b["text"] for b in card.buttons()] == ["▶️ Begin today's chapter (I am 18 or over)"]
+    assert [b["text"] for b in card.buttons()] == ["▶️ Begin (I am 18 or over)"]
     bench.tap(MAKER, MAKER, 0)
     assert "🗓 The Daily · The Lamp Road, chapter 1." in bench.scenes(MAKER)[-1].text
     assert bench.state(MAKER).form == "daily"

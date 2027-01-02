@@ -7,7 +7,7 @@ import html
 from typing import Any
 
 from paracosm import RULES_VERSION
-from paracosm.core.actions import Reply, make_callback
+from paracosm.core.actions import Choice, Reply, make_callback
 from paracosm.dates import for_telegram, plain
 from paracosm.game.text import first_namings
 from paracosm.telegram.client import button, inline_keyboard, url_button
@@ -108,6 +108,7 @@ def render_text(reply: Reply, bar: bool = False) -> str:
             parts.append(_standing(reply))
     if reply.hint:
         parts.append(f"<i>{esc(reply.hint)}</i>")
+    parts.append(_choices(reply))  # last but for the line that goes on from them
     if reply.free_text_hint:
         parts.append(esc(reply.free_text_hint))
     return "\n\n".join(p for p in parts if p.strip())
@@ -120,8 +121,8 @@ PICTURE_BLOCK = f'<figure><img src="tg://photo?id={PICTURE}"/></figure>'
 
 def render_rich(reply: Reply, bar: bool = False) -> str:
     """A scene or an ending as a rich message (Bot API 10.1): the place as a heading, the
-    telling in paragraphs, and where the story stands as the message's footer. The same
-    words as ``render_text`` and in the same order; only how they are set differs. A
+    telling in paragraphs, the choices under it, and where the story stands as the
+    message's footer. The same words as ``render_text``; how they are set differs. A
     picture, when there is one, is put over all of it (``PICTURE_BLOCK``)."""
     extra, parts = reply.extra, []
     if reply.dice_line:
@@ -154,32 +155,68 @@ def render_rich(reply: Reply, bar: bool = False) -> str:
         parts.append(f"<p>{esc(extra['stats'])}</p>")
     if reply.hint:
         parts.append(f"<p><i>{esc(reply.hint)}</i></p>")
+    if choices := _choices(reply):
+        parts.append("<p>" + choices.replace("\n\n", "</p><p>").replace("\n", "<br>") + "</p>")
     if reply.free_text_hint:
         parts.append(f"<p>{esc(reply.free_text_hint)}</p>")
-    standing = [esc(line) for line in (reply.status_line, extra.get("risk_line")) if line]
-    if reply.kind == "scene" and standing:
-        parts.append("<footer>" + "<br>".join(standing) + "</footer>")
+    if reply.kind == "scene" and reply.status_line:
+        parts.append(f"<footer>{esc(reply.status_line)}</footer>")
     return "".join(parts)
 
 
 def _standing(reply: Reply) -> str:
-    """Where the story stands, and under it what the choices below risk. The risks are
-    said here and not on the buttons: a button is one short line, and a phone cuts a
-    long one off."""
-    lines = [f"<i>{esc(reply.status_line)}</i>"] if reply.status_line else []
-    if reply.extra.get("risk_line"):
-        lines.append(esc(reply.extra["risk_line"]))
-    return "\n".join(lines)
+    """Where the story stands."""
+    return f"<i>{esc(reply.status_line)}</i>" if reply.status_line else ""
+
+
+def _offered(reply: Reply) -> list[Choice]:
+    """The choices a scene puts, as against the other buttons a message can carry."""
+    return [choice for choice in reply.choices if choice.key.isdigit() and not choice.url]
+
+
+def _mark(choice: Choice) -> str:
+    """What a choice goes by on its button, and where it is written out: 2 🧠."""
+    return f"{choice.key} {choice.emoji}".strip()
+
+
+def _choices(reply: Reply) -> str:
+    """A scene's choices written out whole, each with the chance that it works, and under
+    them what they risk. They are said here and not on their buttons: a button is one
+    line, and a phone cuts it at about forty characters. One choice in three lost its
+    last words there, or its chance. In the message they wrap, whatever size of text the
+    reader has set. They come last in it, over the buttons that stand for them."""
+    lines = []
+    for choice in _offered(reply):
+        odds = "" if choice.chance is None else f" · {choice.chance}%"
+        lines.append(f"<b>{esc(_mark(choice))}</b> {esc(choice.label)}{odds}")
+    risks = reply.extra.get("risk_line") if lines else ""
+    return "\n".join(lines) + (f"\n\n{esc(risks)}" if risks else "")
 
 
 def render_markup(reply: Reply) -> dict[str, Any] | None:
     if not reply.choices:
         return None
     seq = int(reply.extra.get("choice_seq") or 0)
-    rows = []
+    rows: list[list[dict[str, Any]]] = []
+    if offered := _offered(reply):
+        # One row of short buttons, in the order the choices are written out above it. A
+        # story's deciding choices are the only coloured buttons there are. The colour is
+        # the app's own accent and never green or red: a decision is not right or wrong.
+        rows.append(
+            [
+                button(
+                    _mark(choice),
+                    make_callback(RULES_VERSION, seq, choice.key),
+                    style=DECIDES if choice.decides else "",
+                )
+                for choice in offered
+            ]
+        )
     rating: list[dict[str, Any]] = []
     tools: list[dict[str, Any]] = []
     for choice in reply.choices:
+        if choice in offered:
+            continue
         if choice.url:
             rows.append([url_button(f"{choice.emoji} {choice.label}".strip(), choice.url)])
             continue
@@ -192,18 +229,10 @@ def render_markup(reply: Reply) -> dict[str, Any] | None:
             data = make_callback(RULES_VERSION, seq, choice.key)
             tools.append(button(f"{choice.emoji} {choice.label}".strip(), data))
             continue
-        scene_choice = choice.key.isdigit()
-        label = plain(f"{choice.emoji} {choice.label}".strip())  # a button holds no markup
-        text = f"{choice.key}  {label}" if scene_choice else label
-        # The chance that it works closes the button, and is never what a long label
-        # loses: the label gives way instead.
-        odds = "" if choice.chance is None else f" · {choice.chance}%"
-        if len(text) + len(odds) > MAX_BUTTON_TEXT:
-            text = text[: MAX_BUTTON_TEXT - len(odds) - 1].rstrip() + "…"
-        data = make_callback(RULES_VERSION, seq if scene_choice else 0, choice.key)
-        # A story's deciding choices are the only coloured buttons there are. The colour
-        # is the app's own accent and never green or red: a decision is not right or wrong.
-        rows.append([button(text + odds, data, style=DECIDES if choice.decides else "")])
+        text = plain(f"{choice.emoji} {choice.label}".strip())  # a button holds no markup
+        if len(text) > MAX_BUTTON_TEXT:
+            text = text[: MAX_BUTTON_TEXT - 1].rstrip() + "…"
+        rows.append([button(text, make_callback(RULES_VERSION, 0, choice.key))])
     if tools:
         rows.append(tools)
     if rating:
